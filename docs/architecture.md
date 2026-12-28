@@ -49,7 +49,7 @@ The offline map opens from a local file. [The build](../apps/web/build.py) order
 
 - The browser needs cancellation, deadlines and explicit handling of writes. [AbortSignal](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/any_static) and Fetch cover these operations. Adding [Ky](https://github.com/sindresorhus/ky) would require configuring its retry policy and shipping another dependency in every offline copy.
 - The model catalog and completions use bounded synchronous reads through [http.client](https://docs.python.org/3/library/http.client.html). Revisit [HTTPX](https://www.python-httpx.org/) if connection pooling or async streaming becomes a requirement.
-- The workbench reads a small subset of the provider APIs. Consider the [Feishu Python SDK](https://github.com/larksuite/oapi-sdk-python) if that surface grows. Check pagination, tenant scopes, original message IDs and withdrawal handling against the [source tests](../tests/README.md) before replacing a reader.
+- The [optional Feishu worker](../apps/odoo/feishu_events/worker.py) uses the [official Python SDK](https://github.com/larksuite/oapi-sdk-python) for outbound WebSockets. One process per app writes through the Odoo ORM. The worker receives database and Feishu credentials and exposes no HTTP route. The portal image has no SDK dependency. Both delivery paths validate the current app binding and owner. A pushed message never advances the history cursor. A withdrawal arriving first leaves a bodyless marker scoped to that connection. Only the history reader can revise text or resume sharing after a failed check.
 
 ## Dependency boundaries
 

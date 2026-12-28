@@ -67,6 +67,83 @@ class TestFeishu(FeishuFixture, TrustedMembers):
     def messages_for_group(self):
         return self.messages.search([("source_id", "=", self.row.id)], order="id")
 
+    def push(self, event, **values):
+        params = {"organization": self.org.external_key, "app_id": self.app["id"],
+                  "binding": self.app["binding"], "event": event}
+        self.model.sudo()._push_feishu(**{**params, **values})
+
+    def test_push_replay_catchup_and_recall(self):
+        first = self.event()
+        self.push(first)
+        message = self.messages_for_group().ensure_one()
+        self.assertTrue(self.row.feishu_event_at)
+        self.assertFalse(self.row.sync_cursor or self.row.checked_at)
+        self.assertEqual(self.row.last_message, message.id)
+        self.assertEqual(self.row._citation(message.id)["text"], "原文")
+        self.push(first)
+        self.assertFalse(message.edit_number)
+        # A missed message is still collected by the original history reader.
+        edit = self.event(text="新版", update_time=str(int(first["update_time"]) + 1))
+        self.pages[None] = {"items": [first, edit, self.event("om_b")]}
+        self.model._poll_feishu()
+        self.push(first)
+        self.assertEqual(self.messages_for_group().mapped("body"), ["新版", "原文"])
+        checkpoint = self.row.sync_cursor
+        quote = self.row._citation(message.id)
+        model = self.env["waveacross.verification"].with_user(self.first)
+        model._decide(self.members[self.first.id], "trial", 2, "cite", {
+            "source": self.row.id, "message": message.id, "revision": quote["revision"], "kind": "challenge",
+        })
+        before = self.row._map_revision()
+        recall = {"chat_id": self.row.channel, "message_id": "om_a", "deleted": True,
+                  "recall_time": feishu.epoch(self.now) * 1000}
+        self.push(recall)
+        self.push(recall)
+        self.assertNotEqual(before, self.row._map_revision())
+        self.assertFalse(message.body or self.row._citation(message.id))
+        self.assertEqual(model.sudo().search([("source_message_id", "=", message.id)]).state, "withdrawn")
+        self.assertEqual(self.row.sync_cursor, checkpoint)
+        self.assertEqual(message.edit_number, 2)
+
+    def test_recall_before_original_and_stale_history(self):
+        original = self.event()
+        self.push({"chat_id": self.row.channel, "message_id": "om_a", "deleted": True,
+                   "recall_time": feishu.epoch(self.now) * 1000})
+        self.push(original)
+        self.pages[None] = {"items": [original, self.event("om_b", deleted=True), self.event("om_b")]}
+        self.model._poll_feishu()
+        markers = self.messages_for_group()
+        self.assertEqual(len(markers), 2)
+        self.assertTrue(all(markers.mapped("withdrawn")))
+        self.assertFalse(any(markers.mapped("body")) or self.row.last_message)
+        self.assertFalse(self.row._citation(markers[0].id))
+
+    def test_push_checks_binding_scope_and_disconnect(self):
+        event = self.event()
+        self.push(event, organization="another")
+        self.push(event, app_id="cli_other")
+        self.push(event, binding="old")
+        self.push(self.event(chat_id="oc_first001"))
+        self.assertFalse(self.row.feishu_event_at)
+        self.push(self.event(create_time="1"))
+        self.push(self.event(sender={"sender_type": "app"}))
+        self.push(self.event(msg_type="audio"))
+        self.assertFalse(self.messages_for_group())
+        self.push(event)
+        self.row.problem = "暂时无法读取"
+        self.push(self.event("om_b"))
+        self.push(self.event(deleted=True))
+        self.assertTrue(self.messages_for_group().ensure_one().withdrawn)
+        self.assertTrue(self.row.problem)
+        self.row.problem = False
+        self.app["binding"] = "changed"
+        self.push(self.event("om_c"), binding="test-binding")
+        self.app["binding"] = "test-binding"
+        self.row._stop("disconnect")
+        self.push(self.event("om_d"))
+        self.assertEqual(len(self.messages_for_group()), 1)
+        self.assertFalse(self.model._visible(self.org))
+
     def test_scope_selection_rotation_and_disconnect(self):
         self.assertEqual(self.row.channel, "oc_second002")
         self.assertFalse(self.row.matching_allowed)
@@ -142,6 +219,29 @@ class TestFeishu(FeishuFixture, TrustedMembers):
         self.assertEqual(self.model._visible(self.org), self.row)
         self.assertEqual(self.messages_for_group().ensure_one().body, "原文")
 
+    def test_concurrent_push_does_not_cancel_other_groups(self):
+        other = self.model._feishu_groups(self.org)["groups"][0]
+        with patch.object(fields.Datetime, "now", return_value=self.start):
+            self.model._feishu_groups(self.org, choice=other["key"])
+        second = self.model._current(self.org) - self.row
+        original = feishu.readers.feishu_messages
+
+        def overlap(token, chat, *args):
+            if chat == self.row.channel:
+                raise feishu.SerializationFailure("newer snapshot")
+            return original(token, chat, *args)
+
+        self.pages[None] = {"items": [self.event(chat_id=second.channel)]}
+        with patch.object(feishu.readers, "feishu_messages", overlap):
+            self.model._poll_feishu()
+        self.assertFalse(self.row.sync_cursor or self.row.problem)
+        self.assertTrue(second.sync_cursor and second.last_message)
+        self.push(self.event())
+        self.pages[None] = {"items": [self.event()]}
+        self.model._poll_feishu()
+        self.assertTrue(self.row.sync_cursor)
+        self.assertEqual(len(self.messages_for_group()), 1)
+
     def test_old_recheck_and_channel_loss(self):
         self.pages[None] = {"items": [self.event()]}
         self.model._poll_feishu()
@@ -193,4 +293,13 @@ class TestFeishuPortal(FeishuFixture, HttpCase):
         self.assertIn("已连接的群", response.text)
         self.assertNotIn("共享消息", response.text)
         self.assertEqual(self.model._current(self.org).channel, "oc_first001")
+        self.assertNotIn("上次收到飞书事件", response.text)
+        self.model.sudo()._push_feishu(org, self.app["id"], self.app["binding"], {
+            "chat_id": "oc_first001", "message_id": "om_live", "msg_type": "text",
+            "sender": {"sender_type": "user"}, "body": {"content": json.dumps({"text": "private content"})},
+            "create_time": (feishu.epoch(fields.Datetime.now()) + 1) * 1000,
+        })
+        refreshed = self.url_open(path + "?org=" + org)
+        self.assertIn("上次收到飞书事件", refreshed.text)
+        self.assertNotIn("private content", refreshed.text)
         self.assertEqual(self.url_open(f"/my/waveacross/map/{org}/messages").status_code, 404)

@@ -25,10 +25,10 @@ services:
       WA_LOCAL_PORT: "${WA_ODOO_PORT:-18875}"
     ports: ["127.0.0.1:${WA_ODOO_PORT:-18875}:8069"]
     volumes:
-      - ./addons:/mnt/extra-addons:ro
-      - ../workbench/source_readers.py:/opt/waveacross/python/source_readers.py:ro
-      - ../workbench/answers.py:/opt/waveacross/python/answers.py:ro
-      - ../workbench/model_connection.py:/opt/waveacross/python/model_connection.py:ro
+      - &addons ./addons:/mnt/extra-addons:ro
+      - &readers ../workbench/source_readers.py:/opt/waveacross/python/source_readers.py:ro
+      - &answers ../workbench/answers.py:/opt/waveacross/python/answers.py:ro
+      - &model ../workbench/model_connection.py:/opt/waveacross/python/model_connection.py:ro
       - ./start_odoo.py:/opt/waveacross/start_odoo.py:ro
       - ../../assets/brand/png/wordmark-black.png:/opt/waveacross/wordmark.png:ro
       - ../web/index.html:/opt/waveacross/atlas.html:ro
@@ -41,6 +41,23 @@ services:
       timeout: 10s
       start_period: 90s
       retries: 20
+
+  feishu-events:
+    profiles: [feishu-events]
+    build:
+      context: ./feishu_events
+      args: {ODOO_IMAGE: *odoo-image}
+    depends_on:
+      odoo: {condition: service_healthy}
+    init: true
+    restart: on-failure
+    volumes:
+      - *addons
+      - *readers
+      - *answers
+      - *model
+    secrets: [database, feishu_apps]
+    networks: [database, web]
 
   publications:
     image: *odoo-image

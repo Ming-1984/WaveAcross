@@ -8,7 +8,7 @@ from pathlib import Path
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
-from psycopg2.errors import UniqueViolation
+from psycopg2.errors import SerializationFailure, UniqueViolation
 
 import source_readers as readers
 
@@ -36,6 +36,7 @@ class FeishuSource(models.Model):
     # The end of the last *complete* interval, plus a fixed window while paging.
     sync_cursor = fields.Json(copy=False)
     recheck_after = fields.Integer(copy=False)
+    feishu_event_at = fields.Datetime(copy=False)
 
     @api.model
     def _feishu_app(self, org):
@@ -143,19 +144,54 @@ class FeishuSource(models.Model):
                                   order="checked_at asc nulls first, id", limit=10)
         tokens = {}
         for index, row in enumerate(rows):
-            row._poll_feishu_group(tokens)
+            # A live delivery can commit during the vendor request, after
+            # this transaction took its snapshot. Retry that page on the
+            # next pass without aborting unrelated groups or moving its cursor.
+            try:
+                with self.env.cr.savepoint():
+                    row._poll_feishu_group(tokens)
+            except SerializationFailure:
+                pass
+            except UniqueViolation as exc:
+                if exc.diag.constraint_name != "waveacross_source_message_unique_message":
+                    raise
             if self.env.context.get("ir_cron_progress_id"):
                 remaining = len(rows) - index - 1
                 if not self.env["ir.cron"]._commit_progress(1, remaining=remaining):
                     break
 
+    def _authorized_feishu_app(self):
+        org = self.organization_id
+        app = self._feishu_app(org)
+        if (self.state == "active" and org.state == "approved" and self.operator_id == org.owner_id
+                and self.operator_id.active and app.get("binding") == self.account):
+            return app
+        return {}
+
+    @api.model
+    def _push_feishu(self, organization, app_id, binding, event):
+        """Private SDK entry point. Push never grants access or moves the recovery cursor."""
+        if not self.env.su or not event.get("chat_id") or not event.get("message_id"):
+            return
+        row = self.search([
+            ("provider", "=", "feishu"), ("state", "=", "active"),
+            ("organization_id.external_key", "=", organization), ("account", "=", binding),
+            ("channel", "=", event["chat_id"]),
+        ], limit=1)
+        if not row or row._authorized_feishu_app().get("id") != app_id:
+            return
+        # Withdrawals still apply when a failing history check has paused sharing.
+        if not event.get("deleted") and (row.problem or int(event["create_time"]) // 1000 <= epoch(row.since)):
+            return
+        row.organization_id._lock()
+        self.env["waveacross.source.message"]._receive_feishu(row, event, live=True)
+        row.feishu_event_at = fields.Datetime.now()
+
     def _poll_feishu_group(self, tokens):
         if self.state != "active":
             return
-        org = self.organization_id
-        app = self._feishu_app(org)
-        if (org.state != "approved" or self.operator_id != org.owner_id or not self.operator_id.active
-                or app.get("binding") != self.account):
+        app = self._authorized_feishu_app()
+        if not app:
             self._stop("飞书应用或组织授权已变更")
             return
         now = fields.Datetime.now()
@@ -182,7 +218,7 @@ class FeishuMessage(models.Model):
     feishu_updated = fields.Char(copy=False)
 
     @api.model
-    def _receive_feishu(self, row, event, existing=None):
+    def _receive_feishu(self, row, event, existing=None, *, live=False):
         mid = event["message_id"]
         if not isinstance(mid, str) or not mid or event["chat_id"] != row.channel:
             return
@@ -193,6 +229,16 @@ class FeishuMessage(models.Model):
         if event.get("deleted"):
             if existing:
                 existing._revise(False, existing.revision)
+            else:
+                # A recall can precede the first delivery or a stale history page.
+                # Retain only a withdrawn marker, never a map entry or a body.
+                when = utc(int(event.get("recall_time") or event.get("create_time") or 0) // 1000)
+                if when > row.since:
+                    self.create({"source_id": row.id, "external_id": mid, "withdrawn": True,
+                                 "sent_at": when, "revision": when})
+            return
+        if live and existing:
+            # Only history can revise a copy. A delayed receive is never an edit.
             return
         sent = utc(int(event["create_time"]) // 1000)
         if sent <= row.since or (event.get("sender") or {}).get("sender_type") != "user":

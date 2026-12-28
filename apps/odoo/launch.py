@@ -73,6 +73,8 @@ def main():
     parser.add_argument("--port", type=int, default=18875)
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
+    parser.add_argument("--feishu-events", action=argparse.BooleanOptionalAction, default=None,
+                        help="Run the optional Feishu WebSocket worker for configured custom apps")
     connector = parser.add_mutually_exclusive_group()
     connector.add_argument("--feishu-org", type=UUID, help="Assign a dedicated Feishu custom app to an organization UUID")
     connector.add_argument("--remove-feishu-org", type=UUID, help="Remove a Feishu app binding and stop sharing")
@@ -122,6 +124,18 @@ def main():
             Room(source / "rooms.sqlite3", "local")
     env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
     command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
+    event_setting = state / "feishu-events-enabled"
+    events = event_setting.exists() if args.feishu_events is None else args.feishu_events
+    event_command = command + ["--profile", "feishu-events"]
+    if events and not args.stop and not json.loads((state / "feishu.apps").read_text(encoding="utf8") or "{}"):
+        if args.feishu_events and not args.remove_feishu_org:
+            parser.error("Configure a dedicated Feishu app with --feishu-org first")
+        events = False
+    # Release old credentials and ORM registries before changing mounts or upgrading.
+    if event_setting.exists() or args.feishu_events is not None or args.stop:
+        subprocess.run(event_command + ["stop", "feishu-events"], env=env, check=True)
+        if not events:
+            event_setting.unlink(missing_ok=True)
     model_setting = state / "summary-enabled"
     profile = ["--profile", "summary"] if args.stop or args.summary_model or model_setting.exists() else []
     action = ["stop"] if args.stop else ["up", "-d", "--wait", "--wait-timeout", "360"]
@@ -131,6 +145,10 @@ def main():
         subprocess.run(command + profile + ["up", "-d", "--wait", "db", "publications"] +
                        (["summary"] if profile else []), env=env, check=True)
     subprocess.run(command + profile + action, env=env, check=True)
+    if events and not args.stop:
+        subprocess.run(event_command + ["up", "-d", "--build", "--force-recreate", "--no-deps", "--wait", "feishu-events"],
+                       env=env, check=True)
+        event_setting.touch()
     if args.summary_model:
         ollama = command + ["exec", "-T", "summary", "ollama"]
         for model in [args.summary_model] + (["bge-m3"] if args.topic_matching else []):
