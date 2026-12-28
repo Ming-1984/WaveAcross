@@ -81,7 +81,10 @@ async function run(){
     }
     await ready.click();await d.getByText('需要复核样本').waitFor();
     await d.getByRole('button',{name:'带入议题审核'}).click();
-    await owner.getByRole('heading',{name:'Pi 整理建议'}).waitFor();await owner.getByText('需要复核样本',{exact:true}).waitFor();
+    await d.waitFor({state:'hidden'});
+    const review=owner.locator('#panel');
+    await review.getByRole('heading',{name:'Pi 整理建议'}).waitFor();
+    await review.getByText('需要复核样本',{exact:true}).waitFor();
     await owner.goto(base+'/#inbox/review');await owner.locator('[data-official-inbox]').click();
     await d.getByRole('button',{name:/飞书研究群 · 低温复测/}).click();
     await owner.waitForURL('**/#material/**');assert.equal(errors.length,0,errors.join('\n'));
