@@ -22,6 +22,7 @@ services:
     entrypoint: ["python3", "-B", "/opt/waveacross/start_odoo.py"]
     environment:
       PYTHONPATH: /opt/waveacross/python
+      WA_SLACK_BINDINGS: "${WA_SLACK_BINDINGS:-}"
       WA_LOCAL_PORT: "${WA_ODOO_PORT:-18875}"
     ports: ["127.0.0.1:${WA_ODOO_PORT:-18875}:8069"]
     volumes:
@@ -44,10 +45,11 @@ services:
       start_period: 90s
       retries: 20
 
-  feishu-events:
+  feishu-events: &event-worker
     profiles: [feishu-events]
     build:
       context: ./feishu_events
+      dockerfile: ../events.Dockerfile
       args: {ODOO_IMAGE: *odoo-image}
     depends_on:
       odoo: {condition: service_healthy}
@@ -62,6 +64,17 @@ services:
       - *model
     secrets: [database, feishu_apps]
     networks: [database, web]
+
+  slack-events:
+    <<: *event-worker
+    profiles: [slack-events]
+    build:
+      context: ./slack_events
+      dockerfile: ../events.Dockerfile
+      args: {ODOO_IMAGE: *odoo-image}
+    environment:
+      WA_SLACK_BINDINGS: "${WA_SLACK_BINDINGS:-}"
+    secrets: [database, slack_apps]
 
   tencent-events:
     profiles: [tencent-events]
@@ -123,6 +136,7 @@ volumes:
   filestore: {}
   summary_models: {}
 secrets:
+  slack_apps: {file: "${WA_STATE_DIR:?}/slack.apps"}
   feishu_apps: {file: "${WA_STATE_DIR:?}/feishu.apps"}
   telegram_bot: {file: "${WA_STATE_DIR:?}/telegram.bot"}
   pg_admin: {file: "${WA_STATE_DIR:?}/pg_admin.secret"}

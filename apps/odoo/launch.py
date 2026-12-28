@@ -19,7 +19,7 @@ def prepare(directory):
     if os.name == "posix" and directory.stat().st_mode & 0o077:
         raise ValueError("Use an owner-only state directory (mode 0700)")
     (directory / "tools").mkdir(exist_ok=True, mode=0o755)
-    for name in ("telegram.bot", "feishu.apps"):
+    for name in ("telegram.bot", "feishu.apps", "slack.apps"):
         path = directory / name
         if not path.exists():
             path.touch(mode=0o444 if os.name == "posix" else 0o600)
@@ -95,6 +95,23 @@ def configure_feishu(path, org, remove):
     replace_secret(path, json.dumps(apps))
 
 
+def configure_slack(path, org, remove):
+    apps = json.loads(path.read_text(encoding="utf8") or "{}")
+    if remove:
+        if not apps.pop(org, None):
+            raise ValueError("This organization has no Slack app.")
+    else:
+        bot = getpass("Slack bot token (xoxb): ").strip()
+        app = getpass("Slack Socket Mode app token (xapp): ").strip()
+        if not bot.startswith("xoxb-") or not app.startswith("xapp-"):
+            raise ValueError("Use a Slack bot token and its Socket Mode app token.")
+        if any(k != org and (v["bot"] == bot or v["app"] == app) for k, v in apps.items()):
+            raise ValueError("Use a dedicated Slack app for each organization.")
+        if any(apps.get(org, {}).get(k) != value for k, value in (("bot", bot), ("app", app))):
+            apps[org] = {"bot": bot, "app": app, "binding": secrets.token_hex(16)}
+    replace_secret(path, json.dumps(apps))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, default=Path.home() / ".waveacross" / "governance")
@@ -108,6 +125,8 @@ def main():
     parser.add_argument("--feishu-events", action=argparse.BooleanOptionalAction, default=None,
                         help="Run the optional Feishu WebSocket worker for configured custom apps")
     connector = parser.add_mutually_exclusive_group()
+    connector.add_argument("--slack-org", type=UUID, help="Enable a dedicated Slack Socket Mode app for an organization")
+    connector.add_argument("--remove-slack-org", type=UUID, help="Remove the Slack binding and stop sharing")
     connector.add_argument("--feishu-org", type=UUID, help="Assign a dedicated Feishu custom app to an organization UUID")
     connector.add_argument("--remove-feishu-org", type=UUID, help="Remove a Feishu app binding and stop sharing")
     connector.add_argument("--telegram-bot", action="store_true", help="Provision a dedicated Telegram bot via a hidden prompt")
@@ -127,6 +146,10 @@ def main():
     prepare(state)
     if args.tencent_meeting and not args.stop:
         install_tmeet(state / "tools")
+    if args.slack_org or args.remove_slack_org:
+        if args.stop or (args.slack_org and not sys.stdin.isatty()):
+            parser.error("Configure Slack in an interactive terminal when starting the portal.")
+        configure_slack(state / "slack.apps", str(args.slack_org or args.remove_slack_org), bool(args.remove_slack_org))
     if args.feishu_org or args.remove_feishu_org:
         if args.stop or (args.feishu_org and not sys.stdin.isatty()):
             parser.error("Configure the app in an interactive terminal when starting the portal.")
@@ -158,6 +181,11 @@ def main():
             Room(source / "rooms.sqlite3", "local")
     env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
     command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
+    slack_apps = json.loads((state / "slack.apps").read_text(encoding="utf8") or "{}")
+    env["WA_SLACK_BINDINGS"] = json.dumps({org: app["binding"] for org, app in slack_apps.items()})
+    slack_command = command + ["--profile", "slack-events"]
+    if args.stop or slack_apps or args.remove_slack_org:
+        subprocess.run(slack_command + ["stop", "slack-events"], env=env, check=True)
     meeting_setting = state / "tencent-events-enabled"
     meeting_events = meeting_setting.exists() if args.tencent_events is None else args.tencent_events
     meeting_command = command + ["--profile", "tencent-events"]
@@ -188,6 +216,13 @@ def main():
         subprocess.run(command + profile + ["up", "-d", "--wait", "db", "publications"] +
                        (["summary"] if profile else []), env=env, check=True)
     subprocess.run(command + profile + action, env=env, check=True)
+    if args.slack_org or args.remove_slack_org:
+        shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
+        subprocess.run(command + ["exec", "-T", "odoo", "sh", "-ec", shell], env=env, text=True, check=True,
+                       input="env['waveacross.slack.directory']._prune()\nenv.cr.commit()\n")
+    if slack_apps and not args.stop:
+        subprocess.run(slack_command + ["up", "-d", "--build", "--force-recreate", "--no-deps", "--wait", "slack-events"],
+                       env=env, check=True)
     if meeting_events and not args.stop:
         subprocess.run(meeting_command + ["up", "-d", "--force-recreate", "--no-deps", "--wait", "tencent-events"],
                        env=env, check=True)

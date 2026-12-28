@@ -42,6 +42,13 @@ jobs:
           docker compose -p "$PROJECT" -f apps/odoo/compose.yaml --profile feishu-events run \
             --rm --no-deps --build -T --entrypoint python3 \
             -v "$PWD/apps/odoo/feishu_events/verify.py:/opt/events/verify.py:ro" feishu-events -B /opt/events/verify.py
+      - name: Exercise Slack Web API and Socket Mode on loopback
+        run: |
+          export WA_STATE_DIR="$RUNNER_TEMP/portal" WA_SOURCE_DIR="$RUNNER_TEMP/portal/source" WA_ODOO_PORT=18979
+          docker compose -p "$PROJECT" -f apps/odoo/compose.yaml --profile slack-events run \
+            --rm --no-deps --build -T --entrypoint sh \
+            -v "$PWD/apps/odoo/slack_events/verify.py:/opt/events/verify.py:ro" slack-events -ec \
+            'python3 -m pip install -q --target /tmp/qa websockets==15.0.1 && PYTHONPATH=/tmp/qa:$PYTHONPATH python3 -B /opt/events/verify.py'
       - name: Exercise the Tencent Meeting listener with two local CLI profiles
         run: |
           export WA_STATE_DIR="$RUNNER_TEMP/portal" WA_SOURCE_DIR="$RUNNER_TEMP/portal/source" WA_ODOO_PORT=18979

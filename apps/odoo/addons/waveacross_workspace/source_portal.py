@@ -8,6 +8,7 @@ from werkzeug.exceptions import BadRequest, NotFound
 
 from .portal import PRIVATE, ResearchWorkspace, citation_form, local_time
 from .telegram import Unavailable, configured_token
+from . import slack
 
 
 def organizations():
@@ -58,7 +59,12 @@ class SourcePortal(http.Controller):
             if int(before):
                 domain.append(("id", "<", int(before)))
             messages = messages.sudo().search(domain, order="id desc", limit=31)
+        slack_enabled = bool(owner and slack.binding(selected))
+        directory = slack_enabled and request.env["waveacross.slack.directory"]._current(selected)
+        connected = set(sources.filtered(lambda r: r.provider == "slack").mapped("channel"))
         return request.render("waveacross_workspace.sources", {
+            "slack_enabled": slack_enabled, "slack_directory": directory,
+            "slack_groups": [c for c in directory._groups() if c["channel"] not in connected] if directory else [],
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
             "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
             "tencent": can_read and model._tencent_enabled(),
@@ -98,6 +104,8 @@ class SourcePortal(http.Controller):
                     if not kw.get("choice"):
                         raise BadRequest()
                     model._feishu_groups(selected, kw.get("cursor", ""), kw["choice"])
+                elif action == "connect_slack":
+                    model._connect_slack(selected, kw.get("choice"))
                 elif action == "begin":
                     model._begin(selected)
                 else:

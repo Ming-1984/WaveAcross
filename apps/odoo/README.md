@@ -154,6 +154,19 @@ python apps/odoo/launch.py --tencent-meeting
 
 [官方命令说明](https://github.com/TencentCloud/tencentmeeting-cli/blob/v1.1.5/docs/command.md) · [本地验证范围](../../tests/README.md#odoo-20)
 
+## 连接 Slack 频道
+
+适用于单个组织自用的 Slack 应用。使用 [Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode/) 接收事件，只需出站 HTTPS 和 WebSocket。Slack 目前不接受这类应用在 Marketplace 公开上架。
+
+1. 部署者在 [Slack 应用管理](https://api.slack.com/apps) 选择从清单创建应用，使用 [manifest.json](slack_events/manifest.json)。为目标工作区安装应用，取得机器人令牌。清单只申请 `channels:read` 和 `channels:history`，只订阅 `message.channels`。
+2. 在应用的 Basic Information 中创建应用级令牌，勾选 [connections:write](https://docs.slack.dev/reference/methods/apps.connections.open/)。将机器人邀请到获准接入的内部公开频道。每个 WaveAcross 组织使用独立的 Slack 应用。
+3. 在原部署命令后加 `--slack-org <组织 UUID>`，保留原项目名、状态目录和端口。组织 UUID 在组织连接页的 `?org=` 后。按隐藏提示依次输入 `xoxb-` 和 `xapp-` 令牌。部署者保管状态目录，禁止提交其中的 `slack.apps`。只有可选接收器挂载该文件。
+4. 组织负责人打开「组织连接」，核对工作区和频道。取得频道成员同意后选择「连接此频道」。在频道里发一条获准分享的测试消息。组织正式成员可在地图搜索正文，打开出处，提交议题复核。
+
+接收器每分钟读取一次[机器人所在频道](https://docs.slack.dev/reference/methods/users.conversations/)。不接收私信、私有频道、跨组织共享频道或机器人发言。权限快照超过两分钟未刷新时暂停展示。重新连接后只处理收到的事件。断线期间可能漏收新消息、编辑或删除，接收器没有历史补收。涉及重要决策时请回到 Slack 核对。
+
+Odoo 保存工作区及频道标识、频道名、消息时间、当前文字和版本。频道目录只向负责人展示，未选频道的发言不入库。收到编辑时更新原记录并使旧引用失效。收到删除或负责人在站内撤下时清空正文，保留去重记录。断开频道会停止收取并隐藏旧内容，数据库保留已收记录。更换令牌后需要重新选频道。要移除整个应用，在原部署命令后加 `--remove-slack-org <组织 UUID>`，并在 Slack 端撤销应用授权。
+
 ## 连接飞书群
 
 ### 部署者
