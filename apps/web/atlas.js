@@ -59,7 +59,9 @@ function syncVisiblePlaces(){
 }
 function drawMap(){
   const w=atlas.clientWidth,h=atlas.clientHeight;if(!w||!h)return;
-  const events=atlasItemsInRange(),scope=JSON.stringify([state.member,state.org]);
+  // Automatic framing depends on the viewport and projection. Manual framing
+  // survives rotation and resize until the user explicitly resets it.
+  const events=atlasItemsInRange(),scope=JSON.stringify([state.member,state.org,state.proj,w,h]);
   if(!cameraAdjusted&&framedScope!==scope&&!page()&&state.timeView==='days'&&frameVisibleRecords(events,w,h))framedScope=scope;
   const globe=state.proj==='globe';
   project=projectionFor(w,h);geoPath=d3.geoPath(project);
@@ -143,7 +145,7 @@ function focusLocation(m){
   const c=ids.length>1?d3.geoCentroid({type:'MultiPoint',coordinates:ids.map(point)}):point(ids[0]);
   centerOnCoordinates(c.every(Number.isFinite)?c:point(ids[0]),atlas.clientWidth,atlas.clientHeight);
 }
-function resetView(){cameraAdjusted=false;state.zoom=1;state.rot=[-44,-19];state.lon=atlas.clientWidth<650?-47:0;state.dy=0;drawMap();}
+function resetView(){cameraAdjusted=false;framedScope='';state.zoom=1;state.rot=[-44,-19];state.lon=atlas.clientWidth<650?-47:0;state.dy=0;drawMap();}
 function zoomBy(mult){cameraAdjusted=true;state.zoom=Math.max(.75,Math.min(3.8,state.zoom*mult));drawMap();}
 function activateHit(elem){
   const item=hitEntries[Number(elem.dataset.hit)];if(!item)return;
