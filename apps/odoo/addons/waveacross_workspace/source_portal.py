@@ -55,7 +55,7 @@ class SourcePortal(http.Controller):
         messages = request.env["waveacross.source.message"]
         can_read = bool(selected and selected in visible)
         if can_read:
-            domain = [("source_id", "in", model._visible(selected).ids), ("withdrawn", "=", False), ("recording_paused", "=", False)]
+            domain = messages._shared_domain(model._visible(selected))
             if int(before):
                 domain.append(("id", "<", int(before)))
             messages = messages.sudo().search(domain, order="id desc", limit=31)
@@ -105,14 +105,16 @@ class SourcePortal(http.Controller):
                         raise BadRequest()
                     model._feishu_groups(selected, kw.get("cursor", ""), kw["choice"])
                 elif action == "connect_slack":
-                    model._connect_slack(selected, kw.get("choice"))
+                    model._connect_slack(selected, kw.get("choice"), recover=kw.get("recover") == "yes")
                 elif action == "begin":
                     model._begin(selected)
                 else:
                     record = model._current(selected).filtered(lambda row: str(row.id) == source)
                     if not record or record.membership_id:
                         raise NotFound()
-                    if action == "approve":
+                    if action in ("slack_recover", "slack_live"):
+                        record._set_slack_recovery(action == "slack_recover")
+                    elif action == "approve":
                         record._approve()
                     elif action in ("disconnect", "withdraw", "allow_matching", "disable_matching"):
                         selected._lock()

@@ -221,7 +221,7 @@
         <section class="my-4" id="verification"><h2 class="h4">验证跟进</h2>
           <div t-if="flash" t-att-class="'alert alert-' + flash[0]" role="status" t-out="flash[1]"/>
           <article t-foreach="reports" t-as="r" t-attf-id="report-{{r['id']}}" class="border-bottom py-2">
-            <p class="mb-1"><strong t-if="r['citation'] and r['report']" class="wa-kind" t-out="r['report']"/> <strong t-out="r['author']"/> · <t t-out="'原文已变化或撤回' if r['stale'] else {'claimed':'正在验证','released':'已交回','pending':'待复核','accepted':'已复核','returned':'待补充','withdrawn':'已撤回'}[r['state']]"/></p>
+            <p class="mb-1"><strong t-if="r['citation'] and r['report']" class="wa-kind" t-out="r['report']"/> <strong t-out="r['author']"/> · <t t-out="'Slack 原文暂未核实' if r['unverified'] else '原文已变化或撤回' if r['stale'] else {'claimed':'正在验证','released':'已交回','pending':'待复核','accepted':'已复核','returned':'待补充','withdrawn':'已撤回'}[r['state']]"/></p>
             <t t-if="r['quote']">
               <t t-set="quote" t-value="r['quote']"/>
               <t t-call="waveacross_workspace.meeting_quote"/>

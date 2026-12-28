@@ -33,8 +33,6 @@ def token(app):
 class FeishuSource(models.Model):
     _inherit = "waveacross.source"
 
-    # The end of the last *complete* interval, plus a fixed window while paging.
-    sync_cursor = fields.Json(copy=False)
     recheck_after = fields.Integer(copy=False)
     feishu_event_at = fields.Datetime(copy=False)
 
