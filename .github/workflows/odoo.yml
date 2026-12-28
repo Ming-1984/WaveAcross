@@ -36,6 +36,12 @@ jobs:
             exec odoo -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross \
               -u waveacross_governance,waveacross_workspace \
               --test-tags /waveacross_governance,/waveacross_workspace --http-port=8079 --stop-after-init'
+      - name: Exercise the Feishu SDK against a local WebSocket
+        run: |
+          export WA_STATE_DIR="$RUNNER_TEMP/portal" WA_SOURCE_DIR="$RUNNER_TEMP/portal/source" WA_ODOO_PORT=18979
+          docker compose -p "$PROJECT" -f apps/odoo/compose.yaml --profile feishu-events run \
+            --rm --no-deps --build -T --entrypoint python3 \
+            -v "$PWD/apps/odoo/feishu_events/verify.py:/opt/events/verify.py:ro" feishu-events -B /opt/events/verify.py
       - name: Verify two organizations through HTTP, Chrome and MCP
         run: |
           python apps/odoo/verify_portal.py --container "$PROJECT-odoo-1" --port 18979 \

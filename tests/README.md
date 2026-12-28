@@ -47,6 +47,11 @@ project=waveacross-governance-qa-$(date +%s)
 python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979
 python apps/odoo/verify_portal.py --container "$project-odoo-1" --port 18979 \
   --source-db "$state/source/rooms.sqlite3" --browser-check --mcp-python "$(command -v python)"
+# Optional SDK test. The Feishu configuration must be empty.
+export WA_STATE_DIR="$state" WA_SOURCE_DIR="$state/source" WA_ODOO_PORT=18979
+docker compose -p "$project" -f apps/odoo/compose.yaml --profile feishu-events run \
+  --rm --no-deps --build -T --entrypoint python3 \
+  -v "$PWD/apps/odoo/feishu_events/verify.py:/opt/events/verify.py:ro" feishu-events -B /opt/events/verify.py
 python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979 --stop
 ```
 
@@ -57,6 +62,8 @@ The [call tests](../apps/odoo/addons/waveacross_workspace/tests/test_calls.py) u
 The portal test submits a meeting comment alongside a manual report. A second member follows the review inbox back to Discuss and confirms the citation. It checks rejection of a different organization and an obsolete version. For an optional local retrieval test, add `--topic-matching` to the isolated start command above. Publish unrelated topics, select a related meeting comment and request matching. Verify that no classification or submission occurs without a member choice.
 
 Both participants enter with video enabled. On each side check that [encoded frames](https://developer.mozilla.org/en-US/docs/Web/API/RTCOutboundRtpStreamStats/framesEncoded), [decoded frames and audio samples](https://developer.mozilla.org/en-US/docs/Web/API/RTCInboundRtpStreamStats) advance and that two live videos render. Inject a missing device in the lobby and during a call. End one camera track and remove the video input from the simulated device list while audio continues. Restore it through a device change event and verify that the camera stays off. Verify recovery through the camera button and repeat the media checks after each interruption. A deliberate camera stop should show no warning. This is a loopback test. Run a separate deployment check with real phones, networks and devices before rollout.
+
+The [WebSocket check](../apps/odoo/feishu_events/verify.py) runs the official SDK against a loopback server and rolls back the ORM transaction. It forces a reconnect and checks private chats, unrelated apps and groups, replay, recall and disconnection. Append `--messages 1000` for sequential deliveries. The reported acknowledgment times include the ORM flush and exclude commit, WAN latency and browser rendering.
 
 The [Feishu tests](../apps/odoo/addons/waveacross_workspace/tests/test_feishu.py) replace the upstream HTTP responses. They exercise the joined-group picker, duplicate names, tenant binding changes, independent group failures, paginated retries, edits, recalls and the older-message sweep. Run the portal check with an empty Feishu configuration. For a separate live check, use the [Feishu setup](../apps/odoo/README.md#连接飞书群) in an approved test group. Verify that the owner can manage the connection without reading messages, another organization sees no message, a member can cite a new message and a recall removes the quote after synchronization.
 

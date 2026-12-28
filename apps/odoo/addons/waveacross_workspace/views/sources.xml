@@ -24,6 +24,7 @@
               <p t-if="source.problem" class="text-danger mb-0" t-out="source.problem"/>
               <small t-elif="source.checked_at">上次权限检查 · <t t-out="local_time(source.checked_at)"/></small>
               <small t-else="">等待权限检查</small>
+              <small t-if="source.feishu_event_at and not source.problem">上次收到飞书事件 · <t t-out="local_time(source.feishu_event_at)"/></small>
               <form t-if="matching or source.matching_allowed" method="post" action="/my/waveacross/sources/change">
                 <t t-call="waveacross_workspace.source_action"/>
                 <input type="hidden" name="source" t-att-value="source.id"/>
