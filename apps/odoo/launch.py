@@ -1,0 +1,90 @@
+"""Start the local Odoo portal with a persistent Compose project and state directory."""
+import argparse
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+
+
+def prepare(directory):
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "posix" and directory.stat().st_mode & 0o077:
+        raise ValueError("Use an owner-only state directory (mode 0700)")
+    for key in ("pg_admin", "database", "master", "administrator", "publications"):
+        path = directory / (key + ".secret")
+        if path.exists():
+            if len(path.read_bytes().strip()) < 32:
+                raise ValueError(f"Existing secret is incomplete: {path}")
+            continue
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "w", encoding="ascii") as stream:
+            stream.write(secrets.token_urlsafe(36))
+        # Compose mounts these files at /run/secrets for non-root container users.
+        # On POSIX the enclosing, owner-only directory controls host access.
+        if os.name == "posix":
+            path.chmod(0o444)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state-dir", type=Path, default=Path.home() / ".waveacross" / "governance")
+    parser.add_argument("--source-dir", type=Path, help="Directory containing the WaveAcross rooms.sqlite3 to publish from")
+    parser.add_argument("--port", type=int, default=18875)
+    parser.add_argument("--project", default="waveacross-governance")
+    parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
+    parser.add_argument("--summary-model", help="Enable the private Ollama service and provision this local model for member briefs")
+    args = parser.parse_args()
+    if args.summary_model and (args.stop or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}",args.summary_model)):
+        parser.error("Use a local Ollama model name when starting the workspace")
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project) or not 1 <= args.port <= 65535:
+        parser.error("Invalid compose project or port")
+    state = args.state_dir.resolve()
+    prepare(state)
+    saved_source = state / "publication-source.txt"
+    remembered = Path(saved_source.read_text(encoding="utf-8").strip()) if saved_source.is_file() else None
+    configured = args.source_dir or remembered
+    source = configured.resolve() if configured else state / "source"
+    # Preserve existing installations and keep isolated QA projects on their own source.
+    if not configured and not (source / "rooms.sqlite3").is_file() and args.project == "waveacross-governance" and state == (Path.home() / ".waveacross/governance").resolve():
+        if os.environ.get("OM_ROOM_DB"):
+            parser.error("Select the workbench's dedicated rooms.sqlite3 directory with --source-dir")
+        source = Path.home() / ".openminutes"
+    if configured and not (source / "rooms.sqlite3").is_file():
+        parser.error("--source-dir must contain an existing rooms.sqlite3")
+    if not configured:
+        source.mkdir(mode=0o755, exist_ok=True)
+        if not (source / "rooms.sqlite3").exists():
+            sys.path.insert(0, str(HERE.parent / "workbench"))
+            from room import Room
+            Room(source / "rooms.sqlite3", "local")
+    env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
+    command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
+    model_setting = state / "summary-enabled"
+    profile = ["--profile", "summary"] if args.stop or args.summary_model or model_setting.exists() else []
+    action = ["stop"] if args.stop else ["up", "-d", "--wait", "--wait-timeout", "360"]
+    subprocess.run(command + profile + action, env=env, check=True)
+    if args.summary_model:
+        ollama = command + ["exec", "-T", "summary", "ollama"]
+        available = subprocess.run(ollama + ["show", args.summary_model], env=env, capture_output=True)
+        if available.returncode:
+            subprocess.run(ollama + ["pull", args.summary_model], env=env, check=True)
+        shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
+        configure = f"env['ir.config_parameter'].sudo().set_str('waveacross.summary_model',{args.summary_model!r})\nenv.cr.commit()\n"
+        subprocess.run(command + ["exec","-T","odoo","sh","-ec",shell],input=configure,text=True,env=env,check=True)
+        model_setting.touch()
+    if not args.stop:
+        if args.source_dir or not saved_source.exists():
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=state, delete=False) as tmp:
+                tmp.write(str(source))
+            os.replace(tmp.name, saved_source)
+        print(f"http://127.0.0.1:{args.port}/")
+        print(f"Initial admin login: admin. Password file: {state / 'administrator.secret'}")
+
+
+if __name__ == "__main__":
+    main()

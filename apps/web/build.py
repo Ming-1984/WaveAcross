@@ -1,0 +1,114 @@
+"""Bundle the offline workspace. --sync-brand refreshes the other standalone pages."""
+import argparse
+import base64
+from pathlib import Path
+import re
+
+root = Path(__file__).resolve().parent
+project = root.parents[1]
+brand = project / "assets/brand"
+
+
+def data_uri(path, mime):
+    asset = brand / path
+    # Git may check out SVG text with platform line endings. Keep embedded images reproducible.
+    content = asset.read_text(encoding="utf-8").encode("utf-8") if mime == "image/svg+xml" else asset.read_bytes()
+    data = base64.b64encode(content).decode("ascii")
+    return f"data:{mime};base64,{data}"
+
+
+def brand_fragments():
+    name = (brand / "svg/wordmark-black.svg").read_text(encoding="utf-8")
+    name = name.replace('<svg ', '<svg class="wordmark" ', 1)
+    name = name.replace('width="650" height="110"', 'width="124"')
+    name = name.replace('fill="#000000"', 'fill="currentColor"')
+    name = re.sub(r">\s+<", "><", name.strip())
+    icon = data_uri("icons/favicon.svg", "image/svg+xml")
+    touch = data_uri("icons/app-180.png", "image/png")
+    return {
+        "wordmark": name,
+        "icons": f'<link rel="icon" type="image/svg+xml" sizes="any" href="{icon}">'
+                 f'<link rel="apple-touch-icon" sizes="180x180" href="{touch}">',
+    }
+
+
+def standalone(source, fragments):
+    for key, data in fragments.items():
+        start, end = f"<!-- wa:{key} -->", f"<!-- /wa:{key} -->"
+        if source.count(start) != 1 or source.count(end) != 1:
+            raise ValueError(f"Expected one delimited {key} slot")
+        prefix, tail = source.split(start)
+        _, suffix = tail.split(end)
+        source = prefix + start + data + end + suffix
+    return source
+
+
+component_styles = ("palette.css", "vendor/pico.css", "component-theme.css")
+
+
+def inline_styles(names):
+    blocks = []
+    for name in names:
+        css = (root / name).read_text(encoding="utf-8")
+        if name == "vendor/pico.css":
+            # Even the conditional distribution resets :root, body and all
+            # elements. Localize those resets as well as the form controls.
+            css = re.sub(r'^@charset\s+"[^"]+";\s*', "", css)
+            css = css.replace(":root", ":scope")
+            css = re.sub(r"\.pico(?=[\s:{.#,>+~\[])", ":scope", css)
+            css = "@scope (.pico) {\n" + css + "\n}"
+        blocks.append(css)
+    return "\n".join(blocks)
+
+
+def inline_scripts(names):
+    blocks = []
+    for name in names:
+        script = (root / name).read_text(encoding="utf-8")
+        script = re.sub(r"</script", lambda m: r"<\/" + m[0][2:], script, flags=re.I)
+        blocks.append("<script>\n" + script + "\n</script>")
+    return "\n".join(blocks)
+
+
+def workspace(fragments):
+    template = standalone((root / "frame.html").read_text(encoding="utf-8"), fragments)
+    connections = (root/"agent-connection.html").read_text(encoding="utf-8")
+    template = template.replace("<!-- AGENT CONNECTION -->", connections)
+    shell = "../odoo/addons/waveacross_workspace/static/src/"
+    style = inline_styles([*component_styles, "style.css", "pages.css", "conversation.css", "experience.css", "atlas-scale.css", shell+"workspace-sidebar.css", "work-layout.css", "detail-layout.css", "source-connectors.css", "dayline.css","agent-connection.css"])
+    scripts = ["vendor/chat-ui.js", "vendor/geo.js", "vendor/ical.js", "model.js", "vendor/places.js", "metadata.js", "research.js", "atlas.js", shell+"workspace-sidebar.js", "views.js",
+               "official-sources.js", "workspace.js", "calendar.js", "intake.js", "pages.js", "finding-detail.js", "shared.js", "agent-connection.js", "member-brief.js", "conversation.js", "discovery.js", "density.js", "archive.js", shell+"workspace-drawer.js", "workbench.js", "receipt-agent.js", "dayline.js", "meeting-catalog.js", "app.js", "map-controls.js"]
+    rules = (project/"apps/workbench/source_signals.json").read_text(encoding="utf-8")
+    code = inline_scripts(scripts).replace("/* SOURCE_RULES */null", rules.strip())
+    return template.replace("<!-- STYLE -->", "<style>\n" + style + "\n</style>").replace("<!-- SCRIPTS -->", code)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sync-brand", action="store_true", help="Refresh brand slots in supplemental pages")
+    parser.add_argument("--check", action="store_true", help="Verify the bundle and all brand slots without writing")
+    args = parser.parse_args()
+    fragments = brand_fragments()
+    outputs = {root / "index.html": workspace(fragments)}
+    if args.sync_brand or args.check:
+        pages = ["tests/browser/legacy/entry.html", "apps/workbench/unlock.html", "tests/browser/legacy/standalone-member.html", "apps/mcp/topic-card.html"]
+        for rel in pages:
+            file = project / rel
+            slots = fragments
+            if rel in ("tests/browser/legacy/entry.html","apps/workbench/unlock.html", "tests/browser/legacy/standalone-member.html"):
+                slots = {**fragments, "palette":"<style>"+inline_styles(["palette.css"])+"</style>"}
+            outputs[file] = standalone(file.read_text(encoding="utf-8"), slots)
+    stale = []
+    for file, content in outputs.items():
+        if file.exists() and file.read_text(encoding="utf-8") == content:
+            continue
+        if args.check:
+            stale.append(str(file.relative_to(project)))
+        else:
+            file.write_text(content, encoding="utf-8")
+    if stale:
+        raise SystemExit("Run python apps/web/build.py --sync-brand to refresh " + ", ".join(stale))
+
+
+if __name__ == "__main__":
+    main()

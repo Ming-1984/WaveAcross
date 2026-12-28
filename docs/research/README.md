@@ -1,6 +1,6 @@
 # WaveAcross 的开源仓库设计依据
 
-[README 与产品展示：1,000 个仓库](readme-design.md) · [项目首页](../../README.zh-CN.md)
+[目录与自动化入口，1,000 个项目](structure.md) · [README 与产品展示：1,000 个仓库](readme-design.md) · [项目首页](../../README.zh-CN.md)
 
 ## 仓库维护与贡献流程
 

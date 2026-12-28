@@ -1,0 +1,1001 @@
+repository,tree,directories,files,docs_entries,workflows
+excalidraw/excalidraw,https://github.com/excalidraw/excalidraw/tree/65d0ecd9010eb5aaba3e504ca7c5bf851e36489e,examples packages scripts,.editorconfig CONTRIBUTING.md Dockerfile docker-compose.yml package.json pnpm-lock.yaml,0,12
+jitsi/jitsi-meet,https://github.com/jitsi/jitsi-meet/tree/4e71bbc5ab578931ce6eac9ef471a9069b8b05af,doc tests,.editorconfig CONTRIBUTING.md Makefile SECURITY.md package-lock.json package.json,0,8
+virgiliojr94/book-to-skill,https://github.com/virgiliojr94/book-to-skill/tree/263b0dfa0409ebd077659d126eb2e7769aa338c5,docs scripts tests tools,CONTRIBUTING.md SECURITY.md pyproject.toml,15,4
+affaan-m/ECC,https://github.com/affaan-m/ECC/tree/1ac9ecb1785281ed310d049b8561e09f8df6888e,assets docker docs examples scripts src tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json pyproject.toml yarn.lock,66,15
+AppFlowy-IO/AppFlowy,https://github.com/AppFlowy-IO/AppFlowy/tree/8fcee27d9bd93aad4ee0191d5d8d915d6a9a4e93,doc,,0,11
+morluto/rea,https://github.com/morluto/rea/tree/36775ab49fabf47fd6df3cab22bc7b2ebfa0645a,assets docs examples scripts src tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json,81,44
+asgeirtj/system_prompts_leaks,https://github.com/asgeirtj/system_prompts_leaks/tree/b805324127e6ba43fda2d1d39b4c8633d6ffe3dd,,.editorconfig,0,0
+tt-a1i/archify,https://github.com/tt-a1i/archify/tree/4bf3d33a43a7f95e8c0af6c6194eafda4fcc8c87,docs examples scripts test tools,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,16,7
+Leaflet/Leaflet,https://github.com/Leaflet/Leaflet/tree/40be704e48e0ff4f7db35abd0dddfdeca4967b94,docs src,CONTRIBUTING.md package-lock.json package.json,20,2
+d3/d3,https://github.com/d3/d3/tree/04628441044a8259892ea722146872eb7c58a41e,docs src test,package.json pnpm-lock.yaml,52,3
+BurntSushi/ripgrep,https://github.com/BurntSushi/ripgrep/tree/496a9db8afade4e21334133af92fabff15f7cf4e,scripts tests,CONTRIBUTING.md Cargo.toml,0,3
+DigitalPlatDev/FreeDomain,https://github.com/DigitalPlatDev/FreeDomain/tree/9c7c54110705760267b07b6e6a6d406d1172a1bf,assets,CONTRIBUTING.md SECURITY.md,0,0
+2noise/ChatTTS,https://github.com/2noise/ChatTTS/tree/77b89ee281cd479f5b1a787ada330dc975ca1f2a,docs examples tests tools,requirements.txt,6,6
+ossrs/srs,https://github.com/ossrs/srs/tree/28bc806acb4eb549d3f01f07af4f66b10cef488c,doc scripts tools,CONTRIBUTING.md Dockerfile Makefile SECURITY.md go.mod,0,3
+TriliumNext/Trilium,https://github.com/TriliumNext/Trilium/tree/947f12ce11b830535709c98846848ba43a1079a6,apps docs packages scripts,.editorconfig CONTRIBUTING.md SECURITY.md docker-compose.yml package.json pnpm-lock.yaml,51,26
+ohmyzsh/ohmyzsh,https://github.com/ohmyzsh/ohmyzsh/tree/aa66aabd6b64e90c66d9e177bcd0d8e01c0201a5,tools,.editorconfig CONTRIBUTING.md SECURITY.md,0,6
+usememos/memos,https://github.com/usememos/memos/tree/1e57c502eb54ccda68df6999ad7fc4f137c4cb31,docs scripts server web,SECURITY.md go.mod,1,8
+deepseek-ai/deepseek-harness,https://github.com/deepseek-ai/deepseek-harness/tree/a27af8b2726eccfcbdbffc1c79b5100248bb81bc,apps docs packages scripts,.editorconfig CONTRIBUTING.md Makefile package.json pnpm-lock.yaml,74,47
+xtekky/gpt4free,https://github.com/xtekky/gpt4free/tree/24e0d62e0c4fca0b0d300ec5a1c9f0f66f1286c8,docker docs tools,CONTRIBUTING.md SECURITY.md docker-compose.yml pyproject.toml requirements.txt,26,11
+CesiumGS/cesium,https://github.com/CesiumGS/cesium/tree/27d026f47c8bc4460997d586f0ae28fae9da301a,packages scripts,.editorconfig CONTRIBUTING.md package.json,0,7
+cathrynlavery/diagram-design,https://github.com/cathrynlavery/diagram-design/tree/987b52658a9dd4f1677a9fdd44c26c41d259bda4,assets docs scripts,CONTRIBUTING.md SECURITY.md,6,5
+TheAlgorithms/Java,https://github.com/TheAlgorithms/Java/tree/b10048d32bc47571ad0b5231e71b2d245d90900b,src,CONTRIBUTING.md,0,8
+DietrichGebert/ponytail,https://github.com/DietrichGebert/ponytail/tree/c01848810e995f356b91dfcf5d1d24fa8c5dda67,assets docs examples scripts tests,package.json,2,2
+imputnet/cobalt,https://github.com/imputnet/cobalt/tree/a636575b09de1fc55d9b8cd98cac88f5f2f16b42,docs packages web,CONTRIBUTING.md Dockerfile package.json pnpm-lock.yaml,6,7
+khoj-ai/khoj,https://github.com/khoj-ai/khoj/tree/df727c9994dabfe12139b5bbcb55bf05280306e9,scripts src tests,CONTRIBUTING.md Dockerfile docker-compose.yml pyproject.toml,0,14
+pathwaycom/serviette,https://github.com/pathwaycom/serviette/tree/53c6382ba8587b232cd9f3be5f316141b136b700,docs tests,CONTRIBUTING.md pyproject.toml,3,1
+ether/etherpad,https://github.com/ether/etherpad/tree/bb92c5a6565e3a7bd1661df26ca27dca3ab2b00b,doc docs src,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json pnpm-lock.yaml,2,25
+AgriciDaniel/claude-obsidian,https://github.com/AgriciDaniel/claude-obsidian/tree/fa71569952a20445cf2b46a35812e593fe7da8f8,assets docs examples scripts tests,CONTRIBUTING.md Makefile SECURITY.md,13,2
+firecrawl/firecrawl,https://github.com/firecrawl/firecrawl/tree/dc89231329ee47833ef13ef96e6f4bf87066a900,apps examples,CONTRIBUTING.md docker-compose.yaml,0,37
+HKUDS/nanobot,https://github.com/HKUDS/nanobot/tree/b641a9e5d439cb49910bd9634c5873d62b7ca89c,deploy docs packages scripts tests,Dockerfile SECURITY.md docker-compose.yml pyproject.toml,26,8
+keplergl/kepler.gl,https://github.com/keplergl/kepler.gl/tree/5667cb5fafe8d792e5c3cf44add03dde08e6f5da,docker docs examples scripts src test,.editorconfig package.json yarn.lock,9,12
+apache/echarts,https://github.com/apache/echarts/tree/bd490448c3859f90ed204e5894f25f804c643b79,src test,.editorconfig CONTRIBUTING.md package-lock.json package.json,0,6
+react-native-maps/react-native-maps,https://github.com/react-native-maps/react-native-maps/tree/39c6fd177d6c91ea087fcf083fd484f2499b6ea8,docs e2e src,CONTRIBUTING.md SECURITY.md package.json yarn.lock,12,6
+netdata/netdata,https://github.com/netdata/netdata/tree/fd08f74cb81832cafd88b26f0bf6044b8c34282a,docs src tests,Dockerfile,45,38
+harry0703/MoneyPrinterTurbo,https://github.com/harry0703/MoneyPrinterTurbo/tree/932a990aa65378e9929ca6e7ebb8770c01ef170d,docs scripts test,Dockerfile docker-compose.yml pyproject.toml requirements.txt,22,3
+Graphify-Labs/graphify,https://github.com/Graphify-Labs/graphify/tree/1ecd1cd3829bd02332ef0f11e3ea66ded9602560,docs scripts tests tools,CONTRIBUTING.md Dockerfile SECURITY.md pyproject.toml,13,5
+storybookjs/storybook,https://github.com/storybookjs/storybook/tree/7c95a1a3efc921c2ea7fd1ad456aa98030cc373a,docs scripts,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,18,26
+SillyTavern/SillyTavern,https://github.com/SillyTavern/SillyTavern/tree/591f1ebe607ef8939317be695b4c6235b98ae4fc,docker src tests,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md package-lock.json package.json,0,11
+tinode/chat,https://github.com/tinode/chat/tree/2cdc6c0ca8bbbc10668ff378c7999eb772187f92,docker docs server,CONTRIBUTING.md SECURITY.md go.mod,23,0
+iamgio/quarkdown,https://github.com/iamgio/quarkdown/tree/2894f6db105ddd7d0ea541bacbd7843f712576ea,demo docs scripts,.editorconfig CONTRIBUTING.md Dockerfile,148,8
+rtk-ai/rtk,https://github.com/rtk-ai/rtk/tree/71ee8894753c3069f1d7170af8018e20cae2e998,docs examples scripts src tests,CONTRIBUTING.md Cargo.toml SECURITY.md,5,7
+siyuan-note/siyuan,https://github.com/siyuan-note/siyuan/tree/44355b20959fb68dae34639cb940563c0486c399,docs scripts,Dockerfile,41,11
+AstrBotDevs/AstrBot,https://github.com/AstrBotDevs/AstrBot/tree/a7b6d1967b1f8a458325d2fe883b52c7b09b11c5,docs scripts tests,CONTRIBUTING.md Dockerfile Makefile compose.yml pyproject.toml requirements.txt,13,14
+Turfjs/turf,https://github.com/Turfjs/turf/tree/2a848d933366ce1fc3427d989fbbda4eacf53d19,docs examples packages scripts test,package.json pnpm-lock.yaml,6,2
+microg/GmsCore,https://github.com/microg/GmsCore/tree/998388eba3cc2e09deae4a5387c962e3fc6770e4,,,0,2
+grafana/grafana,https://github.com/grafana/grafana/tree/5332f15bae226696ddd1ee871fbde521b9603212,apps docs packages scripts tools,.editorconfig CONTRIBUTING.md Dockerfile Makefile go.mod package.json pnpm-lock.yaml,10,108
+paperclipai/paperclip,https://github.com/paperclipai/paperclip/tree/b010c0e0ca16e95742d28791290fcd44366373fb,doc docker docs packages scripts server tests tools,CONTRIBUTING.md Dockerfile SECURITY.md package.json pnpm-lock.yaml,18,42
+sharkdp/fd,https://github.com/sharkdp/fd/tree/d5e53849ce96ee1dd8a9a8daa50942bc820d7811,doc scripts src tests,CONTRIBUTING.md Cargo.toml Makefile SECURITY.md,0,1
+mermaid-js/mermaid,https://github.com/mermaid-js/mermaid/tree/ef22d26f0e006097633e95145c004f625708b6da,docs e2e packages scripts tools,.editorconfig CONTRIBUTING.md package.json pnpm-lock.yaml,1,25
+immich-app/immich,https://github.com/immich-app/immich/tree/9fb8ce76f51f86d7d84e876dc7628e8fc3f00278,docker docs e2e packages server web,.editorconfig CONTRIBUTING.md package.json pnpm-lock.yaml,16,27
+iOfficeAI/AionUi,https://github.com/iOfficeAI/AionUi/tree/e108b6b56b1a6eb99a00904878d0582f657b2908,docs examples packages scripts tests,CONTRIBUTING.md Dockerfile Makefile package.json,7,13
+bigbluebutton/bigbluebutton,https://github.com/bigbluebutton/bigbluebutton/tree/58db7de36196fe4bdd0438a4f10f05198567b67e,docs scripts,SECURITY.md,17,25
+ayghri/i-have-adhd,https://github.com/ayghri/i-have-adhd/tree/658a9d0ff51e087300d864d8fa3569426337f997,scripts tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,6
+logseq/logseq,https://github.com/logseq/logseq/tree/afc15c674e3b2f52ccd53c3014f44159f0d35a16,assets docs scripts src,.editorconfig CONTRIBUTING.md Dockerfile package.json pnpm-lock.yaml,19,24
+ollama/ollama,https://github.com/ollama/ollama/tree/6f1fe30200629b1fe58bd3307e698ba2cfef65da,docs integration scripts server tools,CONTRIBUTING.md Dockerfile SECURITY.md go.mod,36,10
+chatboxai/chatbox,https://github.com/chatboxai/chatbox/tree/1786dacffc7b6fee002c8616e4f293bebecfb5f2,assets doc docs packages scripts src test,package.json pnpm-lock.yaml,15,0
+domlysz/BlenderGIS,https://github.com/domlysz/BlenderGIS/tree/2add45ffec547f419cc77563a7fe976fd6c8f0c4,,,0,0
+algorithm-visualizer/algorithm-visualizer,https://github.com/algorithm-visualizer/algorithm-visualizer/tree/18de2edf6b629e843ee4bcedfa2208d22b253f0f,src,CONTRIBUTING.md package-lock.json package.json,0,0
+visgl/deck.gl,https://github.com/visgl/deck.gl/tree/f7714a6c761561c4b17ac94d5f3aeb7477b65bc2,docs examples scripts test,CONTRIBUTING.md package.json yarn.lock,10,4
+apache/superset,https://github.com/apache/superset/tree/d23280a318cd57e7864416fcde36dd7cd26eb560,docker docs examples scripts tests,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yml pyproject.toml,44,55
+searxng/searxng,https://github.com/searxng/searxng/tree/34c191342322802232b0769e07c3bf5c48e22a93,docs tests,.editorconfig Makefile SECURITY.md go.mod package.json requirements.txt,11,7
+OpenHands/OpenHands,https://github.com/OpenHands/OpenHands/tree/0451ea0a9d616bdd23297fc439e4b4eed999dc8a,docker docs examples scripts src tests tools,package-lock.json package.json,12,27
+nextcloud/server,https://github.com/nextcloud/server/tree/2ef9ffcc88d8775c0bac42de667c9aa320a8e486,apps tests,.editorconfig Makefile SECURITY.md package-lock.json package.json,0,54
+zulip/zulip,https://github.com/zulip/zulip/tree/e23236c399c4e521c7db27f5ae588aa210159014,docs scripts tools web,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml pyproject.toml,24,12
+websockets/ws,https://github.com/websockets/ws/tree/ff3bee8bb9936237d0f0de517c8a8ef9c9f8a2af,doc examples test,SECURITY.md package.json,0,1
+codexu/note-gen,https://github.com/codexu/note-gen/tree/f91758b8c3ab3469edf410695030aa0de6695bca,scripts src,package.json pnpm-lock.yaml,0,3
+files-community/Files,https://github.com/files-community/Files/tree/f2b94b0472dbe0184a3d59a20558b3d79c02c0cd,src tests,.editorconfig,0,6
+lfnovo/open-notebook,https://github.com/lfnovo/open-notebook/tree/c6e5d265ddec1db2958460f6abc0d39758615f8f,docs examples scripts tests,CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yml pyproject.toml,12,4
+stablyai/orca,https://github.com/stablyai/orca/tree/8669913b1f50c9a9df2e2f8efdf1154be6add39b,docs src tests,package.json pnpm-lock.yaml,15,65
+farion1231/cc-switch,https://github.com/farion1231/cc-switch/tree/f346916d5e974e1554d927e229612dcd8512d9f1,assets docs scripts src tests,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,18,7
+tidwall/tile38,https://github.com/tidwall/tile38/tree/66fa78a5fb77cec5451d30e0a41c79f0d2bda659,scripts tests,CONTRIBUTING.md Dockerfile Makefile go.mod,0,1
+originalankur/maptoposter,https://github.com/originalankur/maptoposter/tree/6d03069f34558494ccc7fc2a7de87df7a7543fd5,test,pyproject.toml requirements.txt,0,2
+CherryHQ/cherry-studio,https://github.com/CherryHQ/cherry-studio/tree/fe412ba496880d6cff3ea4d76f267b6278491e45,docs packages scripts src tests,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,5,27
+jaywcjlove/linux-command,https://github.com/jaywcjlove/linux-command/tree/ea38e1cef6b1139774a22ebe6e37f684c7b77592,assets scripts,CONTRIBUTING.md Dockerfile package.json,0,1
+puppeteer/puppeteer,https://github.com/puppeteer/puppeteer/tree/4cfaace93cd37e45aab68421e0c6773828fe196d,docker docs examples packages test tools,.editorconfig SECURITY.md package-lock.json package.json,10,14
+meta/docusaurus,https://github.com/meta/docusaurus/tree/a6c9d9316f02af063c25d68faa5e2ef0789d12ba,examples packages test,.editorconfig CONTRIBUTING.md package.json pnpm-lock.yaml,0,19
+dream-num/univer,https://github.com/dream-num/univer/tree/895875c18b1e870e944ed3e4f52ba313bdd7f60d,docs examples packages scripts tests,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,8,8
+LiLittleCat/awesome-free-chatgpt,https://github.com/LiLittleCat/awesome-free-chatgpt/tree/7b716a693f95e2b1c6707195c35029a2478b9818,,,0,0
+google/filament,https://github.com/google/filament/tree/e617d5e7de692885c60b940c521f4a9c4eb25e39,assets docs test tools web,.editorconfig CONTRIBUTING.md SECURITY.md,36,16
+jitsi/docker-jitsi-meet,https://github.com/jitsi/docker-jitsi-meet/tree/d6f8f667357176aa670c9856c180bac948e09f5a,examples web,Makefile docker-compose.yml,0,4
+silverbulletmd/silverbullet,https://github.com/silverbulletmd/silverbullet/tree/005e079cd98f218f3c32fad41ce4f58a2d1668c5,docs e2e scripts server,.editorconfig CONTRIBUTING.md Cargo.toml Dockerfile Makefile SECURITY.md package-lock.json package.json,22,5
+sxyazi/yazi,https://github.com/sxyazi/yazi/tree/e6de69750c878d626c079f191f30904db95efff2,assets scripts,CONTRIBUTING.md Cargo.toml,0,10
+The-Vibe-Company/quivr,https://github.com/The-Vibe-Company/quivr/tree/f3db6062445656c6353f635a9c1cdcd620dc6693,deploy docs scripts tests tools,Makefile SECURITY.md go.mod,18,9
+databendlabs/databend,https://github.com/databendlabs/databend/tree/f82311461a1ae540c1b23db0781d59fe26caa8f3,docker docs scripts src tests,.editorconfig Cargo.toml Makefile SECURITY.md,1,21
+AykutSarac/jsoncrack.com,https://github.com/AykutSarac/jsoncrack.com/tree/bf642ceb1a49fdf87a800c1c86c181b61f1d6499,apps packages,CONTRIBUTING.md package.json pnpm-lock.yaml,0,2
+marceloprates/prettymaps,https://github.com/marceloprates/prettymaps/tree/02f85870ced807b7d24ce1764764ff877f9edffd,docs tests,requirements.txt,6,3
+qdrant/qdrant,https://github.com/qdrant/qdrant/tree/59dc45d1027ff33546093a6448b28a53d719544b,docs src tests tools,Cargo.toml Dockerfile,10,18
+louislam/uptime-kuma,https://github.com/louislam/uptime-kuma/tree/45eaf9d33836029ea6376b68468a2e744824db23,docker server src test,.editorconfig CONTRIBUTING.md SECURITY.md compose.yaml package-lock.json package.json,0,22
+simplex-chat/simplex-chat,https://github.com/simplex-chat/simplex-chat/tree/9ca39dfd00ea7349f51ef636d8a9bf435fec9f02,apps assets docs packages scripts src tests,Dockerfile,44,14
+allinurl/goaccess,https://github.com/allinurl/goaccess/tree/6bfb3e12dd8bd03b052d394bb2f84bda6a5692d8,src,Dockerfile SECURITY.md,0,4
+ShareX/ShareX,https://github.com/ShareX/ShareX/tree/f37106affc5753ffee424b78fdd45c4a698e9bd4,docs,.editorconfig,7,6
+huggingface/transformers,https://github.com/huggingface/transformers/tree/34e382a53d222eea062a2612031de701bd61c366,docker docs examples scripts src tests,CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,3,63
+agentscope-ai/QwenPaw,https://github.com/agentscope-ai/QwenPaw/tree/6528d6f3dd961c2e4090871b9ae4bfb514c8087d,deploy e2e packages scripts src tests,CONTRIBUTING.md Makefile SECURITY.md docker-compose.yml pyproject.toml,0,46
+opengeos/GeoLibre,https://github.com/opengeos/GeoLibre/tree/12ac9329fd96c5ba2e957c4acac1b5f4172c5870,apps docker docs e2e packages scripts tests,CONTRIBUTING.md Dockerfile docker-compose.yml package-lock.json package.json,50,29
+getredash/redash,https://github.com/getredash/redash/tree/9c5f14bc6e26cef3501cda26c6b21095d16ab72d,docs scripts tests,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md compose.yaml package.json pnpm-lock.yaml pyproject.toml,6,6
+openlayers/openlayers,https://github.com/openlayers/openlayers/tree/0dabe71ab5ae5c135b4f3f6df7e8e74311087796,examples src test,CONTRIBUTING.md package-lock.json package.json,0,7
+pixijs/pixijs,https://github.com/pixijs/pixijs/tree/faa85b9db4656c4cfcca7ad21a2d0049b18ff85b,examples scripts src tests,.editorconfig package-lock.json package.json,0,10
+ToolJet/ToolJet,https://github.com/ToolJet/ToolJet/tree/e334554e60f2c1ef25b4f5b91facd29ce1174c73,deploy docker docs packages scripts server tools,.editorconfig CONTRIBUTING.md SECURITY.md docker-compose.yaml package-lock.json package.json,21,38
+TheAlgorithms/C-Plus-Plus,https://github.com/TheAlgorithms/C-Plus-Plus/tree/d60c9974d30efb0cfad0175487227e03be8c403e,doc scripts,CONTRIBUTING.md,0,6
+charlax/professional-programming,https://github.com/charlax/professional-programming/tree/b1813b88f595f9a29031f46b3ddd31e3f0c34e1f,,CONTRIBUTING.md,0,0
+unslothai/unsloth,https://github.com/unslothai/unsloth/tree/75dd1c88f1f370d22131642abde5b3f63437f446,docker scripts tests,pyproject.toml,0,81
+wekan/wekan,https://github.com/wekan/wekan/tree/d6ade991c897fb21b5bd8c85e2ffca12124f60eb,docs packages scripts server tests tools,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json,2,25
+suitenumerique/meet,https://github.com/suitenumerique/meet/tree/b8e651fdc61fe6f48542e8da63877815a99d66c2,deploy docker docs src,CONTRIBUTING.md Dockerfile Makefile SECURITY.md compose.yml,15,18
+eugeniughelbur/obsidian-second-brain,https://github.com/eugeniughelbur/obsidian-second-brain/tree/98b2f8a7272cb4732c4058fb9020205431631381,docs examples scripts tests,CONTRIBUTING.md SECURITY.md pyproject.toml,6,2
+CorentinTh/it-tools,https://github.com/CorentinTh/it-tools/tree/d505845f918e946ec300af7b36efc107e2f66e9e,scripts src,Dockerfile package.json pnpm-lock.yaml,0,4
+langchain-ai/langchain,https://github.com/langchain-ai/langchain/tree/fa7da1c8db821b751c5a32814e9e89b2cba6ec54,,.editorconfig,0,26
+Snailclimb/JavaGuide,https://github.com/Snailclimb/JavaGuide/tree/bd6e40051cc8d6213a579db0c31f17ddaed75d3e,docs scripts,package.json pnpm-lock.yaml,26,2
+chatchat-space/Langchain-Chatchat,https://github.com/chatchat-space/Langchain-Chatchat/tree/49165d6af4438aa7e8a1f71ce276db55f4405151,docker docs tools,pyproject.toml,3,7
+graphhopper/graphhopper,https://github.com/graphhopper/graphhopper/tree/772ddedf264eea2f11d046e94c88236af807ee1c,docs tools web,.editorconfig CONTRIBUTING.md,5,5
+chartdb/chartdb,https://github.com/chartdb/chartdb/tree/ee95448d154cfdcf65264c45745f440c0480ef84,src,CONTRIBUTING.md Dockerfile package-lock.json package.json,0,4
+streamlit/streamlit,https://github.com/streamlit/streamlit/tree/6aba6673c8025ff661f04ed451e38119345bee13,scripts,.editorconfig CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,0,49
+freestylefly/awesome-gpt-image-2,https://github.com/freestylefly/awesome-gpt-image-2/tree/1622bb6547f7044acfcc7391af548e72d1b47029,docs scripts src tests,package-lock.json package.json,8,2
+TheAlgorithms/JavaScript,https://github.com/TheAlgorithms/JavaScript/tree/5c39e87a9a31f279c60f830ad74a845e4788a517,,CONTRIBUTING.md package-lock.json package.json,0,3
+hoppscotch/hoppscotch,https://github.com/hoppscotch/hoppscotch/tree/f690151d3f262c97305f87ddf141c6c39699b21e,packages,.editorconfig CONTRIBUTING.md SECURITY.md docker-compose.yml package.json pnpm-lock.yaml,0,4
+chubin/cheat.sh,https://github.com/chubin/cheat.sh/tree/daaf777ab6d56b9ab94bd5ad3111dcb0255cc46d,doc tests,CONTRIBUTING.md Dockerfile docker-compose.yml requirements.txt,0,2
+openimsdk/open-im-server,https://github.com/openimsdk/open-im-server/tree/ca253195571bb23a103848633e6b25aaae2432a8,assets docs scripts test tools,CONTRIBUTING.md Dockerfile docker-compose.yml go.mod,7,18
+pipecat-ai/pipecat,https://github.com/pipecat-ai/pipecat/tree/7d96b511273d93a84ba1a1c762a89ea3a70477e1,docs examples scripts src tests,CONTRIBUTING.md SECURITY.md pyproject.toml,2,12
+fmeringdal/nettu-meet,https://github.com/fmeringdal/nettu-meet/tree/e401decf0aefe069c1f72a6a41ec4cedf282f53f,docs server,,2,2
+breferrari/obsidian-mind,https://github.com/breferrari/obsidian-mind/tree/efafcc1ea68370fcf864009ed9376b00e9fa2503,,CONTRIBUTING.md,0,5
+streetwriters/notesnook,https://github.com/streetwriters/notesnook/tree/1d4d9accaefbce11c795f6fe842a1fb584313e1c,apps docs packages scripts,CONTRIBUTING.md package-lock.json package.json,1,26
+garrytan/gstack,https://github.com/garrytan/gstack/tree/02281892935757bbb16d7a8b1ab6a279b01f538d,docs scripts test,CONTRIBUTING.md SECURITY.md package.json,93,32
+Panniantong/Agent-Reach,https://github.com/Panniantong/Agent-Reach/tree/6b0b283ef90c6078ba1e49d84bfd8b1b24b05722,docs scripts tests,CONTRIBUTING.md SECURITY.md pyproject.toml,13,2
+agentscope-ai/agentscope,https://github.com/agentscope-ai/agentscope/tree/a6a0774a77212a7d23a4fda3617d62e828567ad3,assets docs examples scripts src tests,CONTRIBUTING.md pyproject.toml,4,14
+Freika/dawarich,https://github.com/Freika/dawarich/tree/a7dff1d01f1539793113279d5f1328858365d2e9,docker docs,CONTRIBUTING.md package-lock.json package.json,2,9
+gradio-app/gradio,https://github.com/gradio-app/gradio/tree/9482133f6e64dfa87af9af30e16c01a877c60395,demo scripts test,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml pyproject.toml requirements.txt,0,26
+simstudioai/sim,https://github.com/simstudioai/sim/tree/856f949a34188e5dbad4f056e957957859ade084,apps docker packages scripts,package.json,0,21
+assafelovic/gpt-researcher,https://github.com/assafelovic/gpt-researcher/tree/4ba90d3d7280a5696f562b0bb24da476171c432f,docs tests,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml pyproject.toml requirements.txt,13,5
+freeCodeCamp/devdocs,https://github.com/freeCodeCamp/devdocs/tree/01e62daa6dbfec7e28d34144ee5d56c0995f971e,assets docs test,.editorconfig Dockerfile package-lock.json package.json,5,4
+linkwarden/linkwarden,https://github.com/linkwarden/linkwarden/tree/3bfe4e55aeacdfdc07f1c1a39ec441d7f86c6493,apps assets packages,Dockerfile docker-compose.yml package.json yarn.lock,0,12
+coollabsio/coolify,https://github.com/coollabsio/coolify/tree/a7ead9e8823916e37f6ce50026f31aade6751202,docker docs e2e scripts tests,.editorconfig CONTRIBUTING.md SECURITY.md docker-compose.yml package-lock.json package.json,4,14
+hubotio/hubot,https://github.com/hubotio/hubot/tree/7014f3e134f0cd4e54820a2eeadaec2a99931282,docs examples src test,.editorconfig CONTRIBUTING.md package-lock.json package.json,12,5
+jeremyckahn/chitchatter,https://github.com/jeremyckahn/chitchatter/tree/a466014cb1fdd9100221709d23718c055d3ddc62,e2e scripts src,package-lock.json package.json,0,4
+basicmachines-co/basic-memory,https://github.com/basicmachines-co/basic-memory/tree/c5cfec621634eaa0294b232d3a06f2c93f4ade0e,docs scripts src tests,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml pyproject.toml,42,11
+Wox-launcher/Wox,https://github.com/Wox-launcher/Wox/tree/c8c5e760fe0d655a603d237f413eeb56f1935ffa,assets scripts,.editorconfig Makefile SECURITY.md,0,12
+Leonxlnx/taste-skill,https://github.com/Leonxlnx/taste-skill/tree/033b4aa63209158a6a8dd90c8a20bc2e782efbca,assets examples tests tools,CONTRIBUTING.md SECURITY.md,0,1
+78/xiaozhi-esp32,https://github.com/78/xiaozhi-esp32/tree/b6e44101f14df1fbe386b6236bfab41ae0dd59b1,docker docs scripts,CONTRIBUTING.md,28,3
+uber/h3,https://github.com/uber/h3/tree/41ee4ef6497b65bc670002cfd3b2fafdf3427a16,examples scripts src tests,CONTRIBUTING.md,0,10
+motion-canvas/motion-canvas,https://github.com/motion-canvas/motion-canvas/tree/7b91435c301d530351dcf5ebb91dd139c002e405,packages,CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,3
+eugeneyan/applied-ml,https://github.com/eugeneyan/applied-ml/tree/d58606b6ec039e9cc242f43fd64d16af71cd1297,,CONTRIBUTING.md,0,0
+herdrdev/herdr,https://github.com/herdrdev/herdr/tree/fc0f99a5c54e40e60270c4f91c20ebaef03bb924,assets docs scripts src tests,CONTRIBUTING.md Cargo.toml,3,11
+LemmyNet/lemmy,https://github.com/LemmyNet/lemmy/tree/367901fb922ecde0a38dfafa8b8e3655feed2506,docker scripts,Cargo.toml,0,0
+zephyrproject-rtos/zephyr,https://github.com/zephyrproject-rtos/zephyr/tree/475e36234317f55d8366e2942d2480e5bebf1ac1,doc scripts tests,.editorconfig,0,48
+OpenVidu/openvidu,https://github.com/OpenVidu/openvidu/tree/3665d8fbcdd0cf0683974d1702dcee83fbcf9e4c,docs,CONTRIBUTING.md,1,7
+inkeep/openknowledge,https://github.com/inkeep/openknowledge/tree/f4d2c3fead4fa72a65f61bf52ac1211a3736d14e,assets docs packages scripts,CONTRIBUTING.md package.json pnpm-lock.yaml,19,15
+lissy93/dashy,https://github.com/lissy93/dashy/tree/78c9112f0f0330be662cd46a6650e0f19615497c,docs services src tests,.editorconfig Dockerfile docker-compose.yml package.json yarn.lock,29,9
+vnotex/vnote,https://github.com/vnotex/vnote/tree/ae3472fa6c6170087e01f9ff6fef647327cf9092,docs scripts src tests tools,SECURITY.md,13,5
+browser-use/browser-use,https://github.com/browser-use/browser-use/tree/fb2d8d0d31b2ad1203c291c9f304a53e833d360f,docker examples scripts tests,Dockerfile pyproject.toml,0,8
+qax-os/excelize,https://github.com/qax-os/excelize/tree/1449cf6548318e30cb4f1ae280ab5bd1332cbc80,test,go.mod,0,2
+microsoft/Data-Science-For-Beginners,https://github.com/microsoft/Data-Science-For-Beginners/tree/644fce30889ced7576f678a36f5ccb9e5fe6aa50,docs examples scripts,CONTRIBUTING.md SECURITY.md package-lock.json package.json requirements.txt,1,3
+typesense/typesense,https://github.com/typesense/typesense/tree/107fca9068542f5abc12c524b359c4a9d7389b1a,assets docker src test tests,CONTRIBUTING.md SECURITY.md,0,2
+sickn33/agentic-awesome-skills,https://github.com/sickn33/agentic-awesome-skills/tree/fced7db7fca4d15db79a93c61728ee41aa1bccb7,apps assets docs scripts tools,CONTRIBUTING.md SECURITY.md package-lock.json package.json,34,17
+docsifyjs/docsify,https://github.com/docsifyjs/docsify/tree/981d3a0b08bc1b03bbebaf547c14df54f9d3164f,docs src test,.editorconfig CONTRIBUTING.md Dockerfile package-lock.json package.json,28,3
+go-gitea/gitea,https://github.com/go-gitea/gitea/tree/705080b923543dd9c48f25fb95404f2d70524e76,assets docker docs services tests tools,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md go.mod package.json pnpm-lock.yaml pyproject.toml,10,18
+FaridSafi/react-native-gifted-chat,https://github.com/FaridSafi/react-native-gifted-chat/tree/4aaa649cd45a20a1c11245a5a20dc2c078bef4fa,docs src tests,package.json yarn.lock,1,2
+liketrek/TREK,https://github.com/liketrek/TREK/tree/3b5ff5b8261f376fbd7ac2bf0e0c8b3c1217338b,docs scripts server,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json,10,15
+security-union/videocall-rs,https://github.com/security-union/videocall-rs/tree/336ebf024f72c323888f28cd5e00ab769f83191d,apps docs e2e scripts,CONTRIBUTING.md Cargo.toml Makefile SECURITY.md,15,32
+freeplane/freeplane,https://github.com/freeplane/freeplane/tree/b5a63f3023b655bdad9a7eabef6abbe4017488ad,,,0,4
+gelenmedya/rustyfiles,https://github.com/gelenmedya/rustyfiles/tree/44cfca8ea15083b79479b060b091961d787ff24c,docs scripts tools,CONTRIBUTING.md Cargo.toml SECURITY.md,12,8
+Laverna/laverna,https://github.com/Laverna/laverna/tree/9e2caf95d69ab77fad24f7128f171621bb340445,test,.editorconfig package.json,0,0
+heygen-com/hyperframes,https://github.com/heygen-com/hyperframes/tree/9dffd39ebec373fdae072a4d35d2d2e0f387ead7,assets docs examples packages scripts,.editorconfig CONTRIBUTING.md SECURITY.md package.json,43,33
+yamadashy/repomix,https://github.com/yamadashy/repomix/tree/92d065c8fee95024521c5c5763b94586a42f3bc3,scripts src tests,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md package-lock.json package.json,0,23
+gboeing/osmnx,https://github.com/gboeing/osmnx/tree/45979f6fbab5c694b65a8d3bbffbd5978c2dc9aa,docs tests,CONTRIBUTING.md pyproject.toml,5,7
+airbnb/visx,https://github.com/airbnb/visx/tree/485c0359664ee8e612992defb16e1f035ed40b23,assets packages scripts,CONTRIBUTING.md package.json yarn.lock,0,2
+GoogleMapReact/google-map-react,https://github.com/GoogleMapReact/google-map-react/tree/ba0ef4df4351c511e3dce67d0214f4c5270dcf52,src,package.json yarn.lock,0,1
+academic/awesome-datascience,https://github.com/academic/awesome-datascience/tree/b5aa62b5a8d6891a430ba6db7253240d9b74e949,assets,CONTRIBUTING.md,0,2
+keon/algorithms,https://github.com/keon/algorithms/tree/bd1d152f9ec7331c69be662831610b003b10fc7a,docs tests,CONTRIBUTING.md pyproject.toml,1,2
+DeusData/codebase-memory-mcp,https://github.com/DeusData/codebase-memory-mcp/tree/59ae66b1d01db72c79cf8c28ccc3f8056aa6a1c5,docs scripts src tests tools,CONTRIBUTING.md SECURITY.md,17,26
+requarks/wiki,https://github.com/requarks/wiki/tree/34cd100b12f7795b8fffe51b43321edd7364174d,,.editorconfig,0,2
+plait-board/drawnix,https://github.com/plait-board/drawnix/tree/b138ff867943ddff6c4c79560e10ab6ee3b5600e,apps packages scripts,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md package-lock.json package.json,0,2
+appwrite/appwrite,https://github.com/appwrite/appwrite/tree/6716a2faa721734237292ee1b31cee37bd3c1ad0,apps docker docs packages src tests,CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json,6,28
+apache/doris,https://github.com/apache/doris/tree/4078337c293e3b596016f338bca3de4f338f8979,docker docs tools,.editorconfig CONTRIBUTING.md SECURITY.md,29,29
+jitsi/jitsi-meet-electron,https://github.com/jitsi/jitsi-meet-electron/tree/9976b8dd2bcb49aa0e77aad082a91d6943751920,,SECURITY.md package-lock.json package.json,0,3
+AlexAnys/awesome-openclaw-usecases-zh,https://github.com/AlexAnys/awesome-openclaw-usecases-zh/tree/bf9a8beb7211669a6b92f93b20c10d9eccfae845,,CONTRIBUTING.md,0,0
+super-productivity/super-productivity,https://github.com/super-productivity/super-productivity/tree/4d24e8ef599421717a243daf064868a86f2f6995,docs e2e packages scripts src tools,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yaml package-lock.json package.json,33,44
+xwmx/nb,https://github.com/xwmx/nb/tree/62b95673a22d29bf2acbacffc114a675d187ca57,docs test,Makefile package-lock.json package.json,17,2
+thedotmack/claude-mem,https://github.com/thedotmack/claude-mem/tree/e0af0bc03beaad9caff43e99c33436a1cb299b6a,docker docs examples packages scripts services src tests,docker-compose.yml package.json,33,15
+JuliusBrussee/caveman,https://github.com/JuliusBrussee/caveman/tree/95227c7c981aa64e97c2398cb3d704e2612fe4b7,deploy docs packages scripts src tests,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md go.mod package.json pnpm-lock.yaml,12,17
+D4Vinci/Scrapling,https://github.com/D4Vinci/Scrapling/tree/5ada7ab81b4e82423b78b95f71a716182730f8b8,docs tests,CONTRIBUTING.md Dockerfile pyproject.toml,30,5
+python-telegram-bot/python-telegram-bot,https://github.com/python-telegram-bot/python-telegram-bot/tree/63886b6b171318d81a0f44d8dcba833eee4e4772,docs examples src tests,pyproject.toml,5,14
+sshuair/awesome-gis,https://github.com/sshuair/awesome-gis/tree/0f21c1f6aa9fcefb044456827e9eb8363135f392,,,0,0
+bokeh/bokeh,https://github.com/bokeh/bokeh/tree/6d4609ea210eb714d46195a4b3164810cad0a3b4,docs examples src tests tools,pyproject.toml,5,10
+reflex-dev/reflex,https://github.com/reflex-dev/reflex/tree/f9f73e2ecd041cd4c60725f2ff2692f5db328809,docs examples packages scripts tests,CONTRIBUTING.md SECURITY.md pyproject.toml,29,22
+HBAI-Ltd/Toonflow-app,https://github.com/HBAI-Ltd/Toonflow-app/tree/51faf98863adbcdfce8058bd8cf01cc772f4f53f,apps deploy docs packages scripts,CONTRIBUTING.md Dockerfile compose.yaml package.json,4,3
+usebruno/bruno,https://github.com/usebruno/bruno/tree/ef70954fb70787a4a6dac612f933d1a6864fd283,assets docs e2e packages scripts,package-lock.json package.json,4,7
+GitbookIO/gitbook,https://github.com/GitbookIO/gitbook/tree/9a6108a53958772c40c395ba5b5f0fd0dd63bd8a,assets packages scripts,.editorconfig package.json,0,7
+Unleash/unleash,https://github.com/Unleash/unleash/tree/74cacb59eede6eb3ee428df1558415fb081ab6ae,docker scripts src,.editorconfig Dockerfile docker-compose.yml package.json pnpm-lock.yaml,0,22
+livekit/agents,https://github.com/livekit/agents/tree/a1e3c415fa81fb5f2dee61e68ea5eca2fa58fe61,examples scripts tests,CONTRIBUTING.md pyproject.toml,0,14
+jech/galene,https://github.com/jech/galene/tree/586e9d522d04e0ef7261266751e345317ba47c65,,go.mod,0,0
+GitJournal/GitJournal,https://github.com/GitJournal/GitJournal/tree/c8a67e098db06335762f822d7733c330f4bd0d6b,assets docs packages scripts test web,CONTRIBUTING.md Makefile,6,4
+plotly/dash,https://github.com/plotly/dash/tree/c9219b6d974ce070eddf738cab3c347a68dabd3b,tests,.editorconfig CONTRIBUTING.md package-lock.json package.json,0,10
+glushchenko/fsnotes,https://github.com/glushchenko/fsnotes/tree/9ac1c03266d1db3c6565273dd0437b014b2f4be3,,,0,0
+TauricResearch/TradingAgents,https://github.com/TauricResearch/TradingAgents/tree/d25ed9596a620534371509bad36966af32d732e0,assets docs scripts src,CONTRIBUTING.md SECURITY.md package-lock.json package.json,4,4
+ruvnet/RuView,https://github.com/ruvnet/RuView/tree/b7742c9e9a97eb34e34b38d21d6080c76a996e49,assets docker docs examples scripts tests tools,Makefile pyproject.toml requirements.txt,39,39
+Cinnamon/kotaemon,https://github.com/Cinnamon/kotaemon/tree/9ad3e4e49aa35b8acddd235918a5d9753c1cfdf9,docs scripts,CONTRIBUTING.md Dockerfile pyproject.toml,12,5
+sacridini/Awesome-Geospatial,https://github.com/sacridini/Awesome-Geospatial/tree/1d5238410f9d67e1959f01608bd183fb13c2ad82,,CONTRIBUTING.md,0,1
+plotly/plotly.py,https://github.com/plotly/plotly.py/tree/f367c4ac975d7bb841019d2d77bedaac63a173d4,doc tests,CONTRIBUTING.md SECURITY.md pyproject.toml,0,14
+mark-when/antemeridiem,https://github.com/mark-when/antemeridiem/tree/58857e1f6adc42c4160c6fbc757133c08d0810f0,docs scripts src tests,package-lock.json package.json,2,2
+TheAlgorithms/C,https://github.com/TheAlgorithms/C/tree/e5dad3fa8def3726ec850ca66a7f51521f8ad393,scripts,CONTRIBUTING.md,0,8
+squidfunk/mkdocs-material,https://github.com/squidfunk/mkdocs-material/tree/e75166e5206fb83ee3480c1b8825bebf8b90044c,docs src tools,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md package-lock.json package.json pyproject.toml requirements.txt,20,2
+QuantumNous/new-api,https://github.com/QuantumNous/new-api/tree/06d1b71dee9c73b632ad6082d982b5d2cea1b4ab,assets docs e2e web,Dockerfile docker-compose.yml go.mod,10,7
+owncast/owncast,https://github.com/owncast/owncast/tree/37099f91d53169ef1f70eb5bad40a461445ae651,docs services test tools web,.editorconfig CONTRIBUTING.md Dockerfile Makefile go.mod package-lock.json,5,28
+feathersjs/feathers,https://github.com/feathersjs/feathers/tree/8cf71e0184182449dc8a8e1f31df7c7580ffd6b3,docs packages,SECURITY.md package-lock.json package.json,19,2
+kevinshen56714/SkyOffice,https://github.com/kevinshen56714/SkyOffice/tree/3f66b8bffad889ee9fc2340f9bcad28146299f47,server,package.json yarn.lock,0,0
+Smaug6739/Alexandrie,https://github.com/Smaug6739/Alexandrie/tree/036343c11fc75523705fa4baf665e8b9724695bf,docs,CONTRIBUTING.md Makefile docker-compose.yml,15,5
+wavetermdev/waveterm,https://github.com/wavetermdev/waveterm/tree/2c128dd47baf4cf2a38153da4d2504c3720832bd,assets docs tests,.editorconfig CONTRIBUTING.md SECURITY.md go.mod package-lock.json package.json,14,7
+plainhub/plain-app,https://github.com/plainhub/plain-app/tree/98d5c8c0191fefd386bc861f59db0ef2bab737ac,assets scripts tests,,0,8
+punkpeye/awesome-mcp-servers,https://github.com/punkpeye/awesome-mcp-servers/tree/27d0c81b97dd7de56024be6db7a698ba8188715a,,CONTRIBUTING.md,0,1
+haotian-liu/LLaVA,https://github.com/haotian-liu/LLaVA/tree/c121f0432da27facab705978f83c4ada465e46fd,docs scripts,.editorconfig pyproject.toml,12,0
+geopandas/geopandas,https://github.com/geopandas/geopandas/tree/1dc7ce1a25ba462a6a1738f59235e16deb14ae8a,doc examples,CONTRIBUTING.md pyproject.toml,0,3
+plotly/plotly.js,https://github.com/plotly/plotly.js/tree/a7d7ccfaeac602dff5180cbeadbb8fd201fbfe29,src test,CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,11
+temporalio/temporal,https://github.com/temporalio/temporal/tree/3d5633b060526deb3c357ed5158a7518b1004c45,docker docs tests tools,CONTRIBUTING.md Makefile go.mod,6,24
+valeriansaliou/sonic,https://github.com/valeriansaliou/sonic/tree/45c3cffb223348d222bdd9ec9e79235d9d791ee2,docs scripts server,.editorconfig CONTRIBUTING.md Cargo.toml Dockerfile,2,4
+ClickHouse/ClickHouse,https://github.com/ClickHouse/ClickHouse/tree/a637482e7a525f7a7db967dcf5a0e71c39433ef8,docker docs packages src tests,.editorconfig CONTRIBUTING.md SECURITY.md pyproject.toml,40,36
+sfyc23/EverydayWechat,https://github.com/sfyc23/EverydayWechat/tree/6b81d03dde92cfef584428bc1e59d2858e94204e,tests,Dockerfile requirements.txt,0,0
+amir20/dozzle,https://github.com/amir20/dozzle/tree/d0b3d74a2f2f00a6cb74c576df5c3dfce86b770d,assets docs e2e examples scripts,.editorconfig Dockerfile SECURITY.md docker-compose.yml go.mod package.json,14,8
+miroslavpejic85/call-me,https://github.com/miroslavpejic85/call-me/tree/7326bd0990c9e0c89b892f4aacc4398c5d890ed4,assets doc integration test,Dockerfile SECURITY.md package-lock.json package.json,0,1
+jarun/nnn,https://github.com/jarun/nnn/tree/2ff4cd880d8533352f1f8db048e7d629c5ce353a,src,Makefile,0,3
+jrnl-org/jrnl,https://github.com/jrnl-org/jrnl/tree/db303fd54d29fa27965eac1460b38404dbf565f3,docs tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json pyproject.toml,14,6
+google-gemini/gemini-cli,https://github.com/google-gemini/gemini-cli/tree/65067659da4db7a7f354379b7aa118b3cf2b749a,docs packages scripts tools,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md package-lock.json package.json,25,47
+cheaper-inference/OmniRoute,https://github.com/cheaper-inference/OmniRoute/tree/45cc3b37c7471448155acb80e257bea2c8fdad94,deploy docker docs examples packages scripts src tests,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yml package-lock.json package.json,27,49
+QwenAudio/CosyVoice,https://github.com/QwenAudio/CosyVoice/tree/06becc8476ae40d1cb9afe8143e7311e650a301c,docker examples tools,requirements.txt,0,2
+apache/calcite,https://github.com/apache/calcite/tree/190f1ef14c2f22218f84f03a0dedbe9ecf9dd414,server src,.editorconfig SECURITY.md,0,7
+Kanaries/pygwalker,https://github.com/Kanaries/pygwalker/tree/077bea631f1609eb261bb6c35ebb82ef2b5b24b5,docs examples packages scripts tests,CONTRIBUTING.md SECURITY.md pyproject.toml,15,2
+marimo-team/marimo,https://github.com/marimo-team/marimo/tree/ac497c139e89cf8eb579cba346959c21897da8f4,docker docs examples packages scripts tests,CONTRIBUTING.md Makefile SECURITY.md package.json pnpm-lock.yaml pyproject.toml,23,34
+cft0808/edict,https://github.com/cft0808/edict/tree/14a207557719c046af0f993a7bff1cc5a5015b33,docker docs examples scripts tests,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml requirements.txt,15,4
+arc53/DocsGPT,https://github.com/arc53/DocsGPT/tree/5a247278277fba23939a033480a74506ae633162,docs scripts tests,.editorconfig CONTRIBUTING.md SECURITY.md pyproject.toml,15,31
+docmost/docmost,https://github.com/docmost/docmost/tree/3144fc332c3aab9b0772a5c9787d1e9f69da10c4,apps packages,Dockerfile docker-compose.yml package.json pnpm-lock.yaml,0,1
+open-pencil/open-pencil,https://github.com/open-pencil/open-pencil/tree/34bcaddedf5c5511bb8d2648c7677cec57bf6812,assets packages src tests tools,CONTRIBUTING.md Cargo.toml SECURITY.md package.json,0,18
+coaidev/coai,https://github.com/coaidev/coai/tree/3048a493eedcfe75de4d59afd5139847ad3195ed,,Dockerfile docker-compose.yaml go.mod,0,5
+RT-Thread/rt-thread,https://github.com/RT-Thread/rt-thread/tree/66f864e92c9e659e401baba28255720b6f513df9,examples src tools,,0,27
+mynaparrot/plugNmeet,https://github.com/mynaparrot/plugNmeet/tree/672ab65afb47380806c367abc1e87138f688b2f2,scripts,go.mod,0,4
+deta/surf,https://github.com/deta/surf/tree/5e36a177faf550a680934c577a94f7e8e9ca3099,docs packages scripts,CONTRIBUTING.md SECURITY.md package.json yarn.lock,8,5
+danielmiessler/LifeOS,https://github.com/danielmiessler/LifeOS/tree/b0f3e2457e94c15e747c1f5bc0167ee46e916c66,,SECURITY.md,0,2
+taniarascia/takenote,https://github.com/taniarascia/takenote/tree/e0eddbb9a21ae4cf4c4c7c183f29cfd666e08331,assets src tests,.editorconfig CONTRIBUTING.md Dockerfile package-lock.json package.json,0,0
+koala73/worldmonitor,https://github.com/koala73/worldmonitor/tree/21ce1548f17328fcb011c3ca4750849ce58978d7,docker docs e2e examples scripts server src tests,CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yml package-lock.json package.json,165,76
+1Panel-dev/MaxKB,https://github.com/1Panel-dev/MaxKB/tree/5460a193f118fc68d496ff165ffad6cf33f00850,apps,.editorconfig CONTRIBUTING.md SECURITY.md pyproject.toml,0,9
+tidwall/buntdb,https://github.com/tidwall/buntdb/tree/417eb7c4c8b654adf2b56784d18c6a80136d445a,,go.mod,0,1
+triggerdotdev/trigger.dev,https://github.com/triggerdotdev/trigger.dev/tree/33ff850594f22d5bb0303c45cc9a5be500c6e039,apps docker docs packages scripts tests,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,109,37
+TheAlgorithms/Go,https://github.com/TheAlgorithms/Go/tree/5ba447ec5ff3d1213de65b92e726ee74c5d5cc19,,CONTRIBUTING.md go.mod,0,5
+mkdocs/mkdocs,https://github.com/mkdocs/mkdocs/tree/2862536793b3c67d9d83c33e0dd6d50a791928f8,docs,.editorconfig CONTRIBUTING.md pyproject.toml,9,4
+wandb/wandb,https://github.com/wandb/wandb/tree/aa78f4713e25d59f5dd25a1753af351fd7b44945,assets docs tests tools,CONTRIBUTING.md SECURITY.md pyproject.toml,3,14
+LibreChat-AI/LibreChat,https://github.com/LibreChat-AI/LibreChat/tree/991b5a5fd23f88feb8afcfec9cd2ff79a30ae7af,docs e2e examples packages scripts,Dockerfile docker-compose.yml package-lock.json package.json,13,51
+keybase/client,https://github.com/keybase/client/tree/5004df86d5404ce62a51b4ebcad56d828842ba63,,.editorconfig docker-compose.yml,0,1
+perspective-dev/perspective,https://github.com/perspective-dev/perspective/tree/5227725056137d27c687f5862b0b09266942b6b4,docs examples packages tools,CONTRIBUTING.md Cargo.toml SECURITY.md package.json pnpm-lock.yaml,15,1
+jashandeep-sohi/webcam-filters,https://github.com/jashandeep-sohi/webcam-filters/tree/82e216d95d8b9cf57d3d979190ba64e6c8d7f5c8,,pyproject.toml,0,4
+agenticnotetaking/arscontexta,https://github.com/agenticnotetaking/arscontexta/tree/2acfd5cc4473c4d06c46be63df748e77e00e2746,scripts,,0,0
+ActivityWatch/activitywatch,https://github.com/ActivityWatch/activitywatch/tree/ce5a34ba4fe859cec2ea827401bc1cca7f98208a,scripts,CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,0,13
+mbrlabs/Lorien,https://github.com/mbrlabs/Lorien/tree/17e32227dfce5477292d9f0a55d6cb07d37a2bb1,docs,,6,1
+career-ops-hq/career-ops,https://github.com/career-ops-hq/career-ops/tree/fd080aefc87afc1de155ed0ea70bc6a47076596b,docs examples scripts tests web,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json,76,34
+coze-dev/coze-studio,https://github.com/coze-dev/coze-studio/tree/fefb05ff27be1da939612fbf9faf5db62583b8ae,docker docs scripts,CONTRIBUTING.md Makefile,7,8
+torchgeo/torchgeo,https://github.com/torchgeo/torchgeo/tree/eca22d8c75f60429e90cde1d35a985a404a5b17d,docs tests,package-lock.json package.json pyproject.toml,8,6
+WebODM/WebODM,https://github.com/WebODM/WebODM/tree/afd4b005b70f2991f3364af52f7fcec70177b795,,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json requirements.txt,0,3
+ast-grep/ast-grep,https://github.com/ast-grep/ast-grep/tree/bdf1dfd54cc952fe3ca0003410627359b24a19ee,,.editorconfig Cargo.toml SECURITY.md pyproject.toml,0,6
+wshobson/agents,https://github.com/wshobson/agents/tree/6bd882757248cbe78282d8625b61fec169bf3045,docs tools,CONTRIBUTING.md Makefile,12,6
+BookStackApp/BookStack,https://github.com/BookStackApp/BookStack/tree/173fd868bc41f676d291984c444b8acca4537c36,tests,docker-compose.yml package-lock.json package.json,0,0
+hackmdio/codimd,https://github.com/hackmdio/codimd/tree/b1188a5648a23d970b9ad58612376e6602431f6f,test,.editorconfig CONTRIBUTING.md package-lock.json package.json,0,3
+gogs/gogs,https://github.com/gogs/gogs/tree/43bf2190ee540967c0564fddfd9ae8168a37d0c1,docker docs scripts web,.editorconfig Dockerfile SECURITY.md go.mod package.json pnpm-lock.yaml,11,7
+cocoindex-io/cocoindex,https://github.com/cocoindex-io/cocoindex/tree/845d72493dcc9117a3952d61b7b8eb75b5cb3bbb,docs examples,CONTRIBUTING.md Cargo.toml pyproject.toml,10,12
+miroslavpejic85/mirotalkc2c,https://github.com/miroslavpejic85/mirotalkc2c/tree/dd8d5034b910af1aeff82f1d7371770fee08d0ff,docs tests,Dockerfile SECURITY.md package-lock.json package.json,3,1
+zmister2016/MrDoc,https://github.com/zmister2016/MrDoc/tree/5e63565cd2b35fc70856d01761a875b31621324d,,Dockerfile SECURITY.md docker-compose.yml requirements.txt,0,0
+wulkano/Kap,https://github.com/wulkano/Kap/tree/c42692fa63ac71ed192e01684beb78a1b864aa88,docs test,.editorconfig package.json yarn.lock,1,0
+infiniflow/ragflow,https://github.com/infiniflow/ragflow/tree/82722ef34a35f18ab7c1aa94b8d0b854de9659ee,docker docs scripts test tools web,Dockerfile go.mod pyproject.toml,10,6
+unclecode/crawl4ai,https://github.com/unclecode/crawl4ai/tree/ae5bf8403c68688cd2893b5890d32d4dda7cfb19,deploy docs scripts tests,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml pyproject.toml requirements.txt,13,5
+RasaHQ/rasa,https://github.com/RasaHQ/rasa/tree/60a3cff9c08183760355b07bd60f5223d8916d6b,docker docs examples scripts tests,CONTRIBUTING.md Dockerfile Makefile pyproject.toml,14,13
+opengeos/segment-geospatial,https://github.com/opengeos/segment-geospatial/tree/bb343c6e3abbac86282dde761633758e5b21fc94,docs scripts tests,.editorconfig Dockerfile pyproject.toml requirements.txt,22,11
+sqshq/sampler,https://github.com/sqshq/sampler/tree/9bc7ba732d31f32a917ad4b5605f00b76ebe0891,,Dockerfile go.mod,0,0
+maplibre/martin,https://github.com/maplibre/martin/tree/17115ef245254f6a0ee17a99676ff6c2c6456b26,demo docs tests,.editorconfig Cargo.toml SECURITY.md docker-compose.yml,4,20
+Flow-Launcher/Flow.Launcher,https://github.com/Flow-Launcher/Flow.Launcher/tree/603d3bfe99fae217e812324ee55d4979e8290afd,,.editorconfig,0,9
+agno-agi/agno,https://github.com/agno-agi/agno/tree/4028a119b2e581e63675b65bf3155d2cf259ec27,scripts,.editorconfig CONTRIBUTING.md,0,8
+BlueMatthew/WechatExporter,https://github.com/BlueMatthew/WechatExporter/tree/278f8077a78b24789b20a63e7e1588b63781bf58,docs tests,,3,0
+nasa/fprime,https://github.com/nasa/fprime/tree/ea3fc9362f008c31cad5bc398034f5c789ef207c,docs,CONTRIBUTING.md SECURITY.md requirements.txt,15,46
+Teamlinker/Teamlinker,https://github.com/Teamlinker/Teamlinker/tree/5484f78fdbb7227f9dc43ce21c9e6b64967fe75e,,package.json pnpm-lock.yaml,0,0
+alyssaxuu/screenity,https://github.com/alyssaxuu/screenity/tree/4f9c08e4bec31bb4ccb99e167784becaa50a0c31,scripts src,package-lock.json package.json,0,0
+standardnotes/app,https://github.com/standardnotes/app/tree/9cd8ddcf6aca08cca504310ad3b3aa144dc93079,packages scripts,.editorconfig SECURITY.md package.json yarn.lock,0,15
+vllm-project/vllm,https://github.com/vllm-project/vllm/tree/418ae1bf0373e4c4046789d7d44216c99763cb85,docker docs examples tests tools,SECURITY.md pyproject.toml,21,23
+elizaOS/eliza,https://github.com/elizaOS/eliza/tree/67b45a8fdd97b3123043c4f10437ffe9a4d9d763,apps packages,CONTRIBUTING.md package.json pnpm-lock.yaml,0,13
+antvis/L7,https://github.com/antvis/L7/tree/d214afb9fabe02eae04dc80cdd802c0e509bfd83,src test,package.json,0,4
+open-wanderer/wanderer,https://github.com/open-wanderer/wanderer/tree/869178221f2c26e2cd1389dded2dd4b337e825ac,docs web,CONTRIBUTING.md Makefile SECURITY.md docker-compose.yml,11,10
+suitenumerique/docs,https://github.com/suitenumerique/docs/tree/aa658a586d39abdade8a773d3ddc9efaa2705afe,deploy docker src,CONTRIBUTING.md Dockerfile Makefile SECURITY.md compose.yml,0,16
+cryptpad/cryptpad,https://github.com/cryptpad/cryptpad/tree/6d98ed65844b7f44f98b5fbc234b1af3db047fee,docs scripts src,.editorconfig Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json,7,2
+reactive-resume/reactive-resume,https://github.com/reactive-resume/reactive-resume/tree/d7c902319476e79859281678d5dfef2f4325ede7,apps docs packages tests,Dockerfile SECURITY.md compose.yml package.json pnpm-lock.yaml,16,6
+intitni/CopilotForXcode,https://github.com/intitni/CopilotForXcode/tree/b59c57aa8c1d777d6c5d7057e9a5fc97ed5b8aab,,,0,1
+QuentinFuxa/WhisperLiveKit,https://github.com/QuentinFuxa/WhisperLiveKit/tree/afdc54add75019ef20e84e2d4685fa360512c62c,docs scripts tests,CONTRIBUTING.md Dockerfile SECURITY.md compose.yml pyproject.toml,14,5
+tinode/tindroid,https://github.com/tinode/tindroid/tree/54046eff8fd7c8dcc8eb25e2fe478fd9e494137e,,,0,0
+rowboatlabs/rowboat,https://github.com/rowboatlabs/rowboat/tree/ad82266e1bcac2aff43e507b7d9b64761ae1eed7,apps assets docs,,5,4
+pbek/QOwnNotes,https://github.com/pbek/QOwnNotes/tree/a597aa8828d67013ee590b140832137ed6d430fc,docs scripts src tests,,6,9
+bytedance/deer-flow,https://github.com/bytedance/deer-flow/tree/260786be602b8f7d18c5d65103ef6109feb74391,deploy docker docs examples scripts tests,CONTRIBUTING.md Makefile SECURITY.md,17,25
+ruvnet/ruflo,https://github.com/ruvnet/ruflo/tree/497369ce8b090225285708bc6aaa2e2f89926465,docs scripts tests,CONTRIBUTING.md Cargo.toml SECURITY.md package-lock.json package.json pnpm-lock.yaml,34,39
+leon-ai/leon,https://github.com/leon-ai/leon/tree/0ead686ba5377615dc4544c06cf33edd4c9ac9fa,apps docs scripts server test tools,.editorconfig package.json pnpm-lock.yaml,2,9
+gee-community/geemap,https://github.com/gee-community/geemap/tree/4538a59e63170b989a9616bebe73008f3fca2313,docs examples tests,.editorconfig Dockerfile package-lock.json package.json pyproject.toml,45,13
+meshery/meshery,https://github.com/meshery/meshery/tree/dcc433d5ec17200d4082d670e2c7d85e1d2e86fe,docs server,CONTRIBUTING.md Makefile SECURITY.md go.mod,23,71
+Avaiga/taipy,https://github.com/Avaiga/taipy/tree/5bcb5749521f9ddcc725c009aca00a88ff724e87,doc tests tools,.editorconfig CONTRIBUTING.md SECURITY.md pyproject.toml,0,18
+EKKOLearnAI/ekko-studio,https://github.com/EKKOLearnAI/ekko-studio/tree/cd89f31b8d74bdfeead496f9ef4c4b4676c2d15c,docs packages scripts tests,Dockerfile docker-compose.yml package-lock.json package.json,38,13
+TanStack/router,https://github.com/TanStack/router/tree/7e9e87caaaa1ca08d257f378a6b7d48dd25ad3ae,docs e2e examples packages scripts,CONTRIBUTING.md package.json pnpm-lock.yaml,3,9
+JCodesMore/ai-website-cloner-template,https://github.com/JCodesMore/ai-website-cloner-template/tree/d0aa509f43e6f73a06ec391f88f8ab4c2a8aa79c,docs scripts src,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json,1,3
+hedgedoc/hedgedoc,https://github.com/hedgedoc/hedgedoc/tree/7b938256239d3da4d26c54364c680c27ee85fe11,docker docs,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,8,9
+sindresorhus/caprine,https://github.com/sindresorhus/caprine/tree/c3cbcf94e0c2f964fc9a709a8192625e57ce5206,packages,.editorconfig package-lock.json package.json,0,2
+Astro-Han/karpathy-llm-wiki,https://github.com/Astro-Han/karpathy-llm-wiki/tree/eafcc77001e496cc43499e4923b663aec722c813,assets examples scripts tests,,0,0
+Achilng/floral-notepaper,https://github.com/Achilng/floral-notepaper/tree/f74c720a59d986b0c83abb9286a07a54e2faae7a,scripts src tests,CONTRIBUTING.md package.json pnpm-lock.yaml,0,7
+rohitg00/ai-engineering-from-scratch,https://github.com/rohitg00/ai-engineering-from-scratch/tree/74b7f8d023c8f9e62df672c8914f53cb51501731,assets docs scripts web,CONTRIBUTING.md package.json requirements.txt,2,14
+stackblitz/bolt.new,https://github.com/stackblitz/bolt.new/tree/eda10b121221b30825a4c16eec5da1fd3eb1eb99,,.editorconfig CONTRIBUTING.md package.json pnpm-lock.yaml,0,2
+opengeos/leafmap,https://github.com/opengeos/leafmap/tree/a7be3dcf2070c1132e5f782942ef1901b1ed21c8,docs examples scripts tests,.editorconfig Dockerfile pyproject.toml requirements.txt,46,14
+antvis/G2,https://github.com/antvis/G2/tree/ddff225a9209d363315db8159d2152bfd42dbb5f,scripts src,.editorconfig CONTRIBUTING.md package.json,0,11
+googlemaps/android-maps-utils,https://github.com/googlemaps/android-maps-utils/tree/7a54c8a5c596de4a6aef4cca8a4c227fee708dc9,demo tools,.editorconfig CONTRIBUTING.md SECURITY.md,0,13
+opensearch-project/OpenSearch,https://github.com/opensearch-project/OpenSearch/tree/91e2816fb5926e7cb1ce90920778b40d72926ea1,docs scripts server test,.editorconfig CONTRIBUTING.md SECURITY.md,1,23
+appsmithorg/appsmith,https://github.com/appsmithorg/appsmith/tree/23b195158c5ff22143174bf8281f4495317577fe,deploy docs scripts,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md,3,50
+sparanoid/chinese-copywriting-guidelines,https://github.com/sparanoid/chinese-copywriting-guidelines/tree/2c2d89c8c7cf8c2b96509e58626e73f6bc223347,,package.json pnpm-lock.yaml,0,1
+Mai-with-u/MaiBot,https://github.com/Mai-with-u/MaiBot/tree/0ca3d70cbae05f45e0b59b87376127e18c23f5ce,docs scripts src tools,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml pyproject.toml requirements.txt,28,23
+centrifugal/centrifugo,https://github.com/centrifugal/centrifugo/tree/153016ff6c27617de8f590a5ff0fbc50c4d120c8,,CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yml go.mod,0,3
+miroslavpejic85/mirotalkwebrtc,https://github.com/miroslavpejic85/mirotalkwebrtc/tree/04f5f54a395f1adfe312363c6b30d71f031b99fe,docs test,Dockerfile SECURITY.md package-lock.json package.json,4,1
+dvorka/mindforger,https://github.com/dvorka/mindforger/tree/f059a0e269631cfdb5e99b7674f1dbf4b53ced1a,,CONTRIBUTING.md SECURITY.md,0,5
+tagspaces/tagspaces,https://github.com/tagspaces/tagspaces/tree/d3055907cc349f0e8c3dcb1fee75fc06a7604035,assets docker scripts src tests web,.editorconfig CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,9
+headroomlabs-ai/headroom,https://github.com/headroomlabs-ai/headroom/tree/3249bb0de80f23eec91e6c68a50ac537c7b05844,deploy docker docs e2e examples scripts tests,CONTRIBUTING.md Cargo.toml Dockerfile Makefile SECURITY.md docker-compose.yml pyproject.toml,30,25
+GaiZhenbiao/ChuanhuChatGPT,https://github.com/GaiZhenbiao/ChuanhuChatGPT/tree/2c7d5304c215520dbc6077f185fc45d8e0c8d919,,Dockerfile requirements.txt,0,2
+opengeos/RustGIS,https://github.com/opengeos/RustGIS/tree/d727ca0fdeeda4e7646ce99e439f98e9f60dfc61,apps docs tests,CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md,22,26
+antvis/G6,https://github.com/antvis/G6/tree/6325e500a9dc321d5fb99bafcfe1454381d4d737,packages scripts tests,.editorconfig SECURITY.md package.json,0,10
+alyssaxuu/mapus,https://github.com/alyssaxuu/mapus/tree/c1aa763bb6fabbbca00b45862512fff746107e72,src,,0,0
+ScrapeCreators/social-media-research-skills,https://github.com/ScrapeCreators/social-media-research-skills/tree/20905eda7cf7f77c806479e74f0cc7f98be41258,scripts,,0,0
+neuml/txtai,https://github.com/neuml/txtai/tree/d0067dbacaf87e45f948393d8114ebf951be0000,docker docs examples src test,Makefile pyproject.toml,18,3
+codewhale-hq/Codewhale,https://github.com/codewhale-hq/Codewhale/tree/431c4c6c3d9be1e85d0399f2be1ea8bfedce8110,brand deploy docs scripts tests web,CONTRIBUTING.md Cargo.toml Dockerfile package-lock.json package.json,108,35
+infobyte/faraday,https://github.com/infobyte/faraday/tree/4ce6d4196083f4b9810ad7f8f6b7579c8ecd7e3a,docker docs scripts tests,Dockerfile SECURITY.md docker-compose.yaml pyproject.toml requirements.txt,1,0
+yinxin630/fiora,https://github.com/yinxin630/fiora/tree/d741c006c5a0a5b904dec742ac09dbc51bd7860d,packages,Dockerfile docker-compose.yaml package.json yarn.lock,0,4
+apache/seatunnel,https://github.com/apache/seatunnel/tree/5f9c6d42c13ead3ba0854e170fa00ba8ac2e02ae,deploy docs tools,,4,23
+waterbustech/waterbus,https://github.com/waterbustech/waterbus/tree/5e5c8791f39a9df370c0961c224d9b2448cfa4ee,assets packages tools web,CONTRIBUTING.md Makefile SECURITY.md,0,2
+revezone/revezone,https://github.com/revezone/revezone/tree/4722971b78bde308847949c809c27196ec7c6373,src,.editorconfig package.json pnpm-lock.yaml yarn.lock,0,0
+omnivore-app/omnivore,https://github.com/omnivore-app/omnivore/tree/bc8edc97a36008f1c77a3f278fcb75a6ae4a9373,docs packages,.editorconfig Makefile SECURITY.md package.json yarn.lock,2,3
+microsoft/ai-agents-for-beginners,https://github.com/microsoft/ai-agents-for-beginners/tree/f0de570ad689264df1af32b379bc1c1fce498363,scripts tests,CONTRIBUTING.md SECURITY.md requirements.txt,0,3
+mamoe/mirai,https://github.com/mamoe/mirai/tree/283f8840d4682cc30fbdd87c66fe76f6a71ff8db,docs,.editorconfig CONTRIBUTING.md,30,4
+mevdschee/php-crud-api,https://github.com/mevdschee/php-crud-api/tree/c0fad42351cf34f4629f979d52fdceaadf8b7938,docker examples scripts src tests,CONTRIBUTING.md Dockerfile docker-compose.yml,0,0
+zcreativelabs/react-simple-maps,https://github.com/zcreativelabs/react-simple-maps/tree/3909b907e2ef0fec4d46b2836541a45fbc23b72f,scripts src,package-lock.json package.json,0,1
+cadence-workflow/cadence,https://github.com/cadence-workflow/cadence/tree/acf836cb0bccdd253cb5283da4050c6bcf4a69b3,docker docs scripts tools,CONTRIBUTING.md Dockerfile Makefile go.mod,15,13
+nextapps-de/flexsearch,https://github.com/nextapps-de/flexsearch/tree/f7ed963096a0792da7b2fd63bb7114b3fbac55ed,demo doc src test,SECURITY.md docker-compose.yml package-lock.json package.json,0,1
+koalaman/shellcheck,https://github.com/koalaman/shellcheck/tree/d41442190ed339cf4b10d13fd3adf65e87c94bd1,doc src test,,0,2
+yusufkaraaslan/Skill_Seekers,https://github.com/yusufkaraaslan/Skill_Seekers/tree/64140df0668dc5bfe2409ae68b74701248247c99,docs examples scripts src tests,CONTRIBUTING.md Dockerfile docker-compose.yml pyproject.toml requirements.txt,29,7
+sockjs/sockjs-client,https://github.com/sockjs/sockjs-client/tree/fd2dd09cf63fe9e959b1411c300fb12fdea79000,tests,package-lock.json package.json,0,2
+gjovanov/roomler,https://github.com/gjovanov/roomler/tree/af5ef7505ae44756e7993568a4c725ea31385a2c,docs packages,Dockerfile docker-compose.yml package.json yarn.lock,9,0
+documize/community,https://github.com/documize/community/tree/e19bcd02ab20750a904fc2e3815cd453e877fa54,server,CONTRIBUTING.md Dockerfile docker-compose.yaml go.mod,0,0
+YishenTu/claudian,https://github.com/YishenTu/claudian/tree/dde2ac3467b1228afea07e93df01da1fd5c5073b,assets docs scripts src tests,CONTRIBUTING.md package.json,6,8
+tianma-if/edgeever,https://github.com/tianma-if/edgeever/tree/dd6a86eaa85585160f42aa2679871e7244a4e327,apps assets docs packages scripts tests,CONTRIBUTING.md Dockerfile compose.yaml package.json,113,25
+fathah/hermes-desktop,https://github.com/fathah/hermes-desktop/tree/fc082a9d73c49be1098d664f71882dc337592309,assets docs scripts src tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json,12,4
+opengeos/geoai,https://github.com/opengeos/geoai/tree/581c5ebc56648cee86846d223c98121e7de744bf,docs scripts tests,.editorconfig Dockerfile pyproject.toml requirements.txt,67,17
+vega/vega,https://github.com/vega/vega/tree/a23086cd89d3e66cc5f29f2e1b320d3172673bbc,docs packages scripts test,.editorconfig CONTRIBUTING.md SECURITY.md package-lock.json package.json,19,10
+bytedance/flowgram.ai,https://github.com/bytedance/flowgram.ai/tree/6b7c2ee0c457ea951b95777a67d316f0fdfb127f,apps e2e packages,CONTRIBUTING.md Cargo.toml,0,7
+searx/searx,https://github.com/searx/searx/tree/00abe3df3857f70875543e766223bc7bc0ccce93,docs examples tests,CONTRIBUTING.md Dockerfile Makefile requirements.txt,11,2
+jsdoc/jsdoc,https://github.com/jsdoc/jsdoc/tree/5495af7dc27211b52c73c77b0b9fbeb6e1330807,packages,.editorconfig CONTRIBUTING.md package-lock.json package.json,0,1
+toeverything/blocksuite,https://github.com/toeverything/blocksuite/tree/5cb5cb68471ca692f3c162258f0087cb22fcb82d,assets docs packages scripts,.editorconfig package.json yarn.lock,11,8
+crmne/zapfast,https://github.com/crmne/zapfast/tree/94d469c3f3da4be03a355907e8b81f9a9ac0fc44,assets docs examples scripts src tests,CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md,24,8
+srtucker22/glipchat,https://github.com/srtucker22/glipchat/tree/c1b1262b52bac07a7cca188a8c07a9bd14982da4,packages server,CONTRIBUTING.md package.json yarn.lock,0,0
+dair-ai/Prompt-Engineering-Guide,https://github.com/dair-ai/Prompt-Engineering-Guide/tree/57673726396dd94acb23bdb1e67f27c78ee85a8e,,package-lock.json package.json pnpm-lock.yaml,0,2
+mlabonne/llm-course,https://github.com/mlabonne/llm-course/tree/7abd96e8284bfae232048fdb77b52397a2114847,,,0,0
+ZhuLinsen/daily_stock_analysis,https://github.com/ZhuLinsen/daily_stock_analysis/tree/1ebe2959716f6d8fa70404596a36e7ad9b82b232,apps docker docs scripts src tests,pyproject.toml requirements.txt,65,11
+gunthercox/ChatterBot,https://github.com/gunthercox/ChatterBot/tree/f56b840704f4025f4baa0c4e99fa82946b0abdc1,docs examples tests,SECURITY.md pyproject.toml,35,2
+didi/LogicFlow,https://github.com/didi/LogicFlow/tree/d60a2161cdbe6a4e6ea6e77e146b4d328d9c7560,docs examples packages scripts,CONTRIBUTING.md package.json pnpm-lock.yaml,2,3
+PimpinPumpkin/Vela,https://github.com/PimpinPumpkin/Vela/tree/af82e97e19f013dc678eec5b990e23dc6bc7e1da,docs scripts tools,CONTRIBUTING.md SECURITY.md,14,33
+Osmantic/ODS,https://github.com/Osmantic/ODS/tree/12ae98542d0355fa86f8f7f5a678d33bb1678c80,,CONTRIBUTING.md SECURITY.md,0,46
+manticoresoftware/manticoresearch,https://github.com/manticoresoftware/manticoresearch/tree/3b9673acb2eebbd26f7849b3c5bf2355811e88db,doc src test,.editorconfig CONTRIBUTING.md,0,24
+lapce/lapce,https://github.com/lapce/lapce/tree/65d491151f5a497812d31163c024a0bef8607288,docs,CONTRIBUTING.md Cargo.toml Makefile,4,2
+gollum/gollum,https://github.com/gollum/gollum/tree/9ac180bcab897829896e92a40e137c73b020d4e2,test,CONTRIBUTING.md Dockerfile package.json yarn.lock,0,4
+ONLYOFFICE/DesktopEditors,https://github.com/ONLYOFFICE/DesktopEditors/tree/f05b333402617733e8ed226c00fbfd53cfb1a1fe,,,0,2
+venomapi/venom,https://github.com/venomapi/venom/tree/39410a459c37f44158a1026c06675d243a5e4516,docs examples scripts src test,CONTRIBUTING.md SECURITY.md package-lock.json package.json yarn.lock,1,6
+Dirvann/mediasoup-sfu-webrtc-video-rooms,https://github.com/Dirvann/mediasoup-sfu-webrtc-video-rooms/tree/1dd6e9c547377233f404bec5100f946f3223255f,src,Dockerfile package.json,0,0
+phodal/ledge,https://github.com/phodal/ledge/tree/a5f6034813cf9540db0a959089efcfa54e0210b3,docs src,.editorconfig package.json yarn.lock,4,3
+nuttyartist/notes,https://github.com/nuttyartist/notes/tree/7f21f797276a14c99e33b68c7c3e4c4e24a3141b,docs src tests,CONTRIBUTING.md,5,5
+ai-job-search-dev/ai-job-search,https://github.com/ai-job-search-dev/ai-job-search/tree/1f9f4ec3d86d32b031a31720131b2a6552b2b668,assets tests tools,CONTRIBUTING.md SECURITY.md pyproject.toml,0,4
+upstash/context7,https://github.com/upstash/context7/tree/121183e550f76b9ae8dce9cf7b7fbce8a8a6a441,docs examples packages,SECURITY.md package.json pnpm-lock.yaml,26,6
+assistant-ui/assistant-ui,https://github.com/assistant-ui/assistant-ui/tree/f4f2c971b9ea5eba4a562c48050b9e23fe20dfbe,apps examples packages scripts,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,0,36
+headwaymaps/headway,https://github.com/headwaymaps/headway/tree/ba0bf9eb2af4661e4fd4eb4dfe90818c3df8caac,assets services tests,Cargo.toml docker-compose.yaml,0,6
+voxel51/fiftyone,https://github.com/voxel51/fiftyone/tree/39b19ec609ed6516cb82594558006c4441a9b9b4,docs tests tools,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md pyproject.toml,10,23
+kylecorry31/Trail-Sense,https://github.com/kylecorry31/Trail-Sense/tree/9a0b5951e7e1b7aa61309e4bdb08e5ff53a18ed7,docs scripts,.editorconfig CONTRIBUTING.md SECURITY.md,4,11
+oxnr/awesome-bigdata,https://github.com/oxnr/awesome-bigdata/tree/6527fcb38a8e224a03bcc607bec4782a29272742,,,0,0
+StarTrail-org/PixelRAG,https://github.com/StarTrail-org/PixelRAG/tree/562130c8b82cbd3b60a0c4c9c94a5a38eaecb6d3,assets deploy docs src tests web,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json pyproject.toml,2,4
+httpie/cli,https://github.com/httpie/cli/tree/5b604c37c6c67e18e7c3e9aee6c88a8c22b98345,docs tests,.editorconfig CONTRIBUTING.md Makefile SECURITY.md,9,15
+pandao/editor.md,https://github.com/pandao/editor.md/tree/63786e671e2c1a1fd2be25b54a8910cd3bbc7c0a,docs examples src tests,package.json,5,0
+partykit/partykit,https://github.com/partykit/partykit/tree/2faaaffcadec0856dcbcfd68d3b97e3f779be6e4,apps examples packages,package-lock.json package.json,0,3
+PeterL1n/BackgroundMattingV2,https://github.com/PeterL1n/BackgroundMattingV2/tree/a8e82df9f594578edf287dbb2b289ebcc50fbf00,doc,requirements.txt,0,0
+aakarim/OpenLore,https://github.com/aakarim/OpenLore/tree/51eb5747c8714159626716a61a9eb275e10221a2,assets deploy docs examples scripts,Makefile SECURITY.md go.mod,11,3
+shanraisshan/claude-code-best-practice,https://github.com/shanraisshan/claude-code-best-practice/tree/a2e1be29a9568a2a8e49271e9c67d99677cde53f,,,0,0
+blader/humanizer,https://github.com/blader/humanizer/tree/772ddef05eaca885ea74a24eb3ff56c96a200a3b,assets scripts tests,package.json,0,1
+sansan0/TrendRadar,https://github.com/sansan0/TrendRadar/tree/a0bf3b4e759b1cc60b0605126548309b46d5700f,docker scripts tests,pyproject.toml,0,5
+dataelement/bisheng,https://github.com/dataelement/bisheng/tree/db54672d16e81b842a5493c287c23ccd9009ad52,deploy docker docs examples scripts src tools,.editorconfig SECURITY.md,37,15
+maplibre/maputnik,https://github.com/maplibre/maputnik/tree/13977b0227984bbb2670fc3abe9aee5c36c73a41,e2e src,.editorconfig Dockerfile package-lock.json package.json,0,6
+cytoscape/cytoscape.js,https://github.com/cytoscape/cytoscape.js/tree/74bc7328f536883bbe36f09637c79ecbaa34864f,src test,CONTRIBUTING.md package-lock.json package.json,0,3
+mahlernim/google-timeline-visualizer,https://github.com/mahlernim/google-timeline-visualizer/tree/125d3398d2848b149ccf06bd3341e50cd97e02c1,docs tests tools web,requirements.txt,107,7
+mwaskom/seaborn,https://github.com/mwaskom/seaborn/tree/c1cb287835852406691aed60ea0c62710f2c6b18,doc examples tests,Makefile SECURITY.md pyproject.toml,0,1
+czlonkowski/n8n-skills,https://github.com/czlonkowski/n8n-skills/tree/f370a6c7085e52ed9749c53820ff495584ecfbf2,docs,,5,0
+javve/list.js,https://github.com/javve/list.js/tree/44ae2396072a617f6a418b5d10c5adbcbc34842f,docs src,package-lock.json package.json,19,1
+continuedev/continue,https://github.com/continuedev/continue/tree/5522c6f44ca0ac3528b37244818fbfa39b5af470,docs packages scripts,CONTRIBUTING.md SECURITY.md package-lock.json package.json,25,31
+cheat/cheat,https://github.com/cheat/cheat/tree/b8098dc1b9de846d76e68102e03aeb0f918bb0da,doc test,CONTRIBUTING.md Dockerfile Makefile go.mod,0,2
+kuaifan/dootask,https://github.com/kuaifan/dootask/tree/690948566c9918934068fbb04c86bb2f79c9a9d7,docker scripts tests,.editorconfig CONTRIBUTING.md docker-compose.yml package.json,0,7
+glanceapp/glance,https://github.com/glanceapp/glance/tree/adaa38884c589c7c779b3978e15309cc6e0892de,docs,Dockerfile go.mod,9,1
+thelounge/thelounge,https://github.com/thelounge/thelounge/tree/70db8bcb6faf98e9c2a09018e26c28ae3eaa0b09,scripts server test,.editorconfig SECURITY.md package.json yarn.lock,0,2
+FoundationVision/ByteTrack,https://github.com/FoundationVision/ByteTrack/tree/d1bf0191adff59bc8fcfeaa0b33d3d1642552a99,assets deploy tools,Dockerfile requirements.txt,0,0
+tiddly-gittly/TidGi-Desktop,https://github.com/tiddly-gittly/TidGi-Desktop/tree/c2da5b0afbbb5a76028795f54123bbfdfb7896e6,docs packages scripts src,.editorconfig package.json pnpm-lock.yaml,19,4
+espanso/espanso,https://github.com/espanso/espanso/tree/f906eec756253cedf1b74d832f05f354db895eea,docs scripts,.editorconfig Cargo.toml SECURITY.md,6,6
+Volmarg/personal-management-system,https://github.com/Volmarg/personal-management-system/tree/f8a9e403d2bc39d444f354e221a4dbbcbf99e9d0,assets docker src,docker-compose.yml,0,0
+ChromeDevTools/chrome-devtools-mcp,https://github.com/ChromeDevTools/chrome-devtools-mcp/tree/f9851abe672a26947f293597b1841e24dcfadfdb,docs scripts src tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json,10,6
+databrickslabs/dolly,https://github.com/databrickslabs/dolly/tree/e2d664ddf06e0723d818dc56d6c522ead4bd881d,examples test,CONTRIBUTING.md requirements.txt,0,0
+projectstorm/react-diagrams,https://github.com/projectstorm/react-diagrams/tree/cd3bdd119376836a0c675be5e3e58ee807cfd0c1,docs packages,.editorconfig CONTRIBUTING.md package.json pnpm-lock.yaml,4,3
+googlemaps/google-maps-services-js,https://github.com/googlemaps/google-maps-services-js/tree/78e2565dee8cf53e55140174bf11e51056de382b,e2e src,CONTRIBUTING.md SECURITY.md package-lock.json package.json yarn.lock,0,3
+pixlcore/xyops,https://github.com/pixlcore/xyops/tree/9ab4f2a4afedfa0f9faf855a69a65c71f069dacf,docs test,CONTRIBUTING.md Dockerfile package-lock.json package.json,54,3
+zealdocs/zeal,https://github.com/zealdocs/zeal/tree/44997b073235564c172bcc49e85d71cea4ae887a,assets src tools,.editorconfig CONTRIBUTING.md,0,13
+MessageKit/MessageKit,https://github.com/MessageKit/MessageKit/tree/305fb9ccfb80829951db13562a1e665ae2e7bed5,,CONTRIBUTING.md Makefile,0,6
+Dirvann/webrtc-video-conference-simple-peer,https://github.com/Dirvann/webrtc-video-conference-simple-peer/tree/0d95c6fd417c476ea68d2633c589c76fa9e3e621,src,package-lock.json package.json,0,0
+steven-jianhao-li/zotero-AI-Butler,https://github.com/steven-jianhao-li/zotero-AI-Butler/tree/6abf3d39fdd51349b4c5a9b3abe58bde641ebc8d,assets doc docs scripts src test,package-lock.json package.json,25,3
+Zettlr/Zettlr,https://github.com/Zettlr/Zettlr/tree/20f54980b04e61cc6a36571a9615f16d171c697a,scripts test,CONTRIBUTING.md SECURITY.md package.json yarn.lock,0,8
+thedaviddias/Front-End-Checklist,https://github.com/thedaviddias/Front-End-Checklist/tree/4bab469fa87246679a299596e619e730a174e1f9,apps docs packages scripts,package.json pnpm-lock.yaml,16,7
+ccch1mneyyy/dsh-Go,https://github.com/ccch1mneyyy/dsh-Go/tree/8d197d8a9f0f77bdcaf953cc5c05e514425a1032,docs examples packages services,CONTRIBUTING.md SECURITY.md,16,17
+bojieli/ai-agent-book,https://github.com/bojieli/ai-agent-book/tree/2531d2b58129fb6d625ddcb6f924e068b8fcd076,assets docs scripts tests,pyproject.toml,31,7
+NASA-AMMOS/3DTilesRendererJS,https://github.com/NASA-AMMOS/3DTilesRendererJS/tree/11d084ce0038a0a79fc86db747dd36e4086ed5ae,scripts src test,.editorconfig CONTRIBUTING.md package-lock.json package.json,0,4
+poloclub/transformer-explainer,https://github.com/poloclub/transformer-explainer/tree/bfe50afba10b9b560b84143ee1107d977defa74f,src,package-lock.json package.json,0,1
+fleaflet/flutter_map,https://github.com/fleaflet/flutter_map/tree/d6b45b7b7bdcff1fce0873ddd68627649eda7ee1,test,CONTRIBUTING.md,0,5
+jacomyal/sigma.js,https://github.com/jacomyal/sigma.js/tree/51f8818881cbc2ef3fc9aa393bb3fd16c57949d0,packages,CONTRIBUTING.md package-lock.json package.json,0,4
+Future-House/paper-qa,https://github.com/Future-House/paper-qa/tree/c692d0dfeac4a0296599f7fe21a253a58b7ac12a,docs packages src tests,CONTRIBUTING.md pyproject.toml,2,2
+jackwener/OpenCLI,https://github.com/jackwener/OpenCLI/tree/58cef043024beae4396624d38f22d8dc098c64e1,assets docs scripts src tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json,12,8
+selierlin/Share-SSR-V2ray,https://github.com/selierlin/Share-SSR-V2ray/tree/39b69b40b0035f5ee4dc8d9c7e02eb91a7291934,scripts,,0,1
+ayn2op/discordo,https://github.com/ayn2op/discordo/tree/976d7584f1a9db706c4304eba0d2b1782ffc4450,docs,go.mod,1,1
+apache/flink-cdc,https://github.com/apache/flink-cdc/tree/9174fc1df62957ef4dccdff6c1390172a2f938eb,docs tools,Dockerfile,14,9
+iwe-org/iwe,https://github.com/iwe-org/iwe/tree/18e8c271a06f1b16a12400006889e1120439461c,docs,CONTRIBUTING.md Cargo.toml,72,3
+SamurAIGPT/llm-wiki-agent,https://github.com/SamurAIGPT/llm-wiki-agent/tree/de7a1dff4e5c5a82c18db78b24de64fd32658c74,assets docs examples tests tools,pyproject.toml requirements.txt,1,1
+MemPalace/mempalace,https://github.com/MemPalace/mempalace/tree/8815db887bd3c6a078cc9bcdffacecf5f898b408,assets deploy docs examples scripts tests tools,CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md docker-compose.yml pyproject.toml,13,6
+bigscience-workshop/petals,https://github.com/bigscience-workshop/petals/tree/22afba627a7eb4fcfe9418c49472c6a51334b8ac,examples src tests,Dockerfile pyproject.toml,0,3
+apache/sedona,https://github.com/apache/sedona/tree/aca62a9419861639e2322be4e7388782ed985d75,docker docs examples scripts tools,.editorconfig CONTRIBUTING.md Makefile pyproject.toml,21,15
+poloclub/cnn-explainer,https://github.com/poloclub/cnn-explainer/tree/d0971f9447ed9806022a3d47587b62394682bc51,src,package.json,0,1
+olivernn/lunr.js,https://github.com/olivernn/lunr.js/tree/aa5a878f62a6bba1e8e5b95714899e17e8150b38,test,CONTRIBUTING.md Makefile package.json,0,0
+hbons/SparkleShare,https://github.com/hbons/SparkleShare/tree/8cf79de430377fe7a9e4cdac35d847ee3550c5aa,scripts,,0,0
+IceWhaleTech/CasaOS,https://github.com/IceWhaleTech/CasaOS/tree/e099dd6b4982a264663df2536a55bfea2ae5448a,,Makefile SECURITY.md go.mod package.json,0,10
+shazow/ssh-chat,https://github.com/shazow/ssh-chat/tree/85d064c64ff6532cfaf6e2f4be91fe53befa756f,,CONTRIBUTING.md Dockerfile Makefile docker-compose.yml go.mod,0,1
+miroslavpejic85/mirotalkbro,https://github.com/miroslavpejic85/mirotalkbro/tree/379ae4c3be9d3f845ec363b77c968d7b8f6bbfa6,docs test,Dockerfile SECURITY.md package-lock.json package.json,4,1
+TheR1D/shell_gpt,https://github.com/TheR1D/shell_gpt/tree/a082bd5327ce0c4ef5a0284d9060e833be9444a6,scripts tests,CONTRIBUTING.md Dockerfile pyproject.toml,0,4
+mem0ai/mem0,https://github.com/mem0ai/mem0/tree/01e71093f862b7a76d83384433f7be3a955da06e,docs examples scripts server tests,CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,26,34
+shareAI-lab/learn-claude-code,https://github.com/shareAI-lab/learn-claude-code/tree/448c75bb596917ad196cc1fb7558f459c5c50fdd,docs tests web,CONTRIBUTING.md requirements.txt,3,2
+aaif-goose/goose,https://github.com/aaif-goose/goose/tree/250d77def390b48065d22aa8841e1404361b69d8,examples scripts services,CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md,0,40
+sigoden/aichat,https://github.com/sigoden/aichat/tree/82976d349ad97ac9aae0655ad631dace5e2a6385,assets scripts src,Cargo.toml,0,2
+postgis/postgis,https://github.com/postgis/postgis/tree/6f480d133d5ee200f49ee83e8a3f4b3cf0e7c1d7,doc,.editorconfig CONTRIBUTING.md Makefile SECURITY.md,0,8
+rawgraphs/rawgraphs-app,https://github.com/rawgraphs/rawgraphs-app/tree/48c3b2ee9ff412721a2c99c7bed38e734b3fa534,src,CONTRIBUTING.md package-lock.json package.json,0,2
+f5/unovis,https://github.com/f5/unovis/tree/92748007aab60ddfcb23c2c89dd68623bf39648c,packages scripts,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,0,6
+cerebroapp/cerebro,https://github.com/cerebroapp/cerebro/tree/048929e75ebb02a7baca6f4c310eea7d75b54b0e,,.editorconfig package.json yarn.lock,0,2
+microsoft/FluidFramework,https://github.com/microsoft/FluidFramework/tree/9552f845572d3d1976027bbdb1f7cbff1e16af25,docs examples packages scripts server tools,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,9,17
+vxcontrol/pentagi,https://github.com/vxcontrol/pentagi/tree/bfe9bf15a5748c71d265cad6c1ef8eab293ce98b,examples scripts,CONTRIBUTING.md Dockerfile docker-compose.yml,0,4
+causefx/Organizr,https://github.com/causefx/Organizr/tree/6b27515ff3bc6f4998ed83aca8c08be0998fd118,docs scripts,CONTRIBUTING.md,4,2
+usemoss/moss,https://github.com/usemoss/moss/tree/16ac32432cc54ad02807e8976aa9e70407e2038a,apps assets docs examples packages scripts,CONTRIBUTING.md SECURITY.md package-lock.json package.json,1,27
+OpenSight/janus-cloud,https://github.com/OpenSight/janus-cloud/tree/3041eeef1cd2e6a6414cbec2c4c51ff27ae2063a,doc,pyproject.toml,0,0
+mrkai77/Loop,https://github.com/mrkai77/Loop/tree/8e391f54effa68657cf6e9a95a38373c05c6128c,assets,CONTRIBUTING.md,0,4
+artempyanykh/marksman,https://github.com/artempyanykh/marksman/tree/d14484d25148c4305522e8a38a06b4cb26fb1125,assets docs scripts,.editorconfig Makefile,4,2
+Mintplex-Labs/anything-llm,https://github.com/Mintplex-Labs/anything-llm/tree/14df84ade8d8e830a5f1b15e99245c87d312e586,docker server,.editorconfig CONTRIBUTING.md SECURITY.md package.json,0,9
+BaaRai/ARTEX,https://github.com/BaaRai/ARTEX/tree/10acfe87c7cddaf46d98373726c32744036bea51,deploy docs scripts server web,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml go.mod,47,4
+azavea/raster-vision,https://github.com/azavea/raster-vision/tree/3023aeb483498d9f42087695987eb950c6e0f442,docker docs scripts tests,Dockerfile pyproject.toml,17,2
+uber/react-vis,https://github.com/uber/react-vis/tree/92e2af2eac8269cb6aefaee9864cd1bd14666d80,docs packages,.editorconfig CONTRIBUTING.md package.json yarn.lock,44,0
+composio-community/open-claude-cowork,https://github.com/composio-community/open-claude-cowork/tree/52335ef50fd033cb5ce87068be0b5b546fa5b73d,assets server,package-lock.json package.json,0,0
+DevToys-app/DevToys,https://github.com/DevToys-app/DevToys/tree/2dbbc8aa594978d11165a0e8112243c96a277dbc,assets src tools,CONTRIBUTING.md SECURITY.md,0,2
+dgtlmoon/changedetection.io,https://github.com/dgtlmoon/changedetection.io/tree/8788966543ce91983c287a22bcafb1618d0d2c55,docs,CONTRIBUTING.md Dockerfile docker-compose.yml requirements.txt,24,7
+dbeaver/cloudbeaver,https://github.com/dbeaver/cloudbeaver/tree/d5942eb1a16afff1814221386b54c731306ca848,apps deploy server,SECURITY.md,0,6
+thtrieu/darkflow,https://github.com/thtrieu/darkflow/tree/eb7e830393f24233032b8578737141528be01d65,test,,0,0
+seexun/jmeet,https://github.com/seexun/jmeet/tree/12452f17e6b00bd841f5997a23290773921a3086,docs scripts,package.json pnpm-lock.yaml,2,1
+undefined-ui/second-brain-os,https://github.com/undefined-ui/second-brain-os/tree/53aea8231aff3024352e21839dc08668f7ecc0b9,assets docs examples scripts tools,CONTRIBUTING.md,24,0
+Tianyu199509/DeskBox,https://github.com/Tianyu199509/DeskBox/tree/b0adc5e4668f7beeb51de2b0c88ae8c3ec97c194,docs scripts src tests,CONTRIBUTING.md SECURITY.md,5,3
+dullage/flatnotes,https://github.com/dullage/flatnotes/tree/7f5b773c9cb37cc84978079ed4790e7de38d3970,docs server,CONTRIBUTING.md Dockerfile package-lock.json package.json pyproject.toml,1,0
+HKUDS/DeepTutor,https://github.com/HKUDS/DeepTutor/tree/37d9d984683e014a17c01751baf391dbe2933eec,apps assets docs examples packages scripts tests web,CONTRIBUTING.md Dockerfile compose.yaml docker-compose.yml pyproject.toml requirements.txt,7,15
+hiyouga/LlamaFactory,https://github.com/hiyouga/LlamaFactory/tree/6f0ec85c4aca070985c00aaf9f4984f6d84bc759,assets docker docs examples scripts src tests,Makefile pyproject.toml,7,8
+mapbox/supercluster,https://github.com/mapbox/supercluster/tree/641713a579c6bdbc5b588ac8a61b1552ccb21311,demo test,package-lock.json package.json,0,1
+leeoniya/uPlot,https://github.com/leeoniya/uPlot/tree/817eba3069b992dc577ff7855b6c4feb4aa37783,docs scripts src test,.editorconfig package-lock.json package.json,7,0
+foryourhealth111-pixel/Vibe-Skills,https://github.com/foryourhealth111-pixel/Vibe-Skills/tree/8a99c4e46026c9c61e408b866bf28fd8ba61f722,apps docs packages scripts tests,CONTRIBUTING.md pyproject.toml,12,3
+cantino/mcfly,https://github.com/cantino/mcfly/tree/b4089f1331a18d240ba608e75cb7f325ad5d61da,docs src tests,Cargo.toml,2,4
+ComposioHQ/composio,https://github.com/ComposioHQ/composio/tree/0d8e73bbcbcf60ffa84a57d1c581d5f45c601c6d,docs scripts test tools,CONTRIBUTING.md package.json pnpm-lock.yaml pyproject.toml,37,49
+chaitin/PandaWiki,https://github.com/chaitin/PandaWiki/tree/051e27b2a7817ab056fc2b0966bf9a5cd5187ea6,docs web,CONTRIBUTING.md SECURITY.md,1,3
+openagents-org/openagents,https://github.com/openagents-org/openagents/tree/d1193ddd6a284f5820df64c16f06174fc8beb95a,docs packages scripts tests,CONTRIBUTING.md SECURITY.md,6,11
+colanode/colanode,https://github.com/colanode/colanode/tree/d649523637f0f059c936418488165d4a689da27c,apps assets packages scripts,CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,10
+archivy/archivy,https://github.com/archivy/archivy/tree/bdcdd39ac6cf9f7b3709b984d8be2f0fa898139e,docs tests,SECURITY.md requirements.txt,15,7
+coreyhaines31/marketingskills,https://github.com/coreyhaines31/marketingskills/tree/52e78c716af775e50b80f72025413872aa0b09b5,docs scripts tests tools,CONTRIBUTING.md,1,9
+shaxiu/XianyuAutoAgent,https://github.com/shaxiu/XianyuAutoAgent/tree/540bbc26cf02ee6348d997843942776a9be9460b,,Dockerfile docker-compose.yml requirements.txt,0,0
+c2g-dev/city2graph,https://github.com/c2g-dev/city2graph/tree/c5ea945ff34dccf0f28c278bda98c8d55d62a5f9,docs tests,CONTRIBUTING.md SECURITY.md pyproject.toml,17,4
+vaexio/vaex,https://github.com/vaexio/vaex/tree/1b4b50052b77cc80a301ea7a9dc4cb0451a83dfc,docs packages tests,CONTRIBUTING.md Makefile SECURITY.md,4,3
+maplibre/maplibre-native,https://github.com/maplibre/maplibre-native/tree/80aa38096df15419dbfe089a2dae58d117d3ef9a,docker docs scripts src test,CONTRIBUTING.md SECURITY.md package-lock.json package.json pnpm-lock.yaml,3,35
+amejiarosario/dsa.js-data-structures-algorithms-javascript,https://github.com/amejiarosario/dsa.js-data-structures-algorithms-javascript/tree/844644d29fea200916cd42cadf8990ca893344ca,src,.editorconfig CONTRIBUTING.md Dockerfile package-lock.json package.json,0,0
+alirezarezvani/claude-skills,https://github.com/alirezarezvani/claude-skills/tree/40b19f35dbeb989f87fae219f700cbc7af635a61,assets docs scripts,CONTRIBUTING.md SECURITY.md pyproject.toml,16,18
+vanila-io/wireflow,https://github.com/vanila-io/wireflow/tree/8080d2ffed17b4119f505699fb53cd1375da3fec,docs e2e scripts tests,.editorconfig Dockerfile docker-compose.yml package-lock.json package.json,2,0
+gethomepage/homepage,https://github.com/gethomepage/homepage/tree/e987201e22672c08901efeb6dc692918e30a60fe,docs src,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md package.json pnpm-lock.yaml pyproject.toml,11,11
+WuKongIM/WuKongIM,https://github.com/WuKongIM/WuKongIM/tree/d5ae9d7be8de5366ab4d6ca73a2a31bc49bf65c6,demo docker docs scripts test web,Dockerfile docker-compose.yml go.mod,9,20
+soketi/soketi,https://github.com/soketi/soketi/tree/5d188786beaf683aca2115a6247dcdc15c29ac77,assets src tests,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json,0,6
+dognotdog/ptpwebcam,https://github.com/dognotdog/ptpwebcam/tree/cdd30e820a8c7478bfea8de47e5e644032189b6d,docs scripts,,3,0
+huytieu/COG-second-brain,https://github.com/huytieu/COG-second-brain/tree/d9b07bbafb03e43a6b7fb69690d834da2982fc2d,docs scripts tests,CONTRIBUTING.md SECURITY.md,7,1
+crewAIInc/crewAI,https://github.com/crewAIInc/crewAI/tree/7122963e4f05905a6c9581f8669830f362b4c5a6,docs scripts,.editorconfig pyproject.toml,79,21
+FoundationAgents/MetaGPT,https://github.com/FoundationAgents/MetaGPT/tree/11cdf466d042aece04fc6cfd13b28e1a70341b1f,docs examples tests,Dockerfile SECURITY.md requirements.txt,14,5
+mudler/LocalAI,https://github.com/mudler/LocalAI/tree/6e2006fd630c79c6650f19624e8e735bc1b7dfa1,addons deploy docs examples scripts tests,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yaml go.mod,18,60
+friuns2/BlackFriday-GPTs-Prompts,https://github.com/friuns2/BlackFriday-GPTs-Prompts/tree/35c81ed4ae122b0faa08f11e3d273c50b79eb013,,,0,0
+onthegomap/planetiler,https://github.com/onthegomap/planetiler/tree/f75b97e910b860aa3425ac056aea377030245e53,scripts,.editorconfig CONTRIBUTING.md,0,8
+c3js/c3,https://github.com/c3js/c3/tree/995eafa357a8acc8d88e6172288e0125d115e572,docs src,.editorconfig CONTRIBUTING.md package.json yarn.lock,31,1
+KhazP/vibe-coding-prompt-template,https://github.com/KhazP/vibe-coding-prompt-template/tree/b008bc86a156d7c2129418f254aa2f645af162df,docs examples scripts,,7,5
+xushengfeng/eSearch,https://github.com/xushengfeng/eSearch/tree/b3e425ad8a390bc67d810e27d92bafb91e983fec,assets docs src test,.editorconfig CONTRIBUTING.md package.json pnpm-lock.yaml,2,2
+QwenLM/qwen-code,https://github.com/QwenLM/qwen-code/tree/43ea3505145fcdf48d719a6244548bfa801fc993,deploy docs packages scripts,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md package.json pnpm-lock.yaml,16,84
+awsdocs/aws-doc-sdk-examples,https://github.com/awsdocs/aws-doc-sdk-examples/tree/0edc1eaaa0d4ef0f108b07318b586a39ef4a12d9,,CONTRIBUTING.md,0,25
+qier222/YesPlayMusic,https://github.com/qier222/YesPlayMusic/tree/74c90a88738faf9263b17f5244d47b542fe66845,docs scripts,CONTRIBUTING.md SECURITY.md,8,4
+alibaba/ChatUI,https://github.com/alibaba/ChatUI/tree/06c3126ad25a0735c9b48f40582075371ad04cf3,demo src,package.json,0,0
+hustcc/timeago.js,https://github.com/hustcc/timeago.js/tree/d725bc4c94f81a28ad22c859bace6968b8889f17,src,package.json,0,3
+mdouchement/docker-zoom-us,https://github.com/mdouchement/docker-zoom-us/tree/9a3f8aa74c7650e3949c9772772d1ee58dd59254,scripts,Dockerfile,0,1
+feenkcom/gtoolkit,https://github.com/feenkcom/gtoolkit/tree/f19d9922faeb66556a66edaf29a0df0859d671a2,doc scripts src,,0,0
+vicinaehq/vicinae,https://github.com/vicinaehq/vicinae/tree/ae3496345e76014ca70950a13fcfeb814eff7ed2,scripts src,CONTRIBUTING.md Makefile,0,14
+dnote/dnote,https://github.com/dnote/dnote/tree/c92135b98cbd49609f0cab0a568c7f35930e7618,assets scripts,CONTRIBUTING.md Makefile go.mod,0,3
+BlinkDL/ChatRWKV,https://github.com/BlinkDL/ChatRWKV/tree/2e2bb1cd390cefbedae0a89f4a343f6f754d6621,src,requirements.txt,0,0
+geotools/geotools,https://github.com/geotools/geotools/tree/9035060da7251c647150dd6cddba37a441012412,docs src,CONTRIBUTING.md SECURITY.md,17,23
+lmcinnes/umap,https://github.com/lmcinnes/umap/tree/9245cfe4c33f9f67a5873dea398ef116e2af05ec,doc examples,CONTRIBUTING.md Makefile pyproject.toml,0,2
+MRPT/mrpt,https://github.com/MRPT/mrpt/tree/6b2be5f336858de1b0fd1649c79793832c3b1d6f,apps doc scripts,.editorconfig SECURITY.md,0,5
+MaxMiksa/Autonomous-Company,https://github.com/MaxMiksa/Autonomous-Company/tree/0ace207cec069ab1d52e2c2761afcab50fa285f4,assets docs examples scripts tests,Makefile package.json,26,1
+qbittorrent/search-plugins,https://github.com/qbittorrent/search-plugins/tree/4d944f002adb5f3270413df6057fa9cc4b0c0aec,,package.json,0,5
+GoogleChrome/lighthouse,https://github.com/GoogleChrome/lighthouse/tree/f4d6ae061d5d8110794ab450d1e9957be8b9edea,assets docs,.editorconfig CONTRIBUTING.md package.json yarn.lock,23,7
+terminusdb/terminusdb,https://github.com/terminusdb/terminusdb/tree/93ff2064ecf985faa7a423cb2568a80cd1f084ec,docker docs src tests,Dockerfile Makefile SECURITY.md docker-compose.yml,20,13
+jitsi/jitsi,https://github.com/jitsi/jitsi/tree/ac9d49b2e203ba5f5f101c258337ad029d47aa65,docs,.editorconfig CONTRIBUTING.md,3,3
+fluvio-community/fluvio,https://github.com/fluvio-community/fluvio/tree/59d2a72218144a14e7bd6abc01a23c24e23775c3,examples tests,CONTRIBUTING.md Cargo.toml Makefile,0,17
+xceejay/docs.easyjitsi.com,https://github.com/xceejay/docs.easyjitsi.com/tree/09885567f22126c22202251ef8829174b029ac2d,docs src,CONTRIBUTING.md package.json,26,0
+import-ai/omnibox,https://github.com/import-ai/omnibox/tree/0ffcd129d536b21ad5df1c14e47bb7c282354a68,scripts,compose.yaml,0,2
+iib0011/omni-tools,https://github.com/iib0011/omni-tools/tree/68a829117985879d5d3da915bb0196d32068e705,scripts src,.editorconfig Dockerfile package-lock.json package.json,0,1
+anthropics/claude-plugins-official,https://github.com/anthropics/claude-plugins-official/tree/c9308d8f85c0dd11919e9c9620743e5246980241,,,0,7
+yagop/node-telegram-bot-api,https://github.com/yagop/node-telegram-bot-api/tree/e9c512bde2b2b76ad1925999e498721f893548af,doc examples scripts src test,CONTRIBUTING.md package.json,0,1
+thanglequoc/vietnamese-provinces-database,https://github.com/thanglequoc/vietnamese-provinces-database/tree/8b78ba5118715e1fa81769286724db79346abf52,docs,,4,5
+jessevig/bertviz,https://github.com/jessevig/bertviz/tree/79dbaebfe31ada110c1268de7bb6509b14fe9df3,,,0,0
+52inc/Pulley,https://github.com/52inc/Pulley/tree/9d58b995e7229aed0f86103397aff340f1bcad5d,,CONTRIBUTING.md,0,1
+lowdefy/lowdefy,https://github.com/lowdefy/lowdefy/tree/73dedcf77e91b6e6ec6132c63f44913f35a53c66,apps packages scripts,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,0,6
+jarun/buku,https://github.com/jarun/buku/tree/e1f97bd2c9b5088bc477568b4bd8528a7b109870,docs tests,Dockerfile Makefile pyproject.toml requirements.txt,1,0
+matheusfelipeog/beautiful-docs,https://github.com/matheusfelipeog/beautiful-docs/tree/5aebe3309dd301ac36bc1dba1829626cc1da6cdd,,,0,0
+ONLYOFFICE/CommunityServer,https://github.com/ONLYOFFICE/CommunityServer/tree/9bec4fc65fcdd1b3f7e8ae8be33a26622467116e,web,,0,0
+zeroclaw-labs/zeroclaw,https://github.com/zeroclaw-labs/zeroclaw/tree/6c6bc65d80f51eeb5904c0ce7960768d73d7013a,apps demo docs scripts src tests tools web,.editorconfig CONTRIBUTING.md Cargo.toml Dockerfile Makefile SECURITY.md docker-compose.yml,5,38
+Jakubantalik/thinking-orbs,https://github.com/Jakubantalik/thinking-orbs/tree/de85557ca220332586d070d8788c0e1d6e877a0d,demo scripts src,package-lock.json package.json,0,2
+dbolya/yolact,https://github.com/dbolya/yolact/tree/902073d414728280b496c5f0a59a8e8285b3c13c,scripts web,,0,0
+zk-org/zk,https://github.com/zk-org/zk/tree/6b290378f1fe95ca92f0cfaf4bf943778d60f809,docs tests,CONTRIBUTING.md Makefile go.mod,8,6
+ztjhz/BetterChatGPT,https://github.com/ztjhz/BetterChatGPT/tree/fbc47ebccb565644a3c2166f81dc3327c43301b5,assets src,Dockerfile docker-compose.yml package.json yarn.lock,0,2
+softwareunderground/awesome-open-geoscience,https://github.com/softwareunderground/awesome-open-geoscience/tree/92a786bbfe7e0380a18e34e2c06054b5ba4f5eef,,,0,1
+APIs-guru/graphql-voyager,https://github.com/APIs-guru/graphql-voyager/tree/656b8ddb4e7bec958d7300e2d737f632c7b5ba30,demo docs scripts src tests,docker-compose.yml package-lock.json package.json,2,6
+jeecgboot/jimureport,https://github.com/jeecgboot/jimureport/tree/f8b71b5a6519e90ab619c64c08636c3e9d6ca85b,,,0,0
+Pinvou/pinvou-agent,https://github.com/Pinvou/pinvou-agent/tree/a4a3aac3eb3a710af258a1f243402bdf331e9c4c,docs scripts,CONTRIBUTING.md SECURITY.md,102,9
+vespa-engine/vespa,https://github.com/vespa-engine/vespa/tree/efde606b5390d2bfa354390931878faffea8dbca,integration,CONTRIBUTING.md SECURITY.md,0,11
+just-the-docs/just-the-docs,https://github.com/just-the-docs/just-the-docs/tree/efe4332af35d3f08924013d66aaf43d4583e3752,assets docs,package-lock.json package.json,9,3
+Zackriya-Solutions/meetily,https://github.com/Zackriya-Solutions/meetily/tree/7591fb68ab4fa7c2092f20525d4df7c7efec2d80,docs scripts,CONTRIBUTING.md Cargo.toml,33,8
+miroslavpejic85/p2p,https://github.com/miroslavpejic85/p2p/tree/aa49d96a8be511bc63142181243203d275e52cff,packages,,0,1
+RobRoyce/knowledge,https://github.com/RobRoyce/knowledge/tree/dcab981af9e0caa15d80b383cdcbf69e38a39f4d,docs e2e scripts src tests,CONTRIBUTING.md package.json yarn.lock,5,1
+microsoft/TokenEconomizer,https://github.com/microsoft/TokenEconomizer/tree/7cdeb264383e9600445b1d86a6d5a4304a540ead,docs scripts tests,SECURITY.md package.json pyproject.toml,4,6
+gamosoft/NoteDiscovery,https://github.com/gamosoft/NoteDiscovery/tree/2fb85d68871d6383599c1f1c2f7b409f1700a9e8,docs scripts,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml pyproject.toml requirements.txt,28,3
+zilliztech/GPTCache,https://github.com/zilliztech/GPTCache/tree/a74ac654473f7bf4109118e8576945161616e17a,docs examples scripts tests,Makefile requirements.txt,23,7
+hediet/vscode-debug-visualizer,https://github.com/hediet/vscode-debug-visualizer/tree/96c26e5388eda9ed81a488f1d95a26a9af166214,docs,CONTRIBUTING.md package.json yarn.lock,21,2
+pelicanmapping/osgearth,https://github.com/pelicanmapping/osgearth/tree/e1432d57a6a9ce7e546cb74696c6c6b0288778ea,docs src tests,Dockerfile,7,5
+yaojingang/yao-meta-skill,https://github.com/yaojingang/yao-meta-skill/tree/49ce5f23269a1ca14009cc1baac0b3cc6d5787ea,assets docs examples scripts tests,Makefile,8,1
+InternLM/MindSearch,https://github.com/InternLM/MindSearch/tree/7952c5f8a956fe6a44228a6a7d528a35340e7c87,assets docker,Dockerfile requirements.txt,0,0
+repowise-dev/repowise,https://github.com/repowise-dev/repowise/tree/13fc935576d4248e4aee3ba60030c89179c19fd0,docker docs examples packages scripts tests,Makefile package-lock.json package.json pyproject.toml,13,14
+igniterealtime/Openfire,https://github.com/igniterealtime/Openfire/tree/780340b64626b450260ae53680b0df374ed32a6c,doc,.editorconfig Dockerfile Makefile SECURITY.md,0,3
+milind-soni/OpenMausBot,https://github.com/milind-soni/OpenMausBot/tree/1aa6f5fc2855e8fad4aafe66b96208a261b2a83d,apps deploy docs examples packages scripts server src,CONTRIBUTING.md Dockerfile SECURITY.md compose.yaml package.json pnpm-lock.yaml,86,24
+quackduck/devzat,https://github.com/quackduck/devzat/tree/86c1ea03eee6d98721a1baa41cd503b3bdbda163,,go.mod,0,4
+bookleme/bookleme,https://github.com/bookleme/bookleme/tree/9921d1b57ec634831a529f19dbb940382516af09,docs examples tests,CONTRIBUTING.md pyproject.toml,10,1
+Nriver/trilium-translation,https://github.com/Nriver/trilium-translation/tree/a6da428f3882390c888c37718aa94330a1ff253c,docs,Dockerfile docker-compose.yml pyproject.toml,12,2
+yetone/magpie,https://github.com/yetone/magpie/tree/847a212b4b6ab0eab5032621211415d99b68a6d0,docs,Dockerfile Makefile go.mod,8,10
+jeecgboot/JeecgBoot,https://github.com/jeecgboot/JeecgBoot/tree/909c80430912d03b9ebd090b64919a3e187cf183,,docker-compose.yml,0,0
+HuLaSpark/HuLa,https://github.com/HuLaSpark/HuLa/tree/a709cab0be564625667bd76bbc4132f2521f3dbc,docs scripts src,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,4,7
+Mapsui/Mapsui,https://github.com/Mapsui/Mapsui/tree/3b841e6933adb0c535d871f1a4bbd0bf9499d97d,assets docs,.editorconfig CONTRIBUTING.md,6,4
+ranaroussi/quantstats,https://github.com/ranaroussi/quantstats/tree/d1a214fb906e76f974f45cdccf923b601c67a756,docs tests,pyproject.toml requirements.txt,4,2
+argoproj/argo-events,https://github.com/argoproj/argo-events/tree/57185e782f11b8f5b9e9fa7a9d7558619c168d3f,docs examples test,CONTRIBUTING.md Dockerfile Makefile SECURITY.md go.mod,22,11
+asciimoo/nogon,https://github.com/asciimoo/nogon/tree/8af032955ff9e941fe4f69ab38e0505e645d550f,assets scripts server,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md compose.yml go.mod package-lock.json package.json,0,9
+voideditor/void,https://github.com/voideditor/void/tree/355886e0370481a7f0718199983bc52021bdb67a,apps brand docs packages,package.json pnpm-lock.yaml,6,5
+pwndoc/pwndoc,https://github.com/pwndoc/pwndoc/tree/3be29ba9557bde8d36324f3b0d6b94b8afc7dc61,docs,SECURITY.md docker-compose.yml package-lock.json,15,5
+skydoves/chatgpt-android,https://github.com/skydoves/chatgpt-android/tree/0155011570e6d77dba127a21164d4562fbb5eee5,,.editorconfig CONTRIBUTING.md,0,2
+gradio-app/fastrtc,https://github.com/gradio-app/fastrtc/tree/59ca4f77e1669a9599c0895fd0d7c39f356bf89f,demo docs test,pyproject.toml,20,3
+GD4AI/obsidian-llm-wiki,https://github.com/GD4AI/obsidian-llm-wiki/tree/5cdb229184e3f24c7f446c2da352e5718d8dd217,docs scripts src tools,.editorconfig CONTRIBUTING.md SECURITY.md package-lock.json package.json pnpm-lock.yaml,19,3
+guarinogabriel/Mac-CLI,https://github.com/guarinogabriel/Mac-CLI/tree/26c047242351e4b1c66bff91548a07352a694f16,,,0,0
+federicoiosue/Omni-Notes,https://github.com/federicoiosue/Omni-Notes/tree/b4ab6a7263f78f89867d3f2c4b4e6fdc97fc50e2,assets,CONTRIBUTING.md SECURITY.md,0,2
+2FastLabs/agent-squad,https://github.com/2FastLabs/agent-squad/tree/c458e639d9c5fc0ffa0c01dcaba728aac29bcbd3,docs examples,CONTRIBUTING.md,8,13
+giswqs/earthengine-py-notebooks,https://github.com/giswqs/earthengine-py-notebooks/tree/99fbc4abd1fb6ba41e3d8a55f8911217353a3237,,requirements.txt,0,1
+penrose/penrose,https://github.com/penrose/penrose/tree/d46d92b7b39c6ef6539a38e8a8f7472ebb5d0502,docs packages,CONTRIBUTING.md package.json yarn.lock,6,6
+zohaibbashir/Google-Maps-Scrapper,https://github.com/zohaibbashir/Google-Maps-Scrapper/tree/c7024881358b3bfb138dcd51dd0101aa69db4afa,,requirements.txt,0,0
+antvis/F2,https://github.com/antvis/F2/tree/fff56a0f6e0d6109a003bfb29b3376ab9865c731,packages,.editorconfig CONTRIBUTING.md package.json,0,9
+wanikua/danghuangshang,https://github.com/wanikua/danghuangshang/tree/acea185a9a1abb1788206fddc9c52a2693afaa39,docker docs scripts tests,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json,60,3
+google/elephant-goldfish-model,https://github.com/google/elephant-goldfish-model/tree/b60338cdfbccfd2783ada25473513f3b2a20ac5f,assets docs scripts tests tools,.editorconfig CONTRIBUTING.md pyproject.toml,18,9
+markdoc/markdoc,https://github.com/markdoc/markdoc/tree/c58e5058c17b60ddaf9d4a8ef3fa7940185b493e,apps packages,package.json pnpm-lock.yaml,0,2
+dokku/dokku,https://github.com/dokku/dokku/tree/a1df9e643830c0579e19f0d956a04732d619d44a,docker docs tests,.editorconfig CONTRIBUTING.md Dockerfile Makefile,18,7
+PeterH0323/Streamer-Sales,https://github.com/PeterH0323/Streamer-Sales/tree/11acb44b62edb93a1902d356f9c8b6f10a535cc8,doc docker server,compose.yaml requirements.txt,0,0
+IoT-Technology/IoT-Technical-Guide,https://github.com/IoT-Technology/IoT-Technical-Guide/tree/787314d5b6aafd0179e9bc7f5ab39a34dfff9972,doc,,0,0
+gatteo/react-jitsi,https://github.com/gatteo/react-jitsi/tree/3b0b3c82cd1658dc59d595b2e6df6acd3ee1c025,src test,package-lock.json package.json,0,0
+felixhayashi/TW5-TiddlyMap,https://github.com/felixhayashi/TW5-TiddlyMap/tree/03fb186d890cb97b312e2fbd98c381d8ba027d05,src,.editorconfig CONTRIBUTING.md package-lock.json package.json,0,0
+ever-co/gauzy,https://github.com/ever-co/gauzy/tree/0fc5622d221b4f4149688add10025aba05501787,apps docs packages scripts tools,.editorconfig SECURITY.md docker-compose.yml package.json yarn.lock,3,75
+video-db/call.md,https://github.com/video-db/call.md/tree/949a6ac5f039d132260a7777b5a70334b3951ceb,docs scripts test,CONTRIBUTING.md SECURITY.md,4,1
+zhayujie/CowAgent,https://github.com/zhayujie/CowAgent/tree/3cd3beb15d1016c7e24a75eae7c2cdd717e4710c,docker docs scripts tests,CONTRIBUTING.md Dockerfile SECURITY.md pyproject.toml requirements.txt,17,10
+nonebot/nonebot2,https://github.com/nonebot/nonebot2/tree/e79fd200e98fa168c06e0b01813025af3f6bf931,assets packages scripts tests,.editorconfig CONTRIBUTING.md package.json pnpm-lock.yaml pyproject.toml,0,10
+lanpa/tensorboardX,https://github.com/lanpa/tensorboardX/tree/4787585b119fc86b9fb4f0c7183a1abe88c40f2c,docs examples tests,Makefile pyproject.toml,9,3
+Leaflet/Leaflet.heat,https://github.com/Leaflet/Leaflet.heat/tree/20d2d1feb14cd33cc41630100dbbc3dc3f66a152,demo src test,package-lock.json package.json,0,3
+ChatLab/ChatLab,https://github.com/ChatLab/ChatLab/tree/b61ea50aeafb384f4b45f3f93d262c55642504c8,apps docs packages scripts src tests,.editorconfig package.json pnpm-lock.yaml,9,3
+shepherd-agents/shepherd,https://github.com/shepherd-agents/shepherd/tree/d34d5ca334871dfcb5a3dc76dd78045829fa4e56,docs examples scripts,CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,5,3
+lucaong/minisearch,https://github.com/lucaong/minisearch/tree/a8bcf33828a1aa35de8f0334c7396a756f5737ce,docs examples src,CONTRIBUTING.md package-lock.json package.json,7,1
+d2lang/d2,https://github.com/d2lang/d2/tree/8a26e6ec6006f4263e35dbe3aca844bf38b68ddc,docs,Makefile go.mod,12,16
+TypeStrong/typedoc,https://github.com/TypeStrong/typedoc/tree/6d8c856bbb46b089371952981f113c3e318818fd,scripts src,.editorconfig package.json pnpm-lock.yaml,0,3
+Linen-dev/linen.dev,https://github.com/Linen-dev/linen.dev/tree/df6977a256897983d997d6259c8a31e14dc7f204,apps docs packages,CONTRIBUTING.md Dockerfile package.json yarn.lock,10,3
+karakeep-app/karakeep,https://github.com/karakeep-app/karakeep/tree/7fb406c24d0febae30c328a0049f33084ceb3804,apps docker docs packages scripts tools,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,16,10
+kirillzyusko/react-native-keyboard-controller,https://github.com/kirillzyusko/react-native-keyboard-controller/tree/d595f09f570b6a49d1eeed92bcfad2748695df07,docs e2e scripts src,.editorconfig CONTRIBUTING.md SECURITY.md package.json yarn.lock,21,26
+nkonev/videochat,https://github.com/nkonev/videochat/tree/6c90788156f17626d3c19d32ccf4870b2d7b7bd7,docker scripts,Makefile docker-compose.yml,0,1
+brettkromkamp/awesome-knowledge-management,https://github.com/brettkromkamp/awesome-knowledge-management/tree/291fe063395e42d24e0a6c9c0fee1f0c551c9953,,CONTRIBUTING.md,0,0
+GEOSwift/GEOSwift,https://github.com/GEOSwift/GEOSwift/tree/e2a319767ee617a9007d702dfef15377e3136629,,,0,1
+SciTools/cartopy,https://github.com/SciTools/cartopy/tree/ec379add754661e0d1596a3ed772b23994333cd5,docs examples,pyproject.toml,4,4
+moazbuilds/CodeMachine-CLI,https://github.com/moazbuilds/CodeMachine-CLI/tree/572def63eb808e95b18ccf6c69a13d7a13fe06fd,docker scripts src,.editorconfig CONTRIBUTING.md package.json,0,2
+houbb/sensitive-word,https://github.com/houbb/sensitive-word/tree/b86249ddfa381b426359a420623486e099c2092d,doc src,,0,0
+responsively-org/responsively-app,https://github.com/responsively-org/responsively-app/tree/0e1459370845867769bc92912a310eacf45cff64,,CONTRIBUTING.md SECURITY.md,0,5
+TryQuiet/quiet,https://github.com/TryQuiet/quiet/tree/85c2e48268d516c02e54463e61a41769a216072d,docs packages scripts,CONTRIBUTING.md package-lock.json package.json,8,29
+nanocoai/nanoclaw,https://github.com/nanocoai/nanoclaw/tree/61638d9713c4f532ed0cf6b34236d7b05e8643be,assets docs scripts src,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,40,8
+OvidijusParsiunas/deep-chat,https://github.com/OvidijusParsiunas/deep-chat/tree/8cecfc98ababe191d851d473e7de97d493decfa0,assets,,0,3
+thesubtleties/atria,https://github.com/thesubtleties/atria/tree/d1f93cde8db5c319798feff7a2383c3b9279a947,deploy scripts,CONTRIBUTING.md package-lock.json package.json,0,3
+memex-lab/memex,https://github.com/memex-lab/memex/tree/b6928819ffb0ef7907e7237829f636a25243d336,assets docs scripts test tests,CONTRIBUTING.md,22,6
+InukaAsith/TwinDesk,https://github.com/InukaAsith/TwinDesk/tree/f0d17220145f23b4f79324d244a7b9f33869a50e,docs tools web,CONTRIBUTING.md SECURITY.md,26,11
+batnoter/batnoter,https://github.com/batnoter/batnoter/tree/8722c3af2b81233f158ca17e4818b9251c8cc1d3,src,CONTRIBUTING.md Dockerfile package-lock.json package.json,0,3
+langchain-ai/langgraph,https://github.com/langchain-ai/langgraph/tree/b792412387b682fae4e5468f39e197d6bafccd52,docs examples,Makefile,4,17
+walidboulanouar/freefall,https://github.com/walidboulanouar/freefall/tree/9c899c04a16f013cac4e5ec325580dcf4c4253e4,assets docs scripts src tests,CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,21,5
+xiangsx/gpt4free-ts,https://github.com/xiangsx/gpt4free-ts/tree/9eb7eca33e32372bf5a08ebbbf83a7ede2f3865b,,Dockerfile docker-compose.yaml package.json yarn.lock,0,1
+placemark/placemark,https://github.com/placemark/placemark/tree/d28882f18a5b18d697999c7d07cfff57c8095c44,docs scripts test,SECURITY.md package.json pnpm-lock.yaml,8,4
+gaogaotiantian/viztracer,https://github.com/gaogaotiantian/viztracer/tree/165b33ff076ff2fb33d4f5adf7efe99e5a88cde7,docs src tests,Makefile pyproject.toml,4,5
+datajuicer/data-juicer,https://github.com/datajuicer/data-juicer/tree/1c6e52e9d24ea3ab082be545bca53a4b78b98ed1,docs scripts tests tools,Dockerfile pyproject.toml,48,10
+pydoit/doit,https://github.com/pydoit/doit/tree/645510f842b65cf7025a26a32cd401fca1e56fb6,doc tests,CONTRIBUTING.md pyproject.toml,0,2
+vcaesar/riot,https://github.com/vcaesar/riot/tree/2feb1f5950be33a22c5bc71f0f10aec718fdf079,docs examples test,CONTRIBUTING.md go.mod,2,2
+KKKKhazix/khazix-skills,https://github.com/KKKKhazix/khazix-skills/tree/ccc441b85914c02d72455ab00bbe0e79b755dcb3,scripts tests,,0,1
+erikw/vim-keybindings-everywhere-the-ultimate-list,https://github.com/erikw/vim-keybindings-everywhere-the-ultimate-list/tree/c83d752e3d96324825fa6073d7800682e32bba2a,,,0,2
+mlflow/mlflow,https://github.com/mlflow/mlflow/tree/ba33c0a61c7e7cebea90f0029ec8d73f7275a7b0,assets docker docs examples tests,CONTRIBUTING.md SECURITY.md pyproject.toml,22,73
+yakyak/yakyak,https://github.com/yakyak/yakyak/tree/8f8cbc081c66ca00b5e9520a9bef5f2bc1d64dfd,src test,.editorconfig package-lock.json package.json,0,0
+primus/primus,https://github.com/primus/primus/tree/7158e36b361c473a915c7df51bfaab199fceeec3,examples test,CONTRIBUTING.md SECURITY.md package.json,0,1
+IncarnaMind/IncarnaMind,https://github.com/IncarnaMind/IncarnaMind/tree/33c020c57fea093ee9e1058c3cdd5a508cf15e55,docs e2e scripts src tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json,31,14
+alyssaxuu/omni,https://github.com/alyssaxuu/omni/tree/8bd26168ec177b938112e3d22f2a1e841360ac58,src,.editorconfig,0,0
+Ciao1019/ArcMD,https://github.com/Ciao1019/ArcMD/tree/23de33e5d687398555fffe25776e9b881247d0a8,docs tools,go.mod,6,1
+Donchitos/Claude-Code-Game-Studios,https://github.com/Donchitos/Claude-Code-Game-Studios/tree/abc0de79d6ceb0b5d7aa693945849b3937afbe6a,docs src,CONTRIBUTING.md SECURITY.md,8,0
+CesiumGS/cesium-unreal,https://github.com/CesiumGS/cesium-unreal/tree/97efc4f9592f97345d859320916c4e2e818a3098,scripts,.editorconfig CONTRIBUTING.md package-lock.json package.json,0,11
+ecomfe/echarts-for-weixin,https://github.com/ecomfe/echarts-for-weixin/tree/82e6cdfe5347265c04cced222bd6398dcb6eb279,,,0,0
+doorlessai/explainer-video,https://github.com/doorlessai/explainer-video/tree/342e7a0d4ec2924d45d6bac742a09133706b5198,docs,package-lock.json package.json,28,0
+OpenAdaptAI/OpenAdapt,https://github.com/OpenAdaptAI/OpenAdapt/tree/7767ff7494389a17c8cb9faabe01c8a93d8c41f8,demo docs examples packages scripts tests,CONTRIBUTING.md SECURITY.md pyproject.toml,29,41
+activerecord-hackery/ransack,https://github.com/activerecord-hackery/ransack/tree/aeb121557205e39a8dd51d7adb690d8e0db8cdb9,docs,CONTRIBUTING.md,10,6
+coleam00/Archon,https://github.com/coleam00/Archon/tree/b6f40b02d8bff9cc2b2258b8264370f6a85873a9,assets deploy examples packages scripts,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json,0,7
+agentes-chat/agentes-chat,https://github.com/agentes-chat/agentes-chat/tree/9e97181d829dd0cf037cebee87ce27ea732ed881,apps deploy docs packages scripts tools,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json,10,13
+community-scripts/ProxmoxVE,https://github.com/community-scripts/ProxmoxVE/tree/92f9d89cb5eb5aac73ee38a462e63b27479148f5,tools,.editorconfig CONTRIBUTING.md SECURITY.md,0,27
+stfalcon-studio/ChatKit,https://github.com/stfalcon-studio/ChatKit/tree/d10cfe3393a9d6ce150e817b22b019dcd17c55fa,docs,,7,0
+SakiRinn/LiveCaptions-Translator,https://github.com/SakiRinn/LiveCaptions-Translator/tree/a6fee12757b15edbeef7c60f8895e0be694801e1,src,,0,1
+Robinson-AI-Lab/FridayOS1.0,https://github.com/Robinson-AI-Lab/FridayOS1.0/tree/36e12f39483bafdd04b6097b9e1469be22dc877a,docs scripts tests,,8,1
+ohmybash/oh-my-bash,https://github.com/ohmybash/oh-my-bash/tree/94c2977eda06f230aafa9628fcd869123f01896b,tools,.editorconfig CONTRIBUTING.md,0,2
+satellitecomponent/Neurite,https://github.com/satellitecomponent/Neurite/tree/e62b270402b688a39a864007b9c0a02711b9573e,,package.json,0,3
+gitroomhq/postiz-app,https://github.com/gitroomhq/postiz-app/tree/ef6c9e637d75bcaf849a48862ac29045dd2e5b66,apps,CONTRIBUTING.md SECURITY.md docker-compose.yaml package.json pnpm-lock.yaml,0,8
+run-llama/llama_index,https://github.com/run-llama/llama_index/tree/84453fa82764fb8053e4ab9e32d68be486f1230d,docs scripts,CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,6,16
+opengeos/Awesome-GEE,https://github.com/opengeos/Awesome-GEE/tree/83b3d8c94f10763dc5d347c862302366b39194ca,,,0,0
+dc-js/dc.js,https://github.com/dc-js/dc.js/tree/ec4136e066bb6b06fa08ae7950c466174fbb317b,docs scripts src,CONTRIBUTING.md package-lock.json package.json,5,4
+fenwii/OpenHarmony,https://github.com/fenwii/OpenHarmony/tree/daf9a20a4c316ea52d8298819ccc02916916fac3,assets,,0,0
+TubeLabHQ/youtube-research-skills,https://github.com/TubeLabHQ/youtube-research-skills/tree/2fef9082d4371b66fa580da33869351f637a8e1d,assets examples scripts,CONTRIBUTING.md package.json,0,1
+nayafia/lemonade-stand,https://github.com/nayafia/lemonade-stand/tree/2af127faa3f68c4f4f2cb6d1bbfe04605532c9a8,,,0,0
+plausible/analytics,https://github.com/plausible/analytics/tree/e27ee445cb941331f66cb6e14b88a5549e6549b7,assets e2e test,CONTRIBUTING.md Dockerfile Makefile SECURITY.md,0,15
+ifzhang/FairMOT,https://github.com/ifzhang/FairMOT/tree/4aa62976bde6266cbafd0509e24c3d98a7d0899f,assets src,requirements.txt,0,0
+JerryZLiu/Dayflow,https://github.com/JerryZLiu/Dayflow/tree/343fe6b824b5f810d484c3c7f95c9285a1189d1b,docs scripts tools,,4,0
+LinwoodDev/Butterfly,https://github.com/LinwoodDev/Butterfly/tree/aea81166b40f003b4c32b73b94aedade439337e4,docs tools,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml pnpm-lock.yaml,10,8
+Kong/kong,https://github.com/Kong/kong/tree/f54502427c81fe1d920222ae3c0f53a246c97e85,scripts,.editorconfig CONTRIBUTING.md Makefile SECURITY.md,0,24
+InternLM/InternLM,https://github.com/InternLM/InternLM/tree/68fdc71330059255fd647abf28219ad11e8e4865,assets tests tools,requirements.txt,0,4
+antvis/Infographic,https://github.com/antvis/Infographic/tree/5e456896e2c9731c5f031a9a6b50c36eb856f585,scripts src,package.json,0,3
+NICEXAI/leaflet_zh,https://github.com/NICEXAI/leaflet_zh/tree/74c6658910d4fdca51b47b22c41545887e9796e8,docs examples,,4,0
+cxli233/FriendsDontLetFriends,https://github.com/cxli233/FriendsDontLetFriends/tree/ccaafed9d9a93517a839682873b6f8e49b772b78,,,0,0
+869413421/ai-moive-studio,https://github.com/869413421/ai-moive-studio/tree/bca3d63a55458abd0770707cc272b17053778d1e,docs scripts,docker-compose.yml,31,0
+Tribler/tribler,https://github.com/Tribler/tribler/tree/2e24bdf645a9ce34eb24e06d6d6b55536fd2b2c2,doc src,requirements.txt,0,8
+jub0t/Concat,https://github.com/jub0t/Concat/tree/81012e14545df3854928043e831df9d190dc02ff,assets docs scripts src,CONTRIBUTING.md SECURITY.md,30,10
+juggleim/im-server,https://github.com/juggleim/im-server/tree/c3f7c7f933121aa84f0cb836da9bf0ad6fbdb4ee,docker docs examples scripts services,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml go.mod,13,3
+apache/nuttx,https://github.com/apache/nuttx/tree/6b54453f296cc7880e036e809155cb8190c156f1,tools,.editorconfig CONTRIBUTING.md Makefile,0,15
+di-sukharev/opencommit,https://github.com/di-sukharev/opencommit/tree/d75452a9c737d5acc5ae2e607efe74e7e1d281b3,src test,SECURITY.md package-lock.json package.json,0,3
+ZhFahim/anchor,https://github.com/ZhFahim/anchor/tree/e35811e154f509a1c3f5ba2a73810bdd712b8571,docker server web,Dockerfile docker-compose.yml,0,3
+HKUDS/Vibe-Trading,https://github.com/HKUDS/Vibe-Trading/tree/7a67074c100804d692bb666776c65bf72702bea1,assets scripts tools,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml pyproject.toml,0,6
+deeppavlov/DeepPavlov,https://github.com/deeppavlov/DeepPavlov/tree/5f9fbed0c7191466bc7621e604b810f66f254c03,docs tests,requirements.txt,11,0
+pyproj4/pyproj,https://github.com/pyproj4/pyproj/tree/abda0a93c36fb1e729253aa00dcf417b3ae5fb1c,docs test,CONTRIBUTING.md Makefile pyproject.toml,20,4
+jwilber/roughViz,https://github.com/jwilber/roughViz/tree/17c7ea86bfa2e9f1d76fbc8ebcff3f414d374d76,assets src tests,package.json,0,0
+evidence-dev/evidence,https://github.com/evidence-dev/evidence/tree/cfe07baccc6d79cf34eee66a828b7e9f0d09fbe0,docs,CONTRIBUTING.md package.json pnpm-lock.yaml,23,2
+EtienneLescot/n8n-as-code,https://github.com/EtienneLescot/n8n-as-code/tree/1bf5880d8d70e40af5c8b743e2daabf608e0a276,docs packages scripts,CONTRIBUTING.md SECURITY.md package.json,14,6
+algolia/autocomplete,https://github.com/algolia/autocomplete/tree/0530f3f5fc0c3a335470c13b222b86c46b9fe309,examples packages scripts test,.editorconfig CONTRIBUTING.md package.json yarn.lock,0,4
+weechat/weechat,https://github.com/weechat/weechat/tree/e068811a084d4250cc145c4a4db5a36110e4d9a2,doc src tests tools,.editorconfig CONTRIBUTING.md SECURITY.md,0,3
+pnnbao97/VieNeu-TTS,https://github.com/pnnbao97/VieNeu-TTS/tree/63aead5deb7b21c1301c6e4dcd6be1edf19a1bbb,apps docker docs examples scripts src tests,Makefile SECURITY.md pyproject.toml,10,2
+zhitongblog/solomd,https://github.com/zhitongblog/solomd/tree/54a7c7b4bce902c0f27e6b4d6949415bbe007615,brand docs scripts web,CONTRIBUTING.md SECURITY.md,16,12
+tinyhumansai/openhuman,https://github.com/tinyhumansai/openhuman/tree/737e798ed9d649fa8f92b3440480c5ac536cf582,docs e2e examples packages scripts tests,CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md docker-compose.yml package.json pnpm-lock.yaml,32,25
+paperless-ngx/paperless-ngx,https://github.com/paperless-ngx/paperless-ngx/tree/63f3258b67a5eaebe405d8bbefd3f1ecdda133d5,docker docs scripts src,.editorconfig CONTRIBUTING.md Dockerfile SECURITY.md pyproject.toml,25,15
+mylxsw/aidea,https://github.com/mylxsw/aidea/tree/aedfd1c00ff88b2619e88f12f73f7a5c2b0bbfde,assets docs packages scripts test web,Dockerfile Makefile,4,1
+jblindsay/whitebox-tools,https://github.com/jblindsay/whitebox-tools/tree/3d7c73cf562b6c58d2649c37f570e3e9a90322f2,,Cargo.toml,0,1
+microsoft/SandDance,https://github.com/microsoft/SandDance/tree/9391e3bc9b660044ea3f316ff5a01913d7658119,docs packages scripts test,SECURITY.md package-lock.json package.json,19,1
+heqiangdiao-wq/AI-Cross-Border-Ecommerce-Agent-Toolkit,https://github.com/heqiangdiao-wq/AI-Cross-Border-Ecommerce-Agent-Toolkit/tree/cec98a9cab382d28dfe5b4ed0de444f33c455cb5,docs,CONTRIBUTING.md,7,0
+liriliri/eruda,https://github.com/liriliri/eruda/tree/0c55928fec802fb2102934c4b5928686178b467b,src test,package.json,0,2
+zensical/zensical,https://github.com/zensical/zensical/tree/458f6a9d914b84995db54d67bda55c89edbe5668,scripts,.editorconfig CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md pyproject.toml,0,6
+ArchiveBox/ArchiveBox,https://github.com/ArchiveBox/ArchiveBox/tree/faa3a66daa66bc63fe827c6460ed31a5239227c3,docs,Dockerfile docker-compose.yml pyproject.toml,62,21
+OpenGVLab/Ask-Anything,https://github.com/OpenGVLab/Ask-Anything/tree/4dd8210b030374bb0c510a57dfbe916f70d3ef71,,,0,0
+dathudeptrai/TensorFlowTTS,https://github.com/dathudeptrai/TensorFlowTTS/tree/136877136355c82d7ba474ceb7a8f133bd84767e,examples test,docker-compose.yml,0,1
+agarwalvishal/claude-chat-exporter,https://github.com/agarwalvishal/claude-chat-exporter/tree/3cc9afc762bfefe38dfcf66724ae5735fb84c6c2,docs,,1,0
+linearmouse/linearmouse,https://github.com/linearmouse/linearmouse/tree/e3f820e6a27a3eb32a2e0910653672ecbb5650ba,,CONTRIBUTING.md Makefile package-lock.json package.json,0,1
+patchy631/ai-engineering-hub,https://github.com/patchy631/ai-engineering-hub/tree/042aeb5067384981eeba6a07fa882f436bb1660d,assets,,0,0
+sbstjn/timesheet.js,https://github.com/sbstjn/timesheet.js/tree/1354b057500dafa02dc17b0bc95ae4c77cf925f4,test,package.json,0,0
+simonepri/geo-maps,https://github.com/simonepri/geo-maps/tree/094621e95945d71169d9cf659b525d1caa49cf53,,.editorconfig package.json,0,0
+codeaholicguy/ai-devkit,https://github.com/codeaholicguy/ai-devkit/tree/9371fb1a00863cdb71b6c6214352108b085bb2a3,docs e2e packages scripts web,.editorconfig CONTRIBUTING.md package-lock.json package.json,1,11
+appbaseio/reactivesearch,https://github.com/appbaseio/reactivesearch/tree/eb0a22d5844a551dc1e8b0f577876f462196e0f9,packages scripts,.editorconfig package.json yarn.lock,0,2
+SWE-agent/SWE-agent,https://github.com/SWE-agent/SWE-agent/tree/3ea751c087f32b16e039a2233dd6eefecef325d5,assets docs tests tools,CONTRIBUTING.md SECURITY.md pyproject.toml,13,4
+RichardLitt/standard-readme,https://github.com/RichardLitt/standard-readme/tree/5d18ad4db6a39fde5dc845258828153eda9828e8,,package-lock.json package.json,0,0
+LodyAI/Lody,https://github.com/LodyAI/Lody/tree/d53d72f9317b930d1c7e5f9a4ce6fcaeef5f2e66,apps docker e2e packages scripts,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,0,29
+henrygd/beszel,https://github.com/henrygd/beszel/tree/1b49e552b3e3ff90a14a42d98e06aa5703d1e91b,,Makefile SECURITY.md go.mod,0,6
+errbotio/errbot,https://github.com/errbotio/errbot/tree/bcc1b47b6f960f2d2f2987ee7aa5ac42051e2c6b,docs tests tools,Dockerfile pyproject.toml requirements.txt,16,3
+abhiTronix/vidgear,https://github.com/abhiTronix/vidgear/tree/686d7462101c359d47f2f08ffb3cc026f9f2be50,docs scripts tests,pyproject.toml,14,5
+unigraph-dev/unigraph-dev,https://github.com/unigraph-dev/unigraph-dev/tree/a209dfde958f01b14a2bafb9327b9abb56364b10,docs packages scripts,Dockerfile package.json yarn.lock,40,2
+ashishpatel26/500-AI-Agents-Projects,https://github.com/ashishpatel26/500-AI-Agents-Projects/tree/80884d079b69e5abbf105125b2a2eb28c0dcbc6e,scripts web,SECURITY.md,0,6
+can1357/oh-my-pi,https://github.com/can1357/oh-my-pi/tree/e9a492a637c83cf7dbb722b24f888af8b4cf7609,assets docs packages scripts,CONTRIBUTING.md Cargo.toml Dockerfile package.json,86,4
+axa-group/nlp.js,https://github.com/axa-group/nlp.js/tree/62731109b5dc5d9ed727c6e599443fb29eaea798,docs examples packages,CONTRIBUTING.md package-lock.json package.json,2,1
+reactchartjs/react-chartjs-2,https://github.com/reactchartjs/react-chartjs-2/tree/a7e43fcd44863623c26055b0e5dfc5ee6c8d3576,src,.editorconfig package.json pnpm-lock.yaml,0,5
+qiuxiang/react-native-amap3d,https://github.com/qiuxiang/react-native-amap3d/tree/da9ca7525b2ce62a441989fd509389cbcfb5e155,,package.json,0,3
+rulego/rulego,https://github.com/rulego/rulego/tree/b9327a622903d779db4a107d675629ee5bbed9f6,doc examples server test,CONTRIBUTING.md go.mod,0,3
+searchkit/searchkit,https://github.com/searchkit/searchkit/tree/7f89128607a8dc4057335fe9beab5babdb336c85,apps e2e examples packages scripts,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,0,4
+ahmedkhaleel2004/gitdiagram,https://github.com/ahmedkhaleel2004/gitdiagram/tree/5059181c7246e81fcda9542c0908d1265a1e6a6b,docs scripts src,Dockerfile package.json,12,4
+tensorflow/docs,https://github.com/tensorflow/docs/tree/d7fe8643e27d940593eeecfcf33484d30739d5bb,tools,CONTRIBUTING.md,0,3
+DuarteSantos8/openGym,https://github.com/DuarteSantos8/openGym/tree/1160bc003c7f568482331a089dcba18e6a472036,assets docs scripts web,CONTRIBUTING.md SECURITY.md docker-compose.yml package-lock.json package.json,29,10
+conversejs/converse.js,https://github.com/conversejs/converse.js/tree/89fb5e6456bca7bffd75224b25607db06bbdebf8,demo docs scripts src tests,CONTRIBUTING.md Makefile package-lock.json package.json,8,3
+eclipse-threadx/threadx,https://github.com/eclipse-threadx/threadx/tree/b2868c3d2849aab95d04cedcf8885d3f81798c86,docs scripts test,CONTRIBUTING.md SECURITY.md,3,9
+mindmuxai/brain.md,https://github.com/mindmuxai/brain.md/tree/02e77c3bb5ca3a5e51130af03f43d4bc5723c6a6,,package.json,0,2
+uditgoenka/autoresearch,https://github.com/uditgoenka/autoresearch/tree/81ec53b0e82046c5a085b70ea7a25a808a4c928d,assets docs scripts tests,CONTRIBUTING.md package-lock.json package.json,7,1
+akosbalasko/yarle,https://github.com/akosbalasko/yarle/tree/1ab3ef4a71ad337b13f366473fbc8376c86757ee,src test,package-lock.json package.json,0,9
+alchaincyf/nuwa-skill,https://github.com/alchaincyf/nuwa-skill/tree/9ea3fb2512db53860639acce36ac04873073a720,assets examples scripts,CONTRIBUTING.md package.json,0,2
+ahujasid/mcp-for-blender,https://github.com/ahujasid/mcp-for-blender/tree/ed60f22a78d1a30e57178622092dcb6bda0fa9e6,assets src tests,Dockerfile pyproject.toml,0,0
+paulmach/orb,https://github.com/paulmach/orb/tree/37659c1532c066468ea24e40cc2f12a6b08477e6,,go.mod,0,2
+ScottPlot/ScottPlot,https://github.com/ScottPlot/ScottPlot/tree/fb3f5aae90db568a51a0d2c90f3c570659b517a2,src,CONTRIBUTING.md SECURITY.md,0,11
+googlemaps/android-maps-compose,https://github.com/googlemaps/android-maps-compose/tree/fd93d347ba4253777d008c62dd635fea8c8c435a,docs,.editorconfig CONTRIBUTING.md SECURITY.md,2,15
+d60/twikit,https://github.com/d60/twikit/tree/c3b7220866f8582009fe2d1155b6fe92192a2711,docs examples,requirements.txt,6,0
+dailydotdev/daily,https://github.com/dailydotdev/daily/tree/6d8df2e1d63b4c35c78db9b219f96cf24db86b44,assets,,0,1
+codesandbox/sandpack,https://github.com/codesandbox/sandpack/tree/7d60a4334980eef304d53b1c3df371ed6dbcf491,examples,package.json yarn.lock,0,5
+Matterwiki/Matterwiki,https://github.com/Matterwiki/Matterwiki/tree/92ca38c897196ce64c27eec7d798346dc798a4d5,tests,CONTRIBUTING.md Dockerfile package.json,0,0
+nicotine-plus/nicotine-plus,https://github.com/nicotine-plus/nicotine-plus/tree/bc34f98d374240c62d46cd1d4d5462dc4e53b886,doc,.editorconfig CONTRIBUTING.md SECURITY.md pyproject.toml,0,4
+grishy/any-sync-bundle,https://github.com/grishy/any-sync-bundle/tree/4d55fb8316534881cb85ae4c2991f575c23cd83b,docs integration,CONTRIBUTING.md Dockerfile go.mod,4,3
+vinvcn/mattpocock-skills-zh-CN,https://github.com/vinvcn/mattpocock-skills-zh-CN/tree/d57f982c9f80517d55c8c7fcf6856d74e073d197,assets docs scripts,CONTRIBUTING.md,4,1
+microsoft/playwright-mcp,https://github.com/microsoft/playwright-mcp/tree/1c98b42f8df6dfc2bcc58932e1232087b3a2f995,src tests,CONTRIBUTING.md Dockerfile SECURITY.md package-lock.json package.json,0,7
+botman/botman,https://github.com/botman/botman/tree/571f4bdf8055d4092c6060913b9f69aae81bafb0,assets src tests,CONTRIBUTING.md,0,1
+marc-shade/world-intel-mcp,https://github.com/marc-shade/world-intel-mcp/tree/fdebf9a8de6e00ed688053dd647cafedc179708b,docs scripts src,CONTRIBUTING.md SECURITY.md pyproject.toml,1,1
+covid19india/covid19india.github.io,https://github.com/covid19india/covid19india.github.io/tree/c6686eec727e1c715e4e24d99906bc5e4313e8f9,scripts src,CONTRIBUTING.md package.json yarn.lock,0,5
+hishizuka/pizero_bikecomputer,https://github.com/hishizuka/pizero_bikecomputer/tree/81a6f3fb58457452b47878fa552d4b9f2cd817c4,doc scripts tests,,0,1
+sourcerer-io/sourcerer-app,https://github.com/sourcerer-io/sourcerer-app/tree/af3d7737ba20ccd4734546b03defae10f6627573,deploy src,CONTRIBUTING.md Dockerfile,0,0
+nocode-js/sequential-workflow-designer,https://github.com/nocode-js/sequential-workflow-designer/tree/520c60303a22b9a8eb4873414386da14caa4c67e,examples scripts,.editorconfig package.json yarn.lock,0,2
+biomejs/gritql,https://github.com/biomejs/gritql/tree/b9e923aa431ca884009a39a3b994d36eb25a6502,assets docs,CONTRIBUTING.md Cargo.toml SECURITY.md package.json,15,7
+Sync-in/server,https://github.com/Sync-in/server/tree/3ca8268d6001894b37ee50e094ca5c1582d7b913,docker scripts,CONTRIBUTING.md Dockerfile SECURITY.md package-lock.json package.json,0,3
+FluidInference/FluidAudio,https://github.com/FluidInference/FluidAudio/tree/7e73ea3099706a21cf06e478c4440d1e9cdd0830,,CONTRIBUTING.md,0,17
+phmullins/awesome-macos-commandline,https://github.com/phmullins/awesome-macos-commandline/tree/68c2986db830cb4cde4e81d844993691927480b3,assets,,0,0
+heilcheng/awesome-agent-skills,https://github.com/heilcheng/awesome-agent-skills/tree/27538c869b48ffd6736d8782add31f85e2307f02,assets scripts,CONTRIBUTING.md,0,2
+VectifyAI/PageIndex,https://github.com/VectifyAI/PageIndex/tree/75804be856f44098d955f677d2b6ac83e8a5a4dd,assets examples tests,pyproject.toml requirements.txt,0,4
+milvus-io/milvus,https://github.com/milvus-io/milvus/tree/30d38b94a1c108aac4f71ec286845f395dcd64fc,docs scripts tests tools,CONTRIBUTING.md Makefile docker-compose.yml go.mod,6,23
+melgarafael/DeskcommCRM,https://github.com/melgarafael/DeskcommCRM/tree/0e80fb2b0cbe18542f9d66cf0fc1d5d4a6af902f,docker docs scripts tests,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json pnpm-lock.yaml,61,10
+Belluxx/Aleph,https://github.com/Belluxx/Aleph/tree/1b307cdb7c470a7715da497ba406355dfe7d3163,docs tests,pyproject.toml,1,0
+Bogdan-Lyashenko/Under-the-hood-ReactJS,https://github.com/Bogdan-Lyashenko/Under-the-hood-ReactJS/tree/49cf5d7c7db43c02ac1ac17469a072bd97327614,,,0,0
+vasturiano/3d-force-graph,https://github.com/vasturiano/3d-force-graph/tree/4a754016efa5abaad5f9047a82fe8aaa8031aa1b,src,package.json yarn.lock,0,0
+amplifthq/openmeld,https://github.com/amplifthq/openmeld/tree/dc66e0ff73aaf60e95aa47562cc39a8b13699489,docs packages scripts services,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,10,16
+ssrajadh/sentrysearch,https://github.com/ssrajadh/sentrysearch/tree/288dd0d2a801d89df1095b00ad62962ea2c01fff,docs tests,CONTRIBUTING.md pyproject.toml,2,1
+lidge-jun/opencodex,https://github.com/lidge-jun/opencodex/tree/4787c37c2a9493bc740cc54c16b37ebfeb1f4244,assets docker scripts services src tests,CONTRIBUTING.md Dockerfile SECURITY.md compose.yaml package.json,0,25
+scanopy/scanopy,https://github.com/scanopy/scanopy/tree/520a45e34575b88ddac67eb167f33cb1d50b78fe,tools,Makefile SECURITY.md docker-compose.yml,0,19
+teamtype/teamtype,https://github.com/teamtype/teamtype/tree/172a02365faca370275bd3118f05fc46b06befa3,docs tools,CONTRIBUTING.md Cargo.toml,2,7
+navidrome/navidrome,https://github.com/navidrome/navidrome/tree/88db1386c40e13f249e25e905dcda0a1200a7e65,scripts server tests tools,CONTRIBUTING.md Dockerfile Makefile SECURITY.md go.mod,0,8
+winstonkoh87/Athena-Public,https://github.com/winstonkoh87/Athena-Public/tree/ca7bd8d4e9baf8718167e16eac5c378ca68d1939,docker docs examples scripts src tests,.editorconfig Makefile pyproject.toml,65,7
+team-reflect/reflect-open,https://github.com/team-reflect/reflect-open/tree/d7f9fb0e6b68cdabc656f3efb92695c16dd0f73f,apps docs packages scripts,CONTRIBUTING.md Cargo.toml package.json pnpm-lock.yaml,26,15
+wrong-nebula/sculta,https://github.com/wrong-nebula/sculta/tree/6b63c235f32a2a57ebeb0b914f04cd6b4e669208,assets docs examples scripts tests,CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md package-lock.json package.json,13,4
+the-open-agent/openagent,https://github.com/the-open-agent/openagent/tree/4537a5a791fb25cb33197786bb0ab71d8dda275d,assets deploy scripts web,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml go.mod,0,1
+opengeospatial/geoparquet,https://github.com/opengeospatial/geoparquet/tree/7dafbdc3a694e36b2da5484f05a5ed3ef0521e65,examples scripts,,0,3
+gephi/gephi,https://github.com/gephi/gephi/tree/59ff48b3bdf87756ad1e716cebd7ae4db4d2e5f9,src,CONTRIBUTING.md SECURITY.md,0,2
+JamesLMilner/terra-draw,https://github.com/JamesLMilner/terra-draw/tree/2769dbdbc85dc1ab659ab3131f1c6b29074f583f,assets packages,package-lock.json package.json,0,17
+ChartsCSS/charts.css,https://github.com/ChartsCSS/charts.css/tree/b06dd4e756c49db44f9e0543ec2468dc65d70d96,src tests,.editorconfig package-lock.json package.json,0,1
+ovh/utask,https://github.com/ovh/utask/tree/e79dcaafc410296b75d07a8451e8ac4d3daf98f9,assets examples scripts,CONTRIBUTING.md Dockerfile Makefile docker-compose.yaml go.mod,0,0
+unum-cloud/USearch,https://github.com/unum-cloud/USearch/tree/6c0fe56fa225ff597a12fec719bb23ffec2643bf,assets docs src test tools,.editorconfig CONTRIBUTING.md Cargo.toml go.mod package.json pyproject.toml,2,24
+ZimengXiong/ExcaliDash,https://github.com/ZimengXiong/ExcaliDash/tree/24a6137f57e8cfa67abf8054e2bb8bd44eb176d9,docs e2e scripts,.editorconfig docker-compose.yml package-lock.json package.json,8,1
+louislam/dockge,https://github.com/louislam/dockge/tree/0329dabb5003f206d4fd9f7403a6af26d7138497,docker,.editorconfig CONTRIBUTING.md SECURITY.md compose.yaml package-lock.json package.json,0,5
+chattocorp/chatto,https://github.com/chattocorp/chatto/tree/84172a884ba99a1fb9a1be01c1ec721f4654ef2d,apps docker docs examples packages tools,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,9,15
+heavyai/heavydb,https://github.com/heavyai/heavydb/tree/e8a053102ff6ea283a0f9e52219486b401270c78,docker docs scripts,CONTRIBUTING.md SECURITY.md,7,12
+different-ai/obsidian-ava,https://github.com/different-ai/obsidian-ava/tree/fa0b10846b40480c70b67106fe725f1c85462e83,docs scripts src,.editorconfig Makefile package-lock.json package.json,4,1
+passbolt/passbolt_api,https://github.com/passbolt/passbolt_api/tree/c77ea0a8f6b81590a3e5329045334dba3c024118,scripts src tests,.editorconfig CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,0
+JLiscom/OpenNote,https://github.com/JLiscom/OpenNote/tree/8d4a66c17b6cb4fd01af89dc2b73488ce3b48c00,docs test,package-lock.json package.json,7,0
+drawdb-io/drawdb,https://github.com/drawdb-io/drawdb/tree/b40e1bd4f268c31a53cc4950e30efbab3340f900,src,CONTRIBUTING.md Dockerfile compose.yml package-lock.json package.json,0,2
+Cog-Creators/Red-DiscordBot,https://github.com/Cog-Creators/Red-DiscordBot/tree/e508fe8bb1c9345d6ed835450960e9631fdb3e66,docs tests tools,CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,47,10
+uber/h3-js,https://github.com/uber/h3-js/tree/318aef0cb3becff1ed63a3604725b64edfb2384e,scripts test,.editorconfig CONTRIBUTING.md package.json yarn.lock,0,1
+StrandedKitty/streets-gl,https://github.com/StrandedKitty/streets-gl/tree/2412c8ea85ea221356f0fe103e7a412743224120,docs src,CONTRIBUTING.md Dockerfile package-lock.json package.json,1,2
+pa7/heatmap.js,https://github.com/pa7/heatmap.js/tree/4e64f5ae5754c84fea363f0fcf24bea4795405ff,docs examples src tests,package.json,5,0
+algolia/docsearch,https://github.com/algolia/docsearch/tree/d3f437a6986174c1a16195c0d074e5e0494aa88d,e2e examples packages scripts tests,.editorconfig CONTRIBUTING.md package.json,0,1
+Automattic/harper,https://github.com/Automattic/harper/tree/c0ea0b623b1ce9e9040464eb2b43b243d6abf843,docs packages,.editorconfig CONTRIBUTING.md Cargo.toml package.json pnpm-lock.yaml,8,10
+linagora/twake-legacy,https://github.com/linagora/twake-legacy/tree/39f533e5e838ef5c7b89168ee6349585a9ec950c,,CONTRIBUTING.md SECURITY.md,0,8
+onetimesecret/onetimesecret,https://github.com/onetimesecret/onetimesecret/tree/0b72478f86b1dcbef7289e8bf619d6995501b6af,apps docker docs e2e scripts src tests tools,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json pnpm-lock.yaml,18,31
+SkyworkAI/Matrix-Game,https://github.com/SkyworkAI/Matrix-Game/tree/51913b2bfa78a6d54de912b8348b1d318f4d36e2,,,0,0
+zosmaai/pi-llm-wiki,https://github.com/zosmaai/pi-llm-wiki/tree/924fcaa39ae1400df96d37548e9fbc1df49fd1f4,assets docs scripts src test,CONTRIBUTING.md package.json pnpm-lock.yaml,11,7
+AhmadHassan-BTed/Jantt,https://github.com/AhmadHassan-BTed/Jantt/tree/8494d297f5a6ecd8c4a7344d054bf442d1badcf5,apps assets docs examples packages,.editorconfig CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yml package-lock.json package.json,9,4
+mindsdb/mindshub,https://github.com/mindsdb/mindshub/tree/3f7d3c690295c52b64f512333c59465d20bce0b9,assets docker docs,CONTRIBUTING.md Makefile SECURITY.md docker-compose.yml,9,2
+father-bot/chatgpt_telegram_bot,https://github.com/father-bot/chatgpt_telegram_bot/tree/3631d6534f2c0d8b834d63c820b71aade52540e8,,Dockerfile docker-compose.yml requirements.txt,0,1
+uber/h3-py,https://github.com/uber/h3-py/tree/5fbbdefd53579f53684db3cb9576fb09337e0076,docs src tests,pyproject.toml,11,4
+ankane/chartkick,https://github.com/ankane/chartkick/tree/53b14f6e04788087e19556192bc97d9c4c93f85b,test,,0,1
+evansiroky/timezone-boundary-builder,https://github.com/evansiroky/timezone-boundary-builder/tree/37c69a133132646fda2345ac097508230491b61d,,package-lock.json package.json,0,1
+aimhubio/aim,https://github.com/aimhubio/aim/tree/6e098e38065364c76b2bb7c028f266e53b647642,docker docs examples tests,CONTRIBUTING.md package-lock.json pyproject.toml requirements.txt,4,4
+kdlbs/kandev,https://github.com/kdlbs/kandev/tree/a0c6f95d78f5c9c73de318b501703a7330753fd9,apps docs examples scripts,CONTRIBUTING.md Dockerfile Makefile SECURITY.md,44,37
+elastic/elasticsearch-py,https://github.com/elastic/elasticsearch-py/tree/731e43f9a2e4dd8f82db419cdb740611ea56126d,docs examples,CONTRIBUTING.md pyproject.toml,7,11
+ParadevAI/Paradev,https://github.com/ParadevAI/Paradev/tree/0ea3cd6d725ce352ea2bd2bb29e7cf95625c8ca2,apps docs packages scripts,CONTRIBUTING.md SECURITY.md docker-compose.yml package.json,6,25
+YousefED/SyncedStore,https://github.com/YousefED/SyncedStore/tree/7234609d083baf07c866aa753690acded567facc,docs examples packages,package-lock.json package.json,11,1
+knadh/listmonk,https://github.com/knadh/listmonk/tree/09235d43331704aaa913bbbd892bd5e49b5d39fc,docs scripts tests,CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yml go.mod,6,7
+matrix-construct/tuwunel,https://github.com/matrix-construct/tuwunel/tree/c2987d6b1c7c6e9e2a8cbe7766269cd44ec7e67e,docker docs src tests,.editorconfig CONTRIBUTING.md Cargo.toml SECURITY.md,29,12
+uber/aresdb,https://github.com/uber/aresdb/tree/a8d2aedc6850b10a6cc9381ba780800290b2756d,docker docs examples integration scripts,CONTRIBUTING.md go.mod,1,0
+kdsz001/OpenWiki,https://github.com/kdsz001/OpenWiki/tree/9550e6d3d237396916d892b0982128c0a15a7f71,docs scripts src,CONTRIBUTING.md package-lock.json package.json,4,1
+ankitpokhrel/jira-cli,https://github.com/ankitpokhrel/jira-cli/tree/7816ec4e8bf66f88fb40f6980a8e792a47b0bbb9,,Dockerfile Makefile docker-compose.yml go.mod,0,2
+maqi1520/mdx-notes,https://github.com/maqi1520/mdx-notes/tree/8633830b7660540463b97124e0d84441a856db74,src,package.json yarn.lock,0,1
+ItzCrazyKns/Vane,https://github.com/ItzCrazyKns/Vane/tree/81b04e803e4b286f5be6b4a937d4d5904542b298,docs src,CONTRIBUTING.md Dockerfile docker-compose.yaml package.json yarn.lock,3,1
+lyogavin/airllm,https://github.com/lyogavin/airllm/tree/5bb0b1833560d95706d95d4de10b3296d40b2d01,assets examples scripts,requirements.txt,0,2
+PDFMathTranslate/PDFMathTranslate,https://github.com/PDFMathTranslate/PDFMathTranslate/tree/39b81b9bb5fa7f8c30c8c7fda7a9bfb85c4b2585,assets docs test,Dockerfile docker-compose.yml pyproject.toml,10,7
+modelflare-ai/AnyModelBot,https://github.com/modelflare-ai/AnyModelBot/tree/722a2fc1d26af363dce70ab35804fe3a53c50cf3,assets docs scripts src test,CONTRIBUTING.md Dockerfile SECURITY.md package-lock.json package.json,34,5
+opengeos/streamlit-geospatial,https://github.com/opengeos/streamlit-geospatial/tree/874269051d13d8d6a47a6f93fe11aea7c75a7dd2,,requirements.txt,0,0
+ondrajz/go-callvis,https://github.com/ondrajz/go-callvis/tree/67a26605e208542065d44b34a28948dde3af8d1c,examples,Makefile go.mod,0,1
+dimartarmizi/map-to-poster,https://github.com/dimartarmizi/map-to-poster/tree/47e646df23171d836beda4ab061f0cc4875334c0,docker src,Dockerfile package-lock.json package.json,0,0
+durable-workflow/workflow,https://github.com/durable-workflow/workflow/tree/11eb3d153e6bb38311ffd4e291d88485effd7418,docs examples scripts src tests,CONTRIBUTING.md,29,10
+apache/lucene-solr,https://github.com/apache/lucene-solr/tree/860a9dbd42d1bfb021688bd40ded58d38dedaf8b,,,0,1
+l0ng-ai/openidea,https://github.com/l0ng-ai/openidea/tree/8113ce554c3ba98be3d9589a065d4a93fc6f8a80,docs e2e scripts src,CONTRIBUTING.md Cargo.toml SECURITY.md package.json pnpm-lock.yaml,9,15
+LockGit/gochat,https://github.com/LockGit/gochat/tree/1ff674844d367ae0bff87fffe56f9b03181bd294,docker tools,Makefile go.mod,0,0
+bytewax/awesome-public-real-time-datasets,https://github.com/bytewax/awesome-public-real-time-datasets/tree/a8a43a6a66acbf585e3c22a32d6297bea4c352b7,,,0,0
+Slackadays/Clipboard,https://github.com/Slackadays/Clipboard/tree/da607a6736605fe1e1b2aff629b913f4f342d5d8,src,CONTRIBUTING.md,0,5
+srid/neuron,https://github.com/srid/neuron/tree/070a9e1a0e78714c3e9fe3022883f05613cb9a70,assets doc src test,CONTRIBUTING.md,0,2
+VoltAgent/claude-code-skills,https://github.com/VoltAgent/claude-code-skills/tree/0a51e4a4160c27ff40a5d9c499de9d421cfe01f9,assets,CONTRIBUTING.md,0,0
+ray-project/ray,https://github.com/ray-project/ray/tree/b0190aefc5fe90096a76fa2a5ed05464aab42206,doc docker src,.editorconfig CONTRIBUTING.md SECURITY.md pyproject.toml,0,4
+superduper-io/superduper,https://github.com/superduper-io/superduper/tree/6d192e7bf255f913b445a44dc9486e7013ddc6bc,test,CONTRIBUTING.md Makefile pyproject.toml,0,5
+konvajs/react-konva,https://github.com/konvajs/react-konva/tree/be9feb46cacfdff6c4c3bb0277b222448c7c94f7,docs src test,package.json,1,2
+smeijer/leaflet-geosearch,https://github.com/smeijer/leaflet-geosearch/tree/9cc885007a1242a37704784b3cad4dc0ccdb0558,assets e2e scripts src test,.editorconfig CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,3
+Spielewoy/autoprompt-skill,https://github.com/Spielewoy/autoprompt-skill/tree/fe1ded6bd7438c351a976491d270db696e915434,assets docs scripts tests,package-lock.json package.json,11,2
+farzher/fuzzysort,https://github.com/farzher/fuzzysort/tree/50d15eb02644ed3d044db92d2e624b261175515e,test,package.json,0,0
+Team-Commonly/commonly,https://github.com/Team-Commonly/commonly/tree/020545ab43f9f8481e30c3a9b6d3d368b03ebc4d,deploy docker docs e2e examples packages scripts,CONTRIBUTING.md SECURITY.md docker-compose.yml package-lock.json package.json,35,40
+dmotz/trystero,https://github.com/dmotz/trystero/tree/d0e72da7954c9f920de7df194c37dce4cd92baaf,docs packages scripts test,package.json pnpm-lock.yaml,11,2
+NVlabs/LongLive,https://github.com/NVlabs/LongLive/tree/9fe46dbf4166b33f86c22789b4f08d657f55a785,assets,CONTRIBUTING.md,0,0
+tasks/tasks,https://github.com/tasks/tasks/tree/01ebd09eb76e048ffe54272574273fd37b2a8259,scripts,CONTRIBUTING.md,0,6
+bholmesdev/hubble.md,https://github.com/bholmesdev/hubble.md/tree/c08f9e40873a4d7a9e400a1f935f6f314e6efdbd,apps docs packages scripts,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,6,4
+mukul975/Anthropic-Cybersecurity-Skills,https://github.com/mukul975/Anthropic-Cybersecurity-Skills/tree/80a9124e68d28cf604bf14972b7f9a6691253e73,assets docs tools,CONTRIBUTING.md SECURITY.md,1,4
+Chevey339/kelivo,https://github.com/Chevey339/kelivo/tree/3ef8fec5673759c6572f479642d42dd3055ea688,assets docs test web,,17,6
+pola-rs/geopolars,https://github.com/pola-rs/geopolars/tree/e3621271bdbe154a4b8ada77bfb97191fa8013e1,docs examples scripts,Cargo.toml Makefile pyproject.toml,4,7
+elliotchance/orderedmap,https://github.com/elliotchance/orderedmap/tree/db5ba7adfdf97eb95b4a21f55a511223907d64eb,,.editorconfig go.mod,0,1
+modu-ai/moai-adk,https://github.com/modu-ai/moai-adk/tree/b84ab1de85fe816e519bf4d80ec996a156dc92d6,assets scripts src tests tools,CONTRIBUTING.md Cargo.toml SECURITY.md,0,13
+toshi-search/Toshi,https://github.com/toshi-search/Toshi/tree/a13a51820bdb025b1c0556a4e49be2e5b97fbeca,docs,Cargo.toml SECURITY.md,1,1
+public-api-lists/public-api-lists,https://github.com/public-api-lists/public-api-lists/tree/6491e2fb2bc32dc7955b95ef6f64001d1b0db764,assets,SECURITY.md,0,7
+chaitin/SafeLine,https://github.com/chaitin/SafeLine/tree/9b72ba6ad4d7e042e7a79ee2e062305179312c98,scripts,compose.yaml,0,1
+botui/botui,https://github.com/botui/botui/tree/9085243bf486950b27b42648384313252f5fa45f,packages,.editorconfig CONTRIBUTING.md package-lock.json package.json,0,3
+binance/binance-connector-python,https://github.com/binance/binance-connector-python/tree/4a34b44f75c38919b5f0e01988727b61146e313b,,,0,2
+alainm23/planify,https://github.com/alainm23/planify/tree/bbbab2108db2fbda353567f19d8159b832d0b2c6,docs scripts src test,.editorconfig,5,4
+twibiral/obsidian-execute-code,https://github.com/twibiral/obsidian-execute-code/tree/1ad683d7b2013554c3863d9e843f9fd3b116c7c0,src,.editorconfig package-lock.json package.json,0,0
+h2oai/h2o-llmstudio,https://github.com/h2oai/h2o-llmstudio/tree/de179637762d51f96e01e48f04bf6905c4bf415b,examples tests,CONTRIBUTING.md Dockerfile Makefile pyproject.toml,0,7
+reinterpretcat/utymap,https://github.com/reinterpretcat/utymap/tree/4597eec19a3d93854cef301cc57488369667dd47,docs,,7,0
+dariubs/awesome-workflow-automation,https://github.com/dariubs/awesome-workflow-automation/tree/b3d6d8454a4819a70a004b10b4d83b7292eab33b,,CONTRIBUTING.md,0,0
+algolia/instantsearch,https://github.com/algolia/instantsearch/tree/67c40b9e29ba572664545d58b5f9399f51a460c7,examples packages scripts tests,.editorconfig CONTRIBUTING.md package.json yarn.lock,0,11
+OrchestratorInc/agent-orchestrator,https://github.com/OrchestratorInc/agent-orchestrator/tree/c0af60afed3a241b07c2168e038482a7c4cedcf0,assets docs packages scripts test,CONTRIBUTING.md package-lock.json package.json,31,28
+liam-hq/liam,https://github.com/liam-hq/liam/tree/e29474b7f89bb0f8e7574fbf057b19f7888a6cb8,assets docs scripts,CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml,3,13
+textbus/textbus,https://github.com/textbus/textbus/tree/d5a42c7bcabb34fff39f1ce7f29fa98d3c75f96a,docs packages test,.editorconfig package.json pnpm-lock.yaml,7,0
+m1k1o/neko,https://github.com/m1k1o/neko/tree/8b1cebb6a15001f40748206a413976b4273461ab,apps examples server,.editorconfig SECURITY.md docker-compose.yaml,0,15
+ueberdosis/hocuspocus,https://github.com/ueberdosis/hocuspocus/tree/2fc7c98b26dc24174eee77229e50985a368e7d27,packages tests,.editorconfig CONTRIBUTING.md SECURITY.md docker-compose.yml package.json pnpm-lock.yaml,0,2
+ahpxex/read-aware,https://github.com/ahpxex/read-aware/tree/3b95729baf3e55702d8594742b189fe65cbf641b,apps docs packages scripts,CONTRIBUTING.md Cargo.toml package.json,7,10
+ponzu-cms/ponzu,https://github.com/ponzu-cms/ponzu/tree/5c57b559e76bbde372cfe2551caca252f3633abf,addons docs examples,CONTRIBUTING.md Dockerfile,6,0
+Demizo/Daily_You,https://github.com/Demizo/Daily_You/tree/55d9cd4bc56dae38f1c3abc861a85c1a4a3345e3,assets packages test,,0,1
+CloakHQ/CloakBrowser,https://github.com/CloakHQ/CloakBrowser/tree/7d79a59ed496c1bc5c3769ecb2fe897c2547267a,examples tests,Dockerfile SECURITY.md pyproject.toml,0,2
+DayuanJiang/next-ai-draw-io,https://github.com/DayuanJiang/next-ai-draw-io/tree/274d7d9e19cfe04c9c9ecbba9fc4feed1c2a8e4f,docs packages scripts tests,Dockerfile docker-compose.yml package-lock.json package.json,8,7
+ianho7/maptoposter-online,https://github.com/ianho7/maptoposter-online/tree/58600c7841576341e7617333eb4da7e81053712c,docs scripts src,package.json pnpm-lock.yaml,12,0
+rome-os/rome,https://github.com/rome-os/rome/tree/c5733f9a7555e789e55cd21423de929b756abfda,docs packages scripts tests,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json pnpm-lock.yaml,26,19
+TarekRaafat/autoComplete.js,https://github.com/TarekRaafat/autoComplete.js/tree/05d3b94b181a86dbbf14c2027cb6dea00161169e,docs src tests,.editorconfig package-lock.json package.json,28,1
+stackryze/FreeDomains,https://github.com/stackryze/FreeDomains/tree/309087036bf5d0f258f96f2319efb4980a9455f7,src,Dockerfile package-lock.json package.json,0,0
+drawpile/Drawpile,https://github.com/drawpile/Drawpile/tree/9885e109a97f513362d0ea81d6f5772b2922558d,doc src test,Cargo.toml,0,1
+Splode/pomotroid,https://github.com/Splode/pomotroid/tree/dda06e6bf412bebe5ef8668a4357c52d974dc874,scripts src,CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,3
+pimterry/notes,https://github.com/pimterry/notes/tree/a6f3d029761e2571e70dfca94777a223546f919f,test,Makefile,0,1
+davila7/claude-code-templates,https://github.com/davila7/claude-code-templates/tree/2f747ab552bd4e5e3f8ff1c9759b7d70c7c1d130,docs scripts,CONTRIBUTING.md SECURITY.md package-lock.json package.json,33,27
+github/github-mcp-server,https://github.com/github/github-mcp-server/tree/abadc771cdadacb4de16dc59dd8faf748ee82ab6,docs e2e,CONTRIBUTING.md Dockerfile SECURITY.md go.mod,16,13
+GaiaNet-AI/gaianet-node,https://github.com/GaiaNet-AI/gaianet-node/tree/7f516b925782592b166775c6b0e8249f1e3c7c24,docker tests,CONTRIBUTING.md SECURITY.md,0,3
+twpayne/go-geom,https://github.com/twpayne/go-geom/tree/7dda5c5f2d2962fde4e053ca10e4529653d20354,examples,Makefile go.mod,0,1
+reorx/httpstat,https://github.com/reorx/httpstat/tree/b37cd4655c0b0595dbf5be4466abd1dcbc202b84,tests,Makefile pyproject.toml,0,0
+danielemoraschi/maplace.js,https://github.com/danielemoraschi/maplace.js/tree/ae25dcb1db69a9b1c3f7dc3fc597666d406e690b,apps docs packages scripts,.editorconfig CONTRIBUTING.md SECURITY.md package-lock.json package.json,4,4
+observablehq/plot,https://github.com/observablehq/plot/tree/fddb8ce10b4a7dc459038321178d02ffa53dc2e8,docs src test,CONTRIBUTING.md package.json pnpm-lock.yaml,15,3
+pypa/gh-action-pypi-publish,https://github.com/pypa/gh-action-pypi-publish/tree/291acab77c1c711c0667da4695ad2f428dcf00f3,,Dockerfile,0,3
+yuka-friends/Windrecorder,https://github.com/yuka-friends/Windrecorder/tree/df06bfb4af4fc122b72e05a6b9e56a138b62bb0f,docs scripts tests,pyproject.toml,4,1
+treeverse/dvc,https://github.com/treeverse/dvc/tree/27b2d7fcd9c5b47ef2ff93abebb59ac81fb93f72,tests,CONTRIBUTING.md pyproject.toml,0,5
+microsoft/tsdoc,https://github.com/microsoft/tsdoc/tree/b314616a1ac607fab11b5197992550d47b49c76e,,SECURITY.md,0,1
+cloudflare/partykit,https://github.com/cloudflare/partykit/tree/f0a2e97d233f24545b2648aec2ed6a191e11074e,docs packages scripts,package-lock.json package.json,1,3
+EXXETA/exxperts,https://github.com/EXXETA/exxperts/tree/d29cdacdf28614537df135c4187f5fbcfe1d649e,apps docs scripts,CONTRIBUTING.md SECURITY.md package-lock.json package.json,14,4
+RICHQAQ/PasteMD,https://github.com/RICHQAQ/PasteMD/tree/282154e0fc3d6c8d9d681151c3ae59d63e723c48,assets docs tests,CONTRIBUTING.md requirements.txt,4,1
+Fincept-Corporation/FinceptTerminal,https://github.com/Fincept-Corporation/FinceptTerminal/tree/5389d0b1f01e404b4acae5bf17d2baded6d73408,docs,Dockerfile,10,8
+ruc-datalab/DeepAnalyze,https://github.com/ruc-datalab/DeepAnalyze/tree/afc697a11675c59683b9f6596c3ab3b3d661182a,assets demo docker docs scripts,requirements.txt,4,0
+developmentseed/lonboard,https://github.com/developmentseed/lonboard/tree/b861d5e5bd44a98ac7b0ae59f839756a400b0364,assets docs examples scripts src tests,package.json pnpm-lock.yaml pyproject.toml,14,7
+man-group/dtale,https://github.com/man-group/dtale/tree/bd9a6265ec0304da4c17befa0ec810a44cecac90,docker docs tests,SECURITY.md docker-compose.yml requirements.txt,22,0
+bubblelabai/BubbleLab,https://github.com/bubblelabai/BubbleLab/tree/e64b2469659b72156ca02a767e38cf73913c40d7,apps docs packages scripts tools,CONTRIBUTING.md package.json pnpm-lock.yaml,9,1
+dessant/search-by-image,https://github.com/dessant/search-by-image/tree/d5d20a64be2fc0fccdedbf52becb0a5f80a83848,src,package-lock.json package.json,0,2
+plandex-ai/plandex,https://github.com/plandex-ai/plandex/tree/e2d772072efadbe41d2946d97d79be55532dbab5,docs scripts test,,12,1
+dabingfy-dot/solo-to-team-skills,https://github.com/dabingfy-dot/solo-to-team-skills/tree/fedfd4e299f0f0ad9ecd0d3106668f1c4d060576,docs examples,CONTRIBUTING.md,2,1
+papersgpt/papersgpt-for-zotero,https://github.com/papersgpt/papersgpt-for-zotero/tree/cf9e604e50ebfa98ec26566ad52ee3c6fee11811,scripts src,package.json,0,0
+munafio/chatify,https://github.com/munafio/chatify/tree/7162c38ea350389a50be75ba49c9eac5310e88fd,src tests,CONTRIBUTING.md SECURITY.md,0,1
+TomBadash/Mouser,https://github.com/TomBadash/Mouser/tree/17ee525baa08f2c09cce3dbaf625d3d2a7564424,scripts tests tools,requirements.txt,0,4
+tllovesxs/wandao,https://github.com/tllovesxs/wandao/tree/2ed0f8c2c51c7027a15cae351f3f56f1a183f73a,docs scripts tests,CONTRIBUTING.md SECURITY.md pyproject.toml requirements.txt,18,4
+AlexsJones/llmfit,https://github.com/AlexsJones/llmfit/tree/afb3cf4551d5932e69338ea62d4d9e42beeb6e52,assets docs scripts tests,CONTRIBUTING.md Cargo.toml Dockerfile Makefile,11,7
+gptme/gptme,https://github.com/gptme/gptme/tree/4a3d053cdd060218291e74defb205c5464d5a694,docs packages scripts tests,Makefile SECURITY.md docker-compose.yml pyproject.toml,80,21
+xeokit/xeokit-sdk,https://github.com/xeokit/xeokit-sdk/tree/3dcc43f3358c20880721f88849d5a24268a24efd,assets docs scripts src tests,CONTRIBUTING.md SECURITY.md package-lock.json package.json,15,1
+livebook-dev/livebook,https://github.com/livebook-dev/livebook/tree/cecc9a4408e21d5c212c01198bc06d680128701a,assets docs test,.editorconfig Dockerfile SECURITY.md,9,2
+openglobus/openglobus,https://github.com/openglobus/openglobus/tree/c858182ee47c517dbd823adb21b4b5353a734468,src tests,.editorconfig CONTRIBUTING.md SECURITY.md package-lock.json package.json,0,4
+ko1o/PYSearch,https://github.com/ko1o/PYSearch/tree/b62360587dae1e7aa7545d427de49916407f2a94,,,0,0
+GoogleContainerTools/skaffold,https://github.com/GoogleContainerTools/skaffold/tree/49887556a799369da5721cb7e2149de6a7f1cfb3,deploy examples integration,CONTRIBUTING.md Makefile SECURITY.md go.mod,0,8
+terraform-docs/terraform-docs,https://github.com/terraform-docs/terraform-docs/tree/2aa3df0b8233922c2c5af797af2ebdafa0833fdf,docs examples scripts,.editorconfig CONTRIBUTING.md Dockerfile Makefile go.mod,5,5
+i365dev/free4chat,https://github.com/i365dev/free4chat/tree/babf4cca39400a770f26ad701938e60c5eef3111,docs,SECURITY.md,5,7
+hahahumble/speechgpt,https://github.com/hahahumble/speechgpt/tree/daa4d49203c5c59ff23bd682d6f474789137e002,assets docs src,Dockerfile package.json,3,1
+leits/MeetingBar,https://github.com/leits/MeetingBar/tree/c8deee4907933883ba2bd08f5f425844d5611efd,docs,CONTRIBUTING.md Makefile SECURITY.md,2,4
+mudkipme/MoeMemosAndroid,https://github.com/mudkipme/MoeMemosAndroid/tree/5e9fdfffd9337acdba4fe288800cad5ea78d3a67,,,0,3
+topoteretes/cognee,https://github.com/topoteretes/cognee/tree/8cbd05c2780a4855a10419054de1f81e15f8f3a1,assets docs examples scripts tests tools,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml pyproject.toml,21,71
+t8y2/dbx,https://github.com/t8y2/dbx/tree/d8e6b485a7356474f19978ca3b0358c506ae5fc1,apps deploy docs examples packages scripts tests,CONTRIBUTING.md Cargo.toml Makefile SECURITY.md package.json pnpm-lock.yaml,75,38
+srizzon/git-city,https://github.com/srizzon/git-city/tree/bcc89729d3dd7290afe8bfa86aaf746edc2601c5,docs packages src,.editorconfig CONTRIBUTING.md SECURITY.md package-lock.json package.json,1,0
+noncomputable/AgentMaps,https://github.com/noncomputable/AgentMaps/tree/d821ac590facc134d6e5f1e954bde3c03a247297,src,package.json,0,0
+asmuth/clip,https://github.com/asmuth/clip/tree/5fca358e56e6334a22aa09264f2ccb7d41bd156f,doc src test,,0,0
+apache/lucene,https://github.com/apache/lucene/tree/022ac7163bb080fdbfd9a4c65c4a8d945444f00d,,.editorconfig CONTRIBUTING.md SECURITY.md,0,14
+corsairdev/corsair,https://github.com/corsairdev/corsair/tree/44290e8f0c8fe78f82b9f3772bf97dadce81ce34,demo docs packages scripts,CONTRIBUTING.md package.json pnpm-lock.yaml,30,13
+nikolaydubina/go-recipes,https://github.com/nikolaydubina/go-recipes/tree/3c57ffc5adb668fc251b4546849043b89ac39363,,go.mod,0,2
+naim94a/lumen,https://github.com/naim94a/lumen/tree/759d7b231e28c99f508697b7d238654ee9ebec07,,Cargo.toml Dockerfile docker-compose.yml,0,2
+ersinkoc/phonebox,https://github.com/ersinkoc/phonebox/tree/2af87dcb4b1ac30c3a3f9d1b3363b8dcfe6158f6,docs scripts tests tools,.editorconfig CONTRIBUTING.md SECURITY.md,73,7
+TavernAI/TavernAI-v1,https://github.com/TavernAI/TavernAI-v1/tree/fb7c11427be3b95507d02fb988f2afb95835780f,,Dockerfile docker-compose.yml package-lock.json package.json,0,0
+PKU-YuanGroup/Helios,https://github.com/PKU-YuanGroup/Helios/tree/39a4ac5681d9d8adba26d98925221ddf18ab82b8,scripts tools,requirements.txt,0,0
+smartscanapp/smartscan-android,https://github.com/smartscanapp/smartscan-android/tree/bb2dc30fe2887511b12d87c67d3c56507709249d,assets,,0,0
+johnste/finicky,https://github.com/johnste/finicky/tree/678bb135599c063f7fc8f0ce9d6f1e22bcb7df6b,apps packages scripts,,0,2
+btw-so/btw,https://github.com/btw-so/btw/tree/d5e60a70d388f9d13080a8fc6b4ffafaced69615,deploy,,0,0
+datalab-to/marker,https://github.com/datalab-to/marker/tree/7695e4c5827a796ce0debc10663ad2df0f409e3f,examples tests,pyproject.toml,0,7
+Yoctol/bottender,https://github.com/Yoctol/bottender/tree/154d2b69c48690f2519c76002f33c47ab44e9711,examples packages test,.editorconfig package.json yarn.lock,0,1
+braedonsaunders/codeflow,https://github.com/braedonsaunders/codeflow/tree/b70af01cfd1a1cec4b02075b124fdd1ec8cc33be,scripts tests,package.json,0,2
+doganoo/PHPAlgorithms,https://github.com/doganoo/PHPAlgorithms/tree/75ec0c6e68ff030d733bfa2ae9b3c46a33bd5e7e,src tests,.editorconfig CONTRIBUTING.md,0,0
+zj-unicom-ai/UniEmployee,https://github.com/zj-unicom-ai/UniEmployee/tree/36d4363d5de0ceaf8bba641139c802b5ee3cc181,assets docs examples scripts tests,.editorconfig CONTRIBUTING.md SECURITY.md docker-compose.yml,3,1
+ashvardanian/StringZilla,https://github.com/ashvardanian/StringZilla/tree/71e4ca7a5c6bd88504654bb17799cd408674cccb,docs src test,.editorconfig CONTRIBUTING.md Cargo.toml package.json pyproject.toml,1,20
+loft-sh/devpod,https://github.com/loft-sh/devpod/tree/5a0efcbff6610ab114b421f68a890739a452e66b,docs e2e examples scripts,CONTRIBUTING.md Makefile SECURITY.md go.mod,11,10
+danielgtaylor/huma,https://github.com/danielgtaylor/huma/tree/3a34cf11d17e010adf5ae64e394d6a70d430cd4a,docs examples,go.mod,6,3
+Paradigm-Study/claude-share,https://github.com/Paradigm-Study/claude-share/tree/9d88f996ac4245c756a89b34e98cfde375028950,docs scripts server test web,CONTRIBUTING.md package-lock.json package.json,5,1
+C4illin/ConvertX,https://github.com/C4illin/ConvertX/tree/40a13c3cb3d6b9de3772a14bbe61707c336c987e,src tests,Dockerfile SECURITY.md compose.yaml package.json,0,7
+cogwheel0/conduit,https://github.com/cogwheel0/conduit/tree/8ccce9ffc2db5a5f2566f42046a040b90cbfea71,apps assets docs packages scripts test,CONTRIBUTING.md,10,6
+timeplus-io/proton,https://github.com/timeplus-io/proton/tree/3b79dcf7f642ab7ae922bb981c50417b9f5a17ea,docker docs examples src tests,.editorconfig CONTRIBUTING.md,13,13
+zrt-ai-lab/ViNote,https://github.com/zrt-ai-lab/ViNote/tree/9d5ac4a424ad69241fc456b6bf34f2a402fcf025,docs scripts tests web,Dockerfile docker-compose.yml pyproject.toml,1,1
+OctoLinker/OctoLinker,https://github.com/OctoLinker/OctoLinker/tree/cf7ec7de084da1c946c3450929d911800591e7e6,assets e2e packages scripts,.editorconfig CONTRIBUTING.md package.json yarn.lock,0,3
+HKUDS/LightRAG,https://github.com/HKUDS/LightRAG/tree/df498b73c5f8717f5ec8dcc4adbc1c680a918d17,assets docs examples scripts tests,Dockerfile Makefile SECURITY.md docker-compose.yml pyproject.toml,43,13
+HolmesGPT/holmesgpt,https://github.com/HolmesGPT/holmesgpt/tree/be14f56765d895b470b44fc639db0dfce803792f,docs examples scripts tests,CONTRIBUTING.md Dockerfile Makefile SECURITY.md docker-compose.yaml pyproject.toml,21,12
+microsoft/farmvibes-ai,https://github.com/microsoft/farmvibes-ai/tree/e646b8d6266239121403d7c9fbd3f2fdd71eb151,docs scripts src,Makefile SECURITY.md,4,7
+weaveworks/scope,https://github.com/weaveworks/scope/tree/12175b96a3456f1c2b050f1e1d6432498ed64d95,docker examples integration test tools,CONTRIBUTING.md Makefile go.mod,0,0
+aourednik/historical-basemaps,https://github.com/aourednik/historical-basemaps/tree/2bc211ee968eef5706857a171e68c199ae47c80f,examples scripts,CONTRIBUTING.md,0,0
+edp963/davinci,https://github.com/edp963/davinci/tree/74a8cbf4d46b94048bfaa373642741769889b55d,docs server,,15,0
+temporalio/sdk-go,https://github.com/temporalio/sdk-go/tree/291fbda94e3a1c34f4f2850bc9efb490f783ce6a,test,CONTRIBUTING.md go.mod,0,6
+lin-ycv/EverythingPowerToys,https://github.com/lin-ycv/EverythingPowerToys/tree/8c9b36efbdd4b4a6e2c3f626e6e4b44bd4fa1281,,,0,2
+CodebuffAI/freebuff,https://github.com/CodebuffAI/freebuff/tree/b7fe7e96c591adba8ff56966c439064c6cc111a2,assets docs packages scripts test,CONTRIBUTING.md SECURITY.md package.json,2,2
+gbdev/awesome-gbdev,https://github.com/gbdev/awesome-gbdev/tree/4b8d92d5bef18e063c76825c84b0d9f1374f5e44,,CONTRIBUTING.md,0,2
+Mininglamp-OSS/octo-server,https://github.com/Mininglamp-OSS/octo-server/tree/0c1f0b81052fd5ae232bdb5f0fe183e66dc4c033,assets docs scripts tests tools,CONTRIBUTING.md Dockerfile Makefile SECURITY.md go.mod,45,17
+rocketride-org/rocketride-server,https://github.com/rocketride-org/rocketride-server/tree/8b20ed34d41fb6727f6536314f3af0653f0daa09,apps deploy docker docs examples packages scripts test tests tools,.editorconfig CONTRIBUTING.md SECURITY.md package.json pnpm-lock.yaml pyproject.toml,5,28
+magenta/magenta-realtime,https://github.com/magenta/magenta-realtime/tree/2adbefaa4d312f8f795deb201d239560e58370eb,docs examples scripts tests,pyproject.toml,14,3
+mcncarl/Mote,https://github.com/mcncarl/Mote/tree/3db8cb9685dd43600b665dc52fc127351456daec,docs examples scripts tests,,7,1
+unhappychoice/gitlogue,https://github.com/unhappychoice/gitlogue/tree/ee60cdbd52580e978f04acea012dcfd09144c6b2,docs examples scripts src tests,Cargo.toml,8,2
+StashDock/StashDock,https://github.com/StashDock/StashDock/tree/96bc87c37695c4f822eb99dc96ff9f1859832d50,assets docs scripts src tests,package-lock.json package.json,7,0
+decolua/9router,https://github.com/decolua/9router/tree/e6214d74f5830fb8f2301cdf449d471031f0e154,docs scripts src tests,Dockerfile docker-compose.yml package.json,6,3
+alibaba/nacos,https://github.com/alibaba/nacos/tree/58b3fbf43f27e0492cd786e45eea5e70096c7f35,doc server test,CONTRIBUTING.md Makefile,0,12
+SylphAI-Inc/AdalFlow,https://github.com/SylphAI-Inc/AdalFlow/tree/12f3fa686bdaf01099db65d4c5b1c685513f7a65,docs scripts,Makefile pyproject.toml,12,3
+kvos/CoastSat,https://github.com/kvos/CoastSat/tree/b9abb0c5902d9b160ba2790d55de41f0d5068497,doc examples,,0,1
+ryanoasis/vim-devicons,https://github.com/ryanoasis/vim-devicons/tree/71f239af28b7214eebb60d4ea5bd040291fb7e33,doc test,CONTRIBUTING.md,0,2
+alandefreitas/matplotplusplus,https://github.com/alandefreitas/matplotplusplus/tree/e6941c02be6eec08929976c3dcb888923f4c54f3,docs examples test,,6,1
+Genivia/ugrep,https://github.com/Genivia/ugrep/tree/f2cc252c011460f6c75b1fb591813b4b6b59c225,src tests,CONTRIBUTING.md Dockerfile,0,4
+semantica-agi/semantica,https://github.com/semantica-agi/semantica/tree/e9645391bb4c69b77ea5b841aa5653ffa0835572,deploy docs examples tests,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package.json pyproject.toml,31,11
+dotnet/docfx,https://github.com/dotnet/docfx/tree/4548b8c33735c2ef258a7d1e568d89329363b7d2,docs src test,.editorconfig CONTRIBUTING.md Dockerfile,11,8
+docusealco/docuseal,https://github.com/docusealco/docuseal/tree/9147d81883d646429e0f069a3d31e0cda8a376c5,docs,Dockerfile SECURITY.md docker-compose.yml package.json yarn.lock,4,2
+taoshihan1991/goflylivechat,https://github.com/taoshihan1991/goflylivechat/tree/67e960ff0c6cb7d3b42020001f2fd6d082cd9551,tools,go.mod,0,0
+xmppjs/xmpp.js,https://github.com/xmppjs/xmpp.js/tree/9cce6c14a7f1c186c312f5c64f918ed88c69bca7,packages server test,.editorconfig CONTRIBUTING.md Makefile package-lock.json package.json,0,1
+JuneYaooo/teacher-to-skills,https://github.com/JuneYaooo/teacher-to-skills/tree/0ca966c83044d36eee1103861b7e7e64dd5787bf,docs examples scripts tests,requirements.txt,2,0
+bbodi/notecalc3,https://github.com/bbodi/notecalc3/tree/0360c40d242f3ec48b826c7413840fcf5f49fd31,assets docs examples,Cargo.toml Dockerfile,39,1
+tirth8205/code-review-graph,https://github.com/tirth8205/code-review-graph/tree/b4e03b7244b1e0d3098f784b2e1ddc8b81666423,docs scripts tests,CONTRIBUTING.md Dockerfile SECURITY.md pyproject.toml,14,7
+xmanrui/dsh-im,https://github.com/xmanrui/dsh-im/tree/6494e8c24a89b84d7d62b2b555b17cece077512b,assets docs scripts src test,package-lock.json package.json,28,1
+opengeos/python-geospatial,https://github.com/opengeos/python-geospatial/tree/f788dac7f37a5d0ad1278db8d3f94d2b383ffb58,examples,,0,0
+microsoft/MMdnn,https://github.com/microsoft/MMdnn/tree/a5201d669effc30eb8dd7fd029002d952e458595,docs tests,SECURITY.md,10,0
+r-tmap/tmap,https://github.com/r-tmap/tmap/tree/efd2642e91c30f6fbf929b03d911d744b9efe12b,examples tests,,0,4
+komoot/photon,https://github.com/komoot/photon/tree/ab8aaf1a63f3ea8f00c1edd47faa4b0634d74b45,docs src,,6,1
+sirmalloc/ccstatusline,https://github.com/sirmalloc/ccstatusline/tree/0c94df755665ed7794f082863821fd5f428cdf60,docs scripts src,CONTRIBUTING.md package.json,3,2
+brufdev/many-notes,https://github.com/brufdev/many-notes/tree/64f1b3b6d120bf3432cea930abb8579249bc8907,assets docker docs tests,.editorconfig CONTRIBUTING.md compose.yaml package-lock.json package.json,3,2
+molvqingtai/WebChat,https://github.com/molvqingtai/WebChat/tree/1c490aea59f469598bb952b3a80dc39773d698c5,docs e2e src tools,package.json pnpm-lock.yaml,1,2
+Daniil-Osokin/lightweight-human-pose-estimation.pytorch,https://github.com/Daniil-Osokin/lightweight-human-pose-estimation.pytorch/tree/d23c284b09acf27a163e1febd511e7482cac25ed,scripts,requirements.txt,0,0
+AlexAnys/opencrew,https://github.com/AlexAnys/opencrew/tree/7937758b701693f8f3577081e74c1ccdb268a660,assets docs,,23,0
+sgl-project/sglang,https://github.com/sgl-project/sglang/tree/984bf77625e21f1aa0598a9905fb24c4f0a6e8f6,assets docker docs examples scripts test tools,SECURITY.md,20,141
+atuinsh/atuin,https://github.com/atuinsh/atuin/tree/1c0ee691f91544d0debcaef1bf234ca9e5eb602d,assets docs scripts,.editorconfig CONTRIBUTING.md Cargo.toml Dockerfile SECURITY.md,10,9
+torchgeo/terratorch,https://github.com/torchgeo/terratorch/tree/1d45f7fcb3b4f70f84c918afefe96cabfad98434,assets docs examples scripts tests,Dockerfile SECURITY.md pyproject.toml,9,7
+joewdavies/awesome-frontend-gis,https://github.com/joewdavies/awesome-frontend-gis/tree/9149ab3973de3e66c65223551829d7ead414f4f9,,CONTRIBUTING.md,0,2
+teamtnt/tntsearch,https://github.com/teamtnt/tntsearch/tree/52be709e2a8805eb01c209f9ed7520d187aa56f7,src tests,CONTRIBUTING.md,0,0
+max-sixty/worktrunk,https://github.com/max-sixty/worktrunk/tree/68e0e4afbd900409f5d3c6b6a2ae1fefd8759355,docs src tests,Cargo.toml,11,16
+assemble/assemble,https://github.com/assemble/assemble/tree/8f1f412175434f11ecba3893e72e375d1968acd0,docs examples test,.editorconfig package.json,2,0
+wangrongding/SuperHive,https://github.com/wangrongding/SuperHive/tree/f25ab4d14805a133641a150972257c8dd056dd6f,apps docs examples packages scripts,CONTRIBUTING.md package.json pnpm-lock.yaml,8,4
+LewisOrton/tailremote,https://github.com/LewisOrton/tailremote/tree/aeb64bb4d9c464598ba08d858b5579ca5a609117,docs scripts tests web,SECURITY.md,3,4
+osmoscraft/osmosmemo,https://github.com/osmoscraft/osmosmemo/tree/5c2007938b61d8d75149e3a59fe821e905703639,docs scripts src,package-lock.json package.json,1,0
+zidoro/pomatez,https://github.com/zidoro/pomatez/tree/c2727800c6272573590911e9ee81637b89e55d5f,,CONTRIBUTING.md package.json yarn.lock,0,6
+tuan3w/obsidian-template,https://github.com/tuan3w/obsidian-template/tree/2730e5b215fcd000dd714863f47893e2634fd73e,assets,,0,0
+feder-cr/Jobs_Applier_AI_Agent,https://github.com/feder-cr/Jobs_Applier_AI_Agent/tree/35f850b84d009fbc6b379ffb8c720e551ef33544,apps assets docs,CONTRIBUTING.md Cargo.toml SECURITY.md pyproject.toml,4,2
+aurelio-labs/semantic-router,https://github.com/aurelio-labs/semantic-router/tree/049f0b6428ce5f5dc9e643a601e731fe3b09ac48,docs tests,CONTRIBUTING.md Makefile compose.yaml pyproject.toml,14,6
+chrieke/awesome-geospatial-companies,https://github.com/chrieke/awesome-geospatial-companies/tree/9dcd37d8e3935fa30b81b5f6ab808358b5417301,,CONTRIBUTING.md pyproject.toml,0,1
+vega/vega-lite,https://github.com/vega/vega-lite/tree/64c38b5a350b63b0817b214baec57c5cc278156d,examples scripts src test,CONTRIBUTING.md package-lock.json package.json,0,8
+GenericMappingTools/pygmt,https://github.com/GenericMappingTools/pygmt/tree/7f71b5c12cb66076ed5f3cb0fb1e250088c23335,doc examples,CONTRIBUTING.md Makefile pyproject.toml,0,16
+kossakovsky/selfhost-ai,https://github.com/kossakovsky/selfhost-ai/tree/5839a55dc6b81e45619119340df8e27b0a14b825,docs scripts,Makefile docker-compose.yml,9,0
+deedy5/ddgs,https://github.com/deedy5/ddgs/tree/8e74959141106702645020dcb853c6453b5e5195,tests,CONTRIBUTING.md Dockerfile Makefile docker-compose.yml pyproject.toml,0,2
+lostintangent/gistpad,https://github.com/lostintangent/gistpad/tree/b3087b3dbc341960db087a4608be54d5a65bfd7e,src,CONTRIBUTING.md package-lock.json package.json,0,3
+getmaxun/maxun,https://github.com/getmaxun/maxun/tree/ccadb6f243bd315cceb5d527ff2cc1ecb2b8e0c3,docs server src,CONTRIBUTING.md SECURITY.md docker-compose.yml package.json,3,0
+vercel/chat,https://github.com/vercel/chat/tree/4b37006b8635638c5c73f70d406a2d071d53f267,apps examples packages scripts,.editorconfig package.json pnpm-lock.yaml,0,2
+MetalPetal/MetalPetal,https://github.com/MetalPetal/MetalPetal/tree/f9b78897bd4214bb097f352a1bde0a4f4a1e2ddb,,CONTRIBUTING.md,0,3
+cyanheads/atlas-mcp-server,https://github.com/cyanheads/atlas-mcp-server/tree/5a0bfdc08f9d0d106e69432bcaa606cc414340f1,docs examples scripts src,docker-compose.yml package-lock.json package.json,1,1
+swiftbar/SwiftBar,https://github.com/swiftbar/SwiftBar/tree/b7876ab277820a3ed4ecc82fe9b6a55a3817abed,docs,,1,0
+snipsco/snips-nlu,https://github.com/snipsco/snips-nlu/tree/74b2893c91fc0bafc919a7e088ecb0b2bd611acf,docs tools,,4,0
+roboflow/sports,https://github.com/roboflow/sports/tree/8bf418a1e493325ea39edebc67f3f53cee5f2de0,examples tests,pyproject.toml,0,1
+pubnub/eon,https://github.com/pubnub/eon/tree/1a04a19214c731e1a93f2dd202abbc6166378cce,,package.json,0,0
+r0f1/datascience,https://github.com/r0f1/datascience/tree/26406a704f0e975d579640bb8b08dd3398cbe9b4,,CONTRIBUTING.md,0,0
+cloveric/tarobird,https://github.com/cloveric/tarobird/tree/fc40d7de95e936f0689c4d5e51055092a0ea7048,assets deploy docs scripts src tests web,Dockerfile compose.yaml package-lock.json package.json,73,8
+leeoniya/uFuzzy,https://github.com/leeoniya/uFuzzy/tree/6564c774e73a9e681a7027309bb5a05aedf1a7bf,scripts src test,.editorconfig package-lock.json package.json,0,0
+darrenburns/posting,https://github.com/darrenburns/posting/tree/9c0f4f3b4f1ae809a7caaf55def09844c8930b14,demo docs examples src tests,CONTRIBUTING.md Makefile go.mod pyproject.toml,14,4
+juhaku/utoipa,https://github.com/juhaku/utoipa/tree/f63684b21ead09391cdb7df2ff6fce61ba60a9c5,examples,Cargo.toml,0,3
+publiclab/plots2,https://github.com/publiclab/plots2/tree/5e1d8c2bac1c5d2ad7faf532162a72c6f65c9898,doc test,CONTRIBUTING.md Dockerfile Makefile package.json yarn.lock,0,4
+AsyncFuncAI/deepwiki-open,https://github.com/AsyncFuncAI/deepwiki-open/tree/ae9300cac413ff3bdac963043859b299410a5f24,src tests,Dockerfile docker-compose.yml package-lock.json package.json yarn.lock,0,2
+dino/dino,https://github.com/dino/dino/tree/c326fefaf98ab0d3832866dab225cd49c020481a,,,0,1
+ashawkey/torch-ngp,https://github.com/ashawkey/torch-ngp/tree/b6e080468925f0bb44827b4f8f0ed08291dcf8a9,assets scripts,requirements.txt,0,0
+appml/neutrinote,https://github.com/appml/neutrinote/tree/33b401e7d239661f6bd13787054c59937bfec3f1,,,0,0
+oinkvm/oink,https://github.com/oinkvm/oink/tree/28899575d79074fdd14900156616517710142b63,apps tests tools,Cargo.toml package-lock.json package.json,0,8
+google/langextract,https://github.com/google/langextract/tree/2f0cef65f063c7062fa1395ecd1176af298a6f7a,docs examples scripts tests,CONTRIBUTING.md Dockerfile pyproject.toml,2,12
+HanaokaYuzu/Gemini-API,https://github.com/HanaokaYuzu/Gemini-API/tree/f14269ab3271f7d481191610195bd8c9ffee02e4,assets src tests,pyproject.toml,0,2
+eddiesigner/sketch-map-generator,https://github.com/eddiesigner/sketch-map-generator/tree/b40dde4d302d5fca524f13c7003739b1778144c9,assets src,package-lock.json package.json,0,0
+Kanaries/Rath,https://github.com/Kanaries/Rath/tree/8346982d8b6e83fb9bc2848a72d16707b69beaad,apps docker docs packages scripts services tests,CONTRIBUTING.md docker-compose.yml package.json yarn.lock,14,2
+argoproj-labs/hera,https://github.com/argoproj-labs/hera/tree/00c3682887864ac02a069dd20e6ad5d7413a7410,docs examples scripts src tests,CONTRIBUTING.md Makefile SECURITY.md pyproject.toml,12,6
+swirlai/swirl-search,https://github.com/swirlai/swirl-search/tree/4bc0a87939afa46b17eb52271e13df5160469041,docker docs,Dockerfile Makefile docker-compose.yaml requirements.txt,1,7
+illacloud/illa-builder,https://github.com/illacloud/illa-builder/tree/a468660903e2a17b1778ba97dd17a375181a72e0,apps packages,CONTRIBUTING.md Dockerfile package.json pnpm-lock.yaml,0,6
+rmyndharis/OpenWA,https://github.com/rmyndharis/OpenWA/tree/b42523b62a67cd4d174ffedf8e9ce10529c8d84f,docs scripts src test,CONTRIBUTING.md Dockerfile SECURITY.md docker-compose.yml package-lock.json package.json,35,10

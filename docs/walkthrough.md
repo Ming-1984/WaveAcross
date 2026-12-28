@@ -20,4 +20,4 @@ In this member view, the later finding says that the cold-start result needs ano
 
 <img src="images/topic-brief.png" width="310" alt="Mobile topic summary with links to the current finding, the previous finding and the shared observation">
 
-These are two separate test cases. The desktop screens use a fictional ICS calendar in the offline workspace. The phone screen uses a topic published in an isolated Odoo organization. [Organization guide](../demo/odoo/README.md)
+These are two separate test cases. The desktop screens use a fictional ICS calendar in the offline workspace. The phone screen uses a topic published in an isolated Odoo organization. [Organization guide](../apps/odoo/README.md)

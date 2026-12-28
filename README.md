@@ -12,7 +12,7 @@ WaveAcross is a self-hosted workspace for research teams and founder communities
 
 A prototype starts at room temperature in Shenzhen and fails a cold-start test in Berlin. Both reports belong under the same topic. A reviewer can publish a revised finding, cite the two observations and request another cold test. Members reading the earlier version can see exactly what the team knew at the time.
 
-Members can ask about recent changes from the map. With local AI summaries enabled, each selected passage links to the version it came from. A personal agent can also use the Model Context Protocol (MCP) to look up a topic, a particular revision or its approved excerpts. Its credential covers one organization, expires after 24 hours and can be revoked earlier. [Screenshots](docs/walkthrough.md) · [MCP setup](demo/mcp/README.md)
+Members can ask about recent changes from the map. With local AI summaries enabled, each selected passage links to the version it came from. A personal agent can also use the Model Context Protocol (MCP) to look up a topic, a particular revision or its approved excerpts. Its credential covers one organization, expires after 24 hours and can be revoked earlier. [Screenshots](docs/walkthrough.md) · [MCP setup](apps/mcp/README.md)
 
 ## Run locally
 
@@ -21,16 +21,18 @@ Install Git, Python 3.12 and Docker Compose v2 with Linux containers, then run:
 ```sh
 git clone https://github.com/Ming-1984/WaveAcross.git
 cd WaveAcross
-python demo/odoo/launch.py
+python apps/odoo/launch.py
 ```
 
-Open [WaveAcross on localhost](http://127.0.0.1:18875/). On the first run, the launcher downloads the container images and prints the path to the initial administrator password file. The interface is in Simplified Chinese. Users register individually and join organizations by invitation. [Organization setup](demo/odoo/README.md)
+Open [WaveAcross on localhost](http://127.0.0.1:18875/). On the first run, the launcher downloads the container images and prints the path to the initial administrator password file. The interface is in Simplified Chinese. Users register individually and join organizations by invitation. [Organization setup](apps/odoo/README.md)
 
-To try just the map, open `demo/index.html` in a browser and import an ICS calendar. Events with recognized locations appear on the map. To bring meeting notes or group messages into an organization, configure a source in the [local workbench](demo/live/README.md).
+To try just the map, open `apps/web/index.html` in a browser and import an ICS calendar. Events with recognized locations appear on the map. To bring meeting notes or group messages into an organization, configure a source in the [local workbench](apps/workbench/README.md).
 
-## Project direction
+## Deployment and maintenance
 
-WaveAcross is in local pilot development. We are building it for communities that currently rely on WeChat groups for daily discussion. Our long-term goal is for WaveAcross to take on that role and grow into the world’s largest open communication network for people and their agents. Finding collaborators across independent communities and delegating work between agents are future work.
+WaveAcross is in local pilot development. Teams can review material from meetings and group chats together and let their own agents read approved excerpts. Cross-community discovery and delegation between agents are planned.
+
+[Architecture and migration](docs/architecture.md) · [Source configuration](apps/workbench/来源授权.md) · [Testing](tests/README.md) · [Brand assets](assets/brand/README.md)
 
 ## Project information
 

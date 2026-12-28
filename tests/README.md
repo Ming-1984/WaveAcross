@@ -1,0 +1,52 @@
+# Testing WaveAcross
+
+Run commands from the repository root. Use an isolated Python 3.12 environment. The npm suites use Node.js 24 and a locally installed Chrome. Set `CHROME_PATH` to override the executable for JavaScript tests.
+
+## Workbench and offline bundle
+
+```sh
+python -m pip install -r apps/workbench/requirements.txt
+python -m unittest discover -s apps/workbench -p "test_*.py"
+python apps/web/build.py --check
+```
+
+The Python tests live beside the workbench modules. Odoo discovers its own tests under each addon's `tests/` directory. Cross-process checks live here.
+
+## Chrome
+
+```sh
+npm ci --prefix tests/browser --ignore-scripts
+npm test --prefix tests/browser
+npm run test:calendar --prefix tests/browser
+```
+
+The first suite covers a fresh workspace, map navigation, mock portal responses, the message composer and small screens. The calendar suite covers time zones, import revisions, cancellations, map positioning and timeline controls. Run `node tests/browser/atlas-stress.cjs --baseline` separately for desktop and mobile measurements in `test-results/atlas/`.
+
+## Pi, sources and MCP
+
+```sh
+npm ci --prefix apps/workbench/pi-harness --ignore-scripts
+python tests/integration/pi-official-receipt.py
+npm run test:sources --prefix tests/browser
+python -m pip install -r apps/mcp/requirements.txt
+python tests/integration/snapshot-mcp.py
+```
+
+The Pi SDK communicates with a loopback model fixture. Source tests use simulated provider responses. Files under `browser/legacy/` exercise old client contracts in disposable rooms. They are excluded from the application bundle. The snapshot test uses 1,000 generated meetings.
+
+## Odoo 20
+
+Run the [Odoo workflow](../.github/workflows/odoo.yml) for native addon tests and the browser, HTTP and stdio checks. Its GitHub-hosted runner starts with empty volumes. To reproduce the portal check locally, use an unused project name, directory, network and port. The following commands use Bash and Docker Compose v2.
+
+```sh
+python -m pip install -r tests/integration/requirements.txt
+export WA_SUBNET_PREFIX=10.239.201
+state=$(mktemp -d)
+project=waveacross-governance-qa-$(date +%s)
+python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979
+python apps/odoo/verify_portal.py --container "$project-odoo-1" --port 18979 \
+  --source-db "$state/source/rooms.sqlite3" --browser-check --mcp-python "$(command -v python)"
+python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979 --stop
+```
+
+The verifier writes test accounts, invitations and research material. It checks the project prefix, published port and source mount. It exercises real Odoo sessions and MCP reads with two organizations. Tencent Meeting and Feishu replies are fixtures. Stopping the stack retains the test volumes and state directory. Keep them together if you want to restart it.

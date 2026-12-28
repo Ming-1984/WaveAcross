@@ -1,0 +1,4 @@
+-r ../../apps/mcp/requirements.txt
+requests>=2.32,<3
+lxml>=5,<7
+playwright>=1.50,<2
