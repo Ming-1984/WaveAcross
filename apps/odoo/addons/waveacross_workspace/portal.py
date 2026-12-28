@@ -327,8 +327,24 @@ class ResearchWorkspace(http.Controller):
         member = self._member(org)
         if resource == "meetings":
             data = published(member.organization_id, "meetings", {"after": after or "0", "limit": limit})
+        elif resource == "messages":
+            if not re.fullmatch(r"[0-9]{1,10}", after or "0") or int(after or "0") >= 2**31:
+                raise BadRequest()
+            until = kw.get("until", "2147483647")
+            if not re.fullmatch(r"[0-9]{1,10}", until) or int(until) >= 2**31:
+                raise BadRequest()
+            sources = request.env["waveacross.source"]._visible(member.organization_id)
+            batch = request.env["waveacross.source.message"].sudo().search([
+                ("source_id", "in", sources.ids), ("withdrawn", "=", False),
+                ("id", ">", int(after or "0")), ("id", "<=", int(until))], order="id", limit=101)
+            data = {"revision": sources._map_revision(), "next": batch[99].id if len(batch) > 100 else None,
+                    "items": [{"id": row.id, "name": row.source_id.name, "body": row.body,
+                               "at": row.sent_at.isoformat() + "Z", "platform": "Telegram",
+                               "revision": row.revision.isoformat() + "Z"} for row in batch[:100]]}
         elif resource == "findings":
             data = cards(member.organization_id, after)
+            if not after:
+                data["messageRevision"] = request.env["waveacross.source"]._visible(member.organization_id)._map_revision()
             visible = {item["topic"]: item for item in data["items"]}
             for row in request.env["waveacross.followup"]._mine(member, visible):
                 visible[row.topic]["followup"] = row._display()

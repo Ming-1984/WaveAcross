@@ -1,0 +1,248 @@
+"""Organization-approved channels and their current message revisions."""
+from datetime import datetime, timedelta, timezone
+import secrets
+
+from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError
+
+from .telegram import ChannelLost, Telegram, Unavailable, configured_token, group_start
+
+
+class Organization(models.Model):
+    _inherit = "waveacross.organization"
+
+    def _transition(self, operation, *args, **kwargs):
+        result = super()._transition(operation, *args, **kwargs)
+        if operation in ("suspend", "handover"):
+            self.env["waveacross.source"]._current(self)._stop("组织暂停或负责人变更")
+        return result
+
+
+class Source(models.Model):
+    _name = "waveacross.source"
+    _description = "组织消息来源"
+    _order = "id desc"
+
+    organization_id = fields.Many2one("waveacross.organization", required=True, ondelete="restrict", index=True)
+    operator_id = fields.Many2one("res.users", required=True, ondelete="restrict")
+    provider = fields.Selection([("telegram", "Telegram")], required=True, default="telegram")
+    account = fields.Char(required=True)
+    username = fields.Char(required=True)
+    nonce = fields.Char()
+    expires = fields.Datetime()
+    channel = fields.Char()
+    name = fields.Char()
+    approved_by = fields.Char()
+    partial = fields.Boolean(default=True)
+    state = fields.Selection([("waiting", "等待选群"), ("ready", "等待确认"), ("active", "自动收取"),
+                              ("stopped", "已断开")], required=True, default="waiting", index=True)
+    since = fields.Datetime()
+    checked_at = fields.Datetime()
+    problem = fields.Char()
+    message_revision = fields.Char(default=lambda self: secrets.token_hex(12))
+    last_message = fields.Integer()
+    _unique_channel = models.UniqueIndex(
+        "(provider, channel) WHERE state IN ('ready','active')", "该群已有连接。")
+    _one_setup = models.UniqueIndex(
+        "(organization_id, provider) WHERE state IN ('waiting','ready')", "请先完成或取消正在进行的连接。")
+
+    @api.model
+    def _require_owner(self, org):
+        if not self.env.user.active or org.state != "approved" or org.owner_id != self.env.user:
+            raise AccessError("仅获批组织的负责人可以管理消息来源。")
+
+    @api.model
+    def _current(self, org):
+        return self.sudo().search([("organization_id", "=", org.id), ("state", "!=", "stopped")])
+
+    @api.model
+    def _begin(self, org):
+        self._require_owner(org)
+        client = Telegram()
+        me = client.identity()
+        org._lock()
+        self._require_owner(org)
+        now = fields.Datetime.now()
+        for old in self._current(org).filtered(lambda row: row.state != "active"):
+            if old.expires > now:
+                raise UserError("请先完成或取消正在进行的连接。")
+            old._stop("选群已超时")
+        self.sudo().create({"organization_id": org.id, "operator_id": self.env.uid,
+                            "account": client.bot, "username": me["username"], "nonce": secrets.token_urlsafe(24),
+                            "expires": now + timedelta(minutes=10), "partial": not me.get("can_read_all_group_messages")})
+        org._log(self.env.user, "开始连接 Telegram")
+
+    def _approve(self):
+        self.ensure_one()
+        org = self.organization_id
+        self._require_owner(org)
+        client = Telegram()
+        if self.state != "ready" or self.account != client.bot or self.operator_id != self.env.user:
+            raise UserError("请重新选择 Telegram 群。")
+        if not client.authorized(self.channel, self.approved_by):
+            raise UserError("需要由群管理员选择群组。")
+        org._lock()
+        self.invalidate_recordset()
+        self._require_owner(org)
+        if self.state != "ready" or self.expires <= fields.Datetime.now():
+            raise UserError("选群已失效，请重新连接。")
+        self.write({"state": "active", "since": fields.Datetime.now(), "expires": False, "problem": False})
+        org._log(self.env.user, "开启 Telegram 群文本收取", note=self.name)
+
+    def _stop(self, reason):
+        for row in self.filtered(lambda item: item.state != "stopped"):
+            row.write({"state": "stopped", "nonce": False, "expires": False, "problem": False})
+            row.organization_id._log(self.env.user, "断开 Telegram", note=reason + " · " + (row.name or "选群"))
+
+    @api.model
+    def _visible(self, org):
+        # The caller must have checked the reader's current membership.
+        if org.state != "approved" or not org.owner_id.active:
+            return self.sudo().browse()
+        account = configured_token().partition(":")[0]
+        return self._current(org).filtered(lambda row: row.state == "active" and
+                                           row.operator_id == org.owner_id and row.account == account)
+
+    def _map_revision(self):
+        # The poller is the only writer of new messages. Appends advance the
+        # cursor, while edits, removals and scope changes invalidate cached text.
+        if not self:
+            return ""
+        generation = ".".join(self.sorted("id").mapped("message_revision"))
+        return f"{generation}:{max(self.mapped('last_message'))}"
+
+    def _messages_changed(self):
+        self.write({"message_revision": secrets.token_hex(12)})
+
+    def _pair(self, client, message, nonce):
+        row = self.filtered(lambda r: r.state == "waiting" and r.nonce == nonce)
+        if not row or row.expires <= fields.Datetime.now():
+            return
+        chat, sender = message["chat"], message.get("from", {})
+        if not sender.get("id") or sender.get("is_bot") or message.get("sender_chat"):
+            return
+        channel, actor = str(chat["id"]), str(sender["id"])
+        if not client.authorized(channel, actor):
+            row.problem = "请让群管理员使用选群链接。"
+            return
+        if self.filtered(lambda r: r.channel == channel and r.state in ("active", "ready")):
+            row.problem = "这个群已有连接，请选择其他群。"
+            return
+        bot = client.call("getChatMember", chat_id=channel, user_id=int(client.bot))
+        if bot["status"] not in ("member", "administrator"):
+            return
+        row.write({"state": "ready", "channel": channel, "approved_by": actor, "nonce": False,
+                   "name": chat.get("title") or "Telegram 群", "problem": False,
+                   "partial": row.partial and bot["status"] != "administrator"})
+
+    def _ingest(self, client, updates):
+        rows = self.filtered(lambda row: row.account == client.bot)
+        # Each owner signs off on one group. Never store private chats or arbitrary update bodies.
+        verified = set()
+        channels = {r.channel: r for r in rows if r.channel}
+        for event in updates:
+            change = event.get("my_chat_member")
+            message = change or event.get("message") or event.get("edited_message") or {}
+            chat = message.get("chat", {})
+            if chat.get("type") not in ("group", "supergroup"):
+                continue
+            channel = str(chat["id"])
+            row = channels.get(channel)
+            if change:
+                status = change["new_chat_member"]["status"]
+                if row and status not in ("member", "administrator"):
+                    row._stop("机器人不再是群成员")
+                continue
+            text = (message.get("text") or "").strip()
+            if "message" in event and text.startswith("/start@"):
+                if rows:
+                    nonce = group_start(text, rows[0].username)
+                    if nonce:
+                        try:
+                            rows._pair(client, message, nonce)
+                        except ChannelLost as exc:
+                            rows.filtered(lambda r: r.nonce == nonce).write({"problem": str(exc)})
+                        channels = {r.channel: r for r in rows if r.channel and r.state != "stopped"}
+                continue
+            if not row or row.state != "active" or message.get("from", {}).get("is_bot"):
+                continue
+            if channel not in verified:
+                try:
+                    authorized = client.authorized(channel, row.approved_by)
+                except ChannelLost as exc:
+                    row._stop(str(exc))
+                    continue
+                if not authorized:
+                    row._stop("授权人不再是群管理员")
+                    continue
+                verified.add(channel)
+            self.env["waveacross.source.message"].sudo()._receive(row, message, text, "edited_message" in event)
+
+    @api.model
+    def _poll_telegram(self):
+        rows = self.sudo().search([("provider", "=", "telegram"), ("state", "!=", "stopped")])
+        if not rows:
+            return
+        now = fields.Datetime.now()
+        account = configured_token().partition(":")[0]
+        if not account:
+            return
+        expired = rows.filtered(lambda row: row.organization_id.state != "approved" or
+                                row.operator_id != row.organization_id.owner_id or not row.operator_id.active or
+                                row.account != account or (row.expires and row.expires <= now))
+        expired._stop("授权失效或选群超时")
+        rows -= expired
+        if not rows:
+            return
+        settings = self.env["ir.config_parameter"].sudo()
+        key = "waveacross.telegram.offset." + account
+        offset = settings.get_int(key)
+        try:
+            client = Telegram()
+            updates = client.updates(offset)
+            with self.env.cr.savepoint():
+                rows._ingest(client, updates)
+                if updates:
+                    settings.set_int(key, max(event["update_id"] for event in updates) + 1)
+                rows.filtered(lambda record: record.state == "active").write({"checked_at": now, "problem": False})
+                if len(updates) == 50:
+                    self.env.ref("waveacross_workspace.cron_telegram")._trigger()
+        except Unavailable as exc:
+            rows.write({"problem": str(exc)})
+
+
+class SourceMessage(models.Model):
+    _name = "waveacross.source.message"
+    _description = "组织共享消息"
+    _order = "sent_at desc, id desc"
+
+    source_id = fields.Many2one("waveacross.source", required=True, ondelete="cascade", index=True)
+    external_id = fields.Char(required=True)
+    sent_at = fields.Datetime(required=True, index=True)
+    revision = fields.Datetime(required=True)
+    body = fields.Text()
+    withdrawn = fields.Boolean()
+    _unique_message = models.Constraint("UNIQUE(source_id, external_id)", "重复消息。")
+
+    @api.model
+    def _receive(self, row, message, text, edited):
+        sent = datetime.fromtimestamp(message["date"], timezone.utc).replace(tzinfo=None)
+        if sent <= row.since or not message.get("message_id"):
+            return
+        external_id = str(message["message_id"])
+        existing = self.search([("source_id", "=", row.id), ("external_id", "=", external_id)], limit=1)
+        revision = datetime.fromtimestamp(message.get("edit_date", message["date"]), timezone.utc).replace(tzinfo=None)
+        if not text or text.startswith("/") or message.get("has_protected_content"):
+            if existing and edited and existing.revision <= revision:
+                existing.write({"body": False, "withdrawn": True})
+                row._messages_changed()
+            return
+        if existing:
+            if edited and not existing.withdrawn and (revision > existing.revision or
+                    (revision == existing.revision and existing.body != text)):
+                existing.write({"body": text, "revision": revision})
+                row._messages_changed()
+        elif not edited:
+            item = self.create({"source_id": row.id, "external_id": external_id, "body": text,
+                                "sent_at": sent, "revision": revision})
+            row.last_message = item.id

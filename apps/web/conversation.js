@@ -277,7 +277,10 @@ byId('convo').addEventListener('click',e=>{
   }
   if(b.hasAttribute('data-question'))sendQuestion(b.dataset.question);
   if(memberAtlas&&b.hasAttribute('data-open-finding'))parent.openMemberTopic(b.dataset.openFinding,b.dataset.scope,Number(b.dataset.version));
-  if(memberAtlas&&b.hasAttribute('data-open-message'))parent.openMemberMessage(b.dataset.openMessage);
+  if(memberAtlas&&b.hasAttribute('data-open-message')){
+    if(governedMap)openAtlasItem('room-note:'+b.dataset.openMessage);
+    else parent.openMemberMessage(b.dataset.openMessage);
+  }
   if(b.hasAttribute('data-clear-context')){contextRef=null;paintChat();}
   if(b.dataset.reply||b.dataset.nominate){
     const m=roomRows.find(row=>String(row.id)===(b.dataset.reply||b.dataset.nominate)),nomination=!!b.dataset.nominate;

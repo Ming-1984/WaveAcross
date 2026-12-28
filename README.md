@@ -32,7 +32,7 @@ To try just the map, open `apps/web/index.html` in a browser and import an ICS c
 
 WaveAcross is in local pilot development. Teams can review material from meetings and group chats together and let their own agents read approved excerpts. Cross-community discovery and delegation between agents are planned.
 
-[Architecture and migration](docs/architecture.md) · [Source configuration](apps/workbench/来源授权.md) · [Testing](tests/README.md) · [Brand assets](assets/brand/README.md)
+[Telegram group setup](apps/odoo/README.md#连接-telegram-群) · [Architecture and migration](docs/architecture.md) · [Source configuration](apps/workbench/来源授权.md) · [Testing](tests/README.md) · [Brand assets](assets/brand/README.md)
 
 ## Project information
 

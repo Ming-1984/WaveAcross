@@ -1,5 +1,6 @@
 """Start the local Odoo portal with a persistent Compose project and state directory."""
 import argparse
+from getpass import getpass
 import os
 from pathlib import Path
 import re
@@ -15,6 +16,10 @@ def prepare(directory):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix" and directory.stat().st_mode & 0o077:
         raise ValueError("Use an owner-only state directory (mode 0700)")
+    # The optional Telegram secret has its own read-only mount in the portal.
+    bot = directory / "telegram.bot"
+    if not bot.exists():
+        bot.touch(mode=0o444 if os.name == "posix" else 0o600)
     for key in ("pg_admin", "database", "master", "administrator", "publications"):
         path = directory / (key + ".secret")
         if path.exists():
@@ -37,6 +42,7 @@ def main():
     parser.add_argument("--port", type=int, default=18875)
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
+    parser.add_argument("--telegram-bot", action="store_true", help="Provision a dedicated Telegram bot via a hidden prompt")
     parser.add_argument("--summary-model", help="Enable the private Ollama service and provision this local model for member briefs")
     args = parser.parse_args()
     if args.summary_model and (args.stop or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}",args.summary_model)):
@@ -45,6 +51,17 @@ def main():
         parser.error("Invalid compose project or port")
     state = args.state_dir.resolve()
     prepare(state)
+    if args.telegram_bot:
+        if args.stop or not sys.stdin.isatty():
+            parser.error("Configure the bot in an interactive terminal when starting the portal.")
+        token = getpass("Dedicated Telegram bot token: ").strip()
+        if not re.fullmatch(r"[1-9][0-9]{4,19}:[A-Za-z0-9_-]{20,128}", token):
+            parser.error("Invalid Telegram bot token format.")
+        with tempfile.NamedTemporaryFile(mode="w", dir=state, delete=False) as tmp:
+            tmp.write(token)
+        if os.name == "posix":
+            Path(tmp.name).chmod(0o444)
+        os.replace(tmp.name, state / "telegram.bot")
     saved_source = state / "publication-source.txt"
     remembered = Path(saved_source.read_text(encoding="utf-8").strip()) if saved_source.is_file() else None
     configured = args.source_dir or remembered
@@ -67,6 +84,11 @@ def main():
     model_setting = state / "summary-enabled"
     profile = ["--profile", "summary"] if args.stop or args.summary_model or model_setting.exists() else []
     action = ["stop"] if args.stop else ["up", "-d", "--wait", "--wait-timeout", "360"]
+    if args.telegram_bot:
+        # Replacing a bind-mounted file requires a new mount. Leave PostgreSQL running.
+        action.extend(["--force-recreate", "--no-deps", "odoo"])
+        subprocess.run(command + profile + ["up", "-d", "--wait", "db", "publications"] +
+                       (["summary"] if profile else []), env=env, check=True)
     subprocess.run(command + profile + action, env=env, check=True)
     if args.summary_model:
         ollama = command + ["exec", "-T", "summary", "ollama"]
