@@ -33,7 +33,7 @@
            t-att-data-tools="request.env['ir.http']._waveacross_tools_url()"
            t-att-data-org="org_key or (organization.external_key if organization else '')"
            
-           t-att-data-active="'menu' if wa_path.endswith('/workspace') else 'sharedMeetings' if wa_path.endswith('/meetings') or '/calls/' in wa_path else 'sources' if wa_path.endswith('/sources') else 'organization' if wa_path == '/my/waveacross' else 'research'">
+           t-att-data-active="'menu' if wa_path.endswith('/workspace') else 'sharedMeetings' if wa_path.endswith('/meetings') or '/calls/' in wa_path else 'sources' if wa_path.endswith('/sources') or '/sources/' in wa_path else 'organization' if wa_path == '/my/waveacross' else 'research'">
         <link rel="stylesheet" href="/waveacross_workspace/static/src/workspace-sidebar.css?v=3"/>
         <div class="work-main">
           <div class="workbar">

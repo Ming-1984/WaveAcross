@@ -12,6 +12,8 @@ from odoo.http import request
 from odoo.tools import api_key
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound, ServiceUnavailable
 
+from .verification import CITATION_LABELS
+
 
 PRIVATE = [("Cache-Control", "private, no-store")]
 STATUS = {"observed": "最近已收录", "superseded": "来源已有新版", "withdrawn": "来源已撤回",
@@ -75,6 +77,65 @@ def cards(org, after):
         row["href"] = topic_url(org, row["topic"], row["version"])
     return data
 
+
+def citation_form(origin, member, message_id, after, revision):
+    """Render the same member-controlled preview and review form for both origins."""
+    quote = origin._citation(message_id)
+    if not quote:
+        raise NotFound()
+    org = member.organization_id
+    try:
+        entries = cards(org, after)
+    except ServiceUnavailable:
+        entries = None
+    enabled = entries and len(entries["items"]) > 1 and origin._matching_enabled()
+    match, notice = None, ""
+    if request.httprequest.method == "POST" and entries and entries["items"]:
+        if not enabled or revision != quote["revision"]:
+            return request.redirect(request.httprequest.path, code=303)
+        from answers import related_topic
+
+        try:
+            index = related_topic(quote["text"], entries["items"])
+            if index is not None:
+                match = entries["items"][index]
+            else:
+                notice = "本页没有明显匹配的议题。"
+        except (HTTPException, OSError, KeyError, ValueError, TypeError, OverflowError):
+            notice = "本地匹配暂时不可用，可以手动选择。"
+        # The model can take several seconds. Re-read permissions and originals
+        # outside the initial request snapshot before showing any suggestion.
+        with request.env.registry.cursor() as cursor:
+            fresh = request.env(cr=cursor)
+            current = ResearchWorkspace._trusted(request.env.uid, env=fresh, organization_id=org.id)
+            if not current:
+                raise NotFound()
+            live = origin.with_env(fresh).sudo()
+            if (
+                not live._matching_enabled()
+                or live._citation(message_id) != quote
+                or cards(current.organization_id, after) != entries
+            ):
+                return request.redirect(request.httprequest.path, code=303)
+        if match:
+            entries["items"].insert(0, entries["items"].pop(index))
+    return request.render(
+        "waveacross_workspace.cite",
+        {
+            "origin": origin,
+            "external": origin._name == "waveacross.source",
+            "quote": quote,
+            "organization": org,
+            "entries": entries,
+            "labels": CITATION_LABELS,
+            "matching": enabled,
+            "match": match,
+            "notice": notice,
+            "local_time": local_time,
+        },
+        headers=PRIVATE,
+        status=200 if entries is not None else 503,
+    )
 
 class ResearchWorkspace(http.Controller):
     @staticmethod
@@ -145,9 +206,9 @@ class ResearchWorkspace(http.Controller):
                     except ServiceUnavailable:
                         break
                 reviewing = report in pending
-                anchor = f"#report-{report.id}" if reviewing or report.call_id else "#verification"
+                anchor = f"#report-{report.id}" if reviewing or report.source_revision else "#verification"
                 group = reviews if reviewing else ongoing
-                group.append({"citation": bool(report.call_id), "title": card["title"], "version": report.version,
+                group.append({"citation": ("群消息" if report.source_message_id else "会议发言" if report.call_id else ""), "title": card["title"], "version": report.version,
                               "state": report.state, "href": topic_url(selected, report.topic, report.version) + anchor})
         return request.render("waveacross_workspace.workspace", {
             "organizations": available, "organization": selected, "invitations": invitations,
@@ -228,7 +289,7 @@ class ResearchWorkspace(http.Controller):
                 if action in ("claim", "submit", "cite") and data["version"] != data["current_version"]:
                     raise UserError("判断已有新版，请在最新版本上提交验证。")
                 request.env["waveacross.verification"]._decide(member, topic, data["version"], action, values)
-            notice = ("success", "已关联会议发言，请查看复核状态。" if action == "cite" else "验证记录已更新。")
+            notice = ("success", "已提交引用，请查看复核状态。" if action == "cite" else "验证记录已更新。")
         except UserError as exc:
             notice = ("warning", str(exc))
         except (TypeError, ValueError):

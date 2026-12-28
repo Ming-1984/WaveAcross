@@ -5,6 +5,7 @@ import secrets
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
+from .verification import revision as quote_revision
 from .telegram import ChannelLost, Telegram, Unavailable, configured_token, group_start
 
 
@@ -33,6 +34,7 @@ class Source(models.Model):
     channel = fields.Char()
     name = fields.Char()
     approved_by = fields.Char()
+    matching_allowed = fields.Boolean(copy=False)
     partial = fields.Boolean(default=True)
     state = fields.Selection([("waiting", "等待选群"), ("ready", "等待确认"), ("active", "自动收取"),
                               ("stopped", "已断开")], required=True, default="waiting", index=True)
@@ -92,6 +94,7 @@ class Source(models.Model):
     def _stop(self, reason):
         for row in self.filtered(lambda item: item.state != "stopped"):
             row.write({"state": "stopped", "nonce": False, "expires": False, "problem": False})
+            self.env["waveacross.verification"]._withdraw_source([("source_message_id.source_id", "=", row.id)])
             row.organization_id._log(self.env.user, "断开 Telegram", note=reason + " · " + (row.name or "选群"))
 
     @api.model
@@ -102,6 +105,29 @@ class Source(models.Model):
         account = configured_token().partition(":")[0]
         return self._current(org).filtered(lambda row: row.state == "active" and
                                            row.operator_id == org.owner_id and row.account == account)
+
+    def _matching_enabled(self):
+        self.ensure_one()
+        return self.matching_allowed and self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching")
+
+    def _citation(self, message_id):
+        """Resolve a local copy only while this exact connection remains shared."""
+        self.ensure_one()
+        org = self.organization_id
+        if not 0 < message_id < 2**31 or self not in self._visible(org):
+            return None
+        item = self.env["waveacross.source.message"].sudo().search([
+            ("id", "=", message_id), ("source_id", "=", self.id), ("withdrawn", "=", False),
+        ])
+        if not item or not item.body:
+            return None
+        note = {"id": item.id, "at": item.sent_at.isoformat() + "Z", "text": item.body}
+        return {
+            **note,
+            "room": f"Telegram · {self.name}",
+            "revision": quote_revision(["telegram", self.id, item.edit_number, item.revision.isoformat(), note]),
+            "href": f"/my/waveacross/sources?org={org.external_key}&before={item.id + 1}#message-{item.id}",
+        }
 
     def _map_revision(self):
         # The poller is the only writer of new messages. Appends advance the
@@ -135,6 +161,18 @@ class Source(models.Model):
                    "name": chat.get("title") or "Telegram 群", "problem": False,
                    "partial": row.partial and bot["status"] != "administrator"})
 
+    def _check_authority(self, client):
+        self.ensure_one()
+        try:
+            if not client.authorized(self.channel, self.approved_by):
+                self._stop("授权人不再是群管理员")
+                return False
+        except ChannelLost as exc:
+            self._stop(str(exc))
+            return False
+        self.write({"checked_at": fields.Datetime.now(), "problem": False})
+        return True
+
     def _ingest(self, client, updates):
         rows = self.filtered(lambda row: row.account == client.bot)
         # Each owner signs off on one group. Never store private chats or arbitrary update bodies.
@@ -167,13 +205,7 @@ class Source(models.Model):
             if not row or row.state != "active" or message.get("from", {}).get("is_bot"):
                 continue
             if channel not in verified:
-                try:
-                    authorized = client.authorized(channel, row.approved_by)
-                except ChannelLost as exc:
-                    row._stop(str(exc))
-                    continue
-                if not authorized:
-                    row._stop("授权人不再是群管理员")
+                if not row._check_authority(client):
                     continue
                 verified.add(channel)
             self.env["waveacross.source.message"].sudo()._receive(row, message, text, "edited_message" in event)
@@ -204,7 +236,16 @@ class Source(models.Model):
                 rows._ingest(client, updates)
                 if updates:
                     settings.set_int(key, max(event["update_id"] for event in updates) + 1)
-                rows.filtered(lambda record: record.state == "active").write({"checked_at": now, "problem": False})
+                # Quiet groups also lose administrators. Bound the extra API
+                # work per tick and never roll back incoming updates on timeout.
+                idle = rows.filtered(lambda r: r.state == "active" and
+                                     (not r.checked_at or r.checked_at <= now - timedelta(minutes=5)))
+                oldest = min(idle, key=lambda r: r.checked_at or datetime.min, default=None)
+                if oldest:
+                    try:
+                        oldest._check_authority(client)
+                    except Unavailable as exc:
+                        oldest.write({"problem": str(exc), "checked_at": now})
                 if len(updates) == 50:
                     self.env.ref("waveacross_workspace.cron_telegram")._trigger()
         except Unavailable as exc:
@@ -220,9 +261,16 @@ class SourceMessage(models.Model):
     external_id = fields.Char(required=True)
     sent_at = fields.Datetime(required=True, index=True)
     revision = fields.Datetime(required=True)
+    edit_number = fields.Integer(default=0)
     body = fields.Text()
     withdrawn = fields.Boolean()
     _unique_message = models.Constraint("UNIQUE(source_id, external_id)", "重复消息。")
+
+    def _revise(self, body, revision):
+        self.ensure_one()
+        self.write({"body": body, "withdrawn": not body, "revision": revision, "edit_number": self.edit_number + 1})
+        self.source_id._messages_changed()
+        self.env["waveacross.verification"]._withdraw_source([("source_message_id", "=", self.id)])
 
     @api.model
     def _receive(self, row, message, text, edited):
@@ -234,14 +282,12 @@ class SourceMessage(models.Model):
         revision = datetime.fromtimestamp(message.get("edit_date", message["date"]), timezone.utc).replace(tzinfo=None)
         if not text or text.startswith("/") or message.get("has_protected_content"):
             if existing and edited and existing.revision <= revision:
-                existing.write({"body": False, "withdrawn": True})
-                row._messages_changed()
+                existing._revise(False, revision)
             return
         if existing:
             if edited and not existing.withdrawn and (revision > existing.revision or
                     (revision == existing.revision and existing.body != text)):
-                existing.write({"body": text, "revision": revision})
-                row._messages_changed()
+                existing._revise(text, revision)
         elif not edited:
             item = self.create({"source_id": row.id, "external_id": external_id, "body": text,
                                 "sent_at": sent, "revision": revision})
