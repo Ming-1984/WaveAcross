@@ -10,7 +10,7 @@ from slack_sdk import WebClient
 from slack_sdk.socket_mode import SocketModeClient
 from websockets.sync.server import serve
 
-from worker import joined_channels, receiver
+from worker import history_page, joined_channels, receiver
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -23,6 +23,24 @@ class Fixture(BaseHTTPRequestHandler):
             data = dict(team_id="T1", user_id="U1", team="Lab", bot_id="B1")
         elif route.path == "/apps.connections.open":
             data = {"url": self.server.ws_url}
+        elif route.path in ("/conversations.history", "/conversations.replies"):
+            query = parse_qs(route.query or self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
+            assert query["channel"] == ["C1"] and query["oldest"] == ["1700000001.000001"]
+            assert query["latest"] == ["1700000009.000001"]
+            if query.get("cursor") == ["limited"]:
+                self.send_response(429)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Retry-After", "92")
+                self.end_headers()
+                self.wfile.write(b'{"ok":false,"error":"ratelimited"}')
+                return
+            if route.path.endswith("replies"):
+                assert query["ts"] == ["1700000001.000001"]
+                data = {"messages": [{"text": "reply"}]}
+            elif query.get("cursor") == ["expired"]:
+                data = {"ok": False, "error": "invalid_cursor"}
+            else:
+                data = {"messages": [{"text": "root"}], "response_metadata": {"next_cursor": "older"}}
         elif route.path == "/users.conversations":
             query = parse_qs(route.query or self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
             assert query["types"] == ["public_channel"]
@@ -35,7 +53,7 @@ class Fixture(BaseHTTPRequestHandler):
                         "response_metadata": {"next_cursor": "next"}}
         else:
             raise AssertionError(route.path)
-        body = json.dumps(dict(data, ok=True)).encode()
+        body = json.dumps({"ok": True, **data}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -67,6 +85,13 @@ def verify():
         web.proxy = None
         identity = web.auth_test()
         assert joined_channels(web) == {"C1": "hardware", "C2": "research"}
+        params = dict(channel="C1", oldest="1700000001.000001", latest="1700000009.000001", limit=100)
+        assert history_page(web, {"params": params})["result"]["response_metadata"]["next_cursor"] == "older"
+        reply = history_page(web, {"params": dict(params, ts=params["oldest"])})
+        assert reply["result"]["messages"][0]["text"] == "reply"
+        assert history_page(web, {"params": dict(params, cursor="expired")}) == {"error": "invalid_cursor"}
+        assert history_page(web, {"params": dict(params, cursor="limited")}) == {"error": "ratelimited", "delay": 92}
+        print("Slack recovery: channel and thread bounds, expired cursor and 92-second Retry-After passed.")
         client = SocketModeClient(app_token="xapp-fixture", web_client=web, concurrency=1, auto_reconnect_enabled=False)
         client.proxy = None
         client.socket_mode_request_listeners.append(receiver(identity, deliver))

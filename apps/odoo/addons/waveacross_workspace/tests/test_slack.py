@@ -34,6 +34,151 @@ class TestSlack(DirectoryFixture, TrustedMembers):
     def push(self, **event):
         self.sources._push_slack(self.org, "qa-binding", "T1", dict(type="message", channel="C123", **event))
 
+    def enable(self, lower="1700000000.200000"):
+        self.connect()
+        with patch.object(slack, "stamp", return_value=lower):
+            self.source._set_slack_recovery(True)
+
+    def job(self):
+        return self.sources._slack_job(self.org, "qa-binding", "T1")
+
+    @staticmethod
+    def message(number, **data):
+        return {"ts": f"17000000{number:02d}.000001", "type": "message", "user": "U1",
+                "text": "sample " + str(number), **data}
+
+    def records(self):
+        model = self.env["waveacross.source.message"]
+        return model.search(model._shared_domain(self.sources._visible(self.org)))
+
+    def test_owner_scope_and_stale_history_response(self):
+        self.connect()
+        self.assertFalse(self.job())
+        with self.assertRaises(AccessError):
+            self.source.with_user(self.first)._set_slack_recovery(True)
+        with patch.object(slack, "stamp", return_value="1700000001.000001"):
+            self.source._set_slack_recovery(True)
+        job = self.job()
+        self.assertEqual(job["params"]["oldest"], "1700000001.000001")
+        self.assertFalse(self.job())
+        self.source._set_slack_recovery(False)
+        self.source.sudo()._slack_apply(job, {"messages": [self.message(3)]})
+        self.assertFalse(self.records())
+        self.assertFalse(self.job())
+        self.push(ts=self.message(4)["ts"], user="U1", text="live")
+        self.assertEqual(self.records().body, "live")
+
+    def test_history_and_reply_pages_resume_without_preconsent_rows(self):
+        self.enable()
+        job = self.job()
+        parent = self.message(3, reply_count=2)
+        self.source._slack_apply(job, {"messages": [
+            self.message(0), self.message(2, bot_id="B1"), self.message(5, team="T2"), parent,
+        ], "response_metadata": {"next_cursor": "older"}})
+        self.assertEqual(self.records().body, "sample 3")
+        reply = self.job()
+        self.assertEqual(reply["params"]["ts"], parent["ts"])
+        self.source._slack_apply(reply, {"messages": [
+            parent, self.message(4, thread_ts=parent["ts"]), self.message(6, thread_ts="another")
+        ], "has_more": True})
+        reply = self.job()
+        self.assertEqual(reply["params"]["oldest"], self.message(4)["ts"])
+        self.source._slack_apply(reply, {"messages": [self.message(5, thread_ts=parent["ts"])]})
+        next_page = self.job()
+        self.assertEqual(next_page["params"]["cursor"], "older")
+        self.assertEqual(next_page["params"]["latest"], job["params"]["latest"])
+        self.source._slack_apply(next_page, {"messages": [self.message(1)]})
+        self.assertEqual(set(self.records().mapped("body")), {"sample 1", "sample 3", "sample 4", "sample 5"})
+        self.assertTrue(self.source.checked_at)
+        self.assertFalse(self.job())
+
+    def test_new_socket_hides_missing_until_confirmed_without_guessing_deletion(self):
+        self.enable()
+        for number in (1, 2, 3):
+            self.sources._push_slack(self.org, "qa-binding", "T1", dict(self.message(number), channel="C123"))
+        missing = self.records().filtered(lambda m: m.body == "sample 1")
+        generation = self.source._map_revision()
+        stale = self.job()
+        self.directory._refresh(self.org, "qa-binding", "T1", "Lab", {"C123": "research"}, reconnect=True)
+        self.assertNotEqual(generation, self.source._map_revision())
+        self.source._slack_apply(stale, {"messages": [self.message(1)]})
+        self.assertFalse(self.records())
+        self.assertFalse(self.source._citation(missing.id))
+        self.source._slack_apply(self.job(), {"messages": [
+            self.message(2, text="corrected", edited={"ts": self.message(6)["ts"]}), self.message(3)
+        ], "is_limited": True})
+        self.assertIn("隐藏", self.source.problem)
+        self.assertEqual(set(self.records().mapped("body")), {"corrected", "sample 3"})
+        self.assertTrue(missing.slack_unverified)
+        self.assertFalse(missing.withdrawn)
+        self.assertEqual(missing.body, "sample 1")
+        self.source._slack_gap()
+        self.source._slack_apply(self.job(), {"messages": [self.message(1)]})
+        self.assertEqual(self.source._citation(missing.id)["text"], "sample 1")
+
+    def test_empty_edit_and_live_deletion_clear_unverified_text(self):
+        self.enable()
+        for number in (1, 2):
+            self.sources._push_slack(self.org, "qa-binding", "T1", dict(self.message(number), channel="C123"))
+        messages = self.records()
+        self.source._slack_gap()
+        self.push(subtype="message_deleted", deleted_ts=self.message(1)["ts"], event_ts=self.message(4)["ts"])
+        self.source._slack_apply(self.job(), {"messages": [
+            self.message(2, text="", edited={"ts": self.message(3)["ts"]})
+        ]})
+        self.assertEqual(len(messages), 2)
+        for item in messages:
+            self.assertTrue(item.withdrawn)
+            self.assertFalse(item.slack_unverified)
+            self.assertFalse(item.body)
+
+    def test_socket_edit_and_deletion_win_over_older_pages(self):
+        self.enable()
+        job = self.job()
+        self.push(subtype="message_changed", message=self.message(1, text="new",
+                  edited={"ts": self.message(3)["ts"]}))
+        self.push(subtype="message_deleted", deleted_ts=self.message(2)["ts"], event_ts=self.message(4)["ts"])
+        self.source._slack_apply(job, {"messages": [self.message(1), self.message(2)]})
+        self.assertEqual(self.records().body, "new")
+
+    def test_empty_partial_page_does_not_advance_or_report_success(self):
+        self.enable()
+        job = self.job()
+        self.source._slack_apply(job, {"messages": [], "has_more": True})
+        self.assertFalse(self.source.checked_at)
+        self.assertFalse(self.job())
+        with patch.object(fields.Datetime, "now", return_value=self.source.slack_due):
+            retry = self.job()
+            self.assertEqual(retry["params"], job["params"])
+            self.source._slack_apply(retry, {"messages": [self.message(1)]})
+            self.assertEqual(self.records().body, "sample 1")
+            self.assertTrue(self.source.checked_at)
+
+    def test_rate_limit_and_expired_cursor_preserve_progress(self):
+        self.enable()
+        job = self.job()
+        self.source._slack_apply(job, {"messages": [self.message(4)], "has_more": True})
+        job = self.job()
+        self.assertEqual(job["params"]["latest"], self.message(4)["ts"])
+        self.source._slack_apply(job, {"messages": [], "response_metadata": {"next_cursor": "exp"}})
+        job = self.job()
+        now = fields.Datetime.now()
+        with patch.object(fields.Datetime, "now", return_value=now):
+            self.source._slack_apply(job, error="ratelimited", delay=35)
+        self.assertEqual(self.source.slack_due, now + timedelta(seconds=35))
+        self.assertFalse(self.job())
+        self.assertIn("限流", self.source.problem)
+        with patch.object(fields.Datetime, "now", return_value=self.source.slack_due):
+            retry = self.job()
+            self.assertEqual(retry["params"], job["params"])
+            self.source._slack_apply(retry, error="invalid_cursor", delay=0)
+            reset = self.job()
+            self.assertNotIn("cursor", reset["params"])
+            self.assertEqual(reset["params"]["latest"], self.message(4)["ts"])
+            self.source._stop("QA")
+            self.source._slack_apply(reset, {"messages": [self.message(2)]})
+            self.assertFalse(self.records())
+
     def test_owner_and_live_directory_required(self):
         with self.assertRaises(AccessError):
             self.sources.with_user(self.first)._connect_slack(self.org, self.choice)

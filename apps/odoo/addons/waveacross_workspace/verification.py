@@ -141,7 +141,8 @@ class Verification(models.Model):
             stale = bool(r.source_revision and r.state != "withdrawn" and not quote)
             if stale or (r.source_revision and r.state == "withdrawn"):
                 visible = False
-            output.append({"citation": bool(r.source_revision), "quote": quote, "stale": stale, "id": r.id, "author": r.membership_id.user_id.display_name,
+            output.append({"unverified": bool(stale and r.source_message_id and r.source_message_id.slack_unverified),
+                           "citation": bool(r.source_revision), "quote": quote, "stale": stale, "id": r.id, "author": r.membership_id.user_id.display_name,
                 "report": r.report if visible else "", "locator": r.locator if visible else "",
                 "state": r.state, "note": r.note if visible else "", "mine": mine,
                 "reviewer": r.reviewer_id.display_name if visible and r.reviewer_id else "", "updated": r.write_date,
@@ -230,6 +231,8 @@ class Verification(models.Model):
         if record.source_revision and action == "accept":
             if values.get("category") != record.report:
                 raise UserError("证据类型已变化，请重新复核。")
+            if record.source_message_id and record.source_message_id.slack_unverified:
+                raise UserError("暂时无法核对 Slack 原文，请稍后重试。")
             if values.get("revision") != record.source_revision or not record._live_quote():
                 raise UserError("原文已变化或撤回，请退回补充。")
         if not note or len(note) > 260:

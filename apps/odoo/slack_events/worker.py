@@ -2,7 +2,7 @@
 import json
 import logging
 from pathlib import Path
-from time import sleep
+from time import monotonic, sleep
 
 from event_db import registry, supervise
 
@@ -45,11 +45,32 @@ def listen(organization):
         raise SystemExit(1) from None
 
 
+def history_page(web, job):
+    """Use the bot's existing channel scope. Never fall back to a user token."""
+    from slack_sdk.errors import SlackApiError
+
+    params = job["params"]
+    method = web.conversations_replies if "ts" in params else web.conversations_history
+    try:
+        reply = method(**params)
+        if not isinstance(reply.get("messages"), list):
+            return {"error": "invalid_response"}
+        return {"result": reply.data}
+    except SlackApiError as exc:
+        if exc.response.status_code == 429:
+            delay = max(1, int(exc.response.headers.get("Retry-After", "60")))
+            return {"error": "ratelimited", "delay": delay}
+        return {"error": exc.response.get("error") or "unavailable"}
+    except (OSError, ValueError):
+        return {"error": "unavailable"}
+
+
 def run(organization):
     from slack_sdk import WebClient
     from slack_sdk.socket_mode import SocketModeClient
     from slack_sdk.errors import SlackApiError
     from odoo import api, SUPERUSER_ID
+    from psycopg2.errors import SerializationFailure, LockNotAvailable
 
     app = json.loads(APPS.read_text())[organization]
     db = registry()
@@ -60,37 +81,66 @@ def run(organization):
         raise ValueError("Workspace bot required")
     key = app["binding"]
 
-    def write(*, event=None, channels=None):
-        with db.cursor() as cr:
-            cr.execute("SET LOCAL lock_timeout = '500ms'")
-            env = api.Environment(cr, SUPERUSER_ID, {})
-            org = env["waveacross.organization"].search([("external_key", "=", organization)], limit=1)
-            if not org:
-                return
-            if event is None:
-                env["waveacross.slack.directory"]._refresh(org, key, team, identity["team"], channels)
-            else:
-                env["waveacross.source"]._push_slack(org, key, team, event)
+    def transaction(operation):
+        for attempt in range(2):
+            try:
+                with db.cursor() as cr:
+                    cr.execute("SET LOCAL lock_timeout = '500ms'")
+                    env = api.Environment(cr, SUPERUSER_ID, {})
+                    org = env["waveacross.organization"].search([("external_key", "=", organization)], limit=1)
+                    if org:
+                        return operation(env["waveacross.source"], org)
+                    return
+            except (SerializationFailure, LockNotAvailable):
+                if attempt:
+                    raise
+
+    def directory(channels, reconnect=False):
+        transaction(lambda sources, org: sources.env["waveacross.slack.directory"]._refresh(
+            org, key, team, identity["team"], channels, reconnect=reconnect))
+
+    def deliver(event):
+        transaction(lambda sources, org: sources._push_slack(org, key, team, event))
 
     client = SocketModeClient(app_token=app["app"], web_client=web, concurrency=1)
-    client.socket_mode_request_listeners.append(receiver(identity, lambda event: write(event=event)))
+    client.socket_mode_request_listeners.append(receiver(identity, deliver))
     try:
-        channels = joined_channels(web)
         client.connect()
+        session = None
+        refresh_at = history_at = 0
         while True:
-            write(channels=channels if client.is_connected() else None)
-            sleep(60)
-            try:
-                channels = joined_channels(web)
-            except SlackApiError as error:
-                write(channels=None)
-                if error.response.status_code != 429:
-                    raise
-                sleep(max(1, int(error.response.headers.get("Retry-After", "60"))))
-                channels = joined_channels(web)
+            current = client.session_id() if client.is_connected() else None
+            if not current:
+                if session:
+                    directory(None)
+                    session = None
+                sleep(2)
+                continue
+            if session != current or monotonic() >= refresh_at:
+                try:
+                    channels = joined_channels(web)
+                except SlackApiError as error:
+                    directory(None)
+                    if error.response.status_code != 429:
+                        raise
+                    sleep(max(1, int(error.response.headers.get("Retry-After", "60"))))
+                    continue
+                directory(channels, reconnect=session != current)
+                session = current
+                refresh_at = monotonic() + 60
+            if monotonic() >= history_at:
+                job = transaction(lambda sources, org: sources._slack_job(org, key, team))
+                if job:
+                    page = history_page(web, job)
+                    if client.is_connected() and client.session_id() == session:
+                        transaction(lambda sources, org: sources.browse(job["source"])._slack_apply(job, **page))
+                    history_at = monotonic() + page.get("delay", 3)
+                else:
+                    history_at = monotonic() + 10
+            sleep(1)
     finally:
         client.close()
-        write(channels=None)
+        directory(None)
 
 
 if __name__ == "__main__":

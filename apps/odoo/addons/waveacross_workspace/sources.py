@@ -42,6 +42,7 @@ class Source(models.Model):
     state = fields.Selection([("waiting", "等待选群"), ("ready", "等待确认"), ("active", "自动收取"),
                               ("stopped", "已断开")], required=True, default="waiting", index=True)
     since = fields.Datetime()
+    sync_cursor = fields.Json(copy=False)
     checked_at = fields.Datetime()
     problem = fields.Char()
     message_revision = fields.Char(default=lambda self: secrets.token_hex(12))
@@ -140,9 +141,8 @@ class Source(models.Model):
         org = self.organization_id
         if not 0 < message_id < 2**31 or self not in self._visible(org):
             return None
-        item = self.env["waveacross.source.message"].sudo().search([
-            ("id", "=", message_id), ("source_id", "=", self.id), ("withdrawn", "=", False), ("recording_paused", "=", False),
-        ])
+        messages = self.env["waveacross.source.message"].sudo()
+        item = messages.search(messages._shared_domain(self) + [("id", "=", message_id)])
         if not item or not item.body:
             return None
         note = {"id": item.id, "at": item.sent_at.isoformat() + "Z", "text": item.body}
@@ -290,6 +290,11 @@ class SourceMessage(models.Model):
     body = fields.Text()
     withdrawn = fields.Boolean()
     _unique_message = models.Constraint("UNIQUE(source_id, external_id)", "重复消息。")
+
+    @api.model
+    def _shared_domain(self, visible_sources):
+        return [("source_id", "in", visible_sources.ids), ("withdrawn", "=", False),
+                ("recording_paused", "=", False), ("slack_unverified", "=", False)]
 
     def _revise(self, body, revision):
         self.ensure_one()

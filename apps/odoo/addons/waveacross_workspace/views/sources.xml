@@ -33,11 +33,26 @@
             <div>
               <strong class="text-break" t-out="source._group_name()"/>
               <small class="text-muted" t-out="source._platform()"/>
-              <p t-if="source.problem" class="text-danger mb-0" t-out="source.problem"/>
-              <t t-elif="source.provider == 'slack'">
-                <small t-if="slack_directory and source.account == slack_directory.account and source.username == slack_directory.team and source.channel in slack_directory.channels">上次权限检查 · <t t-out="local_time(slack_directory.checked)"/></small>
+              <t t-if="source.provider == 'slack'">
+                <t t-if="slack_directory and source.account == slack_directory.account and source.username == slack_directory.team and source.channel in slack_directory.channels">
+                  <small t-if="source.problem" role="status" t-out="source.problem"/>
+                  <small t-elif="not source.slack_from">仅实时接收</small>
+                  <small t-elif="not source.checked_at or (source.sync_cursor or {}).get('end')">正在核对频道消息</small>
+                  <small t-else="">上次核对 · <t t-out="local_time(source.checked_at)"/></small>
+                </t>
                 <small t-else="">同步已暂停，频道消息暂不可见。</small>
+                <details>
+                  <summary class="small">断线补收</summary>
+                  <form method="post" action="/my/waveacross/sources/change">
+                    <t t-call="waveacross_workspace.source_action"/>
+                    <input type="hidden" name="source" t-att-value="source.id"/>
+                    <p class="small mb-1">只核对开启后的频道消息和回复。无法核对的原文会暂时隐藏。</p>
+                    <button t-if="source.slack_from" class="btn btn-sm btn-outline-primary" name="action" value="slack_live">改为仅实时接收</button>
+                    <button t-else="" class="btn btn-sm btn-outline-primary" name="action" value="slack_recover">开启自动补收</button>
+                  </form>
+                </details>
               </t>
+              <p t-elif="source.problem" class="text-danger mb-0" t-out="source.problem"/>
               <small t-elif="source.checked_at">上次权限检查 · <t t-out="local_time(source.checked_at)"/></small>
               <small t-else="">等待权限检查</small>
               <small t-if="source.feishu_event_at and not source.problem">上次收到飞书事件 · <t t-out="local_time(source.feishu_event_at)"/></small>
@@ -73,7 +88,8 @@
               <option value="">选择频道</option>
               <option t-foreach="slack_groups" t-as="entry" t-att-value="entry['key']">#<t t-out="entry['name']"/></option>
             </select>
-            <p class="small text-muted mt-2">确认频道成员同意后，新收到的文字将向「<t t-out="selected.name"/>」正式成员开放搜索和引用。不会补收历史消息。</p>
+            <p class="small text-muted mt-2">确认频道成员同意后，新收到的文字将向「<t t-out="selected.name"/>」正式成员开放搜索和引用。</p>
+            <label class="d-block mb-3"><input type="checkbox" name="recover" value="yes" checked="checked"/> 断线后自动补收连接以来的频道消息和回复</label>
             <button class="btn btn-primary" name="action" value="connect_slack">连接此频道</button>
           </form>
           <p t-else="" class="text-muted">没有其他可选频道。将机器人加入工作区内部的公开频道后刷新。</p>

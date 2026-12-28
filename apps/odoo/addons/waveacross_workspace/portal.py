@@ -466,8 +466,8 @@ class ResearchWorkspace(http.Controller):
             if not re.fullmatch(r"[0-9]{1,10}", until) or int(until) >= 2**31:
                 raise BadRequest()
             sources = request.env["waveacross.source"]._visible(member.organization_id)
-            batch = request.env["waveacross.source.message"].sudo().search([
-                ("source_id", "in", sources.ids), ("withdrawn", "=", False), ("recording_paused", "=", False),
+            messages = request.env["waveacross.source.message"].sudo()
+            batch = messages.search(messages._shared_domain(sources) + [
                 ("id", ">", int(after or "0")), ("id", "<=", int(until))], order="id", limit=101)
             data = {"revision": sources._map_revision(), "next": batch[99].id if len(batch) > 100 else None,
                     "items": [{"id": row.id, "name": row.recording_title or row.source_id._group_name(),
