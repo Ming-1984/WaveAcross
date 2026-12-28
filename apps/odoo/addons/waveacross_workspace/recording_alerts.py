@@ -1,6 +1,8 @@
 """Account-private recording index. Event delivery only wakes the scheduled reader."""
 
+from collections import Counter
 from datetime import UTC, datetime, timedelta
+from random import uniform
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
@@ -33,6 +35,8 @@ class RecordingAlert(models.Model):
     recorded_at = fields.Datetime(required=True)
     title = fields.Char()
     confirmed = fields.Datetime()
+    meet_pending = fields.Boolean(copy=False)
+    meet_check_at = fields.Datetime(index=True, copy=False)
     _once = models.Constraint("UNIQUE(source_id, external_id)", "重复的录制提醒。")
 
     def _record(self):
@@ -54,7 +58,8 @@ class RecordingAlert(models.Model):
             ("source_id.organization_id.state", "=", "approved"),
             ("source_id.organization_id.owner_id.active", "=", True),
             ("source_id.operator_id", "=", self.env.uid),
-            ("source_id.provider", "=", "tencent"),
+            ("source_id.provider", "in", ["tencent", "meet"]),
+            ("meet_pending", "=", False),
             ("source_id.state", "=", "active"),
             ("source_id.watch_since", "!=", False),
             ("source_id.problem", "=", False),
@@ -65,18 +70,33 @@ class RecordingAlert(models.Model):
     @api.model
     def _counts(self, organizations):
         counts = self.sudo()._read_group(self._mine(organizations), ["source_id"], ["__count"])
-        return {
-            source.organization_id.id: count
-            for source, count in counts
-            if source.membership_id.organization_id == source.organization_id
-        }
+        totals = Counter()
+        for source, count in counts:
+            if source.membership_id.organization_id == source.organization_id:
+                totals[source.organization_id.id] += count
+        return totals
+
+    def _mark_read(self):
+        self.write({"title": False, "meet_check_at": False})
 
     @api.model
-    def _unread(self, member):
+    def _choice(self, member, source, choice):
+        if not choice.isdecimal() or len(choice) > 10 or not 0 < int(choice) < 2**31:
+            return self.browse()
+        return self._unread(member, [("source_id", "=", source.id), ("id", "=", int(choice))])
+
+    @api.model
+    def _member_domain(self, member):
         self.env["waveacross.verification"]._check_current(member)
-        return self.sudo().search(
-            self._mine(member.organization_id) + [("source_id.membership_id", "=", member.id)]
-        )
+        return self._mine(member.organization_id) + [("source_id.membership_id", "=", member.id)]
+
+    @api.model
+    def _unread_count(self, member):
+        return self.sudo().search_count(self._member_domain(member))
+
+    @api.model
+    def _unread(self, member, extra=None, *, offset=0, limit=None):
+        return self.sudo().search(self._member_domain(member) + (extra or []), offset=offset, limit=limit)
 
 
 class RecordingWatch(models.Model):
@@ -86,6 +106,8 @@ class RecordingWatch(models.Model):
     watch_due = fields.Datetime(copy=False, index=True)
     recent_due = fields.Datetime(copy=False, index=True)
     recent_cursor = fields.Json(copy=False)
+    meet_due = fields.Datetime(index=True, copy=False)
+    meet_failures = fields.Integer(copy=False)
 
     def _clear_watch(self):
         if self:
@@ -93,6 +115,8 @@ class RecordingWatch(models.Model):
             self.write(
                 {
                     "watch_since": False,
+                    "meet_due": False,
+                    "meet_failures": 0,
                     "watch_due": False,
                     "recent_due": False,
                     "recent_cursor": False,
@@ -108,7 +132,7 @@ class RecordingWatch(models.Model):
 
     def _watch(self, member, enabled):
         member.organization_id._lock()
-        if self != self._personal_meetings(member) or bool(self.watch_since) == enabled:
+        if self != self._personal_meetings(member, self.provider) or bool(self.watch_since) == enabled:
             raise UserError("连接已变更，请刷新后重试。")
         if enabled:
             now = fields.Datetime.now()
@@ -124,7 +148,7 @@ class RecordingWatch(models.Model):
         alerts = self.env["waveacross.recording.alert"].sudo()
         existing = alerts.search([("source_id", "=", self.id), ("external_id", "=", row["id"])])
         if existing:
-            existing.title = False
+            existing._mark_read()
         else:
             alerts.create({"source_id": self.id, "external_id": row["id"], "recorded_at": recorded_at(row)})
 
@@ -141,10 +165,14 @@ class RecordingWatch(models.Model):
             return
         # Tokens issued before the upgrade used 20 rows. Keep their original
         # page size until that particular sweep finishes.
-        size = state.get("size", 20 if state else 30)
-        page = tencent.cli.recordings(
-            tencent.profile(self.account), state.get("page", ""), window=(utc(start), utc(end)), page_size=size
-        )
+        if self.provider == "meet":
+            size = state.get("size", 100)
+            page = self._meet_recordings(state.get("page", ""), start, end, size)
+        else:
+            size = state.get("size", 20 if state else 30)
+            page = tencent.cli.recordings(
+                tencent.profile(self.account), state.get("page", ""), window=(utc(start), utc(end)), page_size=size
+            )
         self._index_recordings(page["items"], start, end)
         if page["next"]:
             count = state.get("pages", 0) + 1
@@ -171,6 +199,8 @@ class RecordingWatch(models.Model):
         if recent:
             # A narrow read cannot establish the absence of older recordings.
             follow = now + REVISIT if self.sync_cursor else False
+            if self.provider == "meet" and not self.sync_cursor and self.watch_due > now + INTERVAL:
+                follow = now + INTERVAL
             self.write(
                 {
                     "recent_cursor": False,
@@ -193,7 +223,14 @@ class RecordingWatch(models.Model):
         if self.recent_cursor and datetime.fromisoformat(self.recent_cursor["end"]) <= end:
             self.recent_due = now if self.recent_cursor.get("again") else False
             self.recent_cursor = False
-        self.write({"checked_at": now, "problem": False, "sync_cursor": False, "watch_due": now + INTERVAL})
+        # Meet has no listener. Once a connection has more than six hours
+        # of history, poll recent conferences between hourly reconciliations.
+        interval = INTERVAL
+        if self.provider == "meet" and not self.recent_cursor:
+            if self.watch_since < now - RECENT:
+                interval = timedelta(hours=1)
+            self.recent_due = now + INTERVAL if interval > INTERVAL else False
+        self.write({"checked_at": now, "problem": False, "sync_cursor": False, "watch_due": now + interval})
 
     def _index_recordings(self, items, start, end):
         alerts = self.env["waveacross.recording.alert"].sudo()
@@ -222,10 +259,16 @@ class RecordingWatch(models.Model):
                         "title": row["title"],
                         "recorded_at": recorded_at(row),
                         "confirmed": end,
+                        "meet_pending": self.provider == "meet",
                     }
                     for row in batch.values()
                 ]
             )
+            if self.provider == "meet":
+                # A frozen search can span several cron runs. Its end timestamp
+                # must never undo the current batch's one-minute cooldown.
+                now = fields.Datetime.now()
+                self.meet_due = min(self.meet_due, now + timedelta(minutes=1)) if self.meet_due else now
 
     @api.model
     def _listeners(self):
@@ -272,45 +315,56 @@ class RecordingWatch(models.Model):
         source.recent_due = now
         self.env.ref("waveacross_workspace.cron_recording_alerts")._trigger()
 
-    def _retry_recordings(self, now, recent):
+    def _retry_recordings(self, now, recent, checking=False):
         # A narrow read never clears an access failure. Resume the history
         # sweep after backoff and restart it if a token fails twice.
         state = self.sync_cursor
-        if state and not recent:
+        if state and not recent and not checking:
             state = {**state, "retry": True} if not state.get("retry") else False
+        delay = REVISIT
+        if self.provider == "meet":
+            self.meet_failures = min(6, self.meet_failures + 1)
+            delay = timedelta(minutes=2**self.meet_failures, seconds=uniform(0, 30))
+            if self.meet_due:
+                self.meet_due = now + delay + (timedelta() if checking else timedelta(minutes=1))
         self.write(
             {
                 "sync_cursor": state,
                 "recent_cursor": False,
                 "recent_due": False,
                 "problem": "同步暂时中断，将自动重试。",
-                "watch_due": now + REVISIT,
+                "watch_due": now + delay,
             }
         )
 
     @api.model
     def _poll_recordings(self):
         now = fields.Datetime.now()
-        domain = [("provider", "=", "tencent"), ("state", "=", "active"), ("watch_since", "!=", False)]
+        domain = [("provider", "in", ["tencent", "meet"]), ("state", "=", "active"), ("watch_since", "!=", False)]
         sources = self.sudo()
         # Check current membership on each callback. The scheduler starts the
         # next page in a new transaction, including for the same connection.
-        source = sources.search(domain + [("recent_due", "<=", now)], order="recent_due,id", limit=1)
-        recent = bool(source)
-        if not source:
-            source = sources.search(domain + [("watch_due", "<=", now)], order="watch_due,id", limit=1)
-        if not source:
+        for due in ("recent_due", "meet_due", "watch_due"):
+            source = sources.search(domain + [(due, "<=", now)], order=f"{due},id", limit=1)
+            if source:
+                break
+        else:
             return
         if source not in source._visible(source.organization_id):
             source._stop("成员授权已失效")
         else:
             try:
                 with self.env.cr.savepoint():
-                    source._scan_recordings(now, recent=recent)
+                    if due == "meet_due":
+                        source._check_meet_transcripts(now)
+                    else:
+                        source._scan_recordings(now, recent=due == "recent_due")
+                    if source.meet_failures and not source.problem:
+                        source.meet_failures = 0
             except (ValueError, OSError):
-                source._retry_recordings(now, recent)
+                source._retry_recordings(now, due == "recent_due", due == "meet_due")
         if self.env.context.get("ir_cron_progress_id"):
             remaining = sources.search_count(
-                domain + ["|", ("watch_due", "<=", now), ("recent_due", "<=", now)]
+                domain + ["|", "|", ("watch_due", "<=", now), ("recent_due", "<=", now), ("meet_due", "<=", now)]
             )
             self.env["ir.cron"]._commit_progress(1, remaining=remaining)

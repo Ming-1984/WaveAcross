@@ -85,13 +85,170 @@ class TestMeet(MeetSetup):
             first = reader.conferences()
             self.assertFalse(first["items"])
             second = reader.conferences(first["next"])
-            calls.assert_called_with("conferenceRecords", pageSize=15, pageToken="older")
+            self.assertEqual(calls.call_args.kwargs["pageToken"], "older")
             self.assertFalse(second["items"][0]["end"])
         member = self.members[self.first.id].sudo()
         model = self.env["waveacross.source"].with_user(self.first)
         with self.assertRaises(UserError):
             model._connect_meet(member, None)
         self.assertFalse(model._personal_meetings(member, "meet"))
+
+    def test_automatic_checks_wait_for_all_segments_without_fetching_speech(self):
+        mine = self.members[self.first.id].sudo()
+        model = self.env["waveacross.source"].with_user(self.first)
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        source = model._connect_meet(mine, "qa-refresh")
+        source._watch(mine, True)
+        now = fields.Datetime.now()
+        source.write({"watch_due": now, "watch_since": now - timedelta(hours=1)})
+        record = {"name": CONFERENCE, "startTime": (now - timedelta(minutes=20)).isoformat() + "Z",
+                  "endTime": (now - timedelta(minutes=5)).isoformat() + "Z"}
+        rows = [record, record, dict(record, name="conferenceRecords/live", endTime=None),
+                dict(record, name="conferenceRecords/old", startTime=(now - timedelta(days=2)).isoformat() + "Z")]
+        with patch.object(meet.MeetReader, "get", side_effect=[
+            {"nextPageToken": "next"}, {"conferenceRecords": rows},
+            {"transcripts": [part("a")], "nextPageToken": "last"},
+            {"transcripts": [dict(part("b"), state="ENDED")]},
+        ]) as read:
+            for _ in range(3):
+                model._poll_recordings()
+            self.assertEqual(read.call_args_list[0].kwargs["filter"], read.call_args_list[1].kwargs["filter"])
+            self.assertEqual(read.call_args_list[1].kwargs["pageToken"], "next")
+            self.assertEqual([c.args[0] for c in read.call_args_list], ["conferenceRecords"] * 2 + [FOLDER] * 2)
+            self.assertNotIn("entries", str(read.call_args_list))
+        self.assertFalse(alerts._unread(mine))
+        pending = alerts.sudo().search([("source_id", "=", source.id)]).ensure_one()
+        self.assertTrue(pending.meet_pending)
+        self.assertEqual(source.meet_due, pending.meet_check_at)
+        def ready(reader, path, **params):
+            if path == "conferenceRecords":
+                return {"conferenceRecords": rows}
+            return fixture(reader, path, **params)
+
+        with patch.object(fields.Datetime, "now", return_value=source.meet_due), patch.object(meet.MeetReader, "get", ready):
+            for _ in range(3):
+                model._poll_recordings()
+        self.assertEqual(alerts._unread(mine), pending)
+        self.assertFalse(alerts.with_user(self.second)._unread(self.members[self.second.id].sudo()))
+        self.assertNotIn(source.id, model._listeners())
+        source._mark_opened(pending._record())
+        self.assertFalse(pending.meet_check_at or alerts._unread(mine))
+        source.watch_due = now
+        with patch.object(meet.MeetReader, "get", return_value={"conferenceRecords": rows}):
+            model._poll_recordings()
+        self.assertFalse(alerts._unread(mine))
+        source._watch(mine, False)
+        self.assertFalse(pending.exists() or source.meet_due or source.sync_cursor)
+
+    def test_per_meeting_denial_does_not_block_other_transcripts(self):
+        mine = self.members[self.first.id].sudo()
+        model = self.env["waveacross.source"].with_user(self.first)
+        source = model._connect_meet(mine, "qa-refresh")
+        source._watch(mine, True)
+        now = fields.Datetime.now()
+        source.write({"watch_due": now, "watch_since": now - timedelta(hours=2)})
+        other = "conferenceRecords/private"
+
+        def restricted(reader, path, **params):
+            if path == "conferenceRecords":
+                return {"conferenceRecords": [{"name": key, "startTime": (now - timedelta(minutes=5)).isoformat() + "Z",
+                                                "endTime": now.isoformat() + "Z"} for key in (other, CONFERENCE)]}
+            if path == other + "/transcripts":
+                raise PermissionError("private")
+            return fixture(reader, path, **params)
+
+        with patch.object(meet.MeetReader, "get", restricted):
+            model._poll_recordings()
+            model._poll_recordings()
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        self.assertEqual(alerts._unread(mine).external_id, CONFERENCE)
+        self.assertFalse(source.problem)
+
+    def test_recent_discovery_precedes_the_unchecked_history(self):
+        mine = self.members[self.first.id].sudo()
+        model = self.env["waveacross.source"].with_user(self.first)
+        source = model._connect_meet(mine, "qa-refresh")
+        source._watch(mine, True)
+        now = fields.Datetime.now()
+        source.write({"watch_since": now - timedelta(days=20), "watch_due": now})
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        scans = []
+        probes = []
+
+        def page(reader, path, **params):
+            if path != "conferenceRecords":
+                probes.append(path)
+                return {"transcripts": [{"name": path + "/first", "state": "FILE_GENERATED"}]}
+            scans.append(params["filter"])
+            cutoff = (now - timedelta(days=20)).isoformat() + "Z"
+            if cutoff not in params["filter"]:
+                return {"conferenceRecords": [{"name": CONFERENCE, "startTime": (now + timedelta(minutes=3)).isoformat() + "Z",
+                                               "endTime": (now + timedelta(minutes=6)).isoformat() + "Z"}]}
+            offset = int(params.get("pageToken", "0"))
+            self.assertEqual(params["pageSize"], 100)
+            rows = [{"name": f"conferenceRecords/archived_{n}",
+                     "startTime": (now - timedelta(days=2, minutes=n)).isoformat() + "Z",
+                     "endTime": (now - timedelta(days=2, minutes=n-1)).isoformat() + "Z"}
+                    for n in range(offset, offset + 100)]
+            return {"conferenceRecords": rows, "nextPageToken": str(offset + 100) if offset < 900 else ""}
+
+        with patch.object(meet.MeetReader, "get", page):
+            for minute in range(4):
+                with patch.object(fields.Datetime, "now", return_value=now + timedelta(minutes=minute)):
+                    for _ in range(7):
+                        model._poll_recordings()
+            self.assertFalse(source.sync_cursor)
+            self.assertEqual(len(alerts.sudo().search([("source_id", "=", source.id)])), 1000)
+            self.assertLessEqual(len(probes), 20)
+            self.assertEqual(scans.count(scans[0]), 10)
+            self.assertLess(source.recent_due, source.watch_due)
+            recent = source.recent_due
+            for minute in (0, 1):
+                with patch.object(fields.Datetime, "now", return_value=recent + timedelta(minutes=minute)):
+                    for _ in range(3):
+                        model._poll_recordings()
+        self.assertEqual(scans.count(scans[0]), 10)
+        self.assertIn(FOLDER, probes)
+        self.assertNotIn("/entries", str(probes))
+        self.assertEqual(alerts._unread(mine, limit=1).external_id, CONFERENCE)
+
+    def test_rate_limit_and_independent_metadata_budget(self):
+        mine = self.members[self.first.id].sudo()
+        model = self.env["waveacross.source"].with_user(self.first)
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        source = model._connect_meet(mine, "qa-refresh")
+        source._watch(mine, True)
+        now = fields.Datetime.now()
+        source.write({"watch_due": now, "watch_since": now - timedelta(hours=2)})
+        with patch.object(meet.MeetReader, "get", side_effect=OSError("429")) as get:
+            model._poll_recordings()
+            model._poll_recordings()
+            self.assertEqual(get.call_count, 1)
+            self.assertTrue(source.problem)
+            first = source.watch_due
+            self.assertGreaterEqual(first, now + timedelta(minutes=2))
+            with patch.object(fields.Datetime, "now", return_value=first):
+                model._poll_recordings()
+            self.assertGreaterEqual(source.watch_due, first + timedelta(minutes=4))
+        rows = [{"name": f"conferenceRecords/r{n}", "startTime": (now - timedelta(minutes=n)).isoformat() + "Z",
+                 "endTime": now.isoformat() + "Z"} for n in range(1, 9)]
+        with patch.object(fields.Datetime, "now", return_value=source.watch_due), patch.object(
+            meet.MeetReader, "get", return_value={"conferenceRecords": rows}
+        ), patch.object(meet.MeetReader, "ready", return_value=True) as ready:
+            for _ in range(4):
+                model._poll_recordings()
+            self.assertEqual(ready.call_count, 5)
+            self.assertEqual(len(alerts._unread(mine)), 5)
+            self.assertFalse(source.problem or source.meet_failures)
+        with patch.object(fields.Datetime, "now", return_value=source.meet_due), patch.object(
+            meet.MeetReader, "ready", return_value=True
+        ):
+            model._poll_recordings()
+            self.assertEqual(len(alerts._unread(mine)), 8)
+        self.assertFalse(self.env["waveacross.source.message"].sudo().search_count([("source_id", "=", source.id)]))
+        mine.with_user(self.first)._transition("leave")
+        self.assertFalse(alerts.sudo().search([("source_id", "=", source.id)]))
+        self.assertFalse(source.watch_since or source.meet_due or source.meet_refresh)
 
     def test_connection_scope_recheck_and_revocation(self):
         mine = self.members[self.first.id].sudo()
@@ -128,6 +285,59 @@ class TestMeet(MeetSetup):
 
 @tagged("post_install", "-at_install")
 class TestMeetPortal(MeetSetup, HttpCase):
+    def test_mixed_inbox_paging_stale_form_and_source_routing(self):
+        self.first.password = "qa-only"
+        self.authenticate(self.first.login, "qa-only")
+        mine = self.members[self.first.id].sudo()
+        org = self.org.sudo().external_key
+        model = self.env["waveacross.source"].with_user(self.first)
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        now = fields.Datetime.now()
+        source = model._connect_meet(mine, "qa-refresh")
+        source._watch(mine, True)
+        other = model.sudo().create({
+            "organization_id": mine.organization_id.id, "membership_id": mine.id, "operator_id": self.first.id,
+            "account": "1" * 48, "provider": "tencent", "name": "腾讯会议", "state": "active", "watch_since": now,
+        })
+        row = alerts.sudo().create({"source_id": source.id, "external_id": CONFERENCE, "recorded_at": now,
+                                    "title": "Google Meet · 60 分钟"})
+        for i in range(6):
+            alerts.sudo().create({"source_id": other.id, "external_id": str(i),
+                                  "recorded_at": now - timedelta(minutes=i+1), "title": f"临时纪要 {i}"})
+        self.assertEqual(alerts._counts(mine.organization_id)[mine.organization_id.id], 7)
+        desk = "/my/waveacross/workspace?org=" + org
+        with patch("odoo.addons.waveacross_workspace.portal.cards", return_value={"bound": True, "items": [], "next": None}):
+            first = html.fromstring(self.url_open(desk).content)
+            scope = '//*[@id="new-recordings"]'
+            self.assertEqual(first.xpath(scope + '//form[.//button[@name="choice"]]/@action'),
+                             [meet.ROOT] + ["/my/waveacross/sources/tencent"] * 4)
+            self.assertNotIn("临时纪要 5", first.text_content())
+            self.assertIn("临时纪要 5", self.url_open(desk + "&inbox=2").text)
+            token = first.xpath(scope + '//input[@name="csrf_token"]/@value')[0]
+            shown = first.xpath(scope + '//input[@name="shown"]/@value')[0]
+            post = {"csrf_token": token, "org": org}
+            wrong = self.url_open("/my/waveacross/sources/tencent", data=dict(post, action="alert", choice=str(row.id)))
+            self.assertNotIn(PRIVATE, wrong.text)
+            self.assertEqual(len(alerts._unread(mine)), 7)
+            def recent(self, path, **params):
+                page = fixture(self, path, **params)
+                for entry in page.get("transcriptEntries", []):
+                    entry["startTime"] = (now + timedelta(minutes=2)).isoformat() + "Z"
+                return page
+
+            with patch.object(meet.MeetReader, "get", recent):
+                preview = self.url_open(meet.ROOT, data=dict(post, action="alert", choice=str(row.id)))
+            self.assertIn(PRIVATE, preview.text)
+            self.assertEqual(len(alerts._unread(mine)), 6)
+            late = row.copy({"external_id": "conferenceRecords/later", "title": "稍后到达"})
+            self.url_open("/my/waveacross/recordings/read", data=dict(post, shown=shown))
+            self.assertEqual(len(alerts._unread(mine)), 3)
+            self.assertIn(late, alerts._unread(mine))
+            self.url_open(meet.ROOT, data=dict(post, action="unwatch", binding_id=str(source.id)))
+            self.assertEqual(len(alerts._unread(mine)), 2)
+            self.assertTrue(other.watch_since)
+            self.assertFalse(late.exists())
+
     def test_login_list_preview_and_share(self):
         self.first.password = "qa-only"
         self.authenticate(self.first.login, "qa-only")

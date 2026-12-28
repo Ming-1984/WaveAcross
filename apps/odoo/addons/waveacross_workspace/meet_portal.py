@@ -71,9 +71,17 @@ class MeetPortal(http.Controller):
             "page": None, "notes": None, "suggested": [], "ai": False,
             "notice": request.session.pop("wa_meet_notice", None),
         }
-        if action == "disconnect" and source:
+        if action in ("watch", "unwatch", "disconnect") and source:
             if kw.get("binding_id") != str(source.id):
                 return back(member, "连接已变更，请刷新。")
+            if action != "disconnect":
+                if action == "watch" and not enabled:
+                    return back(member, "站点尚未启用 Google Meet。")
+                try:
+                    source._watch(member, action == "watch")
+                except UserError as exc:
+                    return back(member, str(exc))
+                return back(member)
             member.organization_id._lock()
             source._stop("本人断开 Google Meet")
             request.session.pop(key, None)
@@ -97,8 +105,11 @@ class MeetPortal(http.Controller):
                     check_current(member, source)
                     request.session[key] = {**page, "source": source.id, "until": time.time() + 600}
                     values.update(page=page, revision=revision)
-                elif action in ("preview", "suggest", "share"):
-                    if action == "preview":
+                elif action in ("preview", "alert", "suggest", "share"):
+                    if action == "alert":
+                        alert = request.env["waveacross.recording.alert"]._choice(member, source, choice)
+                        row = alert._record() if alert else None
+                    elif action == "preview":
                         row = next((r for r in saved.get("items", []) if revision(r) == choice and r["end"]), None)
                     else:
                         row = saved.get("row") if saved.get("digest") == choice else None
@@ -109,7 +120,9 @@ class MeetPortal(http.Controller):
                     if not notes:
                         return back(member, "没有可读取的转写。会议可能未开启转写，或记录已过期。")
                     digest = revision([source.id, row, notes])
-                    if action != "preview" and digest != choice:
+                    if action in ("preview", "alert"):
+                        source._mark_opened(row)
+                    elif digest != choice:
                         return back(member, "转写已变化，请重新预览。")
                     request.session[key] = {"row": row, "source": source.id, "digest": digest, "until": time.time() + 600}
                     ai = request.env["waveacross.call"]._recap_model()

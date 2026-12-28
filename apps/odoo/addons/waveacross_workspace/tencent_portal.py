@@ -69,8 +69,10 @@ class TencentPortal(http.Controller):
                 through = kw.get("through", "")
                 if not through.isdecimal() or len(through) > 10:
                     raise BadRequest()
-                unread = request.env["waveacross.recording.alert"]._unread(member)
-                unread.filtered(lambda alert: alert.id <= int(through)).write({"title": False})
+                # Forms open before the unified inbox only refer to Tencent.
+                request.env["waveacross.recording.alert"]._unread(
+                    member, [("source_id", "=", source.id), ("id", "<=", min(int(through), 2**31 - 1))]
+                )._mark_read()
                 return request.redirect("/my/waveacross/workspace?" + urlencode({"org": org}), code=303)
             if not values["enabled"]:
                 return request.render("waveacross_workspace.tencent", values, headers=HEADERS)
@@ -103,10 +105,8 @@ class TencentPortal(http.Controller):
                 path = tencent.profile(source.account)
                 if action in ("preview", "alert"):
                     if action == "alert":
-                        alerts = request.env["waveacross.recording.alert"]._unread(member)
-                        row = next(
-                            (a._record() for a in alerts if str(a.id) == choice and a.source_id == source), None
-                        )
+                        alert = request.env["waveacross.recording.alert"]._choice(member, source, choice)
+                        row = alert._record() if alert else None
                     else:
                         row = next((r for r in state.get("items", []) if revision(r) == choice), None)
                     if not row or row["pending"]:

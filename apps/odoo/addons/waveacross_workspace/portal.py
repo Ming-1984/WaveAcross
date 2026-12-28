@@ -153,8 +153,21 @@ class ResearchWorkspace(http.Controller):
             raise NotFound()
         return member
 
+    @http.route("/my/waveacross/recordings/read", type="http", auth="user", methods=["POST"], csrf=True, sitemap=False)
+    def read_alerts(self, org, shown="", **kw):
+        member = self._member(org)
+        # Only mark the rows rendered in this tab. A previously pending
+        # transcript may become available after the form was rendered.
+        if not re.fullmatch(r"[0-9]{1,10}(?:,[0-9]{1,10}){0,4}", shown):
+            raise BadRequest()
+        ids = [int(value) for value in shown.split(",") if 0 < int(value) < 2**31]
+        request.env["waveacross.recording.alert"]._unread(member, [("id", "in", ids)])._mark_read()
+        return request.redirect("/my/waveacross/workspace?" + urlencode({"org": org}) + "#new-recordings", code=303)
+
     @http.route("/my/waveacross/workspace", type="http", auth="user", methods=["GET"], sitemap=False)
-    def workspace(self, org=None, **kw):
+    def workspace(self, org=None, inbox="1", **kw):
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", inbox):
+            raise BadRequest()
         memberships = request.env["waveacross.membership"]
         available = memberships._readable_organizations().sorted("name")
         selected = available.filtered(lambda record: record.external_key == org) if org else available[:1]
@@ -170,13 +183,17 @@ class ResearchWorkspace(http.Controller):
         reminders = []
         alerts = request.env["waveacross.recording.alert"]
         new_recordings = []
+        inbox_page = 1
+        inbox_total = 0
         if selected:
             try:
                 entries = cards(selected, "")
             except ServiceUnavailable:
                 pass
             member = self._member(selected.external_key)
-            new_recordings = alerts._unread(member)
+            inbox_total = alerts._unread_count(member)
+            inbox_page = min(int(inbox), max(1, (inbox_total + 4) // 5))
+            new_recordings = alerts._unread(member, offset=(inbox_page - 1) * 5, limit=5)
             current = {c["topic"]: c for c in entries["items"]} if entries else {}
             for reminder in request.env["waveacross.followup"]._mine(member, limit=6):
                 if reminder.recording_id:
@@ -219,6 +236,7 @@ class ResearchWorkspace(http.Controller):
         return request.render("waveacross_workspace.workspace", {
             "organizations": available, "organization": selected, "invitations": invitations,
             "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders, "new_recordings": new_recordings, "local_time": local_time,
+            "inbox_page": inbox_page, "inbox_total": inbox_total,
             "other_alerts": alerts._counts(available - selected) if len(available) > 1 else {},
         }, headers=PRIVATE)
 
@@ -441,7 +459,7 @@ class ResearchWorkspace(http.Controller):
                     r.call_id.id: {**r._display(), "title": r.call_id.name}
                     for r in request.env["waveacross.followup"]._mine(member, calls=True)
                 }
-                data["newRecordings"] = len(request.env["waveacross.recording.alert"]._unread(member))
+                data["newRecordings"] = request.env["waveacross.recording.alert"]._unread_count(member)
                 data["recordingReminders"] = {
                     r.recording_id.id: {**r._display(), "title": r.recording_id.recording_title}
                     for r in request.env["waveacross.followup"]._mine(member, recordings=True)

@@ -1,7 +1,7 @@
 """Google Meet v2. Only confirmed quotes leave the private transcript reader."""
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 from urllib.parse import urlsplit
 
@@ -32,6 +32,19 @@ def resource(row, parent):
     if not isinstance(name, str) or not re.fullmatch(re.escape(parent) + r"/[a-zA-Z0-9_-]+", name):
         raise ValueError("Unexpected Meet resource")
     return name
+
+
+def conference(item):
+    name = resource(item, "conferenceRecords")
+    start = instant(item.get("startTime"))
+    end = instant(item["endTime"]) if item.get("endTime") else None
+    if end and end < start:
+        raise ValueError("Invalid Meet interval")
+    minutes = max(1, round((end - start).total_seconds() / 60)) if end else 0
+    return {
+        "id": name, "at": start.isoformat(), "end": end.isoformat() if end else "",
+        "minutes": minutes, "title": f"Google Meet · {minutes} 分钟" if end else "Google Meet",
+    }
 
 
 def excerpt(rows):
@@ -67,6 +80,8 @@ class MeetReader:
             timeout=min(left, 8),
             allow_redirects=False,
         )
+        if result.status_code == 403:
+            raise PermissionError("Meet resource not accessible")
         if result.status_code in (404, 410):
             raise FileNotFoundError("Meet record no longer available")
         if result.status_code != 200:
@@ -81,28 +96,37 @@ class MeetReader:
             raise ValueError("Invalid Meet page token")
         return data
 
-    def conferences(self, token=""):
-        data = self.get("conferenceRecords", pageSize=15, **({"pageToken": token} if token else {}))
-        rows = []
-        for item in data.get("conferenceRecords", []):
-            name = resource(item, "conferenceRecords")
-            start = instant(item.get("startTime"))
-            end = instant(item["endTime"]) if item.get("endTime") else None
-            if end and end < start:
-                raise ValueError("Invalid Meet interval")
-            minutes = max(1, round((end - start).total_seconds() / 60)) if end else 0
-            rows.append({
-                "id": name,
-                "at": start.isoformat(),
-                "end": end.isoformat() if end else "",
-                "minutes": minutes,
-                "title": f"Google Meet · {minutes} 分钟" if end else "Google Meet",
-            })
-        return {"items": rows, "next": data.get("nextPageToken", "")}
+    def conferences(self, token="", *, window=None, size=15):
+        params = {"pageSize": size, "fields": "nextPageToken,conferenceRecords(name,startTime,endTime)"}
+        if token:
+            params["pageToken"] = token
+        if window:
+            start, end = (stamp.isoformat() + "Z" for stamp in window)
+            params["filter"] = f'start_time>="{start}" AND start_time<="{end}"'
+        data = self.get("conferenceRecords", **params)
+        if token and token == data.get("nextPageToken"):
+            raise ValueError("Repeated meeting page")
+        return {"items": [conference(row) for row in data.get("conferenceRecords", [])],
+                "next": data.get("nextPageToken", "")}
 
-    def pages(self, path, key):
+    def ready(self, key):
+        # The background job never requests entries or document destinations.
+        folder = key + "/transcripts"
+        found = False
+        try:
+            for part in self.pages(folder, "transcripts", fields="nextPageToken,transcripts(name,state)"):
+                resource(part, folder)
+                if part.get("state") != "FILE_GENERATED":
+                    return False
+                found = True
+        except (FileNotFoundError, PermissionError):
+            # A participant can see a conference without access to its transcript.
+            return False
+        return found
+
+    def pages(self, path, key, **options):
         seen = set()
-        params = {"pageSize": 100}
+        params = {"pageSize": 100, **options}
         while True:
             data = self.get(path, **params)
             yield from data.get(key, [])
@@ -174,6 +198,39 @@ class MeetSource(models.Model):
             raise ValueError("Meet connection changed")
         access, _ = service._refresh_google_token(SERVICE, self.meet_refresh)
         return MeetReader(access)
+
+    def _meet_recordings(self, token, start, end, size):
+        page = self._meet_reader().conferences(token, window=(start, end), size=size)
+        # A conference in progress can still produce more transcript segments.
+        for row in page["items"]:
+            row["pending"] = not row["end"]
+        return page
+
+    def _check_meet_transcripts(self, now):
+        # Refresh one grant per batch. Give recently ended meetings priority
+        # over periodic rechecks when a member has a backlog.
+        alerts = self.env["waveacross.recording.alert"].sudo()
+        domain = [("source_id", "=", self.id), ("title", "!=", False)]
+        fresh = domain + [("meet_check_at", "=", False)]
+        scheduled = domain + [("meet_check_at", "!=", False)]
+        batch = alerts.search(fresh, limit=5)
+        if len(batch) < 5:
+            batch |= alerts.search(scheduled + [("meet_check_at", "<=", now)],
+                                   order="meet_check_at,recorded_at desc,id", limit=5 - len(batch))
+        if batch:
+            reader = self._meet_reader()
+            for alert in batch:
+                ready = reader.ready(alert.external_id)
+                age = now - alert.recorded_at
+                delay = timedelta(minutes=10 if age < timedelta(hours=6) else 60)
+                if not ready and age >= timedelta(days=1):
+                    delay = timedelta(days=1)
+                alert.write({"meet_pending": not ready, "meet_check_at": now + delay})
+        if alerts.search_count(fresh, limit=1):
+            self.meet_due = now + timedelta(minutes=1)
+        else:
+            first = alerts.search(scheduled, order="meet_check_at,id", limit=1)
+            self.meet_due = max(now + timedelta(minutes=1), first.meet_check_at) if first else False
 
     def _stop(self, reason):
         self.filtered(lambda row: row.provider == "meet").write({"meet_refresh": False})
