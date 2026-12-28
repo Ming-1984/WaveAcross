@@ -37,7 +37,3 @@ WaveAcross is in local pilot development. We are building it for communities tha
 [Contributing](CONTRIBUTING.md) · [Build status](https://github.com/Ming-1984/WaveAcross/actions/workflows/test.yml) · [Private security reports](SECURITY.md)
 
 Original WaveAcross software is [MIT licensed](LICENSE). The Odoo addons and bundled third-party components carry their own licenses. [License details](THIRD_PARTY.md)
-
-## Contributors
-
-- <jwai@lifergroup.com>
