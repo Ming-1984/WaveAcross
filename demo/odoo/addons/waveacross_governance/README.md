@@ -1,6 +1,6 @@
 # WaveAcross 组织准入
 
-该插件定义一个人何时能代表组织邀请成员，以及成员和个人 Agent 何时可以取得或失去组织资料的读取权限。 [项目首页](../../../../README.zh-CN.md)
+本模块管理组织申请、定向邀请、成员审核、退出和撤销。研究门户根据成员状态检查访问权限。 [项目首页](../../../../README.zh-CN.md)
 
 适用于自托管 Odoo 20 Community。安装 `waveacross_governance` 后，在 Odoo 用户设置中给平台审核人员分配“WaveAcross 平台组织审核”组。受邀研究者可使用门户账号，所有人从同域的 `/my/waveacross` 进入。后台菜单“WaveAcross 组织治理”提供组织申请、成员准入和治理记录。
 

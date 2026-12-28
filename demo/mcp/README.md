@@ -1,10 +1,10 @@
 # 让个人 Agent 查询 WaveAcross
 
-例如，研究成员问「低温试验的结论变了吗？」。个人 Agent 可以按议题读取已发布版本，再取回支持该版本的共享摘录。 [项目首页](../../README.zh-CN.md)
+WaveAcross 提供两个 stdio MCP 服务。[组织服务](odoo_server.py)在每次查询时检查当前成员权限，读取已发布的议题和共享摘录。[快照服务](server.py)读取用户导出的本地文件。 [项目首页](../../README.zh-CN.md)
 
-提供按授权范围选择的标准 stdio 服务。个人知识服务读取成员导出的文件。正式组织使用 [odoo_server.py](odoo_server.py) 实时读取已发布判断。
+## 查询组织资料
 
-**Odoo 组织的只读 Agent。** 正式成员在「组织研究 → 个人 Agent 授权」为当前组织生成 24 小时凭据。客户端命令使用装有下列依赖的 Python，参数为 `demo/mcp/odoo_server.py` 的绝对路径。通过客户端凭据设置提供 `OM_ODOO_MEMBERSHIP` 和 `OM_ODOO_AGENT_TOKEN`。本机端口默认 18875，可用 `OM_ODOO_PORT` 更改。每次查询均核验成员和组织状态。撤刊隐藏该议题所有版本；轮换、撤销或退组后旧凭据停止读取。[部署与验收](../odoo/README.md)
+正式成员在「组织研究 → 个人 Agent 授权」生成有效期为 24 小时的凭据。在 MCP 客户端中选择已安装下列依赖的 Python，将 `demo/mcp/odoo_server.py` 的绝对路径作为参数，并设置 `OM_ODOO_MEMBERSHIP` 和 `OM_ODOO_AGENT_TOKEN`。默认端口为 18875，可通过 `OM_ODOO_PORT` 修改。成员退组、撤销或轮换凭据后，旧凭据即失效。撤下议题后，组织服务停止提供其所有版本。[部署与验收](../odoo/README.md)
 
 | 正式成员工具 | 读到的内容 |
 |---|---|

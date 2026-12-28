@@ -1,6 +1,6 @@
 # 1,000 个开源项目如何展示自己
 
-WaveAcross 面临两个介绍上的难题：地图很直观，但一张地图无法解释个人 Agent 能做什么；全球通信网络是目标，但今天能运行的是组织内的产品。我们用两张桌面实拍和一张手机实拍讲清目前的使用过程，把长期目标写进单独一节。
+这份调研记录了 WaveAcross 如何选择首页截图、安排启动说明，以及介绍个人 Agent 的读取权限。
 
 [逐仓库证据 CSV](readme-1000.csv) · [英文首页](../../README.md) · [中文首页](../../README.zh-CN.md) · [实际图解](../walkthrough.md)
 
@@ -60,6 +60,14 @@ WaveAcross 面临两个介绍上的难题：地图很直观，但一张地图无
 | visualization | 58 | 55 | 40 | 8 |
 | workflow-automation | 52 | 40 | 46 | 7 |
 
-## 展示效果如何验证
+## 首页文案复查
 
-首次访问者读完首页后，应能回答三个问题：我能在地图上找到什么，个人 Agent 凭什么可以读取这些资料，以及今天在自己的电脑上怎样体验。截图中的记录来自隔离样例。使用者规模、系统吞吐量和跨组织互通程度需要各自的实测数据。
+旧首页连续用了三个祈使句，随后又在关系表中重复同一组功能。“获准共享的上下文”没有告诉成员哪些内容能被读取。改版用会议、议题版本和共享摘录来描述产品，将 24 小时组织只读凭据写在 Agent 用法旁边。全球通信网络的目标保留在「项目方向」。研究方法和样本留在本页。
+
+| 对照文档 | 采用的处理 |
+| --- | --- |
+| [Zulip 的项目简介](https://github.com/zulip/zulip/blob/b7268b43eea62a148a9adfaeec3a4268a53f8c3c/README.md#L3)用话题线程说明讨论如何组织。 | 首页直接写明地图记录时间和地点，议题保存历次结论及出处。 |
+| [思源的中文说明](https://github.com/siyuan-note/siyuan/blob/44355b20959fb68dae34639cb940563c0486c399/README.zh-CN.md#L73)将简介、特性和路线图区分开。 | 把当前可用能力和跨社区通信目标分节，给中文图解提供完整正文。 |
+| [Jitsi 的部署说明](https://github.com/jitsi/jitsi-meet/blob/4e71bbc5ab578931ce6eac9ef471a9069b8b05af/README.md#L28)分别说明使用现有实例与自行部署。 | 首页给出组织部署命令，离线日历另用一段说明。 |
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk/blob/528341bdd3b0a60b68823050865b18243e6c49ac/README.md#L52)分别演示服务端与客户端。[飞书 SDK 的中文指南](https://github.com/larksuite/oapi-sdk-python/blob/aa32050388fb2744f141ab1c72307a5694fed7b6/README.zh.md#L15)按安装和基础用法组织说明。 | 接入指南先说明两个服务各自读取什么，再给凭据、客户端参数和工具名。 |
+| [Microsoft 写作指南](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice)建议先写读者最需要的信息，让下一步容易找到。 | 图注解释可见字段，安装命令后紧接访问地址和首次登录说明。 |

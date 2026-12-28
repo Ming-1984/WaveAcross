@@ -1,6 +1,6 @@
 # WaveAcross 标志规范 1.0
 
-WaveAcross 的断笔 W 表达一个人跨过距离、被另一方回应。地图、组织门户和个人 Agent 的展示采用同一套字标和图形。 [项目首页](../README.zh-CN.md)
+此目录提供 WaveAcross 的矢量母版、小尺寸标志、字标和应用图标。 [项目首页](../README.zh-CN.md)
 
 [查看规范](Guide.html) · [编辑矢量母版](source/WaveAcross.svg) · [小尺寸母版](source/WaveAcross-small.svg) · [印刷矢量图稿](WaveAcross.pdf)
 

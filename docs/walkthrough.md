@@ -1,25 +1,23 @@
-# From a meeting to a cited answer · 从一场会议到带出处的回答
+# The meeting map and topic history
 
-[English overview](../README.md) · [中文首页](../README.zh-CN.md)
+[Project overview](../README.md) · [简体中文](walkthrough.zh-CN.md)
 
-### 1. Find the conversation · 找到讨论
+## Meeting map
 
-The globe and daily timeline show where and when the community met. Dotted lines join the cities listed in an event. In this example, six calendar events fall on the selected day. Days with more discussions have darker dots.
+The selected day has six meetings. Dotted lines connect the cities listed in the calendar events. The dots along the bottom show daily activity. Darker dots indicate more discussions.
 
-![Cross-city discussions and daily activity on the meeting globe](images/meeting-map.png)
+![Six calendar events on the globe, with daily activity below](images/meeting-map.png)
 
-### 2. Open the meeting · 查看会议
+## Meeting preview
 
-Search for **低温启动复测** (cold-start retest) to open the meeting preview. It shows the source time, the local display time, and Shenzhen and Berlin as the two places recognized from the calendar. The imported invitation is pending host confirmation.
+A search for **低温启动复测** (“cold-start retest”) opens the event for Shenzhen and Berlin. The calendar lists a start time of 02:00 UTC. The preview also shows 10:00 in UTC+8 and marks the invitation as pending host confirmation.
 
-![Meeting preview showing both cities, the ICS source, local time and confirmation status](images/meeting-preview.png)
+![Imported event showing Shenzhen and Berlin, the original UTC time and the local time](images/meeting-preview.png)
 
-### 3. Ask what changed · 追问判断为什么改变
+## Topic history
 
-In an organization with published research, a member can ask what changed over the last week. In this separate two-version test, the later judgment says the cold result still needs another test. Its cited observation records a failure. Each passage opens the published version so the reader can inspect its scope.
+In this member view, the later finding says that the cold-start result needs another test. The version 2 excerpt records one failure. Select the reference beneath a passage to read that version of the topic.
 
-<img src="images/topic-brief.png" width="310" alt="成员手机上的研究小结，列出期末判断、此前判断和可点回版本的共享摘录">
+<img src="images/topic-brief.png" width="310" alt="Mobile topic summary with links to the current finding, the previous finding and the shared observation">
 
-A personal agent can follow the same evidence trail through MCP. It lists published topics, reads a selected version and requests its approved excerpts. An organization credential applies to that organization; an exported personal snapshot is a separate, static copy. [Agent setup](../demo/mcp/README.md).
-
-**图片来源**：前两张来自当前离线页面，在独立 Chrome 会话中导入虚构 ICS 日历后实拍。手机图来自隔离的 Odoo 成员验收。两组数据分别演示会议发现和组织内证据查询；截图中的活动数量不代表线上用户规模。
+These are two separate test cases. The desktop screens use a fictional ICS calendar in the offline workspace. The phone screen uses a topic published in an isolated Odoo organization. [Organization guide](../demo/odoo/README.md)
