@@ -26,7 +26,7 @@ class Source(models.Model):
 
     organization_id = fields.Many2one("waveacross.organization", required=True, ondelete="restrict", index=True)
     operator_id = fields.Many2one("res.users", required=True, ondelete="restrict")
-    provider = fields.Selection([("telegram", "Telegram"), ("feishu", "飞书"), ("tencent", "腾讯会议")], required=True, default="telegram")
+    provider = fields.Selection([("telegram", "Telegram"), ("feishu", "飞书"), ("tencent", "腾讯会议"), ("meet", "Google Meet")], required=True, default="telegram")
     account = fields.Char(required=True)
     membership_id = fields.Many2one("waveacross.membership", ondelete="restrict", index=True)
     _one_personal = models.UniqueIndex("(membership_id, provider) WHERE state = 'active' AND membership_id IS NOT NULL",
@@ -55,7 +55,7 @@ class Source(models.Model):
         return f"{self.name} · …{self.channel[-6:]}" if self.provider == "feishu" else self.name
 
     def _platform(self):
-        return {"feishu": "飞书", "telegram": "Telegram", "tencent": "腾讯会议"}[self.provider]
+        return dict(self._fields["provider"].selection)[self.provider]
 
     @api.model
     def _require_owner(self, org):
@@ -114,10 +114,10 @@ class Source(models.Model):
         if org.state != "approved" or not org.owner_id.active:
             return self.sudo().browse()
         active = self._current(org).filtered(lambda r: r.state == "active")
-        personal = active.filtered(lambda r: r.provider == "tencent" and r.membership_id.state == "trusted"
+        personal = active.filtered(lambda r: r.provider in ("tencent", "meet") and r.membership_id.state == "trusted"
                                    and r.membership_id.kind == "internal" and r.membership_id.organization_id == org
                                    and r.membership_id.user_id == r.operator_id and r.operator_id.active)
-        rows = (active - personal).filtered(lambda r: r.operator_id == org.owner_id)
+        rows = active.filtered(lambda r: not r.membership_id and r.operator_id == org.owner_id)
         accounts = {"telegram": configured_token().partition(":")[0]}
         if "feishu" in rows.mapped("provider"):
             accounts["feishu"] = self._feishu_app(org).get("binding")

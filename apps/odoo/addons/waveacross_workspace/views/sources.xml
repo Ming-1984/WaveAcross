@@ -15,11 +15,17 @@
         </nav>
         <p t-else="">加入组织后，可以在这里查看共享的群消息。</p>
         <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
-        <section t-if="tencent and not picker" class="my-4" aria-label="个人会议">
-          <a class="wa-source-row align-items-center text-decoration-none" t-attf-href="/my/waveacross/sources/tencent?org={{selected.external_key}}">
+        <section t-if="can_read and not picker" class="my-4" aria-label="个人会议">
+          <a t-if="tencent" class="wa-source-row align-items-center text-decoration-none" t-attf-href="/my/waveacross/sources/tencent?org={{selected.external_key}}">
             <div><strong>腾讯会议</strong><small>我的录制与智能纪要</small></div>
             <span>打开 ›</span>
           </a>
+          <a t-if="meet_enabled"
+             class="wa-source-row align-items-center text-decoration-none" t-attf-href="/my/waveacross/sources/meet?org={{selected.external_key}}">
+            <div><strong>Google Meet</strong><small>我的会议与转写摘录</small></div>
+            <span>打开 ›</span>
+          </a>
+          <div t-else="" class="wa-source-row align-items-center text-muted"><span>Google Meet</span><small>站点尚未启用</small></div>
         </section>
         <section t-if="owner and active and not picker" class="my-4" aria-label="已连接的群">
           <h2 class="h5">已连接的群</h2>

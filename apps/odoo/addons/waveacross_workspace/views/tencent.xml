@@ -91,32 +91,4 @@
       </main>
     </t>
   </template>
-  <template id="recording" name="腾讯会议纪要">
-    <t t-call="waveacross_workspace.member_layout">
-      <t t-set="additional_title">会议纪要</t>
-      <main class="container py-4 wa-sources">
-        <div class="col-lg-8 mx-auto wa-record">
-          <a t-attf-href="/my/waveacross/sources?org={{organization.external_key}}">‹ 组织连接</a>
-          <h1 class="h3 mt-4" t-out="item.recording_title"/>
-          <p class="text-muted">腾讯会议 · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
-          <p class="wa-message-copy" t-out="item.body"/>
-          <div class="d-flex gap-3 align-items-center mt-4">
-            <a class="btn btn-primary" t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
-            <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}#map">组织地图</a>
-          </div>
-          <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-4 border-top pt-3">
-            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-            <t t-call="waveacross_workspace.reminder_controls"/>
-          </form>
-          <details t-if="can_withdraw">
-            <summary>撤下纪要</summary>
-            <form method="post">
-              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-              <button class="btn btn-outline-danger" name="action" value="withdraw">撤下正文、引用和提醒</button>
-            </form>
-          </details>
-        </div>
-      </main>
-    </t>
-  </template>
 </odoo>
