@@ -77,12 +77,18 @@
 }
 
 .wa-record {max-width:43rem;margin:clamp(20px,4vw,44px) auto;overflow-wrap:anywhere}
+.wa-member blockquote.wa-recap {font-style:normal;border-left:3px solid #508a75}
 .wa-recap {padding:clamp(16px,3vw,24px);background:#eef6f1;border-radius:14px;margin-top:1.5rem}
 .wa-recap .wa-quote {display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;line-height:1.65;text-decoration:none}
 .wa-recap .wa-quote span {white-space:pre-line}
 .wa-recap .wa-quote small {white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
-.wa-member #followup .btn-outline-secondary {border-color:#cadad2;color:#165a48;min-height:36px;padding-inline:12px}
-.wa-member #followup .btn-outline-secondary:hover {background:#e1f3eb;border-color:#9bbcac}
+.wa-member :is(#followup,#verification) .btn-outline-secondary {border-color:#cadad2;color:#165a48;min-height:36px;padding-inline:12px}
+.wa-member :is(#followup,#verification) .btn-outline-secondary:hover {background:#e1f3eb;border-color:#9bbcac}
+.wa-kind {display:inline-block;padding:3px 9px;margin-right:6px;border-radius:6px;background:#e1f3eb;color:#165a48}
+#cite summary {font-size:1.05rem;cursor:pointer}
+#cite summary span {font-size:.85rem;color:#165a48}
+#cite :is(.btn,.form-select),#verification .btn {min-height:40px}
+#verification textarea:focus {box-shadow:0 0 0 3px #ccf3ea;border-color:#508a75}
 .wa-chat-line {padding:12px 0;border-top:1px solid #dde6e0;scroll-margin-top:1rem}
 .wa-chat-line:target {background:#eef6f1;box-shadow:-4px 0 #175b49;padding-left:12px}
 .wa-record #followup span {margin-right:auto}

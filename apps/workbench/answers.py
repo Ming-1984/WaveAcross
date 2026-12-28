@@ -1,6 +1,7 @@
 """Answer questions using only explicitly shared summaries in the current room."""
 import http.client
 import json
+import math
 import re
 import unicodedata
 from model_connection import ProviderError, SOURCE_INSTRUCTION, checked_answer, source_prompt
@@ -73,15 +74,41 @@ def search_cards(rows, terms, *, required=None):
 def structured_local_chat(host, model, system, prompt, schema):
     body = dict(model=model,stream=False,format=schema,options={"temperature":0,"num_predict":400},
                 messages=[{"role":"system","content":system},{"role":"user","content":prompt}])
+    return _ollama(host, "/api/chat", body)["message"]["content"]
+
+
+def _ollama(host, path, body, limit=100000):
     client = http.client.HTTPConnection(host,11434,timeout=35)
     try:
-        client.request("POST","/api/chat",json.dumps(body).encode(),{"Content-Type":"application/json"})
+        client.request("POST",path,json.dumps(body).encode(),{"Content-Type":"application/json"})
         res = client.getresponse()
         if res.status != 200:
             raise ValueError("模型未就绪")
-        return json.loads(res.read(100000))["message"]["content"]
+        return json.loads(res.read(limit))
     finally:
         client.close()
+
+
+def related_topic(text, items):
+    """Rank one published page in memory. BGE-M3 via Ollama returns unit vectors."""
+    if not items or not text.strip():
+        return None
+    inputs = [text[:360]] + [
+        " · ".join((item["title"][:72], item["finding"][:160], item["conditions"][:64])) for item in items
+    ]
+    vectors = _ollama("summary", "/api/embed", {
+        "model": "bge-m3", "input": inputs, "truncate": False,
+    }, limit=1500000)["embeddings"]
+    if len(vectors) != len(inputs) or not vectors[0]:
+        raise ValueError("匹配结果不完整")
+    scores = [math.sumprod(vectors[0], row) for row in vectors[1:]]
+    if not all(math.isfinite(score) for score in scores):
+        raise ValueError("匹配结果无效")
+    # Calibrated only for BGE-M3. A tie should not steer a reviewer.
+    best = max(scores)
+    if best < 0.60 or sum(best - score < 0.04 for score in scores) != 1:
+        return None
+    return scores.index(best)
 
 
 def local_model(model, question, cards, *, host="127.0.0.1"):

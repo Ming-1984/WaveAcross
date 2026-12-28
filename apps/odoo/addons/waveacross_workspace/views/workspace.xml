@@ -63,11 +63,19 @@
                 <span><b t-if="item['ready']">待跟进 · </b><time t-att-datetime="item['at']" t-out="item['when']"/></span>
               </a>
             </section>
+            <section t-if="reviews" class="wa-desk-section" id="review-inbox">
+              <h2>待我复核</h2>
+              <a t-foreach="reviews" t-as="item" class="wa-desk-row" t-att-href="item['href']">
+                <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
+                <span t-out="'会议发言' if item['citation'] else '验证报告'"/>
+              </a>
+            </section>
             <section t-if="ongoing" class="wa-desk-section">
               <h2>我的验证</h2>
               <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
-                <span t-out="{'claimed':'继续验证','returned':'补充报告','pending':'查看复核进度'}[item['state']]"/>
+                <span t-if="item['citation']" t-out="'证据已退回' if item['state']=='returned' else '会议证据待复核'"/>
+                <span t-else="" t-out="{'claimed':'继续验证','returned':'补充报告','pending':'查看复核进度'}[item['state']]"/>
               </a>
             </section>
             <section t-if="organization" class="wa-desk-section">
@@ -162,7 +170,7 @@
           <t t-call="waveacross_workspace.reminder_controls"/>
         </form>
         <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
-        <section class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
+        <section t-if="data['evidence'] or not reports" class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
           <p t-if="not data['evidence']" class="text-muted">此版本没有随判断发布的摘录。</p>
           <figure t-foreach="data['evidence']" t-as="e" class="border-start ps-3 my-3">
             <figcaption t-if="e.get('share_status') == 'withheld'" class="text-muted">本版已撤下这段共享摘录</figcaption>
@@ -178,15 +186,21 @@
         </ul><a t-if="data['next_before']" t-att-href="'?version=%s&amp;before=%s' % (data['version'],data['next_before']) + meeting_query">更早的版本</a></details>
         <section class="my-4" id="verification"><h2 class="h4">验证跟进</h2>
           <div t-if="flash" t-att-class="'alert alert-' + flash[0]" role="status" t-out="flash[1]"/>
-          <article t-foreach="reports" t-as="r" class="border-bottom py-2">
-            <p class="mb-1"><strong t-out="r['author']"/> · <t t-out="{'claimed':'正在验证','released':'已交回','pending':'待复核','accepted':'已复核','returned':'待补充','withdrawn':'已撤回'}[r['state']]"/></p>
-            <p t-if="r['report']" class="mb-1" t-out="r['report']"/><small t-if="r['locator']" t-out="r['locator']"/><p t-if="r['note']">复核 · <t t-out="r['reviewer']"/> · <t t-out="local_time(r['updated'])"/><br/><t t-out="r['note']"/></p>
+          <article t-foreach="reports" t-as="r" t-attf-id="report-{{r['id']}}" class="border-bottom py-2">
+            <p class="mb-1"><strong t-if="r['citation'] and r['report']" class="wa-kind" t-out="r['report']"/> <strong t-out="r['author']"/> · <t t-out="'原文已变化或撤回' if r['stale'] else {'claimed':'正在验证','released':'已交回','pending':'待复核','accepted':'已复核','returned':'待补充','withdrawn':'已撤回'}[r['state']]"/></p>
+            <t t-if="r['quote']">
+              <t t-set="quote" t-value="r['quote']"/>
+              <t t-call="waveacross_workspace.meeting_quote"/>
+            </t>
+            <p t-if="not r['citation'] and r['report']" class="mb-1" t-out="r['report']"/><small t-if="r['locator']" t-out="r['locator']"/><p t-if="r['note']">复核 · <t t-out="r['reviewer']"/> · <t t-out="local_time(r['updated'])"/><br/><t t-out="r['note']"/></p>
             <form t-if="r['reviewable'] or (r['mine'] and r['state'] in ('claimed','pending','returned'))" method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
               <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
               <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/><input type="hidden" name="record_id" t-att-value="r['id']"/>
-              <t t-if="r['reviewable']"><label class="d-block">复核依据<input name="note" required="required" maxlength="260" class="form-control"/></label>
-                <button name="action" value="accept" class="btn btn-sm btn-primary mt-2">确认并向组织共享</button>
-                <button name="action" value="return" class="btn btn-sm btn-outline-secondary mt-2">退回补充</button></t>
+              <t t-if="r['reviewable']"><label class="d-block">复核依据<textarea name="note" rows="2" required="required" maxlength="260" class="form-control mt-1"/></label>
+                <input t-if="r['quote']" type="hidden" name="revision" t-att-value="r['quote']['revision']"/>
+                <input t-if="r['quote']" type="hidden" name="category" t-att-value="r['report']"/>
+                <button t-if="not r['stale']" name="action" value="accept" class="btn btn-primary mt-2">确认并向组织共享</button>
+                <button name="action" value="return" class="btn btn-outline-secondary mt-2">退回补充</button></t>
               <button t-elif="r['state'] == 'claimed'" name="action" value="release" class="btn btn-sm btn-outline-secondary">交回认领</button>
               <button t-else="" name="action" value="withdraw" class="btn btn-sm btn-outline-secondary">撤回我的报告</button>
             </form>

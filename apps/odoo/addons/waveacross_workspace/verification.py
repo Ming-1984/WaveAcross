@@ -3,6 +3,9 @@ from odoo.exceptions import AccessError, UserError
 from psycopg2.errors import UniqueViolation
 
 
+CITATION_LABELS = {"challenge": "反例", "support": "支持证据", "context": "补充材料"}
+
+
 class Verification(models.Model):
     _name = "waveacross.verification"
     _description = "组织发布版本的成员验证报告"
@@ -19,7 +22,17 @@ class Verification(models.Model):
     reviewer_id = fields.Many2one("res.users", ondelete="restrict")
     note = fields.Char()
     lead = fields.Boolean()
-    _one_per_member = models.Constraint("UNIQUE(membership_id, topic, version)", "此版本已有你的报告。")
+    # Zero identifies the existing handwritten report. Keep the source id after
+    # deletion so losing a message cannot turn a citation into a manual report.
+    message_number = fields.Integer(required=True, default=0)
+    call_id = fields.Many2one("waveacross.call", ondelete="restrict", index=True)
+    source_revision = fields.Char()
+    _one_per_member = models.Constraint("UNIQUE(membership_id, topic, version, message_number)", "已有相同的验证记录。")
+    _citation_target = models.Constraint(
+        "CHECK ((message_number = 0 AND call_id IS NULL) OR "
+        "(message_number > 0 AND call_id IS NOT NULL AND source_revision IS NOT NULL))",
+        "会议引用需要原始发言。",
+    )
     _one_lead = models.UniqueIndex(
         "(organization_id, topic, version) WHERE lead IS TRUE AND state IN ('claimed','pending','returned')",
         "已有成员正在跟进；可以在页面上确认独立复测。",
@@ -39,6 +52,54 @@ class Verification(models.Model):
             raise AccessError("成员资格已变化，请重新打开组织研究。")
 
     @api.model
+    def _to_review(self, member):
+        self._check_current(member)
+        if not self._may_review(member):
+            return self.sudo().browse()
+        return self.sudo().search([
+            ("organization_id", "=", member.organization_id.id),
+            ("membership_id.user_id", "!=", self.env.uid), ("state", "=", "pending"),
+        ], order="write_date asc, id asc", limit=5)
+
+    def _live_quote(self):
+        self.ensure_one()
+        if not self.call_id or self.call_id.organization_id != self.organization_id:
+            return None
+        quote = self.call_id._citation(self.message_number)
+        return quote if quote and quote["revision"] == self.source_revision else None
+
+    @api.model
+    def _cite(self, member, topic, version, values):
+        """Run under the organization lock. Never persist chat text or accept a client locator."""
+        org = member.organization_id
+        call_id, number = int(values.get("call", 0)), int(values.get("message", 0))
+        label = CITATION_LABELS.get(values.get("kind"))
+        if not label or not 0 < call_id < 2**31:
+            raise UserError("请选择发言和证据类型。")
+        room = self.env["waveacross.call"].sudo().search([
+            ("id", "=", call_id), ("organization_id", "=", org.id), ("ended_at", "!=", False)
+        ])
+        quote = room._citation(number) if room else None
+        if not quote or quote["revision"] != values.get("revision"):
+            raise UserError("发言已变化或无法读取，请返回会议重新选择。")
+        model = self.sudo()
+        existing = model.search([
+            ("membership_id", "=", member.id), ("topic", "=", topic),
+            ("version", "=", version), ("message_number", "=", number),
+        ], limit=1)
+        if existing and existing.state in ("pending", "accepted") and existing._live_quote():
+            if existing.report == label:
+                return
+            raise UserError("这条发言已经提交，请先查看复核状态。")
+        fields_to_write = {"call_id": room.id, "message_number": number, "source_revision": quote["revision"],
+                           "report": label, "state": "pending", "note": False, "reviewer_id": False}
+        if existing:
+            existing.write(fields_to_write)
+        else:
+            existing = model.create({**fields_to_write, "membership_id": member.id, "topic": topic, "version": version})
+        org._log(self.env.user, "提交会议证据", member, f"{topic} v{version} · #{existing.id} · {room.id}/{number}")
+
+    @api.model
     def _for_version(self, member, topic, version):
         self._check_current(member)
         review = self._may_review(member)
@@ -53,7 +114,13 @@ class Verification(models.Model):
             if r.state in ("claimed", "returned") and (r.membership_id.state != "trusted" or not r.membership_id.user_id.active):
                 continue
             visible = mine or (review and r.state in ("pending", "returned")) or r.state == "accepted"
-            output.append({"id": r.id, "author": r.membership_id.user_id.display_name,
+            if r.call_id and not visible:
+                continue
+            quote = r._live_quote() if r.call_id and r.state != "withdrawn" else None
+            stale = bool(r.call_id and r.state != "withdrawn" and not quote)
+            if stale or (r.call_id and r.state == "withdrawn"):
+                visible = False
+            output.append({"citation": bool(r.call_id), "quote": quote, "stale": stale, "id": r.id, "author": r.membership_id.user_id.display_name,
                 "report": r.report if visible else "", "locator": r.locator if visible else "",
                 "state": r.state, "note": r.note if visible else "", "mine": mine,
                 "reviewer": r.reviewer_id.display_name if visible and r.reviewer_id else "", "updated": r.write_date,
@@ -69,8 +136,13 @@ class Verification(models.Model):
         self._check_current(member)
         domain = [("topic", "=", topic), ("version", "=", version)]
         model = self.with_context({}).sudo()
+        if action == "cite":
+            return self._cite(member, topic, version, values)
         if action in ("claim", "release", "submit", "withdraw"):
-            record = model.search(domain + [("membership_id", "=", member.id)], limit=1)
+            target = [("message_number", "=", 0)]
+            if action == "withdraw" and values.get("record_id"):
+                target = [("id", "=", int(values["record_id"]))]
+            record = model.search(domain + target + [("membership_id", "=", member.id)], limit=1)
             if action == "claim":
                 if record and record.state == "claimed":
                     return
@@ -82,7 +154,7 @@ class Verification(models.Model):
                 if abandoned:
                     abandoned.write({"state":"released"})
                     abandoned.flush_recordset(["state"])
-                other_work = model.search_count(domain + [
+                other_work = model.search_count(domain + target + [
                     ("membership_id.organization_id", "=", org.id), ("membership_id", "!=", member.id),
                     ("state", "in", ["claimed", "pending", "returned"]),
                 ])
@@ -134,6 +206,11 @@ class Verification(models.Model):
         note = values.get("note", "").strip()
         if not record or record.state != "pending" or record.membership_id.user_id == actor:
             raise UserError("此报告不可复核。")
+        if record.call_id and action == "accept":
+            if values.get("category") != record.report:
+                raise UserError("证据类型已变化，请重新复核。")
+            if values.get("revision") != record.source_revision or not record._live_quote():
+                raise UserError("发言已变化或撤回，请退回补充。")
         if not note or len(note) > 260:
             raise UserError("请填写复核依据。")
         record.write({"state": "accepted" if action == "accept" else "returned", "reviewer_id": actor.id, "note": note})
@@ -151,6 +228,7 @@ class Membership(models.Model):
                 ("membership_id", "=", self.id), ("state", "=", "claimed"),
             ]).write({"state": "released"})
             self.env["waveacross.verification"].sudo().search([
-                ("membership_id", "=", self.id), ("state", "=", "returned"),
+                ("membership_id", "=", self.id), "|", ("state", "=", "returned"),
+                "&", ("state", "=", "pending"), ("call_id", "!=", False),
             ]).write({"state": "withdrawn"})
         return result

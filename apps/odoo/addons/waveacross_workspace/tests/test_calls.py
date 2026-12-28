@@ -153,3 +153,85 @@ class TestCalls(TrustedMembers):
         self.host.with_user(self.first)._transition("leave")
         with self.assertRaises(AccessError):
             model._mine(self.host)
+
+    def test_evidence_scope_and_live_review(self):
+        manual = self.env["waveacross.verification"].with_user(self.first)
+        review = manual.with_user(self.second)
+        msg = self._comment("Result at 5 C")
+        private = self._comment("Private", is_internal=True)
+        for i in range(30):
+            self._comment(f"Further discussion {i}")
+        self.assertFalse(self.room._citation(msg.id))
+        self.env.cr.flush()  # Deliver the new channel event before closing the room.
+        self.room._end(self.host)
+        quote = self.room._citation(msg.id)
+        self.assertIn(f"before={msg.id + 1}#message-{msg.id}", quote["href"])
+        self.assertFalse(self.room._citation(private.id))
+        params = {"kind": "challenge", "message": msg.id, "call": self.room.id, "revision": quote["revision"]}
+        for broken in ({"kind": "arbitrary"}, {"message": private.id}, {"revision": "stale"}):
+            with self.assertRaises(UserError):
+                manual._decide(self.host, "trial", 2, "cite", {**params, **broken})
+        manual._decide(self.host, "trial", 2, "claim", {})
+        manual._decide(self.host, "trial", 2, "submit", {"report": "Manual", "locator": "Notes"})
+        for _ in range(2):
+            manual._decide(self.host, "trial", 2, "cite", params)
+        rows = review._for_version(self.peer, "trial", 2)
+        self.assertEqual(len(rows), 2)
+        row = next(r for r in rows if r["citation"])
+        self.assertEqual(row["quote"]["text"], "Result at 5 C")
+        self.assertEqual(row["report"], "反例")
+        self.assertFalse(row["locator"])
+        self.assertTrue(row["reviewable"])
+        decision = {"record_id": row["id"], "note": "Verified", "revision": quote["revision"], "category": "反例"}
+        msg.write({"body": "Revised"})
+        with self.assertRaises(UserError):
+            review._decide(self.peer, "trial", 2, "accept", decision)
+        with self.assertRaises(UserError):
+            manual._decide(self.host, "trial", 2, "cite", params)
+        params["revision"] = self.room._citation(msg.id)["revision"]
+        manual._decide(self.host, "trial", 2, "cite", params)
+        with self.assertRaises(UserError):
+            review._decide(self.peer, "trial", 2, "accept", decision)
+        decision["revision"] = params["revision"]
+        review._decide(self.peer, "trial", 2, "return", decision)
+        manual._decide(self.host, "trial", 2, "cite", {**params, "kind": "context"})
+        with self.assertRaises(UserError):
+            review._decide(self.peer, "trial", 2, "accept", decision)
+        decision["category"] = "补充材料"
+        review._decide(self.peer, "trial", 2, "accept", decision)
+        accepted = next(r for r in manual._for_version(self.host, "trial", 2) if r["citation"])
+        self.assertEqual(accepted["state"], "accepted")
+        self.assertEqual(accepted["quote"]["text"], "Revised")
+        msg.unlink()
+        stale = next(r for r in manual._for_version(self.host, "trial", 2) if r["citation"])
+        self.assertTrue(stale["stale"])
+        self.assertFalse(stale["quote"] or stale["report"] or stale["note"])
+        self.host.with_user(self.first)._transition("leave")
+        with self.assertRaises(AccessError):
+            manual._for_version(self.host, "trial", 2)
+
+    def test_multicall_evidence_and_withdrawal(self):
+        submitter = self.env["waveacross.verification"].with_user(self.second)
+        for i in range(2):
+            self.room = self.model._start_room(self.host, f"Review {i}")
+            msg = self._comment(f"Evidence {i}")
+            self.env.cr.flush()
+            self.room._end(self.host)
+            params = {
+                "kind": "context",
+                "message": msg.id,
+                "call": self.room.id,
+                "revision": self.room._citation(msg.id)["revision"],
+            }
+            submitter._decide(self.peer, "trial", 2, "cite", params)
+        rows = submitter._for_version(self.peer, "trial", 2)
+        self.assertEqual(len(rows), 2)
+        self.assertFalse(submitter.with_user(self.first)._for_version(self.host, "trial", 2))
+        with self.assertRaises(UserError):
+            submitter._decide(self.peer, "trial", 2, "accept", {"record_id": rows[0]["id"], "note": "self"})
+        submitter._decide(self.peer, "trial", 2, "withdraw", {"record_id": rows[0]["id"]})
+        current = submitter._for_version(self.peer, "trial", 2)
+        self.assertFalse(current[0]["quote"])
+        self.assertTrue(current[1]["quote"])
+        submitter._decide(self.peer, "trial", 2, "claim", {})
+        self.assertEqual(len(submitter._for_version(self.peer, "trial", 2)), 3)

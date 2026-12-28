@@ -169,6 +169,43 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
         "Odoo Discuss passed with two simulated devices, two mapped cities, text, access checks and room closure."
     )
 
+    # The host already has a handwritten report for v2. A citation is independent.
+    observer.locator(".wa-chat-line a").first.click()
+    expect(observer.locator("#cite blockquote")).to_contain_text("低温样机需要复测")
+    form = observer.locator("#cite form").filter(has_text="甲组实测")
+    form.locator("select").select_option("challenge")
+    data = form.evaluate("el=>Object.fromEntries(new FormData(el))")
+    data["action"] = "cite"
+    target = f"{path}/research/{org}/qa"
+    for scope, version in [(other, "1"), (org, "1")]:
+        stale = observer.request.post(f"{path}/research/{scope}/qa/verify", form={**data, "version": version})
+        assert stale.ok and "低温样机需要复测" not in stale.text()
+        assert ("发言已变化" if scope == other else "判断已有新版") in stale.text()
+    if screenshots:
+        observer.screenshot(path=str(screenshots / "1280-关联议题.png"))
+    form.get_by_role("button", name="提交复核").click()
+    evidence = observer.locator("#verification article").filter(has_text="低温样机需要复测")
+    expect(evidence).to_contain_text("待复核")
+    expect(evidence).to_contain_text("反例")
+    expect(evidence.locator('button[value="accept"]')).to_have_count(0)
+    assert "低温样机需要复测" not in host.request.get(f"{path}/map/{org}/findings").text()
+    peer.goto(f"{path}/workspace?org={org}")
+    peer.locator("#review-inbox a").filter(has_text="会议发言").click()
+    review = peer.locator("#verification article").filter(has_text="低温样机需要复测")
+    review.locator("blockquote a").click()
+    expect(peer.locator(".wa-chat-line:target")).to_contain_text("低温样机需要复测")
+    peer.goto(target)
+    review.locator("textarea[name=note]").fill("已在会议中核对，需补充低温数据")
+    assert peer.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    if screenshots:
+        review.screenshot(path=str(screenshots / "390-复核会议发言.png"))
+    review.locator('button[value="accept"]').click()
+    expect(review).to_contain_text("已复核")
+    observer.reload()
+    expect(evidence).to_contain_text("已在会议中核对")
+    expect(observer.locator("#verification")).to_contain_text("成员复测：低温四次成功")
+    print("Meeting evidence, different organization, old version, independent review and source return passed.")
+
     host.context.grant_permissions([], origin=base)
     host.goto(path + "/map?org=" + other)
     atlas = host.frame_locator("#atlas")
