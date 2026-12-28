@@ -116,20 +116,6 @@ class RecordingSource(models.Model):
             return False
 
     @api.model
-    def _personal_meetings(self, member):
-        self.env["waveacross.verification"]._check_current(member)
-        return self.sudo().search(
-            [
-                ("provider", "=", "tencent"),
-                ("membership_id", "=", member.id),
-                ("operator_id", "=", member.user_id.id),
-                ("state", "=", "active"),
-                ("organization_id", "=", member.organization_id.id),
-            ],
-            limit=1,
-        )
-
-    @api.model
     def _connect_meetings(self, member, key):
         org = member.organization_id
         org._lock()
@@ -150,39 +136,10 @@ class RecordingSource(models.Model):
         )
         org._log(member.user_id, "连接个人腾讯会议", member)
 
-    def _share_minutes(self, member, record, body):
-        org = member.organization_id
-        org._lock()
-        member.invalidate_recordset()
-        if self != self._personal_meetings(member):
-            raise UserError("连接已变更，请重新预览。")
-        at = datetime.fromisoformat(record["at"]).astimezone(UTC).replace(tzinfo=None)
-        messages = self.env["waveacross.source.message"].sudo()
-        previous = messages.search([("source_id", "=", self.id), ("external_id", "=", record["id"])], limit=1)
-        now = fields.Datetime.now()
-        if previous:
-            if (
-                previous.recording_paused
-                or previous.body != body
-                or previous.recording_title != record["title"]
-                or previous.sent_at != at
-            ):
-                previous._revise(body, now)
-            previous.write(
-                {
-                    "recording_paused": False,
-                    "recording_title": record["title"],
-                    "sent_at": at,
-                    "verified_at": now,
-                }
-            )
-            item = previous
-        else:
-            item = messages._append(
-                self, record["id"], body, at, now, recording_title=record["title"], verified_at=now
-            )
-        org._log(member.user_id, "共享腾讯会议纪要", member, str(item.id))
-        return item
+    def _read_recording(self, item):
+        if self.provider == "tencent":
+            return cli.minutes(profile(self.account), item.external_id)["minute"]
+        return super()._read_recording(item)
 
     def _stop(self, reason):
         keys = self.filtered(lambda r: r.provider == "tencent" and r.state != "stopped").mapped("account")
@@ -208,57 +165,3 @@ class RecordingSource(models.Model):
                 < datetime.now(UTC) - timedelta(hours=1)
             ):
                 forget(folder.name)
-
-
-class Recording(models.Model):
-    _inherit = "waveacross.source.message"
-
-    recording_paused = fields.Boolean(copy=False)
-    verified_at = fields.Datetime(index=True, copy=False)
-
-    @api.model
-    def _check_recordings(self):
-        # Re-read only previously shared summaries. Never publish changed text silently.
-        due = self.sudo().search(
-            [
-                ("source_id.provider", "=", "tencent"),
-                ("source_id.state", "=", "active"),
-                ("withdrawn", "=", False),
-                ("verified_at", "<", fields.Datetime.now() - timedelta(minutes=15)),
-            ],
-            order="verified_at, id",
-            limit=5,
-        )
-        for index, item in enumerate(due):
-            source = item.source_id
-            if source in source._visible(source.organization_id):
-                try:
-                    body = cli.minutes(profile(source.account), item.external_id)["minute"]
-                except (OSError, ValueError):
-                    body = None
-                if body is not None and body != item.body:
-                    item._revise(False, fields.Datetime.now())
-                elif item.recording_paused != (body is None):
-                    item.recording_paused = body is None
-                    source._messages_changed()
-                item.verified_at = fields.Datetime.now()
-            else:
-                source._stop("成员授权已失效")
-            if self.env.context.get("ir_cron_progress_id"):
-                if not self.env["ir.cron"]._commit_progress(1, remaining=len(due) - index - 1):
-                    break
-
-
-class Membership(models.Model):
-    _inherit = "waveacross.membership"
-
-    def _transition(self, operation, **kwargs):
-        result = super()._transition(operation, **kwargs)
-        if self.sudo().state in ("revoked", "left"):
-            self.env["waveacross.source"].sudo().search(
-                [
-                    ("membership_id", "=", self.id),
-                    ("state", "=", "active"),
-                ]
-            )._stop("成员已离开组织")
-        return result

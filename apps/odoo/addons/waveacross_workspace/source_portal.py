@@ -62,6 +62,10 @@ class SourcePortal(http.Controller):
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
             "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
             "tencent": can_read and model._tencent_enabled(),
+            "meet_enabled": can_read and (model._meet_enabled() or model.sudo().search_count([
+                ("provider", "=", "meet"), ("organization_id", "=", selected.id),
+                ("operator_id", "=", request.env.uid), ("state", "=", "active"),
+            ])),
             "can_read": can_read, "owner": owner, "configured": bool(configured_token()),
             "feishu_enabled": bool(owner and model._feishu_app(selected)), "picker": picker,
             "pending": sources.filtered(lambda row: row.state in ("waiting", "ready"))[:1],

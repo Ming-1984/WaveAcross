@@ -90,6 +90,26 @@ python apps/odoo/launch.py --summary-model qwen2.5:0.5b --call-recaps --topic-ma
 
 本机通过两个独立 Chrome 进程验证了 WebRTC 收发。跨设备部署前须在 HTTPS 下分别核验设备授权、网络穿透、多人通话与重连。本项目尚未验证端到端加密。
 
+## 连接 Google Meet
+
+在工作区的「组织连接」选择 Google Meet。第一次连接会打开 Google 的同意页面。授权仅适用于当前成员和当前组织。换到另一组织需要重新授权。Google 登录和会议读取是两个独立的操作。
+
+### 站点配置
+
+1. 在 Google Cloud 启用 Google Meet REST API，为会议读取登记独立的 [Web 应用](https://developers.google.com/identity/protocols/oauth2/web-server)。配置同意页面和允许使用的测试账号。
+2. 将 Odoo 的 `web.base.url` 设为门户的固定源地址，生产环境使用 HTTPS。Google 控制台的回调地址为该地址加 `/my/waveacross/sources/meet/callback`。例如本机默认端口对应 `http://127.0.0.1:18875/my/waveacross/sources/meet/callback`。端口和主机名必须与浏览器使用的地址一致。
+3. 由系统管理员在 Odoo 的系统参数中设置 `google_waveacross_meet_client_id` 和 `google_waveacross_meet_client_secret`。配置生效前，组织连接页显示「站点尚未启用」。不要把密钥放进仓库或工单。
+
+Odoo 的 `google_account` 负责授权链接、授权码交换和令牌刷新。只申请 `https://www.googleapis.com/auth/meetings.space.readonly` 和离线访问，供后台复查已分享的内容。数据库保存客户端密钥和成员连接的刷新令牌。保护数据库、备份和日志，避免在生产环境开启请求调试日志。断开连接会清除该连接的刷新令牌。要撤销 Google 端对整个应用的授权，请在 Google 账号中移除应用，这可能影响同账号的其他连接。
+
+### 分享和复查
+
+- 最近的会议按 Google 返回的顺序分页。选择已结束的会议后按时间合并多段[转写](https://developers.google.com/workspace/meet/api/guides/artifacts)。未开启转写或记录过期时无法提取。任一段仍在生成或读取不完整时不能分享。单次读取最多 64 次请求，总计约 24 秒的请求预算。
+- 成员选取一至三段原话。启用[本地会后小结](#会后记录和个人提醒)后，可以让本机模型从最后 30 段建议摘录。建议需要成员核对。确认时重新读取转写，若原文已变化则要求重新预览。组织收到会议开始时间、时长、选中的原话及时间偏移。会议与原话的资源标识用于复查。完整转写不写入组织库。私人会话只暂存会议列表、分页信息和预览校验值。
+- [会议记录](https://developers.google.com/workspace/meet/api/reference/rest/v2/conferenceRecords)没有参会城市。地图可以搜索已分享的摘录，时间线按会议开始时间定位。不会从谈话提到的城市推测出席位置。
+- 公开给组织的摘录进入已有纪要复查任务。任务每分钟最多处理五条到期记录，距上次检查满 15 分钟后才进入队列。每次只读取[已分享的转写条目](https://developers.google.com/workspace/meet/api/reference/rest/v2/conferenceRecords.transcripts.entries/get)。访问失败时暂停展示，原文变更或资源消失时撤下摘录、引用和提醒。Google 在会后 30 天删除 API 转写条目，不能依靠这条连接永久保留原话。
+- 成员可在详情页撤下摘录。断开连接或退出组织后该来源不再可见，相关提醒被清除，既有共享记录仍在数据库中。当前按需读取会议列表，未订阅新会议事件。
+
 ## 连接腾讯会议
 
 部署者在原有启动命令后加一次 `--tencent-meeting`，保留原项目名、端口和状态目录。默认部署可运行以下命令。

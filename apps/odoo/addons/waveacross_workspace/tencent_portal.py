@@ -9,20 +9,11 @@ from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
 from . import tencent
-from .portal import PRIVATE, ResearchWorkspace, local_time
+from .portal import ResearchWorkspace, local_time
+from .recordings import HEADERS, check_current
 from .verification import revision
 
-HEADERS = PRIVATE + [("Referrer-Policy", "no-referrer")]
 ROOT = "/my/waveacross/sources/tencent"
-
-
-def check_current(member, source):
-    # Do not display a slow CLI result to a member disconnected during the read.
-    with request.env.registry.cursor() as cursor:
-        env = request.env(cr=cursor)
-        current = ResearchWorkspace._trusted(env.uid, env=env, id=member.id)
-        if not current or (source and env["waveacross.source"]._personal_meetings(current).id != source.id):
-            raise NotFound()
 
 
 class TencentPortal(http.Controller):
@@ -158,48 +149,3 @@ class TencentPortal(http.Controller):
         except (ValueError, OSError):
             values["notice"] = "暂时无法读取腾讯会议，请检查授权或稍后重试。"
         return request.render("waveacross_workspace.tencent", values, headers=HEADERS)
-
-    @http.route(
-        "/my/waveacross/recordings/<int:record_id>",
-        type="http",
-        auth="user",
-        website=True,
-        methods=["GET", "POST"],
-        csrf=True,
-        sitemap=False,
-    )
-    def recording(self, record_id, action="", **kw):
-        if not 0 < record_id < 2**31:
-            raise NotFound()
-        item = request.env["waveacross.source.message"].sudo().browse(record_id).exists()
-        if not item or not item.recording_title:
-            raise NotFound()
-        source = item.source_id
-        org = source.organization_id
-        member = ResearchWorkspace._trusted(request.env.uid, organization_id=org.id)
-        if not member or not source._citation(item.id):
-            raise NotFound()
-        mine = member == source.membership_id
-        reminders = request.env["waveacross.followup"]
-        if request.httprequest.method == "POST":
-            if action == "withdraw" and (mine or request.env.user == org.owner_id):
-                org._lock()
-                item._revise(False, item.revision)
-                org._log(request.env.user, "撤下腾讯会议纪要", member, str(item.id))
-                return request.redirect("/my/waveacross/sources?org=" + org.external_key, code=303)
-            try:
-                reminders._set(member, False, action, recording=item)
-            except UserError:
-                raise BadRequest() from None
-            return request.redirect(f"/my/waveacross/recordings/{item.id}#followup", code=303)
-        return request.render(
-            "waveacross_workspace.recording",
-            {
-                "organization": org,
-                "item": item,
-                "can_withdraw": mine or request.env.user == org.owner_id,
-                "reminder": reminders._mine(member, recordings=item.ids),
-                "local_time": local_time,
-            },
-            headers=HEADERS,
-        )

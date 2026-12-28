@@ -98,3 +98,7 @@
 .wa-chat-line:target {background:#eef6f1;box-shadow:-4px 0 #175b49;padding-left:12px}
 .wa-record #followup span {margin-right:auto}
 @media(max-width:540px){.wa-record #followup span {width:100%}.wa-record #followup button{min-height:38px}}
+.wa-meet-notes{max-height:46vh;overflow:auto;overscroll-behavior:contain}
+.wa-meet-notes label{cursor:pointer;padding-inline:10px}
+.wa-meet-notes input:checked{background-color:var(--wa-primary);border-color:var(--wa-primary)}
+.wa-meet-notes label:has(:checked){background:var(--wa-wash)}

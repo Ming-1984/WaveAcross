@@ -1,0 +1,70 @@
+<odoo>
+  <template id="meet" name="Google Meet">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">Google Meet</t>
+      <main class="container py-4 wa-sources">
+        <div class="col-lg-8 mx-auto wa-record">
+          <a t-attf-href="/my/waveacross/sources?org={{selected.external_key}}">‹ 组织连接</a>
+          <h1 class="h3 mt-4">Google Meet</h1>
+          <p class="text-muted"><t t-out="selected.name"/> · 仅自己可见</p>
+          <p t-if="notice" role="status" class="alert alert-warning" t-out="notice"/>
+          <p t-if="not enabled">站点尚未启用 Google Meet。</p>
+          <form t-elif="not source" method="post">
+            <t t-call="waveacross_workspace.source_action"/>
+            <p>只读访问会议和转写。你选中的原话经确认后才会分享给组织。</p>
+            <button name="action" value="connect" class="btn btn-primary">连接 Google Meet</button>
+          </form>
+          <section t-elif="page">
+            <h2 class="h5 mt-4">最近的会议</h2>
+            <p t-if="not page['items']">没有可查看的会议。</p>
+            <form t-foreach="page['items']" t-as="row" class="wa-source-row align-items-center" method="post">
+              <t t-call="waveacross_workspace.source_action"/>
+              <input type="hidden" name="choice" t-att-value="revision(row)"/>
+              <div>
+                <strong t-out="local_time(row['at'])"/>
+                <small t-if="row['end']">时长 <t t-out="row['minutes']"/> 分钟</small>
+              </div>
+              <button t-if="row['end']" name="action" value="preview" class="btn btn-sm btn-outline-primary">查看转写</button>
+              <small t-else="">进行中</small>
+            </form>
+            <form t-if="page['next']" method="post" class="my-3">
+              <t t-call="waveacross_workspace.source_action"/>
+              <button name="action" value="next" class="btn btn-outline-primary">更早的会议</button>
+            </form>
+          </section>
+          <section t-elif="notes">
+            <a t-attf-href="?org={{selected.external_key}}">‹ 最近的会议</a>
+            <h2 class="h5 mt-4" t-out="local_time(row['at'])"/>
+            <form method="post">
+              <t t-call="waveacross_workspace.source_action"/>
+              <input type="hidden" name="choice" t-att-value="choice"/>
+              <p class="small text-muted">选择 1 至 3 段原话，保留发言时间。</p>
+              <div t-if="ai" class="mb-3">
+                <button name="action" value="suggest" class="btn btn-sm btn-outline-primary">本机 AI 摘选</button>
+                <small class="ms-2" t-out="'已勾选建议，请核对' if suggested else '读取最后 30 段'"/>
+              </div>
+              <div class="wa-meet-notes border-top">
+                <label t-foreach="notes" t-as="note" class="d-flex gap-2 align-items-start py-3 border-bottom">
+                  <input type="checkbox" name="quote" class="form-check-input flex-shrink-0" t-att-value="str(note_index)"
+                         t-att-checked="'checked' if note['id'] in suggested else None"/>
+                  <span class="text-break"><small class="text-muted d-block" t-out="note['offset']"/><t t-out="note['text']"/></span>
+                </label>
+              </div>
+              <button name="action" value="share" class="btn btn-primary mt-3">分享所选原话到「<t t-out="selected.name"/>」</button>
+            </form>
+          </section>
+          <a t-elif="source" t-attf-href="?org={{selected.external_key}}">返回会议列表</a>
+          <details t-if="source" class="mt-4">
+            <summary>断开 Google Meet</summary>
+            <form method="post" class="mt-2">
+              <t t-call="waveacross_workspace.source_action"/>
+              <input type="hidden" name="binding_id" t-att-value="source.id"/>
+              <p>此组织将无法再查看这条连接的摘录，相关提醒会被移除。已分享的记录仍保留在数据库中。</p>
+              <button name="action" value="disconnect" class="btn btn-outline-danger">确认断开</button>
+            </form>
+          </details>
+        </div>
+      </main>
+    </t>
+  </template>
+</odoo>
