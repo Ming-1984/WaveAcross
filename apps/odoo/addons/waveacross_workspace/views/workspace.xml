@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
+  <template id="reminder_controls">
+          <span t-if="reminder" role="status"><t t-out="'待跟进' if reminder._display()['ready'] else '我的提醒'"/> · <t t-out="local_time(reminder.due)"/></span>
+          <span t-else="">站内提醒我</span>
+          <button class="btn btn-sm btn-outline-secondary" name="action" value="hour">1 小时后</button>
+          <button class="btn btn-sm btn-outline-secondary" name="action" value="day">明天</button>
+          <button class="btn btn-sm btn-outline-secondary" name="action" value="week">一周后</button>
+          <button t-if="reminder" class="btn btn-sm btn-link" name="action" value="clear">取消提醒</button>
+  </template>
   <template id="research_entry" inherit_id="waveacross_governance.portal_governance">
     <xpath expr="//t[@t-call='portal.portal_layout']" position="attributes">
       <attribute name="t-call">waveacross_workspace.member_layout</attribute>
@@ -151,12 +159,7 @@
           <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
           <input type="hidden" name="version" t-att-value="data['version']"/>
           <input type="hidden" name="meeting" t-att-value="source_meeting"/>
-          <span t-if="reminder" role="status"><t t-out="'待跟进' if reminder._display()['ready'] else '我的提醒'"/> · <t t-out="local_time(reminder.due)"/></span>
-          <span t-else="">站内提醒我</span>
-          <button class="btn btn-sm btn-outline-secondary" name="action" value="hour">1 小时后</button>
-          <button class="btn btn-sm btn-outline-secondary" name="action" value="day">明天</button>
-          <button class="btn btn-sm btn-outline-secondary" name="action" value="week">一周后</button>
-          <button t-if="reminder" class="btn btn-sm btn-link" name="action" value="clear">取消提醒</button>
+          <t t-call="waveacross_workspace.reminder_controls"/>
         </form>
         <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
         <section class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
@@ -218,7 +221,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=9"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=10"></script>
       </section>
     </t>
   </template>

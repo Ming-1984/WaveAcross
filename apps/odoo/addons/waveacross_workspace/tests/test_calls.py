@@ -55,3 +55,101 @@ class TestCalls(TrustedMembers):
             self.model._expire_empty()
         self.assertTrue(self.room.ended_at)
         self.assertFalse(self.room.channel_id.channel_member_ids)
+
+    def _comment(self, text, **extra):
+        return self.env["mail.message"].create(
+            {
+                "model": "discuss.channel",
+                "res_id": self.room.channel_id.id,
+                "message_type": "comment",
+                "subtype_id": self.env.ref("mail.mt_comment").id,
+                "body": text,
+                **extra,
+            }
+        )
+
+    def test_history_is_scoped_paginated_and_plain(self):
+        first = self._comment("<p>Older quote</p>")
+        for i in range(30):
+            self._comment(f"New {i}")
+        self._comment("Private", is_internal=True)
+        self._comment("Note", subtype_id=self.env.ref("mail.mt_note").id)
+        self._comment("System", message_type="notification")
+        self.assertEqual(self.room._chat(), ([], None))
+        self.room._end(self.host)
+        recent, cursor = self.room._chat()
+        self.assertEqual([row["text"] for row in recent], [f"New {i}" for i in range(30)])
+        older, last = self.room._chat(cursor)
+        self.assertEqual(older[0]["id"], first.id)
+        self.assertEqual(older[0]["text"], "Older quote")
+        self.assertFalse(last)
+        self.assertFalse(self.room._card(recent).get("ai"))
+
+    def test_recap_is_opt_in_and_rechecks_sources(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = False
+        self.room._end(self.host)
+        self.assertFalse(self.room.recap_pending)
+        self.room = self.model._start_room(self.host, "Opted in")
+        first = self._comment("Observed")
+        follow = self._comment("Please verify")
+        self._comment("Private", is_internal=True)
+        self.room._end(self.host)
+        self.assertTrue(self.room.recap_pending)
+        with patch(
+            "answers.structured_local_chat", return_value='{"points":["Observed"],"action":"Please verify"}'
+        ) as chat:
+            self.model._generate_recaps()
+            self.assertNotIn("Private", chat.call_args.args[3])
+        refs = self.room.recap_refs
+        self.assertNotIn("Observed", str(refs))
+        self.assertEqual(refs["points"], [first.id])
+        card = self.room._card(self.room._chat()[0])
+        self.assertTrue(card["ai"])
+        self.assertEqual(card["follow"]["id"], follow.id)
+        params.set_bool("waveacross.call_recaps", False)
+        self.assertFalse(self.room._card(self.room._chat()[0]).get("ai"))
+        params.set_bool("waveacross.call_recaps", True)
+        first.write({"body": "Updated"})
+        self.assertFalse(self.room._card(self.room._chat()[0]).get("ai"))
+        follow.unlink()
+        self.assertNotIn("Please verify", str(self.room._card(self.room._chat()[0])))
+        for result in ['{"points":["Invented"]}', '{"points":["Updated"],"action":"Invented"}', "no json"]:
+            self.room._queue_recap()
+            with patch("answers.structured_local_chat", return_value=result):
+                self.model._generate_recaps()
+            self.assertFalse(self.room.recap_refs)
+            self.assertFalse(self.room.recap_pending)
+        first.unlink()
+        self.assertFalse(self.room._card(self.room._chat()[0]))
+
+    def test_cancelled_or_partial_action_cannot_be_suggested(self):
+        from ..recap import select_messages
+
+        for last in ("Cancelled", "Please verify " + "x" * 96 + " cancelled"):
+            notes = [{"text": "Please verify", "id": 1}, {"text": last, "id": 2}]
+            with patch("answers.structured_local_chat", return_value='{"points":["Please verify"]}') as chat:
+                refs = select_messages("test", notes)
+                self.assertNotIn("action", chat.call_args.args[4]["properties"])
+                self.assertIsNone(refs["follow"])
+
+    def test_call_reminder_is_private_and_revocable(self):
+        model = self.env["waveacross.followup"].with_user(self.first)
+        with self.assertRaises(UserError):
+            model._set(self.host, False, "day", call=self.room)
+        self.room._end(self.host)
+        model._set(self.host, False, "day", call=self.room)
+        model._set(self.host, False, "week", call=self.room)
+        self.assertEqual(model._mine(self.host).call_id, self.room)
+        self.assertFalse(model._mine(self.host, ["topic"]))
+        self.assertFalse(model.with_user(self.second)._mine(self.peer))
+        with self.assertRaises(AccessError):
+            model._set(self.peer, False, "day", call=self.room)
+        model._set(self.host, False, "clear", call=self.room)
+        self.assertFalse(model._mine(self.host))
+        model._set(self.host, False, "hour", call=self.room)
+        self.host.with_user(self.first)._transition("leave")
+        with self.assertRaises(AccessError):
+            model._mine(self.host)

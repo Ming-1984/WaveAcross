@@ -112,18 +112,21 @@ class ResearchWorkspace(http.Controller):
                 entries = cards(selected, "")
             except ServiceUnavailable:
                 pass
-        if entries and entries["bound"]:
             member = self._member(selected.external_key)
-            current = {c["topic"]: c for c in entries["items"]}
+            current = {c["topic"]: c for c in entries["items"]} if entries else {}
             for reminder in request.env["waveacross.followup"]._mine(member, limit=6):
-                try:
-                    item = current.get(reminder.topic) or detail(selected, reminder.topic, "0")
-                except NotFound:
+                if reminder.call_id:
+                    item = {"title": reminder.call_id.name, "href": f"/my/waveacross/calls/{reminder.call_id.id}"}
+                elif entries and entries["bound"]:
+                    try:
+                        item = current.get(reminder.topic) or detail(selected, reminder.topic, "0")
+                    except (NotFound, ServiceUnavailable):
+                        continue
+                else:
                     continue
-                except ServiceUnavailable:
-                    break
                 reminders.append({**reminder._display(), "href": item["href"] + "#followup",
                                   "title": item["title"], "when": local_time(reminder.due)})
+        if entries and entries["bound"]:
             current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
             recent = request.env["waveacross.verification"].sudo().search([
                 ("membership_id", "=", member.id),
@@ -259,6 +262,7 @@ class ResearchWorkspace(http.Controller):
         history, older = model._history(selected, int(before), 30) if selected and after == "0" else (model, None)
         return request.render("waveacross_workspace.shared_meetings", {
             "hosting": active.filtered(lambda row: row.host_id.user_id.id == request.env.uid),
+            "recaps_enabled": bool(model._recap_model()),
             "calls": active | history, "older": older, "local_time": local_time,
             "organizations": organizations, "organization": selected, "rows": rows, "next_url": next_url,
             "unavailable": unavailable, "bound": bound,
@@ -358,6 +362,10 @@ class ResearchWorkspace(http.Controller):
             if not after:
                 model = request.env["waveacross.call"].sudo()
                 data["calls"] = [room._snapshot() for room in model._active_for(member.organization_id)]
+                data["callReminders"] = {
+                    r.call_id.id: {**r._display(), "title": r.call_id.name}
+                    for r in request.env["waveacross.followup"]._mine(member, calls=True)
+                }
                 data["closedCalls"] = model.search_count([
                     ("organization_id", "=", member.organization_id.id), ("ended_at", "!=", False)])
                 data["messageRevision"] = request.env["waveacross.source"]._visible(member.organization_id)._map_revision()

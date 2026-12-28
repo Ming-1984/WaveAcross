@@ -6275,15 +6275,16 @@ const activityKey = {
   scheduled: ['日程 · 待确认', 'M0-3A3 3 0 1 0 .01-3M0-1.5V0L1.5 1']
 };
 const activityPriority=['','scheduled','evidence','chat','live','due'];
-function hasDueTopic(row){
-  return row.catalogTopic&&window.WAVEACROSS_GOVERNED_MAP&&state.timeView==='days'&&
-    parent.memberDueTopics?.has(row.org[0]+'/'+row.catalogTopic);
+function hasDueReminder(row){
+  const target=row.callId?'call:'+row.callId:row.catalogTopic;
+  return target&&window.WAVEACROSS_GOVERNED_MAP&&state.timeView==='days'&&
+    parent.memberDueTopics?.has(row.org[0]+'/'+target);
 }
 function activityRank(row){
   const t=state.timeView==='days'?NOW:Math.min(state.t,NOW);
   if(row.pub>t)return 0;
+  if(hasDueReminder(row))return 5;
   if(row.callId)return state.timeView==='days'&&!row.closed&&row.online?4:0;
-  if(hasDueTopic(row))return 5;
   if(row.invitationOnly||row.allDay)return 0;
   if(row.entryType||row.instantDiscussion||row.importedArtifact||row.catalogKind==='material'){
     const age=t-Math.max(row.start,row.pub);
@@ -8969,8 +8970,12 @@ function briefClick(button){
     if(button.hasAttribute('data-brief-generate'))generateBrief(activeBrief);
   }
 }
+function memberReminders(){
+  const calls=(parent.memberCallReminders||[]).filter(item=>inScope([item.scope]));
+  return memberFindings().filter(item=>item.followup).concat(calls);
+}
 function memberReminderCount(){
-  return memberFindings().filter(item=>item.followup?.ready).length;
+  return memberReminders().filter(item=>item.followup.ready).length;
 }
 function followupButton(item){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
@@ -9107,12 +9112,17 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   function responseFor(entry){
     if(entry.list==='reminders'||entry.list==='schedule'){
       if(!window.WAVEACROSS_GOVERNED_MAP)return '';
-      const rows=memberFindings().filter(item=>entry.list==='schedule'||item.followup)
+      const rows=(entry.list==='schedule'?memberFindings():memberReminders())
         .sort((a,b)=>(a.followup?.at||'~').localeCompare(b.followup?.at||'~'));
       if(!rows.length)return entry.list==='schedule'?'当前没有可跟进的议题。':'当前范围内没有个人提醒。';
       const shown=entry.shown||6;
-      return rows.slice(0,shown).map(item=>memberFindingButton(item)+followupButton(item)).join('')+
-        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">更多议题</button>':'');
+      return rows.slice(0,shown).map(item=>{
+        if(!item.callId)return memberFindingButton(item)+followupButton(item);
+        const date=new Date(item.followup.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+        return '<a class="conv-link" target="_parent" href="/my/waveacross/calls/'+Number(item.callId)+'#followup">'+
+          esc(orgs[item.scope]+' · '+item.title+' · '+(item.followup.ready?'待跟进 · ':'')+date)+' ›</a>';
+      }).join('')+
+        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }
     if(entry.briefId)return briefMarkup(entry);
     if(entry.newCall){
@@ -9270,7 +9280,7 @@ const paintChat=(()=>{
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP){
         const due=memberReminderCount();
-        if(due||memberFindings().some(item=>item.followup))
+        if(due||memberReminders().length)
           shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
       }
     }
@@ -11188,7 +11198,7 @@ function catalogOverlayRows(localRows){
     const start=readInstant(call.at),stop=readInstant(call.ended);
     if(start==null||!Number.isSafeInteger(call.id))continue;
     const spots=[...new Set(call.areas.map(([x,y])=>coordinatePlace((x-1800)/10,(y-900)/10)).filter(Boolean))];
-    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,
+    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,recaps:call.recaps,
       title:call.title,start,end:Math.max(start+1,call.ended?stop:NOW+1),pub:start,
       org:[call.scope],cities:spots,planned:spots,multi:spots.length>2,level:null,platform:'站内会议',
       timeSource:'发起时间',blurb:''});
@@ -11316,10 +11326,10 @@ function catalogLink(id){
 }
 function catalogPreview(m){
   if(m.callId){
-    const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会议记录</a>':
-      '<p>组织正式成员可查看会议聊天和获准的大致区域。</p>'+button('catalog-call',m.id,'打开入会预览',true);
+    const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>':
+      '<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+button('catalog-call',m.id,'打开入会预览',true);
     return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
-      esc(phase(m))+'</div><div class="preview-when">'+esc(m.closed?eventTimeRange(m):eventClock(m))+
+      esc(phase(m))+(hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(m.closed?eventTimeRange(m):eventClock(m))+
       '<small>'+esc(locationLabel(m))+'</small></div>'+actions(link));
   }
   const item=catalogCards.get(m.catalogId);
@@ -11410,7 +11420,7 @@ function refreshMapPanels(){
   if(governedMap){
     const count=memberReminderCount(),trigger=byId('expand-chat');
     trigger.toggleAttribute('data-due',count>0);
-    trigger.title=count?'有 '+count+' 个议题待跟进':'展开对话';
+    trigger.title=count?'有 '+count+' 项待跟进':'展开对话';
     if(count)trigger.setAttribute('aria-description',trigger.title);
     else trigger.removeAttribute('aria-description');
   }

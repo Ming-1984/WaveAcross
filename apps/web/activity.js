@@ -7,15 +7,16 @@ const activityKey = {
   scheduled: ['日程 · 待确认', 'M0-3A3 3 0 1 0 .01-3M0-1.5V0L1.5 1']
 };
 const activityPriority=['','scheduled','evidence','chat','live','due'];
-function hasDueTopic(row){
-  return row.catalogTopic&&window.WAVEACROSS_GOVERNED_MAP&&state.timeView==='days'&&
-    parent.memberDueTopics?.has(row.org[0]+'/'+row.catalogTopic);
+function hasDueReminder(row){
+  const target=row.callId?'call:'+row.callId:row.catalogTopic;
+  return target&&window.WAVEACROSS_GOVERNED_MAP&&state.timeView==='days'&&
+    parent.memberDueTopics?.has(row.org[0]+'/'+target);
 }
 function activityRank(row){
   const t=state.timeView==='days'?NOW:Math.min(state.t,NOW);
   if(row.pub>t)return 0;
+  if(hasDueReminder(row))return 5;
   if(row.callId)return state.timeView==='days'&&!row.closed&&row.online?4:0;
-  if(hasDueTopic(row))return 5;
   if(row.invitationOnly||row.allDay)return 0;
   if(row.entryType||row.instantDiscussion||row.importedArtifact||row.catalogKind==='material'){
     const age=t-Math.max(row.start,row.pub);

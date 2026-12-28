@@ -1,8 +1,9 @@
 """Keep meeting controls on the member portal, with native Discuss in the room."""
 
+import re
+
 from odoo import http
 from odoo.http import request
-from odoo.tools import html2plaintext
 from werkzeug.exceptions import BadRequest, NotFound
 
 from .portal import PRIVATE, ResearchWorkspace, local_time
@@ -35,7 +36,7 @@ class CallPortal(http.Controller):
         website=True,
         sitemap=False,
     )
-    def room(self, room_id, enter="", **kw):
+    def room(self, room_id, enter="", before="0", **kw):
         room, member = self._room(room_id)
         channel = room.channel_id
         inside = bool(
@@ -43,31 +44,29 @@ class CallPortal(http.Controller):
             and enter == "1"
             and member.user_id.partner_id in channel.channel_member_ids.partner_id
         )
-        # Only organization members see the shared meeting record. Never publish RTC metadata or system posts.
-        notes = []
-        if room.ended_at:
-            comments = (
-                request.env["mail.message"]
-                .sudo()
-                .search(
-                    [
-                        ("model", "=", "discuss.channel"),
-                        ("res_id", "=", channel.id),
-                        ("message_type", "=", "comment"),
-                        ("is_internal", "=", False),
-                    ],
-                    limit=30,
-                    order="id desc",
-                )
-            )
-            notes = [(local_time(m.date), html2plaintext(m.body)) for m in reversed(comments) if m.body]
+        if not re.fullmatch(r"[0-9]{1,10}", before) or int(before) >= 2**31:
+            raise BadRequest()
+        notes, older = room._chat(int(before))
+        card = room._card(notes) if not int(before) else {}
+        reminder = request.env["waveacross.followup"]._mine(member, calls=room.ids) if room.ended_at else None
+        start, end = local_time(room.create_date), local_time(room.ended_at)
+        if end and end != start:
+            if start[:10] == end[:10] and start[17:] == end[17:]:
+                start, end = start[:16], end[11:]
+            start += " – " + end
         return request.render(
             "waveacross_workspace.call_room",
             {
                 "room": room,
+                "meeting_time": start,
                 "organization": room.organization_id,
                 "inside": inside,
                 "notes": notes,
+                "older": older,
+                "before": int(before),
+                "card": card,
+                "reminder": reminder,
+                "recaps_enabled": room.recap_allowed and bool(room._recap_model()),
                 "can_close": member == room.host_id or member.user_id == room.organization_id.owner_id,
                 "local_time": local_time,
                 "count": len(room._participants()),
@@ -86,7 +85,17 @@ class CallPortal(http.Controller):
     def action(self, room_id, action, **kw):
         room, member = self._room(room_id)
         path = f"/my/waveacross/calls/{room.id}"
-        if not room.ended_at:
+        if room.ended_at and action == "recap":
+            room.organization_id._lock()
+            room.invalidate_recordset()
+            member.invalidate_recordset()
+            room._require(member, room.organization_id)
+            if not room._card(room._chat()[0]).get("ai"):
+                room._queue_recap()
+        elif room.ended_at and action in {"hour", "day", "week", "clear"}:
+            request.env["waveacross.followup"]._set(member, False, action, call=room)
+            path += "#followup"
+        elif not room.ended_at:
             if action == "join":
                 room._admit(member)
                 path += "?enter=1"
@@ -111,6 +120,7 @@ class CallPortal(http.Controller):
         return request.make_json_response(
             {
                 "ended": bool(room.ended_at),
+                "pending": room.recap_pending,
                 "count": len(partners),
                 "joined": member.user_id.partner_id in partners,
             },

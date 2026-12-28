@@ -75,3 +75,15 @@
   .wa-calls .btn {min-height:40px}
   .wa-call-bar {font-size:13px}
 }
+
+.wa-record {max-width:43rem;margin:clamp(20px,4vw,44px) auto;overflow-wrap:anywhere}
+.wa-recap {padding:clamp(16px,3vw,24px);background:#eef6f1;border-radius:14px;margin-top:1.5rem}
+.wa-recap .wa-quote {display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;line-height:1.65;text-decoration:none}
+.wa-recap .wa-quote span {white-space:pre-line}
+.wa-recap .wa-quote small {white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+.wa-member #followup .btn-outline-secondary {border-color:#cadad2;color:#165a48;min-height:36px;padding-inline:12px}
+.wa-member #followup .btn-outline-secondary:hover {background:#e1f3eb;border-color:#9bbcac}
+.wa-chat-line {padding:12px 0;border-top:1px solid #dde6e0;scroll-margin-top:1rem}
+.wa-chat-line:target {background:#eef6f1;box-shadow:-4px 0 #175b49;padding-left:12px}
+.wa-record #followup span {margin-right:auto}
+@media(max-width:540px){.wa-record #followup span {width:100%}.wa-record #followup button{min-height:38px}}

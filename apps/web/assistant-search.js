@@ -101,12 +101,17 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   function responseFor(entry){
     if(entry.list==='reminders'||entry.list==='schedule'){
       if(!window.WAVEACROSS_GOVERNED_MAP)return '';
-      const rows=memberFindings().filter(item=>entry.list==='schedule'||item.followup)
+      const rows=(entry.list==='schedule'?memberFindings():memberReminders())
         .sort((a,b)=>(a.followup?.at||'~').localeCompare(b.followup?.at||'~'));
       if(!rows.length)return entry.list==='schedule'?'当前没有可跟进的议题。':'当前范围内没有个人提醒。';
       const shown=entry.shown||6;
-      return rows.slice(0,shown).map(item=>memberFindingButton(item)+followupButton(item)).join('')+
-        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">更多议题</button>':'');
+      return rows.slice(0,shown).map(item=>{
+        if(!item.callId)return memberFindingButton(item)+followupButton(item);
+        const date=new Date(item.followup.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+        return '<a class="conv-link" target="_parent" href="/my/waveacross/calls/'+Number(item.callId)+'#followup">'+
+          esc(orgs[item.scope]+' · '+item.title+' · '+(item.followup.ready?'待跟进 · ':'')+date)+' ›</a>';
+      }).join('')+
+        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }
     if(entry.briefId)return briefMarkup(entry);
     if(entry.newCall){

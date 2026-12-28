@@ -52,7 +52,14 @@ class Call(models.Model):
             .sudo()
             ._create_group(self.env.user, default_display_mode="video_full_screen", name=name)
         )
-        room = self.sudo().create({"host_id": member.id, "channel_id": channel.id, "name": name})
+        room = self.sudo().create(
+            {
+                "host_id": member.id,
+                "channel_id": channel.id,
+                "name": name,
+                "recap_allowed": bool(self._recap_model()),
+            }
+        )
         org._log(self.env.user, "发起站内会议", member, str(room.id))
         return room
 
@@ -95,6 +102,7 @@ class Call(models.Model):
             # Native unlink broadcasts session-ended events and closes call history.
             room.channel_id.channel_member_ids.unlink()
             room.ended_at = fields.Datetime.now()
+            room._queue_recap()
             room.organization_id._log(self.env.user, "结束站内会议", room.host_id, f"{room.id} · {reason}")
 
     def _end(self, member):
@@ -120,6 +128,7 @@ class Call(models.Model):
         return {
             "id": self.id,
             "title": self.name,
+            "recaps": bool(not self.ended_at and self.recap_allowed and self._recap_model()),
             "count": 0 if self.ended_at else len(self._participants()),
             "areas": self.areas or [],
             "at": self.create_date.isoformat() + "Z",

@@ -12,6 +12,7 @@ window.memberOrganizations = groups;
 window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";
 window.memberMapFindingsReady = groups.length === 0;
 window.memberMapCalls = [];
+window.memberCallReminders = [];
 window.memberMapMessages = [];
 window.memberMapFindings = [];
 window.memberDueTopics = new Set();
@@ -52,6 +53,7 @@ function disconnect(accessChanged = false) {
     window.memberMapFindingsReady = false;
     window.memberMapOrganization = "";
     window.memberMapCalls = [];
+    window.memberCallReminders = [];
     window.memberMapMessages = [];
     window.memberMapFindings = [];
     window.memberDueTopics.clear();
@@ -83,6 +85,8 @@ async function get(org, resource, query, previous) {
     if (resource === "findings") {
         return {tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
                 closedCalls: data.closedCalls || 0,
+                reminders: Object.entries(data.callReminders || {}).map(([id,{title,...followup}]) =>
+                    ({callId:Number(id), scope:'group:' + org, title, followup})),
                 calls: (data.calls || []).map(row => ({...row, scope:'group:' + org})),
                 items: data.items.map(item => ({...item, scope: "group:" + org}))};
     }
@@ -210,9 +214,13 @@ async function refreshContext() {
         window.memberMapFindingsReady = true;
         window.memberMapFindings = results.flat().flatMap(page => page.items);
         window.memberMapCalls = results.flatMap(([first]) => first.calls.concat(first.history || []));
+        window.memberCallReminders = results.flatMap(([first]) => first.reminders);
         window.memberMapMessages = results.flatMap(pages => pages[0].messages || []);
         window.memberDueTopics = new Set(window.memberMapFindings.filter(item => item.followup?.ready)
             .map(item => item.scope + '/' + item.topic));
+        for (const row of window.memberCallReminders) {
+            if (row.followup.ready) window.memberDueTopics.add(row.scope + '/call:' + row.callId);
+        }
         atlas?.contentWindow?.memberContextChanged?.();
     } catch { disconnect(); }
 }

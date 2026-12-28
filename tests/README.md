@@ -50,7 +50,9 @@ python apps/odoo/verify_portal.py --container "$project-odoo-1" --port 18979 \
 python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979 --stop
 ```
 
-The [call check](../apps/odoo/verify_calls.py) starts two Chrome processes with virtual cameras, microphones and locations. It joins through the member map, verifies chat in the meeting record and checks that both native channel URLs stop working after closure.
+The [call check](../apps/odoo/verify_calls.py) starts two Chrome processes with virtual cameras, microphones and locations. Windows feeds a temporary moving test pattern to Chrome’s native virtual camera. It joins through the member map, verifies chat in the meeting record and checks that both native channel URLs stop working after closure. It follows a quote back to the original comment, sets a reminder, verifies isolation from a peer and another organization, then cancels it through the map assistant.
+
+The [call tests](../apps/odoo/addons/waveacross_workspace/tests/test_calls.py) use fixed model replies to check source selection, edits, deletion and invalid responses. To exercise Ollama, run the isolated stack with `--summary-model qwen2.5:0.5b --call-recaps` and use synthetic messages only. End a new call and follow the source links after the background job finishes. CI does not download the model.
 
 Both participants enter with video enabled. On each side check that [encoded frames](https://developer.mozilla.org/en-US/docs/Web/API/RTCOutboundRtpStreamStats/framesEncoded), [decoded frames and audio samples](https://developer.mozilla.org/en-US/docs/Web/API/RTCInboundRtpStreamStats) advance and that two live videos render. Inject a missing device in the lobby and during a call. End one camera track and remove the video input from the simulated device list while audio continues. Restore it through a device change event and verify that the camera stays off. Verify recovery through the camera button and repeat the media checks after each interruption. A deliberate camera stop should show no warning. This is a loopback test. Run a separate deployment check with real phones, networks and devices before rollout.
 
