@@ -18,6 +18,12 @@ WaveAcross runs on a single host. The [Compose project](../apps/odoo/compose.yam
 
 An operator can manage intake on the host. Registering a portal account grants neither operator access nor organization membership. Keep both HTTP ports bound to loopback. See [deployment](../apps/odoo/README.md) before configuring identity providers or email.
 
+## Organization calls
+
+Each [meeting](../apps/odoo/addons/waveacross_workspace/calls.py) is linked to a private Odoo Discuss group. Discuss handles device selection, media, presence, chat and call history. The [portal](../apps/odoo/addons/waveacross_workspace/call_portal.py) checks the organization's formal membership before creating a room, admitting a participant or reading its record. A channel owner cannot add an arbitrary guest. Revoking membership removes the corresponding Discuss member and RTC session. Suspending an organization or removing the host closes the room.
+
+The map uses RTC presence for current status and receives city-scale regions after consent. Closed calls are paged separately. The meeting record reads text from Discuss on demand. It does not produce an audio transcript or publish chat to MCP.
+
 ## Where to change a connector
 
 The [Odoo follow-up model](../apps/odoo/addons/waveacross_workspace/followup.py) stores one private deadline per membership and topic. Only a current, visible finding can contribute a reminder to the member map. The portal adds the deadline to the member's response before computing its ETag. MCP reads the publication service through a separate route and does not receive personal deadlines.

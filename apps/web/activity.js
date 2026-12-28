@@ -14,6 +14,7 @@ function hasDueTopic(row){
 function activityRank(row){
   const t=state.timeView==='days'?NOW:Math.min(state.t,NOW);
   if(row.pub>t)return 0;
+  if(row.callId)return state.timeView==='days'&&!row.closed&&row.online?4:0;
   if(hasDueTopic(row))return 5;
   if(row.invitationOnly||row.allDay)return 0;
   if(row.entryType||row.instantDiscussion||row.importedArtifact||row.catalogKind==='material'){

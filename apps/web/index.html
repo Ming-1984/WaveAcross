@@ -5884,6 +5884,7 @@ function visibilityMinute(){return state.timeView==='days'?NOW:Math.min(state.t,
 function known(m){return m.pub<=visibilityMinute();}
 function visibleMeetings(){return atlasItemsInRange().filter(m=>!m.entryType);}
 function phase(m,t=state.t){
+  if(m.callId&&state.timeView==='days')return m.closed?'已结束':m.online?m.online+' 人在线':'等待入会';
   if(m.instantDiscussion)return '已发起';
   if(m.invitationOnly)return '已收录邀请';
   if(m.entryType)return '已收录';
@@ -6281,6 +6282,7 @@ function hasDueTopic(row){
 function activityRank(row){
   const t=state.timeView==='days'?NOW:Math.min(state.t,NOW);
   if(row.pub>t)return 0;
+  if(row.callId)return state.timeView==='days'&&!row.closed&&row.online?4:0;
   if(hasDueTopic(row))return 5;
   if(row.invitationOnly||row.allDay)return 0;
   if(row.entryType||row.instantDiscussion||row.importedArtifact||row.catalogKind==='material'){
@@ -9065,7 +9067,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
       if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
         return {list:question.startsWith('提醒我')?'schedule':'reminders'};
       const brief=briefIntent(question);if(brief)return brief;
-      if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{readOnly:true}:{route:'create'};
+      if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
       if(question==='查看会议')return {list:'meetings'};
       const matches=matchObjects(question);
       if(matches.length)return matches.length===1?{ref:matches[0]}:{matches};
@@ -9113,7 +9115,11 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
         (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">更多议题</button>':'');
     }
     if(entry.briefId)return briefMarkup(entry);
-    if(entry.readOnly)return markdownText('这里可以查询已共享的会议和研究判断。');
+    if(entry.newCall){
+      const scope=parent.memberOrganizations?.length===1?parent.memberOrganizations[0].id:'';
+      return '<a class="conv-link" target="_parent" href="/my/waveacross/meetings?new=1'+
+        (scope?'&amp;org='+encodeURIComponent(scope):'')+'">'+(scope?'发起站内会议':'选择组织并发起会议')+' ›</a>';
+    }
     if(entry.matches){
       const choices=entry.matches.map(ref=>{
         const obj=refObject(ref);if(!obj)return '';
@@ -9679,7 +9685,7 @@ function atlasIndexForScope(){
   atlasIndex={key,store,rows,byKey,keywords:new WeakMap(),searchBodies:new WeakMap()};
   return atlasIndex;
 }
-function sourceDated(m){return Boolean(m.entryType||m.calendarOrg||m.archiveOrg||m.catalogId||m.importedArtifact);}
+function sourceDated(m){return Boolean(m.entryType||m.calendarOrg||m.archiveOrg||m.callId||m.catalogId||m.importedArtifact);}
 function atlasItemsInRange(){
   const index=atlasIndexForScope(),[a,b]=range(),key=a+'/'+b;
   if(windowMemo?.index!==index||windowMemo.key!==key){
@@ -11178,6 +11184,15 @@ function catalogOwn(key,scope='lab'){
 }
 function catalogOverlayRows(localRows){
   const localIds=new Set(localRows.map(m=>m.id)),rows=[];
+  if(governedMap&&parent!==window)for(const call of parent.memberMapCalls||[]){
+    const start=readInstant(call.at),stop=readInstant(call.ended);
+    if(start==null||!Number.isSafeInteger(call.id))continue;
+    const spots=[...new Set(call.areas.map(([x,y])=>coordinatePlace((x-1800)/10,(y-900)/10)).filter(Boolean))];
+    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,
+      title:call.title,start,end:Math.max(start+1,call.ended?stop:NOW+1),pub:start,
+      org:[call.scope],cities:spots,planned:spots,multi:spots.length>2,level:null,platform:'站内会议',
+      timeSource:'发起时间',blurb:''});
+  }
   for(const item of catalogCards.values()){
     const c=item.card;
     if(!c||(item.key&&localIds.has(item.key)))continue;
@@ -11300,6 +11315,13 @@ function catalogLink(id){
   return '<a class="secondary" href="'+esc((governedMap?'/my/waveacross/map':'/map')+'?'+query)+'" target="_blank" rel="noopener noreferrer">成员地图链接 ↗</a>';
 }
 function catalogPreview(m){
+  if(m.callId){
+    const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会议记录</a>':
+      '<p>组织正式成员可查看会议聊天和获准的大致区域。</p>'+button('catalog-call',m.id,'打开入会预览',true);
+    return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
+      esc(phase(m))+'</div><div class="preview-when">'+esc(m.closed?eventTimeRange(m):eventClock(m))+
+      '<small>'+esc(locationLabel(m))+'</small></div>'+actions(link));
+  }
   const item=catalogCards.get(m.catalogId);
   const card=governedMap&&m.catalogTopic&&memberFindings().find(f=>f.scope===m.org[0]&&f.topic===m.catalogTopic);
   const summary=card?'<section class="meeting-finding"><h2>议题进展 · v'+esc(card.version)+'</h2><p>'+
@@ -11313,6 +11335,11 @@ function catalogPreview(m){
     previewMeetingTimes(m)+'<small>'+esc(locationLabel(m))+'</small></div>'+summary+actions(...links));
 }
 async function catalogAction(action,id,b){
+  if(action==='catalog-call'&&governedMap){
+    const call=getMeeting(id);
+    if(call?.callId&&!call.closed)parent.joinOrganizationCall(call.callId,call.org[0]);
+    return;
+  }
   if(action==='catalog-topic'){
     if(memberAtlas){
       const meeting=getMeeting(page()?.id);
@@ -11962,7 +11989,7 @@ panel.addEventListener('click',e=>{
     }
     case 'issue-invite':issueMemberAccess('invite',{},b);return;
     case 'member-message':if(memberAtlas)parent.openMemberMessage(id);return;
-    case 'catalog-publish':case 'catalog-withdraw':case 'catalog-topic':catalogAction(a,id,b);return;
+    case 'catalog-publish':case 'catalog-withdraw':case 'catalog-topic':case 'catalog-call':catalogAction(a,id,b);return;
     case 'room-topic':startTopicConversation(id,b.dataset.title||'当前议题',Number(b.dataset.version)||null);return;
     case 'confirm-share':case 'confirm-unshare':updateShared(a,id,b);return;
     case 'share-finding':prepareRoomShare(id);return;
@@ -12044,6 +12071,7 @@ function refreshClock(){
   if(minute===NOW)return;
   const following=state.t===NOW&&state.day===TODAY&&!state.playing;
   NOW=minute;TODAY=dayOf(minute);
+  if(governedMap&&parent.memberMapCalls?.some(call=>!call.ended))invalidateAtlas();
   if(following){state.t=NOW;state.day=TODAY;}
   if(!page())update();
   else if(page().type==='preview'){renderPanel();update();}

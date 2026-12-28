@@ -34,7 +34,7 @@ python apps/odoo/launch.py
 
 当前版本用于本地试点。团队可以把分散在群聊和会议里的研究记录带到同一处讨论，并让自己的 Agent 查阅获准共享的材料。跨社区发现合作者和 Agent 之间的任务委托仍在规划中。
 
-[Telegram 群连接](apps/odoo/README.md#连接-telegram-群) · [架构与目录迁移](docs/architecture.md) · [数据来源](apps/workbench/来源授权.md) · [测试](tests/README.md) · [品牌素材](assets/brand/README.md)
+[站内音视频](apps/odoo/README.md#站内音视频) · [Telegram 群连接](apps/odoo/README.md#连接-telegram-群) · [架构与目录迁移](docs/architecture.md) · [数据来源](apps/workbench/来源授权.md) · [测试](tests/README.md) · [品牌素材](assets/brand/README.md)
 
 ## 参与项目
 

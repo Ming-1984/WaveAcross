@@ -14,6 +14,15 @@ function catalogOwn(key,scope='lab'){
 }
 function catalogOverlayRows(localRows){
   const localIds=new Set(localRows.map(m=>m.id)),rows=[];
+  if(governedMap&&parent!==window)for(const call of parent.memberMapCalls||[]){
+    const start=readInstant(call.at),stop=readInstant(call.ended);
+    if(start==null||!Number.isSafeInteger(call.id))continue;
+    const spots=[...new Set(call.areas.map(([x,y])=>coordinatePlace((x-1800)/10,(y-900)/10)).filter(Boolean))];
+    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,
+      title:call.title,start,end:Math.max(start+1,call.ended?stop:NOW+1),pub:start,
+      org:[call.scope],cities:spots,planned:spots,multi:spots.length>2,level:null,platform:'站内会议',
+      timeSource:'发起时间',blurb:''});
+  }
   for(const item of catalogCards.values()){
     const c=item.card;
     if(!c||(item.key&&localIds.has(item.key)))continue;
@@ -136,6 +145,13 @@ function catalogLink(id){
   return '<a class="secondary" href="'+esc((governedMap?'/my/waveacross/map':'/map')+'?'+query)+'" target="_blank" rel="noopener noreferrer">成员地图链接 ↗</a>';
 }
 function catalogPreview(m){
+  if(m.callId){
+    const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会议记录</a>':
+      '<p>组织正式成员可查看会议聊天和获准的大致区域。</p>'+button('catalog-call',m.id,'打开入会预览',true);
+    return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
+      esc(phase(m))+'</div><div class="preview-when">'+esc(m.closed?eventTimeRange(m):eventClock(m))+
+      '<small>'+esc(locationLabel(m))+'</small></div>'+actions(link));
+  }
   const item=catalogCards.get(m.catalogId);
   const card=governedMap&&m.catalogTopic&&memberFindings().find(f=>f.scope===m.org[0]&&f.topic===m.catalogTopic);
   const summary=card?'<section class="meeting-finding"><h2>议题进展 · v'+esc(card.version)+'</h2><p>'+
@@ -149,6 +165,11 @@ function catalogPreview(m){
     previewMeetingTimes(m)+'<small>'+esc(locationLabel(m))+'</small></div>'+summary+actions(...links));
 }
 async function catalogAction(action,id,b){
+  if(action==='catalog-call'&&governedMap){
+    const call=getMeeting(id);
+    if(call?.callId&&!call.closed)parent.joinOrganizationCall(call.callId,call.org[0]);
+    return;
+  }
   if(action==='catalog-topic'){
     if(memberAtlas){
       const meeting=getMeeting(page()?.id);

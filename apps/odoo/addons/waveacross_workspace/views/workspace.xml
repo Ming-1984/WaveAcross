@@ -15,13 +15,14 @@
       <div class="container wa-desk">
         <h1>共享会议</h1>
         <nav t-if="len(organizations) &gt; 1" class="wa-desk-orgs" aria-label="会议所属组织">
-          <a t-foreach="organizations" t-as="group" t-attf-href="/my/waveacross/meetings?org={{group.external_key}}" t-att-aria-current="'true' if group == organization else None" t-out="group.name"/>
+          <a t-foreach="organizations" t-as="group" t-attf-href="/my/waveacross/meetings?org={{group.external_key}}{{'&amp;new=1' if request.params.get('new') == '1' else ''}}" t-att-aria-current="'true' if group == organization else None" t-out="group.name"/>
         </nav>
         <p t-elif="organization" class="text-muted" t-out="organization.name"/>
+        <t t-call="waveacross_workspace.call_list"/>
         <p t-if="not organization">加入组织后可以查看共享会议。<a href="/my/waveacross">查看组织邀请</a></p>
         <p t-elif="unavailable" role="status">暂时无法读取会议。<a href="">重新读取</a></p>
-        <p t-elif="not bound">这个组织还没有连接会议资料。</p>
-        <p t-elif="not rows">当前页没有可查看的共享会议。</p>
+        <p t-elif="not bound and not calls">这个组织还没有连接会议资料。</p>
+        <p t-elif="not rows and not calls">当前页没有可查看的共享会议。</p>
         <a t-foreach="rows" t-as="meeting" class="wa-desk-row" t-att-href="meeting['href']">
           <strong t-out="meeting['title']"/><span t-out="meeting['when']"/>
         </a>
@@ -217,7 +218,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=8"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=9"></script>
       </section>
     </t>
   </template>

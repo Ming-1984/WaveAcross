@@ -1,7 +1,7 @@
 <odoo>
   <template id="site_navigation" inherit_id="portal.frontend_layout">
     <xpath expr="//head" position="inside">
-      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=7"/>
+      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=8"/>
     </xpath>
     <xpath expr="//header/nav" position="before">
       <t t-set="wa_path" t-value="request.httprequest.path"/>
@@ -12,6 +12,8 @@
         <nav class="wa-site-nav" aria-label="WaveAcross 主导航">
           <span t-if="wa_path == '/my/waveacross/map'" class="wa-brand"><img src="/web/binary/company_logo" alt="WaveAcross · 会议地图"/></span>
           <a t-else="" class="wa-brand" t-att-href="'/my/waveacross/map' + wa_query"><img src="/web/binary/company_logo" alt="WaveAcross · 返回会议地图"/></a>
+          <a t-if="wa_path == '/my/waveacross/map' and shown" class="wa-create-call"
+             t-attf-href="/my/waveacross/meetings?new=1{{'&amp;org=' + wa_key if wa_key else ''}}">发起会议</a>
           <ul class="wa-account nav navbar-nav">
             <t t-call="portal.user_dropdown" _user_name="True" _item_class.f="nav-item dropdown" _link_class.f="nav-link" _dropdown_menu_class.f="dropdown-menu-end"/>
           </ul>

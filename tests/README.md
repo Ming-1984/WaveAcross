@@ -50,6 +50,8 @@ python apps/odoo/verify_portal.py --container "$project-odoo-1" --port 18979 \
 python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979 --stop
 ```
 
+The [call check](../apps/odoo/verify_calls.py) starts two Chrome processes with virtual cameras, microphones and locations. It joins through the member map, checks both inbound audio samples and decoded video frames using [WebRTC stats](https://developer.mozilla.org/en-US/docs/Web/API/RTCInboundRtpStreamStats), verifies chat in the meeting record and checks that both native channel URLs stop working after closure. This is a loopback test. Run a separate deployment check with real phones, networks and devices before rollout.
+
 The [Telegram tests](../apps/odoo/addons/waveacross_workspace/tests/test_sources.py) replace the remote Bot API with fixtures and exercise the Odoo form, cron cursor, edits, channel loss and suspension. Leave the QA bot unconfigured. The portal check verifies that organization ownership alone grants no message access. The [map test](browser/governed-map.cjs) checks incremental reads, search, chat and removal against local HTTP responses.
 
 The verifier writes test accounts, invitations and research material. It checks the project prefix, published port and source mount. It exercises real Odoo sessions and MCP reads with two organizations. Tencent Meeting and Feishu replies are fixtures. Stopping the stack retains the test volumes and state directory. Keep them together if you want to restart it.
