@@ -79,9 +79,8 @@ async function syncCatalog(full=false){
     }
     const recovered=!catalogAvailable;catalogAvailable=true;catalogReadFailed=false;
     if(changed||recovered){
-      invalidateAtlas();refreshClock();update();
-      if(!byId('conversation-panel').hidden)paintChat();
-      if(!byId('discovery').hidden)showDiscovery();
+      invalidateAtlas();refreshClock();
+      refreshMapPanels();
       if(page()?.type==='preview'||page()?.type==='meeting'&&!document.querySelector('.catalog-share:focus-within'))renderPanel();
       if(memberAtlas&&parent!==window)parent.memberMapReady?.(window);
     }
@@ -212,14 +211,17 @@ function startMeetingCatalog(){
   window.addEventListener('hashchange',whenVisible);
   document.addEventListener('visibilitychange',whenVisible);
 }
+function refreshMapPanels(){
+  update();
+  if(!byId('conversation-panel').hidden)paintChat();
+  if(!byId('discovery').hidden)showDiscovery();
+}
 function memberContextChanged(){
   if(!memberMapStarted||!memberAtlas||parent===window)return;
   roomRows=parent.memberMapMessages||[];
   invalidateAtlas();
   if(!memberMapHostVisible())return;
-  update();
-  if(!byId('conversation-panel').hidden)paintChat();
-  if(!byId('discovery').hidden)showDiscovery();
+  refreshMapPanels();
   if(page()?.type==='activity')renderPanel();
 }
 async function issueMemberAccess(type,data,button){

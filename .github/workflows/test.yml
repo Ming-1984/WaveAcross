@@ -51,3 +51,6 @@ jobs:
           python tests/integration/pi-official-receipt.py
           python -m pip install -r apps/mcp/requirements.txt
           python tests/integration/snapshot-mcp.py
+      - name: Verify connector scopes, CLI fixtures and personal model isolation
+        if: runner.os == 'Linux'
+        run: npm run test:connections --prefix tests/browser

@@ -1,0 +1,8 @@
+{
+  "name": "waveacross-official-cli",
+  "private": true,
+  "dependencies": {
+    "@larksuite/cli": "1.0.102",
+    "@tencentcloud/tmeet": "1.1.5"
+  }
+}

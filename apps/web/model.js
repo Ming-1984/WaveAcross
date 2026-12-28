@@ -81,7 +81,7 @@ function meetingStore(cut=Infinity){
     meetingCache={ordinary,groups,revised,boundaries:[...boundaries].sort((a,b)=>a-b),scope,
       primary:local.meetings,n:local.meetings.length,archive:archiveRows,revision:atlasRevision};
   }
-  const epoch=passedBoundaries(meetingCache.boundaries,cut);
+  const epoch=d3.bisectRight(meetingCache.boundaries,cut);
   const cacheSlot=epoch===meetingCache.boundaries.length?'current':'replay';
   if(meetingCache[cacheSlot]?.epoch!==epoch){
     const rows=meetingCache.ordinary.slice(),aliases=new Map();

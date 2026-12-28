@@ -66,7 +66,7 @@ async function run(){
       p.setDefaultTimeout(10000);p.on('pageerror',e=>errors.push(e.message));return p;
     };
     const owner=await makePage(1440,900);
-    await owner.route('**/api/feed',r=>r.fulfill({json:{status:{feishu:'原厂读取成功',tencent:'原厂读取成功'},events}}));
+    await owner.route('**/api/feed',r=>r.fulfill({json:{status:{feishu:'已同步',tencent:'已同步'},coverage:{feishu:{state:'ready'},tencent:{state:'ready'}},events}}));
     await owner.goto(unlock);await owner.waitForURL('**/#map');
     await owner.locator('#map-query').fill(recordTitle);await owner.locator('#found-items [data-kind=meeting]').click();
     await owner.locator('[data-act=meeting]').filter({hasText:'查看会议详情'}).click();

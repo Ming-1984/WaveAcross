@@ -27,12 +27,13 @@ The first suite covers a fresh workspace, map navigation, mock portal responses,
 ```sh
 npm ci --prefix apps/workbench/pi-harness --ignore-scripts
 python tests/integration/pi-official-receipt.py
+npm run test:connections --prefix tests/browser
 npm run test:sources --prefix tests/browser
 python -m pip install -r apps/mcp/requirements.txt
 python tests/integration/snapshot-mcp.py
 ```
 
-The Pi SDK communicates with a loopback model fixture. Source tests use simulated provider responses. Files under `browser/legacy/` exercise old client contracts in disposable rooms. They are excluded from the application bundle. The snapshot test uses 1,000 generated meetings.
+The Pi SDK communicates with a loopback model fixture. `test:connections` checks the browser request contract, connection lifecycle, personal CLI flows and model isolation. `test:sources` covers consent, journal recovery and automatic drafts. Both suites simulate provider responses. They do not exercise a live tenant. Files under `browser/legacy/` exercise old client contracts in disposable rooms and stay out of the application bundle. The snapshot test uses 1,000 generated meetings.
 
 ## Odoo 20
 

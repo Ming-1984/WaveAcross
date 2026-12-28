@@ -16,7 +16,7 @@ async function run(){
         const uri=new URL(route.request().url());
         if(uri.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
         if(uri.pathname==='/api/feed')return route.fulfill({json:{
-          events:[],status:{tencent:'原厂读取成功 · 1 份文件待生成',feishu:denied?'读取失败 · HTTP 403':'原厂读取成功'},
+          events:[],status:{tencent:'原厂读取成功 · 1 份文件待生成',feishu:denied?'原厂读取成功':'已完成同步'},
           coverage:{tencent:{state:'ready',unavailable:{file:'pending'}},feishu:{state:denied?'denied':'ready'}},
           journal:{feishu:{since:1700000000,through:1700000200,versions:3,gaps:1}},
           sourceConnections:deployment?{feishu:{enabled:false,missing:['飞书应用 Secret（OM_FEISHU_APP_SECRET）']}}:{},
@@ -29,10 +29,19 @@ async function run(){
       await service('feishu').getByRole('status').filter({hasText:'已连接'}).waitFor();
       await service('tencent').getByRole('status').filter({hasText:'部分材料待核'}).waitFor();
       await service('wecom').getByRole('status').filter({hasText:'同步延迟'}).waitFor();
+      // A translated label or stale success text must never override the provider state.
+      assert.equal(await page.evaluate(()=>providerReady('feishu')),true);
       const disclosure=service('feishu').locator(':scope > details > summary');
       await disclosure.focus();await disclosure.press('Enter');
       await service('feishu').getByText(/仅读取所选群/).waitFor();
-      denied=true;await page.evaluate(()=>pollLive());
+      denied=true;
+      const sameRead=await page.evaluate(async()=>{
+        const first=pollLive(),second=pollLive();
+        await first;
+        return first===second;
+      });
+      assert.equal(sameRead,true);
+      assert.equal(await page.evaluate(()=>providerReady('feishu')),false);
       assert.match(await service('feishu').getByRole('status').innerText(),/授权受限/);
       assert.equal(await service('feishu').locator(':scope > details').evaluate(node=>node.open),true);
       assert.equal(await disclosure.evaluate(node=>node===document.activeElement),true);

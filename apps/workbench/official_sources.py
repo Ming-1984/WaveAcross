@@ -11,9 +11,15 @@ import threading
 import time
 from urllib.parse import urlsplit
 from room import Room
+from source_readers import feishu_text
 
 
-TOOLS={"tencent":("tmeet","1.1.5"),"feishu":("lark-cli","1.0.102")}
+CLI_PROJECT = Path(__file__).with_name("official-cli")
+_PACKAGES = json.loads((CLI_PROJECT / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+TOOLS = {
+    "tencent": ("tmeet", _PACKAGES["node_modules/@tencentcloud/tmeet"]["version"]),
+    "feishu": ("lark-cli", _PACKAGES["node_modules/@larksuite/cli"]["version"]),
+}
 SCOPES="im:chat:read im:message:readonly im:message.group_msg:get_as_user"
 def install_dir():
     return Path(os.environ.get("LOCALAPPDATA") or Path.home()/".local/share")/"WaveAcross"/"official-tools"
@@ -187,14 +193,11 @@ class VendorCLI:
             rows=[]
             for r in self.items(data,"items"):
                 if parent:
-                    if r.get("deleted") or r.get("chat_id",parent)!=parent or r.get("msg_type")!="text":continue
-                    body=self.message_text(r)
+                    body = self.message_text(r, parent, preview=True)
                     if body:rows.append({"id":r.get("message_id"),"title":body[:80],"at":moment(r.get("create_time"))})
                 elif r.get("chat_mode","group")=="group":
                     rows.append({"id":r.get("chat_id"),"title":r.get("name") or "飞书群"})
-        next_page=data.get("next_page_token") or (data.get("page_token") if data.get("has_more") else "") or ""
-        if (next_page and (not isinstance(next_page,str) or next_page==cursor)) or (data.get("has_more") and not next_page):
-            raise ValueError("原厂分页无法继续，请刷新列表。")
+        next_page = self.next_cursor(data, cursor)
         return {"items":[r for r in rows if r["id"]],"next":next_page}
 
     @staticmethod
@@ -204,11 +207,23 @@ class VendorCLI:
         return data[field]
 
     @staticmethod
-    def message_text(row):
+    def message_text(row, chat, *, preview=False):
+        # A chat-scoped preview may omit chat_id. Import and subscription require it.
+        if row.get("chat_id", chat if preview else None) != chat or row.get("deleted") or row.get("msg_type") != "text":
+            return ""
         try:
-            value=json.loads(row["body"]["content"]).get("text")
-            return value.strip() if isinstance(value,str) else ""
-        except (ValueError,KeyError,TypeError,AttributeError):return ""
+            text, _ = feishu_text("text", json.loads(row["body"]["content"]))
+            return text.strip() if isinstance(text, str) else ""
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return ""
+
+    @staticmethod
+    def next_cursor(data, current):
+        token = data.get("next_page_token") or (data.get("page_token") if data.get("has_more") else "") or ""
+        if (token and (not isinstance(token, str) or token == current or len(token) > 2048)
+                or data.get("has_more") and not token):
+            raise ValueError("原厂分页无法继续，请刷新列表。")
+        return token
 
     def require_member(self,db,org,actor):
         if self.room.governed(db,org) or (actor=="local-owner" and org!=self.room.org) or (
@@ -232,16 +247,14 @@ class VendorCLI:
             if watch["cursor"]:params["page_token"]=watch["cursor"]
             result=self.feishu(path,"/open-apis/im/v1/messages",params)
             rows=self.items(result,"items")
-            cursor=result.get("page_token","") if result.get("has_more") else ""
-            if result.get("has_more") and (not cursor or cursor==watch["cursor"]):raise ValueError("分页未推进。")
+            cursor = self.next_cursor(result, watch["cursor"])
             with self.room.db() as db:
                 db.execute("BEGIN IMMEDIATE")
                 self.require_member(db,org,actor)
                 if not db.execute("SELECT 1 FROM official_watch WHERE org=? AND actor=? AND chat=?", (org,actor,chat)).fetchone():
                     return
                 for row in rows:
-                    if row.get("chat_id")!=chat or row.get("deleted") or row.get("msg_type")!="text":continue
-                    body=self.message_text(row)
+                    body = self.message_text(row, chat)
                     if body:
                         if len(body)>150000:raise ValueError("正文超出本次导入容量。")
                         self.receive(db,key,identifier(row.get("message_id")),watch["label"]+" · "+body[:60],body,moment(row.get("create_time")))
@@ -280,9 +293,8 @@ class VendorCLI:
         else:
             identifier(parent)
             data=self.feishu(path,"/open-apis/im/v1/messages/"+source,{})
-            row=next((r for r in data.get("items",[]) if r.get("message_id")==source and r.get("chat_id")==parent
-                      and r.get("msg_type")=="text" and not r.get("deleted")),None)
-            body=self.message_text(row) if row else ""
+            row = next((r for r in self.items(data, "items") if r.get("message_id") == source), None)
+            body = self.message_text(row, parent) if row else ""
         if not isinstance(body,str) or not body.strip():raise ValueError("尚无可读正文，或来源已撤回。")
         if len(body)>150000:raise ValueError("正文超出本次导入容量。")
         return body.strip()

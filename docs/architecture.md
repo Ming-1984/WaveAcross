@@ -18,12 +18,30 @@ WaveAcross runs on a single host. The [Compose project](../apps/odoo/compose.yam
 
 An operator can manage intake on the host. Registering a portal account grants neither operator access nor organization membership. Keep both HTTP ports bound to loopback. See [deployment](../apps/odoo/README.md) before configuring identity providers or email.
 
+## Where to change a connector
+
+| Task | Implementation | Ownership |
+| --- | --- | --- |
+| Read a member's recordings or group messages | [Personal adapters](../apps/workbench/official_sources.py) call [tmeet](https://github.com/TencentCloud/tencentmeeting-cli) and [lark-cli](https://github.com/larksuite/cli). | The vendor tools handle sign-in. WaveAcross selects a profile per organization, member and provider, limits the commands and checks the selected group before import. |
+| Collect organization records in the background | [Connections](../apps/workbench/source_connections.py) manage consent. [Readers](../apps/workbench/source_readers.py) translate provider responses. [Feed](../apps/workbench/source_feed.py) coordinates local state. | A personal login cannot stand in for [tenant authorization](https://open.feishu.cn/document/server-docs/api-call-guide/calling-process/get-access-token). Keep cursors, revisions and withdrawals in the journal. |
+| Change a source request in the browser | [Source API](../apps/web/source-api.js) handles same-origin fetch, scope, deadlines and JSON errors. [Source sync](../apps/web/source-sync.js) shares one pending poll across callers. | A scope conflict reloads the page. Never automatically replay a consent, submission or review after a timeout. |
+| Connect a model | [Model connection](../apps/workbench/model_connection.py) shares provider request handling with the catalog. [Pi](../apps/workbench/pi-harness/) runs the optional draft workflow. | Keep provider credentials on the host. Check citations against the visible records and send drafts through review. |
+
+The offline map opens from a local file. [The build](../apps/web/build.py) orders classic scripts and embeds them in one HTML document. [Index queries](../apps/web/atlas-index.js) use the bundled [D3 array operations](https://d3js.org/d3-array/bisect). Search, chat rendering and workspace forms have separate entry points. Edit those sources and rebuild the document.
+
+### Library choices
+
+- The browser needs cancellation, deadlines and explicit handling of writes. [AbortSignal](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/any_static) and Fetch cover these operations. Adding [Ky](https://github.com/sindresorhus/ky) would require configuring its retry policy and shipping another dependency in every offline copy.
+- The model catalog and completions use bounded synchronous reads through [http.client](https://docs.python.org/3/library/http.client.html). Revisit [HTTPX](https://www.python-httpx.org/) if connection pooling or async streaming becomes a requirement.
+- The workbench reads a small subset of the provider APIs. Consider the [Feishu Python SDK](https://github.com/larksuite/oapi-sdk-python) if that surface grows. Check pagination, tenant scopes, original message IDs and withdrawal handling against the [source tests](../tests/README.md) before replacing a reader.
+
 ## Dependency boundaries
 
 | Change | Source of versions | Verification |
 | --- | --- | --- |
 | Portal or database | [Compose image digests](../apps/odoo/compose.yaml) and addon manifests | Fresh install, native addon tests and two-organization acceptance. Test upgrades on a restored copy before using an existing volume. |
 | Workbench | [Python requirements](../apps/workbench/requirements.txt) and optional [Pi lock](../apps/workbench/pi-harness/package-lock.json) | Python tests and a loopback Pi response |
+| Personal connectors | [CLI lock](../apps/workbench/official-cli/package-lock.json) | Run the [Windows installer](../apps/workbench/install_official_tools.py) to check both executable versions. Browser tests use fixtures and require no vendor account. |
 | Offline UI | [npm lock](../apps/web/components/package-lock.json), [component notices](../apps/web/vendor/component-notices.txt) and [brand masters](../assets/brand/source/) | Rebuild components, verify the HTML bundle and run Chrome |
 | Personal agents | [MCP SDK](../apps/mcp/requirements.txt) | Paginate a local snapshot and verify live access after revocation |
 

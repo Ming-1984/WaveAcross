@@ -1,4 +1,3 @@
-const receiptAgentNames={tencent:'腾讯会议',feishu:'飞书研究群'};
 const receiptAgentStates={queued:'排队中',running:'正在整理',ready:'待核草稿',failed:'需要重试'};
 
 function receiptAgentControls(){
@@ -13,7 +12,7 @@ function receiptAgentView(){
 
 function mountReceiptAgent(root,selected,accountOnly=false){
   const config=root.querySelector('[data-r-config]'),list=root.querySelector('[data-r-items]'),status=root.querySelector('[data-r-status]');
-  const sources=Object.hasOwn(receiptAgentNames,selected)?[selected]:Object.keys(receiptAgentNames);
+  const sources=Object.hasOwn(sourceNames,selected)?[selected]:Object.keys(sourceNames);
   const account=root.querySelector('[data-r-account]');
   let model='',snapshot=null,pages=[0],busy=false,confirm='',timer,initial=true,webState='';
   let edit=false,disconnect=false,probing=true;
@@ -61,7 +60,7 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     }
     if(accountOnly)return;
     const cards=snapshot?sources.map(provider=>{
-      const s=snapshot.sources[provider],name=receiptAgentNames[provider];
+      const s=snapshot.sources[provider],name=sourceNames[provider];
       let detail='',action='';
       if(s.enabled){
         const expired=s.model.startsWith('byok:')&&snapshot.inlineBinding!==s.model;
@@ -87,13 +86,13 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     const items=snapshot?.items||[];
     const drafts=items.map(item=>{
       const original=readableReceipts().find(e=>e.provider===item.provider&&e.journalSeq===item.seq&&e.version===item.version);
-      return '<section class="reader-fold"><h3>'+esc(item.title)+'</h3><p class="hint">'+esc([receiptAgentNames[item.provider],receiptAgentStates[item.state],item.locator].filter(Boolean).join(' · '))+'</p>'+
+      return '<section class="reader-fold"><h3>'+esc(item.title)+'</h3><p class="hint">'+esc([sourceNames[item.provider],receiptAgentStates[item.state],item.locator].filter(Boolean).join(' · '))+'</p>'+
         (item.state==='ready'?'<p>'+esc(item.summary)+'</p><blockquote>'+esc(item.quote)+'</blockquote>'+(item.next?'<p><strong>待验证</strong> '+esc(item.next)+'</p>':''):'')+
         (item.state==='failed'?'<p>'+esc(item.error||'处理未完成')+'</p>'+btn('retry','重试此版本',item.provider,item.seq):'')+
         (original?actions(linkTo('receipt',original.key,'查看原文','section-link'),
           item.state==='ready'&&canReview(original.topic)?btn('review','带入议题复核',item.provider,item.seq):''):'')+'</section>';
     }).join('');
-    const results=snapshot?sectionHead('最近整理 · '+(sources.length===1?receiptAgentNames[selected]:'全部来源'))+(drafts||quietEmpty('还没有整理记录。启用后，下一份新到资料将在这里显示。'))+
+    const results=snapshot?sectionHead('最近整理 · '+(sources.length===1?sourceNames[selected]:'全部来源'))+(drafts||quietEmpty('还没有整理记录。启用后，下一份新到资料将在这里显示。'))+
       actions(pages.length>1?btn('previous','较新记录'):'',snapshot.next?btn('next','较早记录'):''):'';
     if(list._shown!==results){list.innerHTML=results;list._shown=results;}
   }
@@ -108,13 +107,13 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     const autoProbe=action==='probe'&&probing;
     if(action&&!autoProbe)status.textContent='正在'+(action==='probe'?'检测 Pi 账户…':'更新…');
     try{
-      const opts=payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store',signal:controller?.signal};
       const params=new URLSearchParams();
       if(!payload&&sources.length===1)params.set('provider',selected);
       if(!payload&&pages.at(-1))params.set('before',pages.at(-1));
-      const res=await fetchSource('/api/receipt-agent'+(params.size?'?'+params:''),opts);
-      let data=await res.json();if(!here()||controller?.signal.aborted)return;
-      if(!res.ok)throw Error(data.error||'无法读取当前组织的整理状态。');
+      let data=await sourceJSON('/api/receipt-agent',{
+        body:payload||undefined,query:params,signal:controller?.signal,error:'无法读取当前组织的整理状态。'
+      });
+      if(!here()||controller?.signal.aborted)return;
       if(action==='probe'){model=data.model;probing=false;if(!autoProbe)status.textContent='';}
       else if(action==='connect-key'){
         model=data.model;snapshot.inlineBinding=model;edit=false;probing=false;
@@ -128,9 +127,7 @@ function mountReceiptAgent(root,selected,accountOnly=false){
         if(action&&sources.length===1){
           snapshot=null;pages=[0];
           try{
-            const result=await fetchSource('/api/receipt-agent?provider='+selected,{cache:'no-store'});
-            if(!result.ok)throw Error();
-            data=await result.json();
+            data=await sourceJSON('/api/receipt-agent',{query:{provider:selected}});
           }catch{throw Error('更改已保存，暂时无法读取本来源的整理记录。正在重试。');}
           if(!here())return;
         }
@@ -176,10 +173,9 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     runtimeBusy=true;
     if(action==='install'){runtime={state:'installing',message:'正在安装整理组件…'};paint();}
     try{
-      const res=await fetchSource('/api/pi-runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
-      const data=await res.json();
+      const data=await sourceJSON('/api/pi-runtime',{body:{action}});
       if(!here())return;
-      if(!res.ok||!['ready','missing','installing','failed','unavailable'].includes(data.state))throw Error();
+      if(!['ready','missing','installing','failed','unavailable'].includes(data.state))throw Error();
       runtime={state:data.state,message:data.message||'正在检查整理组件。'};
     }catch{runtime={state:'unavailable',message:'无法检查整理组件，请重试。'};}
     finally{
@@ -204,10 +200,9 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     if(!event.target.matches?.('[data-local-pi]')||!event.target.open||webState)return;
     webState='checking';
     try{
-      const response=await fetchSource('/api/receipt-agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login-status'})});
-      const data=await response.json();if(!here())return;
-      webState=response.ok?data.state:'stopped';paint();
-    }catch{webState='stopped';paint();}
+      const data=await sourceJSON('/api/receipt-agent',{body:{action:'login-status'}});
+      if(here()){webState=data.state;paint();}
+    }catch{if(here()){webState='stopped';paint();}}
   },true);
   root.addEventListener('click',e=>{
     const piSettings=e.target.closest('[data-local-pi] > summary')?.parentElement;

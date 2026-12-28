@@ -26,6 +26,7 @@ async function run() {
 from pathlib import Path
 sys.path.insert(0,'apps/workbench')
 import server
+import source_readers
 server.__file__=os.environ['TEST_SERVER_FILE']
 class FixtureBridge(server.PiProfileBridge):
     def open_login(self,*,launch=False):
@@ -45,9 +46,9 @@ def provider(*args,**kwargs):
     if not marker.exists():
         return [],'已同步'
     data=json.loads(marker.read_text(encoding='utf8'))
-    return [server.receipt('feishu',data['id'],data['stamp'],'5°C 下三次冷启动，第二次未进入系统。室温下的三次对照均成功。',
+    return [source_readers.receipt('feishu',data['id'],data['stamp'],'5°C 下三次冷启动，第二次未进入系统。室温下的三次对照均成功。',
              name='低温启动复测记录',locator='飞书研究群 · '+data['id'])],'已同步'
-server.feishu=provider
+source_readers.feishu=provider
 def loop(self,name):
     while True:
         self.refresh(name)
