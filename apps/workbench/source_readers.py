@@ -8,8 +8,6 @@ import secrets
 import time
 from urllib.parse import quote, urlencode
 
-from source_journal import tencent_scope
-
 
 class SourceError(Exception):
     def __init__(self, message, http_status=None, provider_code=None):
@@ -69,6 +67,8 @@ def receipt(provider, key, millis, text, **fields):
 
 
 def tencent(conf, *, now=None, unavailable=None, recording_metadata=None):
+    from source_journal import tencent_scope
+
     if not tencent_scope(conf):
         raise SourceError("未选择腾讯会议读取范围")
     identity = conf["OM_TENCENT_OPEN_ID"]
@@ -228,34 +228,61 @@ def feishu_auth(request, app_id, secret):
     return auth
 
 
+def feishu_page(token, resource, params, cursor=None):
+    """Read a single IM page. Do not advance the caller's watermark on malformed responses."""
+    if cursor:
+        params = {**params, "page_token": cursor}
+    data = api("open.feishu.cn", "/open-apis/im/v1/" + resource, params=params,
+               headers={"Authorization": "Bearer " + token})["data"]
+    items = data.get("items", [])
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        raise SourceError("飞书返回了无效的列表")
+    if not data.get("has_more"):
+        return items, None
+    following = data.get("page_token")
+    if not isinstance(following, str) or not following or following == cursor:
+        raise SourceError("飞书未返回有效分页游标")
+    return items, following
+
+
+def feishu_message(token, chat, mid):
+    data = api("open.feishu.cn", "/open-apis/im/v1/messages/" + quote(mid, safe=""),
+               headers={"Authorization": "Bearer " + token})["data"]
+    return next((item for item in data["items"]
+                 if item.get("message_id") == mid and item.get("chat_id") == chat), None)
+
+
+def feishu_messages(token, chat, start, end, cursor=None):
+    params = dict(container_id_type="chat", container_id=chat, start_time=start, end_time=end,
+                  sort_type="ByCreateTimeAsc", page_size=50)
+    return feishu_page(token, "messages", params, cursor)
+
+
 def feishu(conf, token_cache, *, now=None, unavailable=None):
     now = int(time.time()) if now is None else now
     if token_cache.get("expires", 0) <= now:
         auth = feishu_auth(api, conf["OM_FEISHU_APP_ID"], conf["OM_FEISHU_APP_SECRET"])
         token_cache.update(token=auth["tenant_access_token"], expires=now+max(1, int(auth["expire"])-120))
-    params = dict(container_id_type="chat", container_id=conf["OM_FEISHU_CHAT_ID"], start_time=now-86400,
-                  end_time=now, sort_type="ByCreateTimeAsc", page_size=50)
+    chat = conf["OM_FEISHU_CHAT_ID"]
+    cursor = None
     events, skipped, embedded = [], Counter(), Counter()
     if unavailable is None:
         unavailable = {}
     visited_tokens = set()
     while True:
-        data = api("open.feishu.cn", "/open-apis/im/v1/messages", params=params,
-                   headers={"Authorization": "Bearer "+token_cache["token"]})["data"]
-        for m in data.get("items", []):
-            if m.get("chat_id", params["container_id"]) != params["container_id"]:
+        items, cursor = feishu_messages(token_cache["token"], chat, now-86400, now, cursor)
+        for m in items:
+            if m.get("chat_id", chat) != chat:
                 continue
             row = feishu_event(m, skipped, embedded, unavailable)
             if row:
                 events.append(row)
-        if not data.get("has_more"):
+        if not cursor:
             detail = f"{len(events)} 条正文或撤回，近 24 小时 · 普通群话题仅读取根消息"
             for label, counts in (("未读取正文", skipped), ("仅提取文字的富文本内含", embedded)):
                 if counts:
                     detail += " · " + label + "：" + "、".join(f"{kind} {count} 条" for kind, count in sorted(counts.items()))
             return events, detail
-        token = data.get("page_token")
-        if not isinstance(token, str) or not token or token in visited_tokens:
+        if cursor in visited_tokens:
             raise SourceError("飞书未返回有效分页游标")
-        visited_tokens.add(token)
-        params["page_token"] = token
+        visited_tokens.add(cursor)

@@ -1,5 +1,7 @@
 """Start the local Odoo portal with a persistent Compose project and state directory."""
 import argparse
+import json
+from uuid import UUID
 from getpass import getpass
 import os
 from pathlib import Path
@@ -16,10 +18,10 @@ def prepare(directory):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix" and directory.stat().st_mode & 0o077:
         raise ValueError("Use an owner-only state directory (mode 0700)")
-    # The optional Telegram secret has its own read-only mount in the portal.
-    bot = directory / "telegram.bot"
-    if not bot.exists():
-        bot.touch(mode=0o444 if os.name == "posix" else 0o600)
+    for name in ("telegram.bot", "feishu.apps"):
+        path = directory / name
+        if not path.exists():
+            path.touch(mode=0o444 if os.name == "posix" else 0o600)
     for key in ("pg_admin", "database", "master", "administrator", "publications"):
         path = directory / (key + ".secret")
         if path.exists():
@@ -35,6 +37,35 @@ def prepare(directory):
             path.chmod(0o444)
 
 
+def replace_secret(path, value):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as tmp:
+        tmp.write(value)
+    if os.name == "posix":
+        Path(tmp.name).chmod(0o444)
+    os.replace(tmp.name, path)
+
+
+def configure_feishu(path, org, remove):
+    apps = json.loads(path.read_text(encoding="utf8") or "{}")
+    if remove:
+        if org not in apps:
+            raise ValueError("This organization has no Feishu app.")
+        del apps[org]
+    else:
+        app = input("Feishu custom App ID: ").strip()
+        if not re.fullmatch(r"cli_[A-Za-z0-9_-]{4,100}", app):
+            raise ValueError("Invalid Feishu App ID.")
+        if any(key != org and row["id"] == app for key, row in apps.items()):
+            raise ValueError("Use a dedicated app for each organization.")
+        secret = getpass("Feishu App Secret: ").strip()
+        if not secret:
+            raise ValueError("Empty App Secret.")
+        previous = apps.get(org)
+        binding = previous["binding"] if previous and previous["id"] == app else secrets.token_hex(16)
+        apps[org] = {"id": app, "secret": secret, "binding": binding}
+    replace_secret(path, json.dumps(apps))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, default=Path.home() / ".waveacross" / "governance")
@@ -42,7 +73,10 @@ def main():
     parser.add_argument("--port", type=int, default=18875)
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
-    parser.add_argument("--telegram-bot", action="store_true", help="Provision a dedicated Telegram bot via a hidden prompt")
+    connector = parser.add_mutually_exclusive_group()
+    connector.add_argument("--feishu-org", type=UUID, help="Assign a dedicated Feishu custom app to an organization UUID")
+    connector.add_argument("--remove-feishu-org", type=UUID, help="Remove a Feishu app binding and stop sharing")
+    connector.add_argument("--telegram-bot", action="store_true", help="Provision a dedicated Telegram bot via a hidden prompt")
     parser.add_argument("--summary-model", help="Enable the private Ollama service and provision this local model for member briefs")
     parser.add_argument("--call-recaps", action=argparse.BooleanOptionalAction, default=None,
                         help="Allow the private summary model to select excerpts from new Discuss meetings")
@@ -57,17 +91,18 @@ def main():
         parser.error("Invalid compose project or port")
     state = args.state_dir.resolve()
     prepare(state)
+    if args.feishu_org or args.remove_feishu_org:
+        if args.stop or (args.feishu_org and not sys.stdin.isatty()):
+            parser.error("Configure the app in an interactive terminal when starting the portal.")
+        configure_feishu(state / "feishu.apps", str(args.feishu_org or args.remove_feishu_org),
+                         bool(args.remove_feishu_org))
     if args.telegram_bot:
         if args.stop or not sys.stdin.isatty():
             parser.error("Configure the bot in an interactive terminal when starting the portal.")
         token = getpass("Dedicated Telegram bot token: ").strip()
         if not re.fullmatch(r"[1-9][0-9]{4,19}:[A-Za-z0-9_-]{20,128}", token):
             parser.error("Invalid Telegram bot token format.")
-        with tempfile.NamedTemporaryFile(mode="w", dir=state, delete=False) as tmp:
-            tmp.write(token)
-        if os.name == "posix":
-            Path(tmp.name).chmod(0o444)
-        os.replace(tmp.name, state / "telegram.bot")
+        replace_secret(state / "telegram.bot", token)
     saved_source = state / "publication-source.txt"
     remembered = Path(saved_source.read_text(encoding="utf-8").strip()) if saved_source.is_file() else None
     configured = args.source_dir or remembered
@@ -90,7 +125,7 @@ def main():
     model_setting = state / "summary-enabled"
     profile = ["--profile", "summary"] if args.stop or args.summary_model or model_setting.exists() else []
     action = ["stop"] if args.stop else ["up", "-d", "--wait", "--wait-timeout", "360"]
-    if args.telegram_bot:
+    if args.telegram_bot or args.feishu_org or args.remove_feishu_org:
         # Replacing a bind-mounted file requires a new mount. Leave PostgreSQL running.
         action.extend(["--force-recreate", "--no-deps", "odoo"])
         subprocess.run(command + profile + ["up", "-d", "--wait", "db", "publications"] +

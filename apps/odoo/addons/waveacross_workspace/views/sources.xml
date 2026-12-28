@@ -15,11 +15,12 @@
         </nav>
         <p t-else="">加入组织后，可以在这里查看共享的群消息。</p>
         <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
-        <section t-if="owner" class="my-4" aria-label="Telegram 连接">
-          <h2 class="h5">Telegram</h2>
+        <section t-if="owner and active and not picker" class="my-4" aria-label="已连接的群">
+          <h2 class="h5">已连接的群</h2>
           <div t-foreach="active" t-as="source" class="wa-source-row">
             <div>
-              <strong t-out="source.name"/>
+              <strong class="text-break" t-out="source._group_name()"/>
+              <small class="text-muted" t-out="source._platform()"/>
               <p t-if="source.problem" class="text-danger mb-0" t-out="source.problem"/>
               <small t-elif="source.checked_at">上次权限检查 · <t t-out="local_time(source.checked_at)"/></small>
               <small t-else="">等待权限检查</small>
@@ -44,6 +45,42 @@
               </form>
             </details>
           </div>
+        </section>
+        <section t-if="owner" class="my-4 col-lg-8" aria-label="飞书连接" id="feishu">
+          <h2 class="h5">飞书</h2>
+          <p t-if="not feishu_enabled" class="text-muted">此组织尚未绑定飞书应用。</p>
+          <t t-elif="picker">
+            <form t-if="picker['groups']" method="post" action="/my/waveacross/sources/change">
+              <t t-call="waveacross_workspace.source_action"/>
+              <input type="hidden" name="cursor" t-att-value="picker['cursor']"/>
+              <label for="feishu-group" class="form-label">选择机器人已加入的群</label>
+              <select id="feishu-group" class="form-select" required="required" name="choice">
+                <option value="">选择飞书群</option>
+                <option t-foreach="picker['groups']" t-as="entry" t-att-value="entry['key']"><t t-out="entry['name']"/> · …<t t-out="entry['suffix']"/></option>
+              </select>
+              <p class="small text-muted mt-2">确认群成员同意后，后续群消息的文字将对「<t t-out="selected.name"/>」正式成员可见，可搜索和引用。</p>
+              <div class="d-flex align-items-center gap-3">
+                <button class="btn btn-primary" name="action" value="connect_feishu">授权并开始同步</button>
+                <a t-attf-href="?org={{selected.external_key}}">取消</a>
+              </div>
+            </form>
+            <p t-else="">机器人尚未加入可选的群。</p>
+            <div class="d-flex gap-3 align-items-center mt-2">
+              <form t-if="picker['next']" method="post" action="/my/waveacross/sources#feishu">
+                <t t-call="waveacross_workspace.source_action"/>
+                <input type="hidden" name="cursor" t-att-value="picker['next']"/>
+                <button class="btn btn-link p-0">更多群</button>
+              </form>
+              <a t-if="not picker['groups']" t-attf-href="?org={{selected.external_key}}">返回</a>
+            </div>
+          </t>
+          <form t-else="" method="post" action="/my/waveacross/sources#feishu">
+            <t t-call="waveacross_workspace.source_action"/>
+            <button class="btn btn-primary">连接飞书群</button>
+          </form>
+        </section>
+        <section t-if="owner and not picker" class="my-4" aria-label="Telegram 连接">
+          <h2 class="h5">Telegram</h2>
           <p t-if="not configured" class="text-muted">部署者尚未启用专用机器人。</p>
           <form t-elif="pending" method="post" action="/my/waveacross/sources/change" class="my-3">
             <t t-call="waveacross_workspace.source_action"/>
@@ -68,12 +105,12 @@
             <button class="btn btn-primary" name="action" value="begin">连接 Telegram 群</button>
           </form>
         </section>
-        <section t-if="can_read" class="my-4">
+        <section t-if="can_read and not picker" class="my-4">
           <h2 class="h5">共享消息</h2>
           <p t-if="not messages" class="text-muted">当前没有可见的群消息。</p>
           <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
-            <strong t-out="item.source_id.name"/>
-            <small class="text-muted">Telegram · <t t-out="local_time(item.sent_at)"/></small>
+            <strong t-out="item.source_id._group_name()"/>
+            <small class="text-muted"><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></small>
             <p class="wa-message-copy" t-out="item.body"/>
             <div class="d-flex flex-wrap gap-3 small">
               <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
