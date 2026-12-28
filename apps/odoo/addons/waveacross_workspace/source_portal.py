@@ -42,7 +42,7 @@ class SourcePortal(http.Controller):
             raise BadRequest()
         model = request.env["waveacross.source"]
         owner = bool(selected and selected in managed)
-        sources = model._current(selected) if owner else model.browse()
+        sources = model._current(selected).filtered(lambda r: not r.membership_id) if owner else model.browse()
         picker = None
         if request.httprequest.method == "POST":
             if not owner:
@@ -54,13 +54,14 @@ class SourcePortal(http.Controller):
         messages = request.env["waveacross.source.message"]
         can_read = bool(selected and selected in visible)
         if can_read:
-            domain = [("source_id", "in", model._visible(selected).ids), ("withdrawn", "=", False)]
+            domain = [("source_id", "in", model._visible(selected).ids), ("withdrawn", "=", False), ("recording_paused", "=", False)]
             if int(before):
                 domain.append(("id", "<", int(before)))
             messages = messages.sudo().search(domain, order="id desc", limit=31)
         return request.render("waveacross_workspace.sources", {
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
             "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
+            "tencent": can_read and model._tencent_enabled(),
             "can_read": can_read, "owner": owner, "configured": bool(configured_token()),
             "feishu_enabled": bool(owner and model._feishu_app(selected)), "picker": picker,
             "pending": sources.filtered(lambda row: row.state in ("waiting", "ready"))[:1],
@@ -97,7 +98,7 @@ class SourcePortal(http.Controller):
                     model._begin(selected)
                 else:
                     record = model._current(selected).filtered(lambda row: str(row.id) == source)
-                    if not record:
+                    if not record or record.membership_id:
                         raise NotFound()
                     if action == "approve":
                         record._approve()

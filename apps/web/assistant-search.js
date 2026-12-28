@@ -106,9 +106,10 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
       if(!rows.length)return entry.list==='schedule'?'当前没有可跟进的议题。':'当前范围内没有个人提醒。';
       const shown=entry.shown||6;
       return rows.slice(0,shown).map(item=>{
-        if(!item.callId)return memberFindingButton(item)+followupButton(item);
+        if(!item.callId&&!item.recordingId)return memberFindingButton(item)+followupButton(item);
         const date=new Date(item.followup.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
-        return '<a class="conv-link" target="_parent" href="/my/waveacross/calls/'+Number(item.callId)+'#followup">'+
+        const path=item.recordingId?'recordings/'+Number(item.recordingId):'calls/'+Number(item.callId);
+        return '<a class="conv-link" target="_parent" href="/my/waveacross/'+path+'#followup">'+
           esc(orgs[item.scope]+' · '+item.title+' · '+(item.followup.ready?'待跟进 · ':'')+date)+' ›</a>';
       }).join('')+
         (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');

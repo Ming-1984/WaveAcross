@@ -83,10 +83,13 @@ async function test(){
     const revision=org==='alpha'?messageRevision:'';
     if(kind==='messages'){
       const stamp=new Date(Date.now()-90000).toISOString();
-      const items=revision?[42,43].filter(id=>id>after&&id<=Number(url.searchParams.get('until'))).map(id=>({
+      const items=revision&&!revision.startsWith('recording:')?[42,43].filter(id=>id>after&&id<=Number(url.searchParams.get('until'))).map(id=>({
         id,platform:'Telegram',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
         at:stamp,revision:stamp
       })):[];
+      if(revision==='recording:44'&&after<44)items.push({
+        id:44,recording:true,platform:'腾讯会议',name:'低温启动复测',body:'地点：深圳、柏林\n补做一次启动验证',at:stamp,revision:stamp
+      });
       return send(200,jsonType,JSON.stringify({items,revision,next:null}));
     }
     const personal=org==='alpha' ?{followup:{at:new Date(0).toISOString(),ready:true}}:{};
@@ -95,7 +98,8 @@ async function test(){
         at:new Date(Date.now()-120000).toISOString(),ended:new Date(Date.now()-60000).toISOString()}],
       callReminders:{71:{title:'会后回访',...personal.followup}}
     }:{};
-    const body=JSON.stringify({...meeting,messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
+    const recordingReminders=revision==='recording:44'?{44:{title:'低温启动复测',...personal.followup}}:{};
+    const body=JSON.stringify({...meeting,recordingReminders,messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -270,6 +274,37 @@ async function test(){
     assert.equal(await cite.count(),0);
     await page.goto(origin+base+'/map');
     await map.locator('#day-records').getByText(/2 场/).waitFor();
+    messageRevision='recording:44';
+    const rec=await newPage(390);
+    await rec.goto(origin+base+'/map?org=alpha');
+    await rec.waitForFunction(()=>window.memberMapMessages?.some(item=>item.recording));
+    assert.equal(await rec.evaluate(()=>window.memberCallReminders[0].recordingId),44);
+    const fm=rec.frameLocator('#atlas');
+    await fm.locator('#utterance').fill('低温启动复测');
+    await fm.locator('#send-chat').click();
+    await fm.locator('[data-id="recording-44"]').first().click();
+    const detail=fm.getByRole('link',{name:'纪要与提醒'});
+    assert.equal(await detail.getAttribute('href'),base+'/recordings/44');
+    const recFrame=rec.frames().find(f=>f!==rec.mainFrame());
+    const visibleCities=()=>recFrame.waitForFunction(()=>{
+      const m=atlasIndexForScope().byKey.get('recording-44');
+      const top=byId('map-query').getBoundingClientRect().bottom;
+      const bottom=panel.getBoundingClientRect().top;
+      const rect=atlas.getBoundingClientRect();
+      return places(m).length===2&&places(m).every(id=>{
+        const [x,y]=project(point(id));
+        return x>0&&x<rect.width&&y+rect.top>top&&y+rect.top<bottom;
+      });
+    },null,{timeout:5000});
+    await visibleCities();
+    await fm.locator('#globe').evaluate(btn=>btn.click());
+    await visibleCities();
+    await capture(rec,'共享录制');
+    messageRevision='';
+    await rec.evaluate(()=>refreshContext());
+    await rec.waitForFunction(()=>!window.memberMapMessages.length&&!window.memberCallReminders.length);
+    await detail.waitFor({state:'detached'});
+    await rec.close();
     activeOrgs.delete('alpha');
     await page.locator('#atlas-status').getByText(/登录状态已变化/).waitFor();
     assert.equal(await page.locator('iframe').count(),0);

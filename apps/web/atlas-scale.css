@@ -175,6 +175,9 @@
   #rail .time-bin { bottom: calc(100% - 32px); }
   #emptytime { display: none; }
   #panel:not([hidden]) { max-height: calc(100% - var(--rail) - var(--atlas-header) - 8px); }
+  #app:not(.work-mode) #panel:is([data-view="preview"],[data-view="activity"]):not([hidden]) {
+    max-height: min(47%,calc(100% - var(--rail) - var(--atlas-header) - 8px));
+  }
   #app.work-mode #panel { max-height: 100%; }
 }
 @media(max-height:540px) and (min-width:620px) {

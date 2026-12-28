@@ -15,6 +15,12 @@
         </nav>
         <p t-else="">加入组织后，可以在这里查看共享的群消息。</p>
         <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
+        <section t-if="tencent and not picker" class="my-4" aria-label="个人会议">
+          <a class="wa-source-row align-items-center text-decoration-none" t-attf-href="/my/waveacross/sources/tencent?org={{selected.external_key}}">
+            <div><strong>腾讯会议</strong><small>我的录制与智能纪要</small></div>
+            <span>打开 ›</span>
+          </a>
+        </section>
         <section t-if="owner and active and not picker" class="my-4" aria-label="已连接的群">
           <h2 class="h5">已连接的群</h2>
           <div t-foreach="active" t-as="source" class="wa-source-row">
@@ -107,15 +113,17 @@
           </form>
         </section>
         <section t-if="can_read and not picker" class="my-4">
-          <h2 class="h5">共享消息</h2>
-          <p t-if="not messages" class="text-muted">当前没有可见的群消息。</p>
+          <h2 class="h5">共享消息<t t-if="tencent">与纪要</t></h2>
+          <p t-if="not messages" class="text-muted">还没有共享的<t t-if="tencent">纪要或</t>群消息。</p>
           <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
-            <strong t-out="item.source_id._group_name()"/>
+            <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}"><strong t-out="item.recording_title"/></a>
+            <strong t-else="" t-out="item.source_id._group_name()"/>
             <small class="text-muted"><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></small>
-            <p class="wa-message-copy" t-out="item.body"/>
+            <p class="wa-message-copy" t-out="item.body[:180] if item.recording_title else item.body"/>
             <div class="d-flex flex-wrap gap-3 small">
               <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
-              <details t-if="owner">
+              <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}">纪要与提醒</a>
+              <details t-elif="owner">
                 <summary>撤下消息</summary>
                 <form action="/my/waveacross/sources/change" method="post" class="mt-2">
                   <t t-call="waveacross_workspace.source_action"/>

@@ -57,6 +57,30 @@ function syncVisiblePlaces(){
   mapHasVisiblePlaces=visible;
   if(!page()&&state.timeView==='days')renderMapContext();
 }
+// Fit the selected route into the unobscured part of the map. Keep this
+// transform local to the preview so closing it restores the full viewport.
+function previewProjection(w,h){
+  const projection=projectionFor(w,h),view=page();
+  if(!state.selected||!['preview','activity'].includes(view?.type))return projection;
+  const item=atlasIndexForScope().byKey.get(state.selected);
+  const ids=item&&places(item);
+  if(!ids?.length)return projection;
+  const key=[w,h,state.proj,panel.offsetWidth,panel.offsetHeight].join('/');
+  if(view.frame?.key!==key){
+    const map=atlas.getBoundingClientRect(),sheet=panel.getBoundingClientRect();
+    const top=Math.max(0,byId('map-query').getBoundingClientRect().bottom-map.top)+12;
+    const bottom=sheet.width>w*.75?sheet.top-map.top:h;
+    const right=sheet.width>w*.75?w:sheet.left-map.left;
+    const coords=ids.map(id=>projection(point(id)));
+    const [x0,x1]=d3.extent(coords,p=>p[0]),[y0,y1]=d3.extent(coords,p=>p[1]);
+    if(bottom-top<90||right<120)return projection;
+    const fit=Math.max(.25,Math.min(1,(right-84)/Math.max(1,x1-x0),(bottom-top-62)/Math.max(1,y1-y0)));
+    const [tx,ty]=projection.translate();
+    view.frame={key,fit,dx:right/2-tx-fit*((x0+x1)/2-tx),dy:(top+bottom)/2-ty-fit*((y0+y1)/2-ty)};
+  }
+  const {fit,dx,dy}=view.frame,[tx,ty]=projection.translate();
+  return projection.scale(projection.scale()*fit).translate([tx+dx,ty+dy]);
+}
 function drawMap(){
   const w=atlas.clientWidth,h=atlas.clientHeight;if(!w||!h)return;
   // Automatic framing depends on the viewport and projection. Manual framing
@@ -64,8 +88,8 @@ function drawMap(){
   const events=atlasItemsInRange(),scope=JSON.stringify([state.member,state.org,state.proj,w,h]);
   if(!cameraAdjusted&&framedScope!==scope&&!page()&&state.timeView==='days'&&frameVisibleRecords(events,w,h))framedScope=scope;
   const globe=state.proj==='globe';
-  project=projectionFor(w,h);geoPath=d3.geoPath(project);
-  const key=[w,h,globe,state.zoom,state.lon,state.dy,...state.rot].join('/');
+  project=previewProjection(w,h);geoPath=d3.geoPath(project);
+  const key=[w,h,globe,project.scale(),...project.translate(),...project.rotate()].join('/');
   if(key!==geometryKey){
     geometryKey=key;
     let s='<defs><radialGradient id="sea" cx="41%" cy="34%" r="78%"><stop stop-color="var(--wa-surface)"/><stop offset="78%" stop-color="var(--wa-sea)"/><stop offset="100%" stop-color="var(--wa-edge)"/></radialGradient></defs>';

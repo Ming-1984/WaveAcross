@@ -26,8 +26,11 @@ class Source(models.Model):
 
     organization_id = fields.Many2one("waveacross.organization", required=True, ondelete="restrict", index=True)
     operator_id = fields.Many2one("res.users", required=True, ondelete="restrict")
-    provider = fields.Selection([("telegram", "Telegram"), ("feishu", "飞书")], required=True, default="telegram")
+    provider = fields.Selection([("telegram", "Telegram"), ("feishu", "飞书"), ("tencent", "腾讯会议")], required=True, default="telegram")
     account = fields.Char(required=True)
+    membership_id = fields.Many2one("waveacross.membership", ondelete="restrict", index=True)
+    _one_personal = models.UniqueIndex("(membership_id, provider) WHERE state = 'active' AND membership_id IS NOT NULL",
+                                      "此账号已有连接。")
     username = fields.Char()
     nonce = fields.Char()
     expires = fields.Datetime()
@@ -52,7 +55,7 @@ class Source(models.Model):
         return f"{self.name} · …{self.channel[-6:]}" if self.provider == "feishu" else self.name
 
     def _platform(self):
-        return "飞书" if self.provider == "feishu" else "Telegram"
+        return {"feishu": "飞书", "telegram": "Telegram", "tencent": "腾讯会议"}[self.provider]
 
     @api.model
     def _require_owner(self, org):
@@ -101,6 +104,8 @@ class Source(models.Model):
         for row in self.filtered(lambda item: item.state != "stopped"):
             row.write({"state": "stopped", "sync_cursor": False, "matching_allowed": False, "nonce": False, "expires": False, "problem": False})
             self.env["waveacross.verification"]._withdraw_source([("source_message_id.source_id", "=", row.id)])
+            if row.membership_id:
+                self.env["waveacross.followup"].sudo().search([("recording_id.source_id", "=", row.id)]).unlink()
             row.organization_id._log(self.env.user, "断开 " + row._platform(), note=reason + " · " + (row.name or "选群"))
 
     @api.model
@@ -108,11 +113,15 @@ class Source(models.Model):
         # The caller must have checked the reader's current membership.
         if org.state != "approved" or not org.owner_id.active:
             return self.sudo().browse()
-        rows = self._current(org).filtered(lambda r: r.state == "active" and r.operator_id == org.owner_id)
+        active = self._current(org).filtered(lambda r: r.state == "active")
+        personal = active.filtered(lambda r: r.provider == "tencent" and r.membership_id.state == "trusted"
+                                   and r.membership_id.kind == "internal" and r.membership_id.organization_id == org
+                                   and r.membership_id.user_id == r.operator_id and r.operator_id.active)
+        rows = (active - personal).filtered(lambda r: r.operator_id == org.owner_id)
         accounts = {"telegram": configured_token().partition(":")[0]}
         if "feishu" in rows.mapped("provider"):
             accounts["feishu"] = self._feishu_app(org).get("binding")
-        return rows.filtered(lambda r: r.account == accounts.get(r.provider) and
+        return personal | rows.filtered(lambda r: r.account == accounts.get(r.provider) and
                              (r.provider != "feishu" or not r.problem))
 
     def _matching_enabled(self):
@@ -126,14 +135,14 @@ class Source(models.Model):
         if not 0 < message_id < 2**31 or self not in self._visible(org):
             return None
         item = self.env["waveacross.source.message"].sudo().search([
-            ("id", "=", message_id), ("source_id", "=", self.id), ("withdrawn", "=", False),
+            ("id", "=", message_id), ("source_id", "=", self.id), ("withdrawn", "=", False), ("recording_paused", "=", False),
         ])
         if not item or not item.body:
             return None
         note = {"id": item.id, "at": item.sent_at.isoformat() + "Z", "text": item.body}
         return {
             **note,
-            "room": f"{self._platform()} · {self._group_name()}",
+            "room": f"{self._platform()} · {item.recording_title or self._group_name()}",
             "revision": quote_revision([self.provider, self.id, item.edit_number, item.revision.isoformat(), note]),
             "href": f"/my/waveacross/sources?org={org.external_key}&before={item.id + 1}#message-{item.id}",
         }
@@ -268,6 +277,7 @@ class SourceMessage(models.Model):
 
     source_id = fields.Many2one("waveacross.source", required=True, ondelete="cascade", index=True)
     external_id = fields.Char(required=True)
+    recording_title = fields.Char()
     sent_at = fields.Datetime(required=True, index=True)
     revision = fields.Datetime(required=True)
     edit_number = fields.Integer(default=0)
@@ -279,6 +289,8 @@ class SourceMessage(models.Model):
         self.ensure_one()
         self.write({"body": body, "withdrawn": not body, "revision": revision, "edit_number": self.edit_number + 1})
         self.source_id._messages_changed()
+        if self.recording_title:
+            self.env["waveacross.followup"].sudo().search([("recording_id", "=", self.id)]).unlink()
         self.env["waveacross.verification"]._withdraw_source([("source_message_id", "=", self.id)])
 
     @api.model

@@ -18,6 +18,7 @@ def prepare(directory):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix" and directory.stat().st_mode & 0o077:
         raise ValueError("Use an owner-only state directory (mode 0700)")
+    (directory / "tools").mkdir(exist_ok=True, mode=0o755)
     for name in ("telegram.bot", "feishu.apps"):
         path = directory / name
         if not path.exists():
@@ -43,6 +44,34 @@ def replace_secret(path, value):
     if os.name == "posix":
         Path(tmp.name).chmod(0o444)
     os.replace(tmp.name, path)
+
+
+def install_tmeet(directory):
+    """Install the Linux binary from the same locked npm distribution as the Windows workbench."""
+    import shutil
+    sys.path.insert(0, str(HERE.parent / "workbench"))
+    from node_tools import npm_command
+    npm = npm_command(shutil.which("node"), os.environ)
+    if not npm:
+        raise SystemExit("Install Node.js and npm to provision the Tencent Meeting CLI.")
+    arch = subprocess.check_output(["docker", "version", "--format", "{{.Server.Arch}}"], text=True).strip()
+    target = {"amd64": "x86_64", "arm64": "ARM64"}.get(arch)
+    if not target:
+        raise SystemExit("Tencent Meeting requires an x86-64 or ARM64 Docker server.")
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in ("package.json", "package-lock.json"):
+            shutil.copyfile(HERE.parent / "workbench/official-cli" / name, Path(tmp) / name)
+        subprocess.run([*npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=tmp, check=True)
+        binary, = (Path(tmp) / "node_modules/@tencentcloud/tmeet/dist").rglob("tmeet-Linux-" + target)
+        target_file = directory / "tmeet"
+        with tempfile.TemporaryDirectory(dir=directory) as staging:
+            stage = Path(staging) / "tmeet"
+            shutil.copyfile(binary, stage)
+            # Windows maps 0555 to a read-only attribute that blocks subsequent updates.
+            if os.name == "nt" and target_file.is_file():
+                target_file.chmod(0o755)
+            stage.chmod(0o755)
+            os.replace(stage, target_file)
 
 
 def configure_feishu(path, org, remove):
@@ -73,6 +102,7 @@ def main():
     parser.add_argument("--port", type=int, default=18875)
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
+    parser.add_argument("--tencent-meeting", action="store_true", help="Install the pinned Tencent Meeting CLI for member connections")
     parser.add_argument("--feishu-events", action=argparse.BooleanOptionalAction, default=None,
                         help="Run the optional Feishu WebSocket worker for configured custom apps")
     connector = parser.add_mutually_exclusive_group()
@@ -93,6 +123,8 @@ def main():
         parser.error("Invalid compose project or port")
     state = args.state_dir.resolve()
     prepare(state)
+    if args.tencent_meeting and not args.stop:
+        install_tmeet(state / "tools")
     if args.feishu_org or args.remove_feishu_org:
         if args.stop or (args.feishu_org and not sys.stdin.isatty()):
             parser.error("Configure the app in an interactive terminal when starting the portal.")
