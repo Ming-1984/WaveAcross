@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <template id="tencent" name="腾讯会议">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">腾讯会议</t>
+      <main class="container py-4 wa-sources">
+        <div class="col-lg-8 mx-auto">
+          <a t-if="preview" t-attf-href="?org={{selected.external_key}}">‹ 我的录制</a>
+          <a t-else="" t-attf-href="/my/waveacross/sources?org={{selected.external_key}}">‹ 组织连接</a>
+          <h1 class="h3 mt-4 mb-2" t-out="preview['title'] if preview else '腾讯会议'"/>
+          <p class="text-muted"><t t-out="selected.name"/> · <t t-if="preview and preview['at']"><t t-out="local_time(preview['at'])"/> · </t>仅自己可见</p>
+          <p t-if="notice" role="alert" class="alert alert-warning" t-out="notice"/>
+          <form method="post" action="/my/waveacross/sources/tencent">
+            <t t-call="waveacross_workspace.source_action"/>
+            <t t-if="not enabled">
+              <p>此部署尚未启用腾讯会议。</p>
+            </t>
+            <div t-elif="auth_link" class="d-flex align-items-center flex-wrap gap-2">
+              <a class="btn btn-primary" id="wa-tencent-connect" t-att-href="auth_link" target="_blank" rel="noreferrer noopener">打开腾讯会议授权 ↗</a>
+              <button class="btn btn-outline-secondary" name="action" value="finish">已完成授权</button>
+              <button class="btn btn-link" name="action" value="cancel">取消</button>
+              <script src="/waveacross_workspace/static/src/tencent-wait.js"/>
+            </div>
+            <t t-elif="not source">
+              <p>选择自己的云录制，预览后决定分享哪一场纪要。</p>
+              <button class="btn btn-primary" name="action" value="connect">连接腾讯会议</button>
+            </t>
+            <t t-elif="page">
+              <h2 class="h5 mt-4">近 30 天的录制</h2>
+              <p t-if="not page['items']" class="text-muted">没有可读取的云录制。</p>
+              <input type="hidden" name="action" value="preview"/>
+              <div t-foreach="page['items']" t-as="record" class="wa-source-row align-items-center">
+                <div><strong t-out="record['title']"/><small t-out="local_time(record['at']) or '未提供录制时间'"/></div>
+                <small t-if="record['pending']">暂无智能纪要</small>
+                <button t-else="" class="btn btn-sm btn-outline-primary" name="choice" t-att-value="revision(record)">预览纪要</button>
+              </div>
+            </t>
+            <t t-elif="preview">
+              <h3 class="h6 mt-4">纪要正文</h3>
+              <p class="wa-message-copy" t-out="preview['minute']"/>
+              <details t-if="preview['tasks']" class="border-top mt-3 py-2" open="open">
+                <summary>智能待办 · 仅自己可见</summary>
+                <ul class="ps-4"><li t-foreach="preview['tasks']" t-as="task">
+                  <t t-out="task['text']"/> <small class="text-muted" t-out="task['names']"/>
+                </li></ul>
+              </details>
+              <details t-if="preview['chapters']" class="border-top py-2">
+                <summary>录制时间轴 · 仅自己可见</summary>
+                <p t-foreach="preview['chapters']" t-as="chapter">
+                  <small class="me-2 text-muted" t-out="chapter['time']"/><t t-out="chapter['title']"/>
+                </p>
+              </details>
+              <div class="border-top mt-3 pt-3">
+                <t t-if="preview['at']">
+                  <p class="small">确认已获准分享。正式成员可在地图查看标题、时间和纪要正文，并引用到议题。</p>
+                  <input type="hidden" name="choice" t-att-value="preview['digest']"/>
+                  <button class="btn btn-primary" name="action" value="share">共享纪要到「<t t-out="selected.name"/>」</button>
+                </t>
+                <p t-else="">腾讯会议未提供录制时间，仅可预览。</p>
+              </div>
+            </t>
+          </form>
+          <form t-if="source and not preview" method="post" action="/my/waveacross/sources/tencent" class="mt-3">
+            <t t-call="waveacross_workspace.source_action"/>
+            <button t-if="page and page['next']" class="btn btn-outline-primary" name="action" value="next">下一页</button>
+            <a t-if="notice" t-attf-href="?org={{selected.external_key}}">重新读取</a>
+            <details class="mt-4">
+              <summary>断开腾讯会议</summary>
+              <input type="hidden" name="binding_id" t-att-value="source.id"/>
+              <p>本组织成员将无法查看你共享的纪要及引用，相关提醒也会取消。</p>
+              <button class="btn btn-outline-danger" name="action" value="disconnect">确认断开</button>
+            </details>
+          </form>
+        </div>
+      </main>
+    </t>
+  </template>
+  <template id="recording" name="腾讯会议纪要">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">会议纪要</t>
+      <main class="container py-4 wa-sources">
+        <div class="col-lg-8 mx-auto wa-record">
+          <a t-attf-href="/my/waveacross/sources?org={{organization.external_key}}">‹ 组织连接</a>
+          <h1 class="h3 mt-4" t-out="item.recording_title"/>
+          <p class="text-muted">腾讯会议 · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
+          <p class="wa-message-copy" t-out="item.body"/>
+          <div class="d-flex gap-3 align-items-center mt-4">
+            <a class="btn btn-primary" t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
+            <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}#map">组织地图</a>
+          </div>
+          <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-4 border-top pt-3">
+            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+            <t t-call="waveacross_workspace.reminder_controls"/>
+          </form>
+          <details t-if="can_withdraw">
+            <summary>撤下纪要</summary>
+            <form method="post">
+              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+              <button class="btn btn-outline-danger" name="action" value="withdraw">撤下正文、引用和提醒</button>
+            </form>
+          </details>
+        </div>
+      </main>
+    </t>
+  </template>
+</odoo>

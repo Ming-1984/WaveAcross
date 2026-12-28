@@ -1,4 +1,4 @@
-"""A private reminder references one topic or closed call. Source text stays at the source."""
+"""A private reminder references one topic, closed call or shared recording. Source text stays at the source."""
 
 from datetime import timedelta
 
@@ -14,17 +14,27 @@ class Followup(models.Model):
     membership_id = fields.Many2one("waveacross.membership", required=True, index=True, ondelete="cascade")
     topic = fields.Char()
     call_id = fields.Many2one("waveacross.call", ondelete="cascade", index=True)
-    _one_target = models.Constraint("CHECK ((topic IS NULL) <> (call_id IS NULL))", "请选择一个跟进对象。")
+    recording_id = fields.Many2one("waveacross.source.message", ondelete="cascade", index=True)
+    _unique_recording = models.Constraint("UNIQUE(membership_id, recording_id)", "同一纪要只能设置一个提醒。")
+    _one_target = models.Constraint("CHECK (num_nonnulls(topic, call_id, recording_id) = 1)", "请选择一个跟进对象。")
     _unique_call = models.Constraint("UNIQUE(membership_id, call_id)", "同一会议只能设置一个提醒。")
     due = fields.Datetime(required=True, index=True)
     _unique_topic = models.Constraint("UNIQUE(membership_id, topic)", "同一议题只能设置一个提醒。")
 
     @api.model
-    def _mine(self, member, topics=None, limit=None, *, calls=None):
+    def _mine(self, member, topics=None, limit=None, *, calls=None, recordings=None):
         self.env["waveacross.verification"]._check_current(member)
         domain = [("membership_id", "=", member.id)]
         if topics is not None:
             domain.append(("topic", "in", list(topics)))
+        if recordings is not None or (calls is None and topics is None):
+            active = self.env["waveacross.source"]._visible(member.organization_id)
+            domain += ["|", ("recording_id", "=", False), "&", "&", ("recording_id.source_id", "in", active.ids),
+                       ("recording_id.withdrawn", "=", False), ("recording_id.recording_paused", "=", False)]
+        if recordings is True:
+            domain.append(("recording_id", "!=", False))
+        elif recordings is not None:
+            domain.append(("recording_id", "in", recordings))
         if calls is True:
             domain.append(("call_id", "!=", False))
         elif calls is not None:
@@ -32,14 +42,19 @@ class Followup(models.Model):
         return self.sudo().search(domain, limit=limit)
 
     @api.model
-    def _set(self, member, topic, action, *, call=None):
+    def _set(self, member, topic, action, *, call=None, recording=None):
         hours = {"hour": 1, "day": 24, "week": 168}
         if action not in hours and action != "clear":
             raise UserError("请选择提醒时间。")
         self.env["waveacross.verification"]._check_current(member)
         member.organization_id._lock()
         member.invalidate_recordset()
-        if call:
+        if recording:
+            if (topic or call or not recording.recording_title or recording.source_id.organization_id != member.organization_id
+                    or not recording.source_id._citation(recording.id)):
+                raise UserError("纪要已不可用。")
+            row = self._mine(member, recordings=recording.ids)
+        elif call:
             if topic or call.organization_id != member.organization_id or not call.ended_at:
                 raise UserError("仅可跟进本组织已结束的会议。")
             row = self._mine(member, calls=call.ids)
@@ -50,10 +65,10 @@ class Followup(models.Model):
             return
         due = fields.Datetime.now() + timedelta(hours=hours[action])
         if row:
-            row.write({"due": due})
+            row.write({"due": due, "recording_id": recording.id if recording else False})
         else:
             self.sudo().create(
-                {"membership_id": member.id, "topic": topic, "call_id": call.id if call else False, "due": due}
+                {"membership_id": member.id, "topic": topic, "call_id": call.id if call else False, "due": due, "recording_id": recording.id if recording else False}
             )
 
     def _display(self):

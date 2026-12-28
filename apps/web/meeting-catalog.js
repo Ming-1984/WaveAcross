@@ -14,6 +14,16 @@ function catalogOwn(key,scope='lab'){
 }
 function catalogOverlayRows(localRows){
   const localIds=new Set(localRows.map(m=>m.id)),rows=[];
+  if(governedMap&&parent!==window)for(const recording of parent.memberMapMessages||[]){
+    if(!recording.recording||!Number.isSafeInteger(recording.id))continue;
+    const start=readInstant(recording.at);
+    if(start==null)continue;
+    const venue=readVenue(venueLine(recording.body));
+    rows.push({id:'recording-'+recording.id,recordingId:recording.id,catalogKind:'material',
+      title:recording.name,body:recording.body,start,end:start+1,pub:readInstant(recording.revision)??start,
+      org:[recording.scope],...venue,multi:venue.cities.length>2,level:null,platform:recording.platform,
+      timeSource:'录制开始时间',pointEvent:true,blurb:''});
+  }
   if(governedMap&&parent!==window)for(const call of parent.memberMapCalls||[]){
     const start=readInstant(call.at),stop=readInstant(call.ended);
     if(start==null||!Number.isSafeInteger(call.id))continue;
@@ -145,6 +155,13 @@ function catalogLink(id){
   return '<a class="secondary" href="'+esc((governedMap?'/my/waveacross/map':'/map')+'?'+query)+'" target="_blank" rel="noopener noreferrer">成员地图链接 ↗</a>';
 }
 function catalogPreview(m){
+  if(m.recordingId){
+    const excerpt=m.body.replace(/^(?:会议地点|活动地点|地点|Location|Venue)\s*[:：][^\n]*\n/i,'').trim()||m.body;
+    const link='<a class="primary" target="_parent" href="/my/waveacross/recordings/'+m.recordingId+'">纪要与提醒</a>';
+    return panelFrame('会议纪要',title(m.title)+'<div class="meta">'+esc(shownOrg(m)+' · '+m.platform)+
+      (hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(eventClock(m))+
+      '<small>'+esc(locationLabel(m))+'</small></div><p>'+esc(excerpt.slice(0,180))+(excerpt.length>180?'…':'')+'</p>'+actions(link));
+  }
   if(m.callId){
     const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>':
       '<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+button('catalog-call',m.id,'打开入会预览',true);
@@ -249,7 +266,7 @@ function refreshMapPanels(){
 }
 function memberContextChanged(){
   if(!memberMapStarted||!memberAtlas||parent===window)return;
-  roomRows=parent.memberMapMessages||[];
+  roomRows=(parent.memberMapMessages||[]).filter(note=>!note.recording);
   invalidateAtlas();
   if(!memberMapHostVisible())return;
   refreshMapPanels();

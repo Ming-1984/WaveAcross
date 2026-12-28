@@ -80,6 +80,7 @@ try{
   }
 }catch{}
 new ResizeObserver(()=>{if(!isDocument(page()?.type))update();}).observe(byId('map-area'));
+new ResizeObserver(()=>{if(state.selected&&!panel.hidden)drawMap();}).observe(panel);
 window.addEventListener('hashchange',readRoute);
 window.addEventListener('pagehide',()=>{if(!isDocument(page()?.type))saveMap();});
 if(state.span!==1 && state.timeView==='days')state.timeView='replay';

@@ -8,7 +8,7 @@ const activityKey = {
 };
 const activityPriority=['','scheduled','evidence','chat','live','due'];
 function hasDueReminder(row){
-  const target=row.callId?'call:'+row.callId:row.catalogTopic;
+  const target=row.recordingId?'recording:'+row.recordingId:row.callId?'call:'+row.callId:row.catalogTopic;
   return target&&window.WAVEACROSS_GOVERNED_MAP&&state.timeView==='days'&&
     parent.memberDueTopics?.has(row.org[0]+'/'+target);
 }

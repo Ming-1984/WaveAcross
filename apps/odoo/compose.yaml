@@ -26,6 +26,8 @@ services:
     ports: ["127.0.0.1:${WA_ODOO_PORT:-18875}:8069"]
     volumes:
       - &addons ./addons:/mnt/extra-addons:ro
+      - ${WA_STATE_DIR:?}/tools:/opt/waveacross/tools:ro
+      - &vendor ../workbench/vendor_cli.py:/opt/waveacross/python/vendor_cli.py:ro
       - &readers ../workbench/source_readers.py:/opt/waveacross/python/source_readers.py:ro
       - &answers ../workbench/answers.py:/opt/waveacross/python/answers.py:ro
       - &model ../workbench/model_connection.py:/opt/waveacross/python/model_connection.py:ro
@@ -53,6 +55,7 @@ services:
     restart: on-failure
     volumes:
       - *addons
+      - *vendor
       - *readers
       - *answers
       - *model

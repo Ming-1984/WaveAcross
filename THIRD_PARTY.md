@@ -9,5 +9,6 @@ The root MIT license applies to original WaveAcross software except where a comp
 | D3 modules and world-atlas | The [geography bundle](apps/web/vendor/geo.js) includes the applicable notices. Natural Earth base geography and [places](apps/web/vendor/places.js) use public-domain data. |
 | ical.js | Mozilla Public License 2.0, reproduced in the [bundle](apps/web/vendor/ical.js). [Upstream source](https://github.com/kewisch/ical.js). |
 | Hanken Grotesk in the WaveAcross wordmark | [SIL Open Font License](assets/brand/source/OFL-Hanken-Grotesk.txt). [Brand assets](assets/brand/README.md). |
+| Optional Tencent Meeting connector | [Tencent Meeting CLI](https://github.com/TencentCloud/tencentmeeting-cli/tree/v1.1.5) (MIT), installed separately from the [locked npm distribution](apps/workbench/official-cli/package-lock.json). |
 | Feishu event worker | [Lark OpenAPI Python SDK](https://github.com/larksuite/oapi-sdk-python) (MIT), installed only in the [optional worker image](apps/odoo/feishu_events/requirements.txt). |
 | Optional model, server images and external connectors | Downloaded separately by the operator. Their respective upstream license and service terms apply. |

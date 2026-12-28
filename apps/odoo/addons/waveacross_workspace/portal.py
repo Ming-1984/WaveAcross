@@ -64,9 +64,9 @@ def detail(org, topic, version, before="0"):
 
 
 def local_time(value):
-    stamp = datetime.fromisoformat(value) if isinstance(value, str) else value
-    if not stamp:
+    if not value:
         return ""
+    stamp = datetime.fromisoformat(value) if isinstance(value, str) else value
     local = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).astimezone(ZoneInfo(request.env.user.tz or "UTC"))
     return local.strftime("%Y-%m-%d %H:%M %Z")
 
@@ -176,7 +176,10 @@ class ResearchWorkspace(http.Controller):
             member = self._member(selected.external_key)
             current = {c["topic"]: c for c in entries["items"]} if entries else {}
             for reminder in request.env["waveacross.followup"]._mine(member, limit=6):
-                if reminder.call_id:
+                if reminder.recording_id:
+                    item = {"title": reminder.recording_id.recording_title,
+                            "href": f"/my/waveacross/recordings/{reminder.recording_id.id}"}
+                elif reminder.call_id:
                     item = {"title": reminder.call_id.name, "href": f"/my/waveacross/calls/{reminder.call_id.id}"}
                 elif entries and entries["bound"]:
                     try:
@@ -418,10 +421,11 @@ class ResearchWorkspace(http.Controller):
                 raise BadRequest()
             sources = request.env["waveacross.source"]._visible(member.organization_id)
             batch = request.env["waveacross.source.message"].sudo().search([
-                ("source_id", "in", sources.ids), ("withdrawn", "=", False),
+                ("source_id", "in", sources.ids), ("withdrawn", "=", False), ("recording_paused", "=", False),
                 ("id", ">", int(after or "0")), ("id", "<=", int(until))], order="id", limit=101)
             data = {"revision": sources._map_revision(), "next": batch[99].id if len(batch) > 100 else None,
-                    "items": [{"id": row.id, "name": row.source_id._group_name(), "body": row.body,
+                    "items": [{"id": row.id, "name": row.recording_title or row.source_id._group_name(),
+                               "recording": bool(row.recording_title), "body": row.body,
                                "at": row.sent_at.isoformat() + "Z", "platform": row.source_id._platform(),
                                "revision": row.revision.isoformat() + "Z"} for row in batch[:100]]}
         elif resource == "findings":
@@ -432,6 +436,10 @@ class ResearchWorkspace(http.Controller):
                 data["callReminders"] = {
                     r.call_id.id: {**r._display(), "title": r.call_id.name}
                     for r in request.env["waveacross.followup"]._mine(member, calls=True)
+                }
+                data["recordingReminders"] = {
+                    r.recording_id.id: {**r._display(), "title": r.recording_id.recording_title}
+                    for r in request.env["waveacross.followup"]._mine(member, recordings=True)
                 }
                 data["closedCalls"] = model.search_count([
                     ("organization_id", "=", member.organization_id.id), ("ended_at", "!=", False)])
