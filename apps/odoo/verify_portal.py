@@ -85,6 +85,49 @@ def capture_portal(base, session, org, destination):
         browser.close()
 
 
+def verify_reminder_pages(page, session, portal, room, other_org, screenshots):
+    titles = ["复核启动温度", "核对环境记录", "确认设备批次", "比对固件版本", "检查样本数量", "核对复测条件", "汇总复测结果"]
+    workspace = portal + "/workspace?org=" + room.org
+    token = csrf(session.get(workspace))
+
+    def schedule(index, action):
+        url = f"{portal}/research/{room.org}/check-{index}/followup"
+        response = session.post(url, data={"csrf_token": token, "version": "1", "action": action, "response": "json"})
+        assert response.ok and response.json()["saved"]
+
+    for index, title in enumerate(titles):
+        room.save_finding(dict(topic=f"check-{index}", version=1, title=title, finding="复测", conditions="同批次",
+                               next="核对原始记录", evidence=[dict(name="复测表", locator="第 1 页", excerpt="已核对")]))
+        schedule(index, "hour")
+    assert session.get(workspace + "&reminders_page=0").status_code == 400
+    assert 'id="my-reminders"' not in session.get(portal + "/workspace?org=" + other_org).text
+    section = page.locator("#my-reminders")
+    for width in (320, 390, 1280):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(workspace)
+        assert section.locator("strong").all_text_contents() == titles[:6]
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            page.screenshot(path=str(screenshots / f"{width}-个人提醒.png"))
+        section.get_by_text("下一页").click()
+        section.get_by_text(titles[-1]).wait_for()
+        assert section.locator("strong").all_text_contents() == titles[-1:]
+        assert section.locator(".wa-desk-row").get_attribute("href").endswith("/check-6?version=1#followup")
+        section.get_by_text("上一页").click()
+        section.get_by_text(titles[0]).wait_for()
+    for index in range(6):
+        room.save_finding(dict(topic=f"check-{index}", version=1, withdraw=True))
+    page.reload()
+    assert not section.locator("strong").count()
+    section.get_by_text("下一页").click()
+    section.get_by_text(titles[-1]).wait_for()
+    schedule(6, "clear")
+    page.reload()
+    assert not section.count()
+    room.save_finding(dict(topic="check-6", version=1, withdraw=True))
+    print("Reminder pages, withdrawn titles, organization scope and expired last page passed.")
+
+
 def verify(port, source_path, container, mcp_python, screenshots, browser_check=False):
     if not container.startswith("waveacross-governance-qa") or not source_path.is_file():
         raise ValueError("Use a disposable WaveAcross QA container and its existing source database")
@@ -430,6 +473,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             assert browser_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             if screenshots:
                 browser_page.screenshot(path=str(screenshots/"390-正式成员验证报告.png"),full_page=True)
+            verify_reminder_pages(browser_page, session, portal, Room(source_path, b[0]), a[0], screenshots)
             browser.close()
             from verify_calls import verify_calls
             verify_calls(driver, base, prefix, password, a[0], b[0], screenshots)

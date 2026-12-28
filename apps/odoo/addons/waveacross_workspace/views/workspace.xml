@@ -74,8 +74,8 @@
               </form>
               <nav t-if="inbox_total &gt; 5" aria-label="新纪要翻页" class="d-flex align-items-center gap-3 py-2">
                 <small><t t-out="inbox_total"/> 条未读</small>
-                <a t-if="inbox_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page - 1}}#new-recordings">上一页</a>
-                <a t-if="inbox_page * 5 &lt; inbox_total" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page + 1}}#new-recordings">下一页</a>
+                <a t-if="inbox_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page - 1}}&amp;reminders_page={{reminder_page}}#new-recordings">上一页</a>
+                <a t-if="inbox_page * 5 &lt; inbox_total" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page + 1}}&amp;reminders_page={{reminder_page}}#new-recordings">下一页</a>
               </nav>
               <form class="d-flex align-items-center justify-content-between" method="post" action="/my/waveacross/recordings/read">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -85,12 +85,17 @@
                 <button class="btn btn-link btn-sm" t-out="'本页标为已读' if inbox_total &gt; 5 else '全部标为已读'"/>
               </form>
             </section>
-            <section t-if="reminders" class="wa-desk-section" id="my-reminders">
+            <section t-if="reminders or more_reminders or reminder_page &gt; 1" class="wa-desk-section" id="my-reminders">
               <h2>我的提醒</h2>
+              <p t-if="not reminders" class="small">本页的提醒暂不可查看。</p>
               <a t-foreach="reminders" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong t-out="item['title']"/>
                 <span><b t-if="item['ready']">待跟进 · </b><time t-att-datetime="item['at']" t-out="item['when']"/></span>
               </a>
+              <nav t-if="reminder_page &gt; 1 or more_reminders" aria-label="我的提醒翻页" class="d-flex align-items-center gap-3 py-2">
+                <a t-if="reminder_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page}}&amp;reminders_page={{reminder_page - 1}}#my-reminders">上一页</a>
+                <a t-if="more_reminders" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page}}&amp;reminders_page={{reminder_page + 1}}#my-reminders">下一页</a>
+              </nav>
             </section>
             <section t-if="reviews" class="wa-desk-section" id="review-inbox">
               <h2>待我复核</h2>

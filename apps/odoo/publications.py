@@ -95,6 +95,18 @@ class PublishedRoom(Room):
                         page["more"] = True
                         break
             return {**page, "bound": bound}
+        if not topic and set(params) == {"topics"}:
+            # Resolve reminder links outside the research index without reading
+            # full versions, history or evidence for each individual topic.
+            topics = params["topics"].split(",")
+            if len(topics) > PAGE_SIZE or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", t) for t in topics):
+                raise ValueError("Invalid topic selection")
+            with self.db() as db:
+                rows = db.execute("""SELECT topic,version,title FROM findings
+                    WHERE org=? AND withdrawn=0 AND topic IN (SELECT value FROM json_each(?))
+                    AND EXISTS(SELECT 1 FROM governed_rooms WHERE org=findings.org)
+                    ORDER BY topic""", (self.org, json.dumps(topics))) if bound else []
+                return {"items": [dict(row) for row in rows]}
         if not topic:
             after = params.get("after", "")
             if set(params) - {"after"} or not re.fullmatch(r"[A-Za-z0-9_-]{0,100}", after):

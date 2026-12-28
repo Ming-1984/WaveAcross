@@ -89,7 +89,16 @@ class GovernedWorkspace(unittest.TestCase):
         self.assertEqual(read(self.room, "/separate")[0], 404)
         self.assertEqual(read(self.other, "/separate")[0], 404)
         self.assertEqual(read(self.room, "?after=topic-29")[1]["items"][0]["topic"], "topic-30")
+        select = "?topics=topic-30,separate,topic-00"
+        self.assertEqual(read(self.room, select)[1]["items"], [
+            {"topic": "topic-00", "version": 2, "title": "研究判断"},
+            {"topic": "topic-30", "version": 1, "title": "研究判断"},
+        ])
+        self.assertEqual(read(self.other, select)[1]["items"], [])
+        for invalid in ("?topics=bad%20key", "?topics=one,,two", "?topics=x&after=a", "?topics=" + ",".join(["x"]*31)):
+            self.assertEqual(read(self.room, invalid)[0], 400)
         self.room.save_finding(dict(topic="topic-30", version=1, withdraw=True))
+        self.assertEqual(read(self.room, "?topics=topic-30")[1]["items"], [])
         self.assertEqual(read(self.room, "?after=topic-29")[1]["items"], [])
         self.assertEqual(read(self.room, "/topic-30?version=1")[0], 404)
 

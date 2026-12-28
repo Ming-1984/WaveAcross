@@ -81,6 +81,8 @@ The native tests cover consent per group, a source older than the latest 30 mess
 
 The verifier writes test accounts, invitations and research material. It checks the project prefix, published port and source mount. It exercises real Odoo sessions and MCP reads with two organizations. Tencent Meeting, Google Meet and Feishu replies are fixtures. Stopping the stack retains the test volumes and state directory. Keep them together if you want to restart it.
 
+The portal browser check sets seven reminders in one organization and follows both page links at 320, 390 and 1280 CSS pixels. It checks that the other organization has no reminders, withdraws all six topics on the first page and cancels the final reminder before reopening the old page. The publication reader tests cover titles beyond the first research page, current versions, withdrawals and cross-organization filtering.
+
 ### Google Meet
 
 [Odoo tests](../apps/odoo/addons/waveacross_workspace/tests/test_meet.py) use synthetic consent and Meet data. They check a cancelled or repeated callback, private previews, transcript segments and pagination, a changed preview, explicit selection, rechecks and removal. Model suggestions use a test response.
