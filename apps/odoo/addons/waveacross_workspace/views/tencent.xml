@@ -17,7 +17,9 @@
               <strong>新纪要提醒</strong>
               <small t-if="not source.watch_since">只检查开启后的录制，分享前由你确认。</small>
               <small t-elif="source.problem" t-out="source.problem"/>
-              <small t-elif="source.checked_at">上次检查 · <t t-out="local_time(source.checked_at)"/></small>
+              <small t-elif="source.recent_cursor">正在检查新纪要</small>
+              <small t-elif="source.sync_cursor">正在检查历史录制</small>
+              <small t-elif="source.checked_at">上次完整检查 · <t t-out="local_time(source.checked_at)"/></small>
               <small t-else="">已开启 · 新纪要会出现在工作台</small>
             </div>
             <button t-if="source.watch_since" class="btn btn-sm btn-outline-secondary" name="action" value="unwatch">关闭提醒</button>
