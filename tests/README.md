@@ -50,4 +50,6 @@ python apps/odoo/verify_portal.py --container "$project-odoo-1" --port 18979 \
 python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979 --stop
 ```
 
+The [Telegram tests](../apps/odoo/addons/waveacross_workspace/tests/test_sources.py) replace the remote Bot API with fixtures and exercise the Odoo form, cron cursor, edits, channel loss and suspension. Leave the QA bot unconfigured. The portal check verifies that organization ownership alone grants no message access. The [map test](browser/governed-map.cjs) checks incremental reads, search, chat and removal against local HTTP responses.
+
 The verifier writes test accounts, invitations and research material. It checks the project prefix, published port and source mount. It exercises real Odoo sessions and MCP reads with two organizations. Tencent Meeting and Feishu replies are fixtures. Stopping the stack retains the test volumes and state directory. Keep them together if you want to restart it.

@@ -24,7 +24,7 @@ from datetime import timedelta
 from unittest.mock import patch
 from odoo import fields
 import json
-owner = new_test_user(env, login=prefix+'-owner', groups='base.group_portal')
+owner = new_test_user(env, login=prefix+'-owner', password=password, groups='base.group_portal')
 reviewer = new_test_user(env, login=prefix+'-review', groups='waveacross_governance.group_platform_reviewer')
 person = new_test_user(env, login=prefix, name='研究成员', password=password, groups='base.group_portal')
 peer = new_test_user(env, login=prefix+'-peer', name='项目复核人', password=password, groups='base.group_portal')
@@ -76,6 +76,11 @@ def capture_portal(base, session, org, destination):
             assert page.get_by_role("heading", name="甲组实测").is_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(destination / f"{width}-组织研究.png"))
+            page.goto(base + "/my/waveacross/sources?org=" + org, wait_until="networkidle")
+            assert page.get_by_role("heading", name="共享消息").is_visible()
+            assert page.get_by_role("button", name="连接 Telegram 群").count() == 0
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=str(destination / f"{width}-组织连接.png"))
             context.close()
         browser.close()
 
@@ -125,6 +130,19 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
     signed_in = session.post(login, data={"csrf_token":csrf(session.get(login)), "login":prefix, "password":password}, timeout=30)
     assert signed_in.url == portal + "/map"
     assert session.get(base + "/").url == signed_in.url
+    sources = portal + "/sources"
+    with requests.Session() as owner:
+        owner.post(login, data={"csrf_token": csrf(owner.get(login)), "login": prefix + "-owner",
+                               "password": password}, timeout=30)
+        controls = owner.get(sources, params={"org": a[0]}, timeout=8)
+        assert controls.ok and "尚未启用专用机器人" in controls.text and "共享消息" not in controls.text
+        assert owner.get(f"{portal}/map/{a[0]}/messages", timeout=8).status_code == 404
+    channel = session.get(sources, params={"org": a[0]}, timeout=8)
+    assert channel.ok and "共享消息" in channel.text and "Telegram 连接" not in channel.text
+    assert session.post(sources + "/change", data={"csrf_token": csrf(session.get(portal)),
+                        "org": a[0], "action": "begin"}, timeout=8).status_code == 404
+    assert session.get(f"{portal}/map/{a[0]}/messages").json() == {"revision": "", "items": [], "next": None}
+    assert session.get(f"{portal}/map/{a[0]}/messages?after=-1").status_code == 400
     dashboard = html.fromstring(session.get(portal).content)
     assert dashboard.xpath('//*[@data-wa-member-desk and @data-active="organization"]')
     internal_form, = dashboard.xpath('//form[input[@name="kind" and @value="internal"]]')

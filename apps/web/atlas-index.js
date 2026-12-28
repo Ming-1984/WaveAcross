@@ -32,8 +32,9 @@ function atlasIndexForScope(){
   if((isLive||memberAtlas)&&!roomFailure)for(const note of roomRows){
     const scope=note.scope||'lab';if(!inScope([scope]))continue;
     const sent=readInstant(note.at);
-    const item=projectedSource('room-note',String(note.id),note.body.split('\n')[0].slice(0,70)||'组织讨论',sent,sent,scope,readVenue(venueLine(note.body)),null);
-    if(item){item.body=note.body;item.authorName=note.name;item.timeSource='讨论室发送时间';item.platform='组织讨论室';rows.push(item);}
+    const revision=note.platform?(readInstant(note.revision)??sent):sent;
+    const item=projectedSource('room-note',String(note.id),note.body.split('\n')[0].slice(0,70)||'组织讨论',sent,revision,scope,readVenue(venueLine(note.body)),null);
+    if(item){item.body=note.body;item.authorName=note.name;item.timeSource=note.platform?'原消息时间':'讨论室发送时间';item.platform=note.platform||'组织讨论室';rows.push(item);}
   }
   for(const e of readableReceipts()){
     if(e.provider==='tencent')continue;

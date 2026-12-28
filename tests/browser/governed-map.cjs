@@ -23,7 +23,7 @@ const data={
 const jsonType='application/json';
 const htmlType='text/html; charset=utf-8';
 async function test(){
-  let signedIn=true,delayFinding=false,lateResponse;
+  let messageRevision="",signedIn=true,delayFinding=false,lateResponse;
   const activeOrgs=new Set(orgs.map(org=>org.id));
   const bound=new Set(activeOrgs);
   let startWaiting;
@@ -61,7 +61,7 @@ async function test(){
     if(url.pathname===base+'/research')return send(200,htmlType,'<h1>组织研究</h1>');
     const topic=url.pathname.match(/^\/my\/waveacross\/research\/(alpha|beta)\/common-topic$/);
     if(topic)return send(200,htmlType,'<h1>'+data[topic[1]].title+'</h1>');
-    const resource=url.pathname.match(/^\/my\/waveacross\/map\/(alpha|beta)\/(meetings|findings)$/);
+    const resource=url.pathname.match(/^\/my\/waveacross\/map\/(alpha|beta)\/(meetings|findings|messages)$/);
     if(!resource)return send(404,jsonType,'{}');
     const [,org,kind]=resource,record=data[org];
     if(!activeOrgs.has(org))return send(404,jsonType,'{}');
@@ -80,8 +80,17 @@ async function test(){
       const item={id:record.id,revision,published:at-8,seen:at-8,card:{title:record.name,start:at-5,end:at+60,kind:'scheduled',cities:[record.city],join:'',topic:'common-topic'}};
       return send(200,jsonType,JSON.stringify({items:after<revision?[item]:[],after:Math.max(after,revision),more:false,visibility:0,bound:true}));
     }
-    const personal=org==='alpha'?{followup:{at:new Date(0).toISOString(),ready:true}}:{};
-    const body=JSON.stringify({items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
+    const revision=org==='alpha'?messageRevision:'';
+    if(kind==='messages'){
+      const stamp=new Date(Date.now()-90000).toISOString();
+      const items=revision?[42,43].filter(id=>id>after&&id<=Number(url.searchParams.get('until'))).map(id=>({
+        id,platform:'Telegram',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
+        at:stamp,revision:stamp
+      })):[];
+      return send(200,jsonType,JSON.stringify({items,revision,next:null}));
+    }
+    const personal=org==='alpha' ?{followup:{at:new Date(0).toISOString(),ready:true}}:{};
+    const body=JSON.stringify({messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -154,7 +163,7 @@ async function test(){
     assert.ok(await map.locator('#chat-answer-method').isHidden());
     await map.locator('#fold-chat').click();
     await map.locator('#flat').click();
-    assert.equal(await map.locator('#search-kind [value=info]').count(),0);
+    assert.equal(await map.locator('#search-kind [value=info]').textContent(),'群消息');
     await map.locator('#map-query').fill('会议');
     await map.getByText(data.alpha.name,{exact:true}).waitFor();
     await map.getByText(data.beta.name,{exact:true}).waitFor();
@@ -201,6 +210,34 @@ async function test(){
     await phone.waitForURL(deep.href);
     await phoneMap.getByRole("heading",{name:data.beta.name}).waitFor();
     await phone.close();
+    await page.goto(origin+base+'/map');
+    await map.locator('#day-records').getByText(/2 场/).waitFor();
+    messageRevision='初稿:42';
+    await page.evaluate(()=>refreshContext());
+    await page.waitForFunction(()=>window.memberMapMessages.length===1);
+    assert.deepEqual(reads.filter(r=>r.kind==='messages').map(r=>r.org),['alpha']);
+    await map.locator('#map-query').fill('QZ研究');
+    await map.locator('[data-item="room-note:42"]').first().click();
+    await map.getByRole('heading',{name:'柏林小组'}).waitFor();
+    messageRevision='初稿:43';
+    await page.evaluate(()=>refreshContext());
+    await page.waitForFunction(()=>window.memberMapMessages.length===2);
+    assert.equal(reads.filter(r=>r.kind==='messages').at(-1).after,42);
+    messageRevision='修订:43';
+    await page.evaluate(()=>refreshContext());
+    await map.getByText('QZ研究 修订 地点：柏林',{exact:true}).first().waitFor();
+    assert.equal(reads.filter(r=>r.kind==='messages').at(-1).after,0);
+    await capture(page,'组织群消息');
+    await page.goto(origin+base+'/map');
+    await page.waitForFunction(()=>window.memberMapMessages.length===2);
+    await map.locator('#utterance').fill('QZ研究');
+    await map.locator('#send-chat').click();
+    await map.locator('#messages [data-open-message="42"]').first().click();
+    await map.getByRole('heading',{name:'柏林小组'}).waitFor();
+    messageRevision='';
+    await page.evaluate(()=>refreshContext());
+    await map.getByRole('heading',{name:'此来源不可见'}).waitFor();
+    assert.equal(await map.getByText(/QZ研究 修订/).count(),0);
     await page.goto(origin+base+'/map');
     await map.locator('#day-records').getByText(/2 场/).waitFor();
     activeOrgs.delete('alpha');

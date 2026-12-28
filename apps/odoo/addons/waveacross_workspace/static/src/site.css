@@ -35,6 +35,12 @@
 .wa-site-nav,.wa-member {--portal-primary-color:#175b49}
 .wa-site-nav .wa-workspace-entry,.wa-member .nav-pills .nav-link.active {--portal-primary-color:#fff}
 .wa-desk-feed {margin-top:28px}
+.wa-sources {overflow-wrap:anywhere}
+.wa-sources .wa-source-row {display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;border-bottom:1px solid var(--wa-edge);padding:14px 0}
+.wa-sources .wa-source-row small {display:block;margin-top:4px;color:var(--wa-muted)}
+.wa-sources .wa-message-copy {white-space:pre-wrap;margin:.5rem 0}
+.wa-sources summary {cursor:pointer;color:var(--wa-primary);padding:.4rem 0}
+.wa-sources form .btn {min-height:42px}
 .wa-member-shell {--wa-wash:#f2f5f3;--wa-muted:#5f6563;--wa-edge:#d7dcda;--wa-primary:#0d3d38;--wa-selection:#ccf3ea;--edge:var(--wa-edge);display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100dvh;background:#fbfdfc;font-family:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif}
 .wa-member-shell .work-main {min-width:0}
 .wa-member-shell .work-main>.container {max-width:64rem;padding-inline:clamp(18px,5vw,72px)}

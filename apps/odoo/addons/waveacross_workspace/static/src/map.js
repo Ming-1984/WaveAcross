@@ -79,7 +79,7 @@ async function get(org, resource, query, previous) {
     const data = await response.json();
     if (disconnected) throw new Error("地图会话已结束。");
     if (resource === "findings") {
-        return {tag: response.headers.get("etag"), next: data.next,
+        return {tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
                 items: data.items.map(item => ({...item, scope: "group:" + org}))};
     }
     return data;
@@ -120,6 +120,22 @@ window.manageMemberGroups = () => location.assign("/my/waveacross");
 document.getElementById("org-selector")?.addEventListener("change", event => {
     location.assign("/my/waveacross/map" + (event.target.value ? "?org=" + encodeURIComponent(event.target.value) : ""));
 });
+async function sharedMessages(org, revision, previous) {
+    if (!revision) return [];
+    const [generation, until] = revision.split(':');
+    if (!generation || !/^\d+$/.test(until)) throw new Error("消息版本无效。");
+    const reuse = previous?.messageRevision?.split(':')[0] === generation;
+    const rows = reuse && previous.messages ? previous.messages.slice() : [];
+    let after = rows.at(-1)?.id || 0;
+    do {
+        const page = await get(org, 'messages', '?after=' + after + '&until=' + until);
+        if (page.revision.split(':')[0] !== generation) return null;
+        for (const item of page.items) rows.push({...item, scope:'group:' + org});
+        if (page.next && page.next <= after) throw new Error("消息分页状态无效。");
+        after = page.next;
+    } while (after);
+    return rows;
+}
 let refreshRevision = 0;
 async function refreshContext() {
     if (disconnected || document.hidden) return;
@@ -132,7 +148,15 @@ async function refreshContext() {
             do {
                 const key = group.id + "/" + after;
                 const query = after ? "?after=" + encodeURIComponent(after) : "";
-                const page = await get(group.id, "findings", query, findingPages.get(key));
+                const previous = findingPages.get(key);
+                const page = await get(group.id, "findings", query, previous);
+                if (!after && !page.messages) {
+                    const received = previous?.messages && previous.messageRevision === page.messageRevision ? previous.messages :
+                        await sharedMessages(group.id, page.messageRevision, previous);
+                    // An edit during pagination invalidates the snapshot. Drop it and refetch next poll.
+                    if (received === null) page.tag = null;
+                    else page.messages = received;
+                }
                 checked.set(key, page);
                 pages.push(page);
                 if (page.next && page.next <= after) throw new Error("分页状态无效。");
@@ -145,6 +169,7 @@ async function refreshContext() {
         findingPages = checked;
         window.memberMapFindingsReady = true;
         window.memberMapFindings = results.flat().flatMap(page => page.items);
+        window.memberMapMessages = results.flatMap(pages => pages[0].messages || []);
         window.memberDueTopics = new Set(window.memberMapFindings.filter(item => item.followup?.ready)
             .map(item => item.scope + '/' + item.topic));
         atlas?.contentWindow?.memberContextChanged?.();

@@ -32,7 +32,7 @@ services:
       - ../../assets/brand/png/wordmark-black.png:/opt/waveacross/wordmark.png:ro
       - ../web/index.html:/opt/waveacross/atlas.html:ro
       - filestore:/var/lib/odoo
-    secrets: [database, master, administrator, publication_service]
+    secrets: [database, master, administrator, publication_service, telegram_bot]
     networks: [database, publications, web]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8069/web/login', timeout=8).close()"]
@@ -74,6 +74,7 @@ volumes:
   filestore: {}
   summary_models: {}
 secrets:
+  telegram_bot: {file: "${WA_STATE_DIR:?}/telegram.bot"}
   pg_admin: {file: "${WA_STATE_DIR:?}/pg_admin.secret"}
   database: {file: "${WA_STATE_DIR:?}/database.secret"}
   master: {file: "${WA_STATE_DIR:?}/master.secret"}

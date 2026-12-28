@@ -248,6 +248,11 @@ function directorySlice(rows,display){
 function activityPreview(id){
   const m=atlasIndexForScope().byKey.get(id);
   if(!m?.entryType||m.pub>NOW)return panelFrame('地图预览',title('此来源不可见'));
+  if(governedMap&&m.entryType==='room-note'){
+    return panelFrame('共享消息',title(m.authorName)+'<div class="meta">'+esc(shownOrg(m)+' · '+m.platform)+'</div>'+
+      '<div class="preview-when">'+esc(eventClock(m))+'<small>'+esc(locationLabel(m))+'</small></div>'+
+      '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.body)+'</p>');
+  }
   if(memberAtlas&&m.entryType==='room-note')return panelFrame('组织消息',title(m.authorName)+'<div class="preview-when">'+esc(eventClock(m))+
     '<small>'+esc(locationLabel(m))+'</small></div><p>'+esc(m.body.slice(0,160))+'</p>'+actions(button('member-message',m.sourceId,'在讨论室查看与回复',true)));
   const original=['room-note','archive-info'].includes(m.entryType)?m:m.entryType==='receipt'?receiptByKey(m.sourceId):getMaterial(m.sourceId);

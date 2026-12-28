@@ -6541,6 +6541,7 @@ function workspaceSidebar({active,portal,org,tools,logo}){
     menu:portal+'/workspace'+query,
     sharedMeetings:portal+'/meetings'+query,
     research:portal+'/research'+query,
+    sources:portal+'/sources'+query,
     organization:portal+query
   }:{};
   const group=(items,label,cls='')=>{
@@ -6555,7 +6556,7 @@ function workspaceSidebar({active,portal,org,tools,logo}){
     return rows?'<nav aria-label="'+label+'" class="'+cls+'">'+rows+'</nav>':'';
   };
   const main=workNav.map(item=>portal&&item[0]==='topics'?['topics','议题编辑','book']:item);
-  const shared=[['sharedMeetings','共享会议','cal'],['research','组织研究','source'],['organization','组织与邀请','person']];
+  const shared=[['sharedMeetings','共享会议','cal'],['research','组织研究','source'],['sources','组织连接','layers'],['organization','组织与邀请','person']];
   const localLinks=group(main.slice(1),'本机工具','side-map')+group(workUtilities,'个人与配置','side-bottom');
   const inMemberPortal=portal&&tools!=='#';
   const management=inMemberPortal&&tools?'<details class="operator-tools"><summary>本机管理工具</summary>'+localLinks+'</details>':'';
@@ -9553,7 +9554,10 @@ byId('convo').addEventListener('click',e=>{
   }
   if(b.hasAttribute('data-question'))sendQuestion(b.dataset.question);
   if(memberAtlas&&b.hasAttribute('data-open-finding'))parent.openMemberTopic(b.dataset.openFinding,b.dataset.scope,Number(b.dataset.version));
-  if(memberAtlas&&b.hasAttribute('data-open-message'))parent.openMemberMessage(b.dataset.openMessage);
+  if(memberAtlas&&b.hasAttribute('data-open-message')){
+    if(governedMap)openAtlasItem('room-note:'+b.dataset.openMessage);
+    else parent.openMemberMessage(b.dataset.openMessage);
+  }
   if(b.hasAttribute('data-clear-context')){contextRef=null;paintChat();}
   if(b.dataset.reply||b.dataset.nominate){
     const m=roomRows.find(row=>String(row.id)===(b.dataset.reply||b.dataset.nominate)),nomination=!!b.dataset.nominate;
@@ -9648,8 +9652,9 @@ function atlasIndexForScope(){
   if((isLive||memberAtlas)&&!roomFailure)for(const note of roomRows){
     const scope=note.scope||'lab';if(!inScope([scope]))continue;
     const sent=readInstant(note.at);
-    const item=projectedSource('room-note',String(note.id),note.body.split('\n')[0].slice(0,70)||'组织讨论',sent,sent,scope,readVenue(venueLine(note.body)),null);
-    if(item){item.body=note.body;item.authorName=note.name;item.timeSource='讨论室发送时间';item.platform='组织讨论室';rows.push(item);}
+    const revision=note.platform?(readInstant(note.revision)??sent):sent;
+    const item=projectedSource('room-note',String(note.id),note.body.split('\n')[0].slice(0,70)||'组织讨论',sent,revision,scope,readVenue(venueLine(note.body)),null);
+    if(item){item.body=note.body;item.authorName=note.name;item.timeSource=note.platform?'原消息时间':'讨论室发送时间';item.platform=note.platform||'组织讨论室';rows.push(item);}
   }
   for(const e of readableReceipts()){
     if(e.provider==='tencent')continue;
@@ -9985,6 +9990,11 @@ function directorySlice(rows,display){
 function activityPreview(id){
   const m=atlasIndexForScope().byKey.get(id);
   if(!m?.entryType||m.pub>NOW)return panelFrame('地图预览',title('此来源不可见'));
+  if(governedMap&&m.entryType==='room-note'){
+    return panelFrame('共享消息',title(m.authorName)+'<div class="meta">'+esc(shownOrg(m)+' · '+m.platform)+'</div>'+
+      '<div class="preview-when">'+esc(eventClock(m))+'<small>'+esc(locationLabel(m))+'</small></div>'+
+      '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.body)+'</p>');
+  }
   if(memberAtlas&&m.entryType==='room-note')return panelFrame('组织消息',title(m.authorName)+'<div class="preview-when">'+esc(eventClock(m))+
     '<small>'+esc(locationLabel(m))+'</small></div><p>'+esc(m.body.slice(0,160))+'</p>'+actions(button('member-message',m.sourceId,'在讨论室查看与回复',true)));
   const original=['room-note','archive-info'].includes(m.entryType)?m:m.entryType==='receipt'?receiptByKey(m.sourceId):getMaterial(m.sourceId);
@@ -11346,8 +11356,8 @@ function startMeetingCatalog(){
         byId('map-empty-guide').querySelector('span').after(link);
       }
       byId('menu').innerHTML='组织研究 '+icon('arrow');byId('menu').setAttribute('aria-label','返回组织研究');
-      byId('map-query').placeholder='搜索会议、议题或城市';byId('map-query').setAttribute('aria-label','搜索会议、议题或城市');
-      byId('search-kind').querySelector('[value=info]').remove();
+      byId('map-query').placeholder='搜索会议、消息、议题或城市';byId('map-query').setAttribute('aria-label',byId('map-query').placeholder);
+      byId('search-kind').querySelector('[value=info]').textContent='群消息';
       byId('map-empty-guide').querySelector('span').textContent='还没有共享到地图的会议';
     }
     const retry=document.createElement('button');retry.id='catalog-sync';retry.className='secondary';retry.hidden=true;
@@ -11386,7 +11396,7 @@ function memberContextChanged(){
   invalidateAtlas();
   if(!memberMapHostVisible())return;
   refreshMapPanels();
-  if(page()?.type==='activity'||(governedMap&&page()?.type==='preview'))renderPanel();
+  if(page()?.type==='activity'||(governedMap&&['preview','atlas-list','archive-source'].includes(page()?.type)))renderPanel();
 }
 async function issueMemberAccess(type,data,button){
   const box=byId('member-credential');if(!box||button.disabled)return;

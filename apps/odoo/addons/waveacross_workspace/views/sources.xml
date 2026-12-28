@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+  <template id="source_action">
+    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+    <input type="hidden" name="org" t-att-value="selected.external_key"/>
+  </template>
+  <template id="sources" name="组织消息来源">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">组织连接</t>
+      <div class="container py-4 wa-sources">
+        <h1 class="h3 mb-4">组织连接</h1>
+        <nav t-if="groups" class="wa-desk-orgs" aria-label="选择组织">
+          <a t-foreach="groups" t-as="group" t-attf-href="/my/waveacross/sources?org={{group.external_key}}"
+             t-att-aria-current="'true' if group == selected else None" t-out="group.name"/>
+        </nav>
+        <p t-else="">加入组织后，可以在这里查看共享的群消息。</p>
+        <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
+        <section t-if="owner" class="my-4" aria-label="Telegram 连接">
+          <h2 class="h5">Telegram</h2>
+          <div t-foreach="active" t-as="source" class="wa-source-row">
+            <div>
+              <strong t-out="source.name"/>
+              <p t-if="source.problem" class="text-danger mb-0" t-out="source.problem"/>
+              <small t-elif="source.checked_at">上次检查 · <t t-out="local_time(source.checked_at)"/></small>
+              <small t-else="">等待首次同步</small>
+            </div>
+            <details>
+              <summary>断开</summary>
+              <form method="post" action="/my/waveacross/sources/change">
+                <t t-call="waveacross_workspace.source_action"/>
+                <input type="hidden" name="source" t-att-value="source.id"/>
+                <p>停止同步，成员将无法再查看此连接的消息。数据库保留已收内容。</p>
+                <button class="btn btn-sm btn-outline-danger" name="action" value="disconnect">确认断开</button>
+              </form>
+            </details>
+          </div>
+          <p t-if="not configured" class="text-muted">部署者尚未启用专用机器人。</p>
+          <form t-elif="pending" method="post" action="/my/waveacross/sources/change" class="my-3">
+            <t t-call="waveacross_workspace.source_action"/>
+            <input type="hidden" name="source" t-att-value="pending.id"/>
+            <p id="wa-pairing-status" role="status" class="text-danger" t-out="pending.problem or ''"/>
+            <t t-if="pending.state == 'waiting'">
+              <p>请用群管理员账号选择一个群。返回后会自动检查，链接十分钟有效。</p>
+              <a class="btn btn-primary" target="_blank" rel="noreferrer noopener" id="wa-choose-group"
+                 t-attf-href="https://t.me/{{pending.username}}?startgroup={{pending.nonce}}">在 Telegram 选群 ↗</a>
+              <script src="/waveacross_workspace/static/src/source-wait.js"/>
+            </t>
+            <t t-else="">
+              <h3 class="h5" t-out="pending.name"/>
+              <p>确认已获得群内授权后，机器人能收到的新文字会共享给「<t t-out="selected.name"/>」的正式成员，在地图和搜索中可见。群内删除不会自动撤回副本。</p>
+              <p t-if="pending.partial" class="text-muted">机器人开启了隐私模式，通常只能收到发给它的消息和回复。</p>
+              <button class="btn btn-primary" name="action" value="approve">授权并开始同步</button>
+            </t>
+            <button class="btn btn-link" name="action" value="disconnect">取消连接</button>
+          </form>
+          <form t-else="" method="post" action="/my/waveacross/sources/change" class="mt-3">
+            <t t-call="waveacross_workspace.source_action"/>
+            <button class="btn btn-primary" name="action" value="begin">连接 Telegram 群</button>
+          </form>
+        </section>
+        <section t-if="can_read" class="my-4">
+          <h2 class="h5">共享消息</h2>
+          <p t-if="not messages" class="text-muted">当前没有可见的群消息。</p>
+          <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
+            <strong t-out="item.source_id.name"/>
+            <small class="text-muted">Telegram · <t t-out="local_time(item.sent_at)"/></small>
+            <p class="wa-message-copy" t-out="item.body"/>
+            <details t-if="owner">
+              <summary>撤下消息</summary>
+              <form action="/my/waveacross/sources/change" method="post" class="mt-2">
+                <t t-call="waveacross_workspace.source_action"/>
+                <input type="hidden" name="source" t-att-value="item.source_id.id"/>
+                <input type="hidden" name="message" t-att-value="item.id"/>
+                <button name="action" value="withdraw" class="btn btn-sm btn-outline-danger">确认移除站内原文</button>
+              </form>
+            </details>
+          </article>
+          <a t-if="more" t-attf-href="?org={{selected.external_key}}&amp;before={{messages[-1].id}}">更早的消息</a>
+        </section>
+      </div>
+    </t>
+  </template>
+</odoo>

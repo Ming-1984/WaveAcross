@@ -192,8 +192,8 @@ function startMeetingCatalog(){
         byId('map-empty-guide').querySelector('span').after(link);
       }
       byId('menu').innerHTML='组织研究 '+icon('arrow');byId('menu').setAttribute('aria-label','返回组织研究');
-      byId('map-query').placeholder='搜索会议、议题或城市';byId('map-query').setAttribute('aria-label','搜索会议、议题或城市');
-      byId('search-kind').querySelector('[value=info]').remove();
+      byId('map-query').placeholder='搜索会议、消息、议题或城市';byId('map-query').setAttribute('aria-label',byId('map-query').placeholder);
+      byId('search-kind').querySelector('[value=info]').textContent='群消息';
       byId('map-empty-guide').querySelector('span').textContent='还没有共享到地图的会议';
     }
     const retry=document.createElement('button');retry.id='catalog-sync';retry.className='secondary';retry.hidden=true;
@@ -232,7 +232,7 @@ function memberContextChanged(){
   invalidateAtlas();
   if(!memberMapHostVisible())return;
   refreshMapPanels();
-  if(page()?.type==='activity'||(governedMap&&page()?.type==='preview'))renderPanel();
+  if(page()?.type==='activity'||(governedMap&&['preview','atlas-list','archive-source'].includes(page()?.type)))renderPanel();
 }
 async function issueMemberAccess(type,data,button){
   const box=byId('member-credential');if(!box||button.disabled)return;
