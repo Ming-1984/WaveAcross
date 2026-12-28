@@ -20,7 +20,7 @@ npm test --prefix tests/browser
 npm run test:calendar --prefix tests/browser
 ```
 
-The first suite covers a fresh workspace, map navigation, mock portal responses, the message composer and small screens. The calendar suite covers time zones, import revisions, cancellations, map positioning and timeline controls. Run `node tests/browser/atlas-stress.cjs --baseline` separately for desktop and mobile measurements in `test-results/atlas/`.
+The first suite covers a fresh workspace, map navigation, mock portal responses, the message composer and small screens. Activity tests check scheduled and live records, playback, clusters and reduced motion at 320, 390 and 1440 px. The calendar suite covers time zones, import revisions, cancellations, map positioning and timeline controls. Run `node tests/browser/atlas-stress.cjs` for up to 100,000 synthetic records or append `--baseline` for a short run. Measurements go to `test-results/atlas/`.
 
 ## Pi, sources and MCP
 

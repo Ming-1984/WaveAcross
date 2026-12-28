@@ -60,6 +60,8 @@ function briefMarkup(entry){
     if(latest.conditions)html+='<p>适用条件 · '+esc(latest.conditions)+'</p>';
     if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
     html+=briefVersion(ref,latest);
+    const current=refObject(ref);
+    if(current?.version===latest.version)html+=followupButton(current);
     const dateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone:data.timezone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
     html+='<details class="brief-history"><summary>版本与出处 · '+records.length+'</summary>';
     for(const r of [...records].reverse()){
@@ -132,7 +134,29 @@ function briefClick(button){
     if(button.hasAttribute('data-brief-generate'))generateBrief(activeBrief);
   }
 }
+function memberReminderCount(){
+  return memberFindings().filter(item=>item.followup?.ready).length;
+}
+function followupButton(item){
+  if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
+  const due=item.followup;
+  const date=due?new Date(due.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  return '<button type="button" class="conv-link" data-followup="'+esc(item.topic)+'" data-scope="'+esc(item.scope)+
+    '" data-version="'+esc(item.version)+'" data-remind="'+(due?'clear':'day')+'">'+
+    (due?esc((due.ready?'待跟进':'个人提醒')+' · '+date+' · 取消提醒'):'明天在站内提醒我')+'</button>';
+}
 if(window.WAVEACROSS_GOVERNED_MAP){
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('button[data-followup]');
+    if(!button||button.disabled)return;
+    const {scope,followup,version,remind}=button.dataset;
+    button.disabled=true;
+    try{
+      await parent.setMemberFollowup(scope,followup,Number(version),remind);
+      toast(remind==='clear'?'已取消个人提醒':'已设为明天提醒，可在「工作台」查看');
+    }catch{toast('未确认保存结果，请重新查看「我的提醒」。');}
+    finally{button.disabled=false;}
+  });
   setInterval(()=>{if(activeBrief&&!byId('conversation-panel').hidden)readBrief(activeBrief);},8000);
   document.addEventListener('visibilitychange',()=>{
     if(!activeBrief)return;

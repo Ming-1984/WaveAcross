@@ -80,7 +80,8 @@ async function test(){
       const item={id:record.id,revision,published:at-8,seen:at-8,card:{title:record.name,start:at-5,end:at+60,kind:'scheduled',cities:[record.city],join:'',topic:'common-topic'}};
       return send(200,jsonType,JSON.stringify({items:after<revision?[item]:[],after:Math.max(after,revision),more:false,visibility:0,bound:true}));
     }
-    const body=JSON.stringify({items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核'}],next:null,bound:true});
+    const personal=org==='alpha'?{followup:{at:new Date(0).toISOString(),ready:true}}:{};
+    const body=JSON.stringify({items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -117,6 +118,10 @@ async function test(){
     await map.locator('#send-chat:enabled').waitFor();
     await map.locator('#send-chat').click();
     await map.locator('#messages [data-open-finding]').first().waitFor();
+    await map.locator('#quick-actions').getByText('1 项待跟进').waitFor();
+    await map.locator('#expand-chat[data-due]').waitFor({state:'attached'});
+    assert.deepEqual(await page.evaluate(()=>[...window.memberDueTopics]),['group:alpha/common-topic']);
+    assert.equal(await map.locator('#atlas [data-activity=due]').count(),1);
     await map.locator('#fold-chat').click();
     assert.ok(reads.filter(r=>r.kind==='meetings').every(r=>r.limit===1000));
     await page.waitForFunction(()=>window.memberMapFindings.length===2);

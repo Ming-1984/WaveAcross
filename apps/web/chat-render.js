@@ -113,6 +113,11 @@ const paintChat=(()=>{
     let shortcuts='';
     if(recipient.value==='private'){
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
+      if(window.WAVEACROSS_GOVERNED_MAP){
+        const due=memberReminderCount();
+        if(due||memberFindings().some(item=>item.followup))
+          shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
+      }
     }
     if(byId('quick-actions').innerHTML!==shortcuts)byId('quick-actions').innerHTML=shortcuts;
   }

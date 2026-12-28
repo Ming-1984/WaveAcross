@@ -1,0 +1,32 @@
+# 地图上的交流与跟进
+
+一次跨城讨论结束后，成员应当能从原来的地点回到会议，读到最新判断，看到判断依据，再决定是否跟进。会议预览只展示当前组织已发布的内容。资料审核、个人提醒和组织验证分别保存，取消提醒不会交回验证任务。
+
+## 样本与证据
+
+| 范围 | 查看了什么 | 取舍 |
+| --- | --- | --- |
+| [1,000 个开源项目](activity-evidence.csv) | 对[固定版本的 README](readme-1000.csv)重新检索。地图 132 项、动态和渲染 491 项、身份授权 270 项、同步或工具接口 254 项、音视频 64 项、提醒或总结 228 项。方向有重叠。 | 用于挑选可复用的项目。每格是首次匹配的行号和短语，空格表示规则未命中。关键词不能证明兼容性或运行质量。 |
+| [100 个地图示例](map-examples.csv) | MapLibre GL JS、OpenLayers 各 50 个。动态与更新 17、投影与视角 22、符号及连线 21、密度聚合 20、交互及无障碍 20。 | 依文件名归类并定位源码中的地图相关词。只在 WaveAcross 中实测下述取舍。 |
+| [107 个触发器实现](connector-patterns.csv) | n8n 的 53 个 Webhook 和 14 个轮询声明，以及 Activepieces 的 40 处触发器注册。认证一列指向同一个源文件的声明行。 | 这是代码阅读索引。一个服务可以有多种实现。没有引入这两个服务或复制其代码。 |
+
+## 从地图回到讨论
+
+- [MapLibre 路径示例](https://maplibre.org/maplibre-gl-js/docs/examples/animate-a-line/)和 [OpenLayers 动态聚合](https://openlayers.org/en/latest/examples/clusters-dynamic.html)分别处理更新与密度。现有 [D3 地理投影](https://d3js.org/d3-geo/path)足以绘制城市连线。手机聚合图同时突出最多两场跨城活动，宽屏最多四场，选中会议时单独展示。没有地点的记录仍可从日期和搜索进入。
+- 会议日程不证明参会。正在日程时间内但没有现场确认时显示时钟。新讨论和新材料按来源时间与可见时间中较晚的一项保留一小时。回放使用历史时间，不叠加今天的待办。动态路径与波纹播放四秒，遵循[减少动态效果设置](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion)。
+- 在组织会议预览、议题页或地图对话的议题回答中设置站内提醒。输入「我的提醒」查看，输入「提醒我跟进」选择议题。只有点击确认才写入。工作台列出当前组织最靠前的六条，完整列表在地图对话中分页。
+- 一个 Odoo 成员关系与一个议题对应一条私人提醒。只存议题标识和到期时间。到期会在打开的组织地图下一次成功刷新后标出，关联会议不在当前日期也能从对话找回。发布内容撤下或成员资格失效后，原文不会从提醒中重新出现。当前没有离线推送、短信和群内催办。
+
+## 接入决策
+
+| 来源 | 官方能力及下一步 |
+| --- | --- |
+| [腾讯会议](https://meeting.tencent.com/meeting-cli/index.html)和[飞书](https://open.feishu.cn/document/server-docs/im-v1/message/list) | 保留[个人 CLI 与组织采集](../../apps/workbench/来源授权.md)的独立授权。个人预览不能自动扩大组织读取范围。 |
+| [企业微信](https://developer.work.weixin.qq.com/document/path/91361)和普通微信 | 当前支持[获准的企业内部群存档](../../apps/workbench/企业微信接入.md)。普通微信群未验证可读取全部历史的官方接口，保留授权摘录导入。 |
+| [Telegram](https://core.telegram.org/bots/faq)和 [Slack](https://docs.slack.dev/apis/events-api/) | 先限定群与频道，再处理机器人能收到的更新。Telegram 的轮询适合本机测试。Slack 的事件投递需要处理重复和重试。 |
+| [Zoom](https://developers.zoom.us/docs/api/webhooks/)、[Meet](https://developers.google.com/workspace/meet/api/guides/overview)和 [Teams](https://learn.microsoft.com/en-us/graph/teams-changenotifications-callrecording-and-calltranscript) | 先走授权、订阅、补收、去重及撤销测试。会议结束时未必已有转录。分别记录会议结束、材料生成和读取结果。 |
+| 站内音视频 | 评估 [LiveKit](https://docs.livekit.io/transport/encryption/) 的加密媒体与密钥分发。端到端加密的媒体需要由获准解密的参与端提供转录。不可假定录制服务或模型能直接读取音视频。 |
+
+## 验收
+
+[浏览器测试](../../tests/browser/activity.cjs)覆盖两种投影、回放、减少动态效果与密集状态过期。[组织环境](../../apps/odoo/verify_portal.py)从真实登录开始，分别走通摘要和会议预览的提醒操作。测试会议、群消息及模型返回值来自隔离样本。运行方法见[测试说明](../../tests/README.md)。

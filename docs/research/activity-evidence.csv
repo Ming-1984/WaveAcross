@@ -1,0 +1,1001 @@
+repository,map,motion,auth,sync,meeting,follow
+excalidraw/excalidraw,,40 canvas,108 OIDC,106 MCP server,,
+jitsi/jitsi-meet,,,,,1 Jitsi,
+virgiliojr94/book-to-skill,,104 clusters,,156 MCP server,,
+affaan-m/ECC,,301 layer,638 API keys,410 MCP server,,953 follow-up
+AppFlowy-IO/AppFlowy,,,,,,
+morluto/rea,,,,,,
+asgeirtj/system_prompts_leaks,,138 canvas,,140 connector,,64 reminders
+tt-a1i/archify,,13 timeline,,,,132 follow-up
+Leaflet/Leaflet,1 Leaflet,,,,,
+d3/d3,,5 D3.js,,,,
+BurntSushi/ripgrep,,,,,,188 Summarizing
+DigitalPlatDev/FreeDomain,,,,,,
+2noise/ChatTTS,,50 Streaming,,,,
+ossrs/srs,,60 clustering,,,15 WebRTC,
+TriliumNext/Trilium,236 Leaflet,43 canvas,,48 MCP server,,44 reminders
+ohmyzsh/ohmyzsh,,269 animation,,,,484 reminder
+usememos/memos,,12 timeline,,58 MCP server,,
+deepseek-ai/deepseek-harness,,,,,,
+xtekky/gpt4free,,430 streaming,461 API keys,318 MCP Server,93 WebRTC,
+CesiumGS/cesium,9 WebGL,42 rendering,,,,
+cathrynlavery/diagram-design,,273 canvas,479 oauth,191 webhook,,
+TheAlgorithms/Java,,,,,,
+DietrichGebert/ponytail,,,,,,
+imputnet/cobalt,,,,,,
+khoj-ai/khoj,,,48 OAuth,,,
+pathwaycom/serviette,,68 layer,143 API keys,130 connectors,,
+ether/etherpad,,5 Animated,,,,
+AgriciDaniel/claude-obsidian,,58 Canvas,,,,252 summarized
+firecrawl/firecrawl,,590 cluster,52 API key,48 MCP server,,
+HKUDS/nanobot,,,54 OAuth,,,166 Scheduled Tasks
+keplergl/kepler.gl,34 MapLibre,181 rendering,,,,
+apache/echarts,74 globe,7 canvas,,,,
+react-native-maps/react-native-maps,55 Geojson,53 Heatmap,,,,
+netdata/netdata,,50 timeline,,117 MCP server,,105 notification
+harry0703/MoneyPrinterTurbo,,,81 API Key,,,
+Graphify-Labs/graphify,,304 rendering,45 API key,50 connectors,,291 reminder
+storybookjs/storybook,,,,114 MCP server,,
+SillyTavern/SillyTavern,,,,,,
+tinode/chat,,111 clustering,,,,95 notifications
+iamgio/quarkdown,,438 particle,,,,
+rtk-ai/rtk,,57 layer,170 API key,,,
+siyuan-note/siyuan,,322 cluster,226 OIDC,,,
+AstrBotDevs/AstrBot,,,,,,
+Turfjs/turf,16 geospatial,,,,,
+microg/GmsCore,,,,,,
+grafana/grafana,,13 streaming,,12 data sources,,14 notifications
+paperclipai/paperclip,,,276 API keys,165 connectors,,131 follow-up
+sharkdp/fd,,,,,,
+mermaid-js/mermaid,,116 Timeline,,,,
+immich-app/immich,,101 playback,99 OAuth,,,
+iOfficeAI/AionUi,,115 animated,23 API Key,180 MCP Server,,317 Scheduled Tasks
+bigbluebutton/bigbluebutton,,7 playback,,,,
+ayghri/i-have-adhd,,,,,,
+logseq/logseq,,,,,,90 task management
+ollama/ollama,,,,234 connectors,,
+chatboxai/chatbox,,178 Streaming,,,,
+domlysz/BlenderGIS,15 geographic,,5 API key,,,
+algorithm-visualizer/algorithm-visualizer,,,,,,
+visgl/deck.gl,2 deck.gl,23 layers,,99 Data sources,,
+apache/superset,77 geospatial,75 layer,,69 data sources,,
+searxng/searxng,,,,,,
+OpenHands/OpenHands,,5 Canvas,206 API key,42 webhook,,
+nextcloud/server,,,,,,
+zulip/zulip,,,,,,
+websockets/ws,,,,,,
+codexu/note-gen,,67 clusters,,,,
+files-community/Files,,,,,,
+lfnovo/open-notebook,,,104 API key,,,215 summarize
+stablyai/orca,,,,219 webhook,,100 notification
+farion1231/cc-switch,,260 heatmap,79 API key,,,
+tidwall/tile38,10 GeoJSON,185 animation,,24 webhooks,,228 notifications
+originalankur/maptoposter,,295 Rendering,,,,
+CherryHQ/cherry-studio,,,57 API keys,,,76 scheduled tasks
+jaywcjlove/linux-command,,441 Animate,,443 MCP Server,,
+puppeteer/puppeteer,,,,39 MCP server,,
+meta/docusaurus,,,,,,
+dream-num/univer,,76 rendering,,,,
+LiLittleCat/awesome-free-chatgpt,,,52 API Key,,,4498 summarize
+google/filament,92 WebGL,10 rendering,,,,
+jitsi/docker-jitsi-meet,,30 cluster,,,1 Jitsi,
+silverbulletmd/silverbullet,,,,,,
+sxyazi/yazi,,,,,,
+The-Vibe-Company/quivr,,,,14 connectors,,
+databendlabs/databend,,33 clusters,,80 MCP Server,,
+AykutSarac/jsoncrack.com,,,,,,
+marceloprates/prettymaps,,53 layers,,,,
+qdrant/qdrant,,,,,,
+louislam/uptime-kuma,,,,,,29 Notifications
+simplex-chat/simplex-chat,,44 layer,,344 bot API,371 WebRTC,301 notifications
+allinurl/goaccess,,,536 access token,,,
+ShareX/ShareX,,59 layer,,,,
+huggingface/transformers,,142 streaming,,,,
+agentscope-ai/QwenPaw,,36 layer,37 API key,,,53 summarize
+opengeos/GeoLibre,21 geospatial,27 rendering,,,,
+getredash/redash,,,,8 data source,,
+openlayers/openlayers,1 OpenLayers,18 layer,,,,
+pixijs/pixijs,19 WebGL,24 Rendering,,,,
+ToolJet/ToolJet,,,,3 MCP server,,
+TheAlgorithms/C-Plus-Plus,,,,,,
+charlax/professional-programming,,272 layer,,446 webhooks,,384 summarizes
+unslothai/unsloth,,,224 API keys,,,
+wekan/wekan,,129 Timeline,192 OAuth2,179 webhooks,,99 Notifications
+suitenumerique/meet,,,,,22 livekit,
+eugeniughelbur/obsidian-second-brain,,60 Animated,54 API keys,768 MCP server,,149 action item
+CorentinTh/it-tools,,,,,,
+langchain-ai/langchain,,68 layers,,63 data sources,,
+Snailclimb/JavaGuide,,191 layer,,,,
+chatchat-space/Langchain-Chatchat,,,,,,
+graphhopper/graphhopper,153 Maplibre,,,11 data sources,,
+chartdb/chartdb,,,130 API key,,,
+streamlit/streamlit,,17 layer,,176 webhook,,
+freestylefly/awesome-gpt-image-2,,207 layer,331 API key,380 webhook,,537 summarization
+TheAlgorithms/JavaScript,,,,,,
+hoppscotch/hoppscotch,,,115 OAuth,,,
+chubin/cheat.sh,,,,,,
+openimsdk/open-im-server,,90 cluster,,98 Webhooks,,
+pipecat-ai/pipecat,,15 streaming,,,29 WebRTC,
+fmeringdal/nettu-meet,,,,,7 video conference,
+breferrari/obsidian-mind,,83 timeline,151 API key,139 MCP server,,586 action items
+streetwriters/notesnook,,48 Streaming,,,,
+garrytan/gstack,,104 timeline,,,,
+Panniantong/Agent-Reach,,,120 OAuth,,,
+agentscope-ai/agentscope,,124 layer,,,77 WebRTC,192 Scheduled tasks
+Freika/dawarich,45 GeoJSON,16 Timeline,,,,
+gradio-app/gradio,,160 streaming,,,,
+simstudioai/sim,,,115 OIDC,110 connector,,62 summarize
+assafelovic/gpt-researcher,,,84 API key,173 data sources,,69 Summarize
+freeCodeCamp/devdocs,,,,,,
+linkwarden/linkwarden,,,59 API keys,,,
+coollabsio/coolify,,,,86 webhooks,,68 Notifications
+hubotio/hubot,,,,,,
+jeremyckahn/chitchatter,,33 streaming,,,25 WebRTC,187 notifications
+basicmachines-co/basic-memory,,,167 API keys,9 MCP Server,,
+Wox-launcher/Wox,,7 rendering,,,,
+Leonxlnx/taste-skill,,84 animated,119 API key,,,
+78/xiaozhi-esp32,,16 streaming,,,,157 Notifications
+uber/h3,3 Geospatial,,,,,
+motion-canvas/motion-canvas,,3 canvas,,,,
+eugeneyan/applied-ml,,102 layer,,,403 Video Conferencing,180 Notifications
+herdrdev/herdr,,,,,,
+LemmyNet/lemmy,,,,,,92 Notifications
+zephyrproject-rtos/zephyr,,,,,,
+OpenVidu/openvidu,,53 streaming,,36 webhooks,21 LiveKit,
+inkeep/openknowledge,,,,,,
+lissy93/dashy,,,266 OIDC,,,
+vnotex/vnote,,,,,,
+browser-use/browser-use,,,107 API key,132 MCP server,,
+qax-os/excelize,,15 streaming,,,,
+microsoft/Data-Science-For-Beginners,,226 rendering,,,,
+typesense/typesense,,94 Clustering,90 API Keys,,,380 notifications
+sickn33/agentic-awesome-skills,939 webgl,133 rendering,404 OAuth,124 MCP Server,,445 summarizing
+docsifyjs/docsify,,,,,,
+go-gitea/gitea,,,,,,
+FaridSafi/react-native-gifted-chat,,23 streaming,,,,40 notifications
+liketrek/TREK,69 Leaflet,69 clustering,156 API key,122 webhook,,107 reminders
+security-union/videocall-rs,,7 streaming,26 OAuth,,7 video conferencing,
+freeplane/freeplane,,4 timeline,,,,
+gelenmedya/rustyfiles,,328 animated,,,,384 notification
+Laverna/laverna,,,,,,
+heygen-com/hyperframes,329 WebGL,42 animations,,51 connector,,
+yamadashy/repomix,,,669 API keys,677 MCP server,,
+gboeing/osmnx,9 geospatial,,,,,
+airbnb/visx,,156 animation,,,,
+GoogleMapReact/google-map-react,,68 animated,,,,
+academic/awesome-datascience,150 geospatial,100 timeline,150 API keys,136 MCP server,,
+keon/algorithms,547 geographic,145 streaming,,,,195 summarize_ranges
+DeusData/codebase-memory-mcp,204 3D map,35 layer,23 API key,19 MCP server,,
+requarks/wiki,,,,,,
+plait-board/drawnix,,,,,,
+appwrite/appwrite,,268 layer,49 OAuth,19 MCP server,,59 notifications
+apache/doris,,81 Streaming,,122 connectors,,
+jitsi/jitsi-meet-electron,,,,,1 Jitsi,
+AlexAnys/awesome-openclaw-usecases-zh,,,,223 webhook,173 会议纪要,185 提醒
+super-productivity/super-productivity,,98 timeline,,,,47 reminder
+xwmx/nb,,3679 rendering,,,,
+thedotmack/claude-mem,,330 layer,257 API key,,,320 follow-up
+JuliusBrussee/caveman,,59 rendering,229 API keys,374 MCP server,,
+D4Vinci/Scrapling,,73 rendering,,69 MCP server,,
+python-telegram-bot/python-telegram-bot,,,,16 Bot API,,
+sshuair/awesome-gis,11 geospatial,109 animation,,119 data sources,,613 summarizing
+bokeh/bokeh,,8 streaming,,,,
+reflex-dev/reflex,,,,,,
+HBAI-Ltd/Toonflow-app,,1 animation,514 API Key,,,
+usebruno/bruno,,,,,,
+GitbookIO/gitbook,,88 rendering,,,,
+Unleash/unleash,,,,161 webhooks,,
+livekit/agents,392 WebGL,,,61 MCP server,6 LiveKit,
+jech/galene,,,,,,
+GitJournal/GitJournal,,,,,,
+plotly/dash,30 Mapbox,,44 OpenID Connect,,,
+glushchenko/fsnotes,,,,,,
+TauricResearch/TradingAgents,,,42 API key,,,
+ruvnet/RuView,,5 animated,,86 MCP server,,
+Cinnamon/kotaemon,,,232 API KEY,,,
+sacridini/Awesome-Geospatial,1 Geospatial,118 temporal,166 API keys,87 Data Sources,,1159 summarizing
+plotly/plotly.py,,,,,,
+mark-when/antemeridiem,,3 timelines,,,,
+TheAlgorithms/C,,,,,,
+squidfunk/mkdocs-material,,,,,,
+QuantumNous/new-api,,157 streaming,67 API keys,,,
+owncast/owncast,,60 streaming,,,,
+feathersjs/feathers,,,,,,
+kevinshen56714/SkyOffice,,,,,19 WebRTC,
+Smaug6739/Alexandrie,,75 rendering,27 OpenID Connect,,,65 Task Management
+wavetermdev/waveterm,,,22 API keys,,,
+plainhub/plain-app,,33 playback,,,94 E2EE,38 Notifications
+punkpeye/awesome-mcp-servers,465 WebGL,171 streaming,158 API key,14 MCP server,5021 LiveKit,144 summarised
+haotian-liu/LLaVA,,321 layer,,321 connector,,42 summarize
+geopandas/geopandas,12 geographic,,,,,
+plotly/plotly.js,116 WebGL,,,,,
+temporalio/temporal,,3 Temporal,,,,
+valeriansaliou/sonic,,,,,,
+ClickHouse/ClickHouse,,27 cluster,,,,
+sfyc23/EverydayWechat,,,,,,4 提醒
+amir20/dozzle,,,,,,
+miroslavpejic85/call-me,,,,43 Webhooks,1 WebRTC,64 Notifications
+jarun/nnn,,,,,,102 notification
+jrnl-org/jrnl,,,,,,
+google-gemini/gemini-cli,,14 transition,128 OAuth,268 MCP Server,,
+cheaper-inference/OmniRoute,,57 Animated,180 API key,343 MCP server,,1032 Summarization
+QwenAudio/CosyVoice,,19 Streaming,,,,
+apache/calcite,,,,,,
+Kanaries/pygwalker,,184 timeline,288 API key,275 Connector,,
+marimo-team/marimo,,,109 API keys,,,
+cft0808/edict,,,304 API Key,,,
+arc53/DocsGPT,,97 canvas,166 OIDC,48 connectors,,
+docmost/docmost,,24 timeline,54 OIDC,,,
+open-pencil/open-pencil,,58 clusters,162 API key,57 MCP server,64 WebRTC,
+coaidev/coai,,23 rendering,50 OAuth,,27 WebRTC,32 notification
+RT-Thread/rt-thread,,35 layer,,,,
+mynaparrot/plugNmeet,,5 layer,,20 data sources,3 video conferencing,21 Summarization
+deta/surf,,,,,,
+danielmiessler/LifeOS,,40 layer,118 API key,,,118 notifications
+taniarascia/takenote,,,41 OAuth,,,
+koala73/worldmonitor,96 globe,6 layers,65 OAuth,64 webhook,,
+1Panel-dev/MaxKB,,,23 API Key,,,
+tidwall/buntdb,12 geospatial,,,,,
+triggerdotdev/trigger.dev,,37 streaming,,46 Webhooks,,78 notification
+TheAlgorithms/Go,,38 transition,,,,
+mkdocs/mkdocs,,,,,,
+wandb/wandb,,,39 API key,,,
+LibreChat-AI/LibreChat,,,93 OIDC,110 MCP server,,
+keybase/client,,,,,,
+perspective-dev/perspective,40 WebGL,19 streaming,,,,
+jashandeep-sohi/webcam-filters,,,,,8 Video conferencing,
+agenticnotetaking/arscontexta,,145 layer,,,,
+ActivityWatch/activitywatch,,111 timeline,,267 Events API,,
+mbrlabs/Lorien,,13 canvas,,,,
+career-ops-hq/career-ops,227 geographic,145 Animated,,,,236 Follow-up
+coze-dev/coze-studio,,91 canvas,79 Access Token,,,
+torchgeo/torchgeo,3 geospatial,81 Layer,,,,
+WebODM/WebODM,,,,,,
+ast-grep/ast-grep,,,,,,
+wshobson/agents,,56 layers,,,,
+BookStackApp/BookStack,,,177 oauth2,,,
+hackmdio/codimd,,,,,,
+gogs/gogs,,53 timelines,48 service accounts,57 Webhooks,,
+cocoindex-io/cocoindex,,5 streaming,,5 incremental sync,,200 action items
+miroslavpejic85/mirotalkc2c,,78 canvas,,,7 WebRTC,
+zmister2016/MrDoc,,,156 OIDC,,,
+wulkano/Kap,,,,,,
+infiniflow/ragflow,,72 layer,228 API key,92 data source,,
+unclecode/crawl4ai,,456 Animated,3 API key,109 MCP server,,
+RasaHQ/rasa,,,,,,
+opengeos/segment-geospatial,3 geospatial,,,,,
+sqshq/sampler,,,,,,9 notification
+maplibre/martin,1 maplibre,,,,,
+Flow-Launcher/Flow.Launcher,,175 animation,,,,
+agno-agi/agno,,,19 service accounts,,,
+BlueMatthew/WechatExporter,,,,,,
+nasa/fprime,,,,,,
+Teamlinker/Teamlinker,,,,,40 WebRtc,16 task management
+alyssaxuu/screenity,,,82 OAuth,,,
+standardnotes/app,,,,,,
+vllm-project/vllm,,46 Streaming,,,,
+elizaOS/eliza,,,,,,
+antvis/L7,4 Geospatial,21 heatmap,,42 data sources,,55 summarize
+open-wanderer/wanderer,,,,,,
+suitenumerique/docs,,,93 API key,,,60 summarize
+cryptpad/cryptpad,,,,,,
+reactive-resume/reactive-resume,,272 rendering,323 OAuth,142 MCP server,,
+intitni/CopilotForXcode,,,70 API key,,,226 notification
+QuentinFuxa/WhisperLiveKit,,16 streaming,,,89 LiveKit,
+tinode/tindroid,,,,,155 WebRTC,20 notifications
+rowboatlabs/rowboat,,,114 OAuth,106 MCP server,,205 summarizes
+pbek/QOwnNotes,,,,102 MCP server,,
+bytedance/deer-flow,,,84 API keys,120 MCP Server,,130 Scheduled tasks
+ruvnet/ruflo,100 globe,3 animated,383 API keys,60 MCP server,,57 summarise
+leon-ai/leon,,123 layer,,,,
+gee-community/geemap,19 geospatial,45 transition,,,,
+meshery/meshery,,51 cluster,,,,
+Avaiga/taipy,,,,,,
+EKKOLearnAI/ekko-studio,,53 streaming,108 Access token,203 MCP server,,177 summarization
+TanStack/router,,29 transitions,,,,
+JCodesMore/ai-website-cloner-template,,89 animated,,,,
+hedgedoc/hedgedoc,,,,,,
+sindresorhus/caprine,,,,,,230 notification
+Astro-Han/karpathy-llm-wiki,,,,,,
+Achilng/floral-notepaper,,,,,,
+rohitg00/ai-engineering-from-scratch,,180 timeline,836 oauth,827 MCP Server,908 LiveKit,605 Summarization
+stackblitz/bolt.new,,,,,,
+opengeos/leafmap,39 geospatial,181 animations,,,,
+antvis/G2,38 WebGL,37 animations,,,,
+googlemaps/android-maps-utils,27 GeoJSON,22 animation,46 API key,,,
+opensearch-project/OpenSearch,,,,,,
+appsmithorg/appsmith,,,,,,
+sparanoid/chinese-copywriting-guidelines,,,,,,
+Mai-with-u/MaiBot,,,,,,
+centrifugal/centrifugo,,12 streaming,,,,50 notifications
+miroslavpejic85/mirotalkwebrtc,,,,137 webhooks,2 webrtc,
+dvorka/mindforger,,,,,,
+tagspaces/tagspaces,,,,,,
+headroomlabs-ai/headroom,,3 layer,58 API key,91 MCP server,,177 scheduled task
+GaiZhenbiao/ChuanhuChatGPT,,,,,,
+opengeos/RustGIS,2 globe,34 Layers,,104 Data Sources,,112 Summarize
+antvis/G6,49 WebGL,28 animation,,,,
+alyssaxuu/mapus,33 GeoJSON,,,,,
+ScrapeCreators/social-media-research-skills,,88 layer,19 API key,103 MCP Server,,5 summarize
+neuml/txtai,,,,,,45 summarization
+codewhale-hq/Codewhale,,,81 API key,,,
+infobyte/faraday,,,,,,
+yinxin630/fiora,,,,,,24 notification
+apache/seatunnel,,84 Cluster,,15 Data Sources,,
+waterbustech/waterbus,,,,,2 video conferencing,
+revezone/revezone,,,,,,
+omnivore-app/omnivore,,,,,,
+microsoft/ai-agents-for-beginners,,,,,,
+mamoe/mirai,,,,,,
+mevdschee/php-crud-api,76 geojson,182 layer,142 API key,,,
+zcreativelabs/react-simple-maps,30 Geographies,15 rendering,,,,
+cadence-workflow/cadence,,47 clusters,,,,
+nextapps-de/flexsearch,,8 animated,,747 Connectors,,
+koalaman/shellcheck,,,,,,
+yusufkaraaslan/Skill_Seekers,,179 rendering,,,,
+sockjs/sockjs-client,,46 streaming,,,,
+gjovanov/roomler,,,,,3 video conferencing,
+documize/community,,,,,,
+YishenTu/claudian,,,,,,49 Scheduled tasks
+tianma-if/edgeever,,53 timeline,,6 connectors,,108 notifications
+fathah/hermes-desktop,,137 Streaming,135 API key,147 Webhooks,,146 Scheduled tasks
+opengeos/geoai,1 Geospatial,59 layer,,46 data sources,,
+vega/vega,,7 Canvas,,,,
+bytedance/flowgram.ai,,17 canvas,,,,
+searx/searx,,,,,,
+jsdoc/jsdoc,,,,,,
+toeverything/blocksuite,,35 canvas,,,,
+crmne/zapfast,,55 animated,,,,58 notifications
+srtucker22/glipchat,,92 layer,73 OAuth,,14 WebRTC,
+dair-ai/Prompt-Engineering-Guide,,,,,,86 Summarization
+mlabonne/llm-course,,110 clustering,,384 data sources,,349 summarization
+ZhuLinsen/daily_stock_analysis,,,93 API Key,113 Webhook,,133 摘要
+gunthercox/ChatterBot,,,,,,
+didi/LogicFlow,,64 canvas,,,,
+PimpinPumpkin/Vela,28 vector tiles,318 timeline,43 API key,,,
+Osmantic/ODS,,253 layer,111 API key,,,
+manticoresoftware/manticoresearch,,64 cluster,,,,
+lapce/lapce,,24 rendering,,,,
+gollum/gollum,,116 rendering,,,,
+ONLYOFFICE/DesktopEditors,,,,,,15 summarize
+venomapi/venom,,138 Animated,,,,
+Dirvann/mediasoup-sfu-webrtc-video-rooms,,,,,1 video conferencing,
+phodal/ledge,,,,,,
+nuttyartist/notes,,,,,,
+ai-job-search-dev/ai-job-search,,209 heatmap,205 OAuth,205 MCP server,,204 follow-up
+upstash/context7,,,47 API Key,42 MCP server,,
+assistant-ui/assistant-ui,,92 streaming,,,,43 follow-up
+headwaymaps/headway,,,,,,
+voxel51/fiftyone,,,,,,
+kylecorry31/Trail-Sense,,,,,,
+oxnr/awesome-bigdata,110 geospatial,51 Streaming,,123 event streams,,842 notifications
+StarTrail-org/PixelRAG,,118 rendering,56 API key,94 MCP server,,89 summarize
+httpie/cli,,38 animation,,,,
+pandao/editor.md,,,,,,
+partykit/partykit,,,,,,
+PeterL1n/BackgroundMattingV2,,,,,,
+aakarim/OpenLore,,,165 OAuth,,,
+shanraisshan/claude-code-best-practice,,228 layers,,62 MCP server,,79 Scheduled Tasks
+blader/humanizer,,204 Timeline,,182 connector,,
+sansan0/TrendRadar,,346 Timeline,2894 API Key,33 Webhook,,537 notification
+dataelement/bisheng,,10 Timeline,100 API Key,,,
+maplibre/maputnik,4 maplibre,,,,,
+cytoscape/cytoscape.js,,,,,,
+mahlernim/google-timeline-visualizer,104 map tiles,1 Timeline,,,,102 reminder
+mwaskom/seaborn,,,,,,
+czlonkowski/n8n-skills,,20 layer,,3 MCP server,,101 Summarize
+javve/list.js,,,,,,
+continuedev/continue,,,,,,
+cheat/cheat,,,,,,
+kuaifan/dootask,,17 timelines,21 access tokens,,,
+glanceapp/glance,,,,,,
+thelounge/thelounge,,,,,,41 notifications
+FoundationVision/ByteTrack,,25 trajectories,,,,
+tiddly-gittly/TidGi-Desktop,,,,,,
+espanso/espanso,,,,,,
+Volmarg/personal-management-system,,,,,,88 notification
+ChromeDevTools/chrome-devtools-mcp,,,,84 MCP server,,59 notification
+databrickslabs/dolly,,91 cluster,,,,7 summarization
+projectstorm/react-diagrams,,52 canvas,,,,
+googlemaps/google-maps-services-js,,123 layer,52 API key,,,
+pixlcore/xyops,,,103 API key,33 webhooks,,
+zealdocs/zeal,,,,,,
+MessageKit/MessageKit,,,,,,
+Dirvann/webrtc-video-conference-simple-peer,,,,,1 WebRTC,
+steven-jianhao-li/zotero-AI-Butler,,,,,,120 总结
+Zettlr/Zettlr,,532 Layer,,,,599 notification
+thedaviddias/Front-End-Checklist,458 geographic,176 rendering,530 API keys,25 MCP server,,361 notifications
+ccch1mneyyy/dsh-Go,,106 Animations,47 API key,115 connectors,,
+bojieli/ai-agent-book,,,123 API Key,,,
+NASA-AMMOS/3DTilesRendererJS,10 tileset,50 Rendering,75 API Key,,,
+poloclub/transformer-explainer,,,,,,
+fleaflet/flutter_map,,,,,,
+jacomyal/sigma.js,14 WebGL,51 layer,,,,
+Future-House/paper-qa,,,258 API key,,,15 summarization
+jackwener/OpenCLI,,239 transitions,,25 MCP server,,228 notifications
+selierlin/Share-SSR-V2ray,,,,,,
+ayn2op/discordo,,,,,,
+apache/flink-cdc,,27 Layers,,73 connectors,,
+iwe-org/iwe,,222 layer,162 API key,9 MCP server,,
+SamurAIGPT/llm-wiki-agent,,89 clusters,43 API key,,,
+MemPalace/mempalace,,17 timeline,296 API key,64 MCP server,,29 summarize
+bigscience-workshop/petals,,20 layers,,,,
+apache/sedona,46 geospatial,99 cluster,,,,
+poloclub/cnn-explainer,,,,,,
+olivernn/lunr.js,,,,,,
+hbons/SparkleShare,,,,,,
+IceWhaleTech/CasaOS,,,,,,
+shazow/ssh-chat,,,,,,
+miroslavpejic85/mirotalkbro,,10 streaming,,,7 WebRTC,
+TheR1D/shell_gpt,,382 streaming,10 API key,,,43 summarise
+mem0ai/mem0,,3 Layer,92 API key,,,
+shareAI-lab/learn-claude-code,,47 trajectory,,,,223 summarize
+aaif-goose/goose,,36 streaming,,,,
+sigoden/aichat,,,,92 data sources,,
+postgis/postgis,,,,,,
+rawgraphs/rawgraphs-app,,3 d3.js,,,,
+f5/unovis,,66 rendering,,67 MCP server,,
+cerebroapp/cerebro,,,,,,
+microsoft/FluidFramework,,73 layers,,,,
+vxcontrol/pentagi,,1709 streaming,48 OAuth,2959 connector,,390 Summarization
+causefx/Organizr,,,,,,
+usemoss/moss,,75 streaming,30 API keys,161 connectors,132 LiveKit,
+OpenSight/janus-cloud,,4 cluster,,,4 WebRTC,
+mrkai77/Loop,,,,,,
+artempyanykh/marksman,,,,,,
+Mintplex-Labs/anything-llm,,276 Timeline,,,,64 Scheduled Tasks
+BaaRai/ARTEX,,542 Layer,365 API key,318 MCP server,,1100 notification
+azavea/raster-vision,18 geospatial,,,,,
+uber/react-vis,,29 heatmaps,,,,
+composio-community/open-claude-cowork,,102 Streaming,36 API key,,,58 reminders
+DevToys-app/DevToys,,,,,,
+dgtlmoon/changedetection.io,,,,5 Webhook,,20 notifications
+dbeaver/cloudbeaver,,,105 device code,144 connector,,48 notification
+thtrieu/darkflow,,108 layers,,,,
+seexun/jmeet,,,,,17 WebRTC,
+undefined-ui/second-brain-os,,4 layer,,82 MCP server,,109 summarises
+Tianyu199509/DeskBox,,28 layer,,,,59 reminders
+dullage/flatnotes,,,,,,
+HKUDS/DeepTutor,,122 streaming,166 OAuth,,212 E2EE,482 reminders
+hiyouga/LlamaFactory,,267 streaming,884 API key,,,
+mapbox/supercluster,1 mapbox,3 clustering,,,,
+leeoniya/uPlot,8 WebGL,8 Canvas,,,,
+foryourhealth111-pixel/Vibe-Skills,,,,,,
+cantino/mcfly,,,,,,
+ComposioHQ/composio,,,,,,65 Summarize
+chaitin/PandaWiki,,,,,,
+openagents-org/openagents,,,,108 Connector,,
+colanode/colanode,,,,,,
+archivy/archivy,,11 rendering,,,,
+coreyhaines31/marketingskills,,,,32 webhooks,,244 summarize
+shaxiu/XianyuAutoAgent,,,,,,
+c2g-dev/city2graph,1 Geospatial,,,,,
+vaexio/vaex,,12 rendering,,,,
+maplibre/maplibre-native,2 MapLibre,10 rendering,,,,
+amejiarosario/dsa.js-data-structures-algorithms-javascript,,,,,,
+alirezarezvani/claude-skills,,233 layer,,250 connector,,236 action items
+vanila-io/wireflow,,16 canvas,42 API key,,,
+gethomepage/homepage,,,35 API keys,,,
+WuKongIM/WuKongIM,,10 streaming,49 API key,102 webhook,133 WebRTC,315 notifications
+soketi/soketi,,,,,,
+dognotdog/ptpwebcam,,54 streaming,,,3 video conferencing,
+huytieu/COG-second-brain,,94 layers,,,,94 summarize
+crewAIInc/crewAI,,,372 API key,77 data sources,,
+FoundationAgents/MetaGPT,,,,,,
+mudler/LocalAI,,135 streaming,128 API key,,,
+friuns2/BlackFriday-GPTs-Prompts,,,,,,
+onthegomap/planetiler,3 Vector Tiles,238 layer,,4 data sources,,
+c3js/c3,,57 D3.js,,,,
+KhazP/vibe-coding-prompt-template,,,,,,
+xushengfeng/eSearch,,,,,,
+QwenLM/qwen-code,,,82 API key,107 webhook,189 screen sharing,127 Summarize
+awsdocs/aws-doc-sdk-examples,,,,,,
+qier222/YesPlayMusic,,45 Playback,101 API key,126 MCP server,,
+alibaba/ChatUI,,,,,,
+hustcc/timeago.js,,111 rendering,,,,
+mdouchement/docker-zoom-us,,,,,124 Screen sharing,
+feenkcom/gtoolkit,,,,,,
+vicinaehq/vicinae,,,,,,
+dnote/dnote,,,,,,
+BlinkDL/ChatRWKV,,,,,,
+geotools/geotools,4 geospatial,,,,,
+lmcinnes/umap,,90 clusters,,,,
+MRPT/mrpt,,21 rendering,,,,
+MaxMiksa/Autonomous-Company,,27 timeline,,,,
+qbittorrent/search-plugins,,,,,,
+GoogleChrome/lighthouse,348 geographical,132 layer,,,,358 notifications
+terminusdb/terminusdb,,103 clustering,52 API key,,,
+jitsi/jitsi,,,,,1 jitsi,
+fluvio-community/fluvio,,4 Streaming,,119 connectors,,
+xceejay/docs.easyjitsi.com,,,,,5 Jitsi,
+import-ai/omnibox,,23 rendering,,,,3 summarize
+iib0011/omni-tools,,,,,,
+anthropics/claude-plugins-official,,,,47 MCP server,,
+yagop/node-telegram-bot-api,,142 streaming,,1 Bot API,,
+thanglequoc/vietnamese-provinces-database,43 GeoJSON,,,310 data source,,
+jessevig/bertviz,,24 layer,,,,
+52inc/Pulley,,18 animated,,,,
+lowdefy/lowdefy,,,,27 connectors,,
+jarun/buku,,,,,,
+matheusfelipeog/beautiful-docs,,,78 API key,77 webhook,,
+ONLYOFFICE/CommunityServer,,,,,,
+zeroclaw-labs/zeroclaw,,124 streaming,122 API key,31 webhooks,,
+Jakubantalik/thinking-orbs,3 WebGL,3 animated,,,,
+dbolya/yolact,,57 layers,,,,
+zk-org/zk,,,,,,
+ztjhz/BetterChatGPT,,,83 API Key,,,
+softwareunderground/awesome-open-geoscience,21 Geospatial,40 Cluster,,,,
+APIs-guru/graphql-voyager,,,,,,
+jeecgboot/jimureport,409 地图,,219 API Key,,,
+Pinvou/pinvou-agent,,170 streaming,70 OAuth,32 connectors,,76 notification
+vespa-engine/vespa,,,,,,
+just-the-docs/just-the-docs,,,,,,
+Zackriya-Solutions/meetily,,,,47 webhook,,33 summarizes
+miroslavpejic85/p2p,,,,,,
+RobRoyce/knowledge,,25 canvas,,,,18 summarize
+microsoft/TokenEconomizer,,43 animation,121 API key,,,562 notification
+gamosoft/NoteDiscovery,,,331 OAuth,,,
+zilliztech/GPTCache,,356 clustering,,,,
+hediet/vscode-debug-visualizer,,,,,,
+pelicanmapping/osgearth,8 3D maps,19 rendering,,,,
+yaojingang/yao-meta-skill,,106 layer,,,,102 summarizes
+InternLM/MindSearch,,,68 API key,,,
+repowise-dev/repowise,,67 layers,26 API key,,,
+igniterealtime/Openfire,,,,,,
+milind-soni/OpenMausBot,,270 streaming,141 OAuth,233 connector,,382 reminder
+quackduck/devzat,,,,,,
+bookleme/bookleme,,,,,,
+Nriver/trilium-translation,,75 Canvas,,,,177 summarize
+yetone/magpie,,101 streaming,105 API keys,281 MCP server,,264 reminder
+jeecgboot/JeecgBoot,,,,,,
+HuLaSpark/HuLa,,,,,,209 提醒
+Mapsui/Mapsui,,36 Rendering,,,,
+ranaroussi/quantstats,,275 heatmap,,,,
+argoproj/argo-events,,,,16 webhook,,
+asciimoo/nogon,,,,,,
+voideditor/void,,,,,,
+pwndoc/pwndoc,,,,,,
+skydoves/chatgpt-android,,151 layer,91 API key,,,
+gradio-app/fastrtc,,,,,17 WebRTC,
+GD4AI/obsidian-llm-wiki,,260 Streaming,20 OAuth,,,
+guarinogabriel/Mac-CLI,,,,,,14 task management
+federicoiosue/Omni-Notes,,,,,,
+2FastLabs/agent-squad,,38 Streaming,,195 MCP server,,
+giswqs/earthengine-py-notebooks,,19 layers,,,,
+penrose/penrose,,58 canvas,,,,
+zohaibbashir/Google-Maps-Scrapper,,,,,,
+antvis/F2,,54 canvas,,,,
+wanikua/danghuangshang,,,166 API Key,59 Webhook,,
+google/elephant-goldfish-model,,,,82 webhooks,,
+markdoc/markdoc,,49 Rendering,,,,
+dokku/dokku,,,,,,
+PeterH0323/Streamer-Sales,,,257 API key,,,
+IoT-Technology/IoT-Technical-Guide,,,298 OAuth2,,,
+gatteo/react-jitsi,,,,,1 Jitsi,
+felixhayashi/TW5-TiddlyMap,,65 rendering,,,,
+ever-co/gauzy,,256 Layer,,231 webhook,,
+video-db/call.md,,,,69 connector,,67 follow-up
+zhayujie/CowAgent,,69 layer,268 OAuth,,,54 follow up
+nonebot/nonebot2,,,118 OAuth,142 webhook,,
+lanpa/tensorboardX,,,,,,
+Leaflet/Leaflet.heat,1 Leaflet,3 heatmap,,,,
+ChatLab/ChatLab,,87 Streaming,,,,25 summarize
+shepherd-agents/shepherd,,,123 API key,,,
+lucaong/minisearch,,,,,,
+d2lang/d2,,24 Animated,,83 MCP server,,
+TypeStrong/typedoc,,,,,,
+Linen-dev/linen.dev,,,,,,
+karakeep-app/karakeep,,95 timeline,31 OAuth,31 MCP server,,29 summarization
+kirillzyusko/react-native-keyboard-controller,,3 animations,,,,
+nkonev/videochat,,,,,49 video conference,53 Notifications
+brettkromkamp/awesome-knowledge-management,210 WebGL,90 layer,,151 MCP server,,
+GEOSwift/GEOSwift,50 GeoJSON,,,,,
+SciTools/cartopy,,,,,,
+moazbuilds/CodeMachine-CLI,,29 layer,,,,
+houbb/sensitive-word,,,,,,
+responsively-org/responsively-app,,,,106 MCP Server,,
+TryQuiet/quiet,,116 layer,,,,69 Notifications
+nanocoai/nanoclaw,,,106 API key,247 MCP server,,84 scheduled tasks
+OvidijusParsiunas/deep-chat,,,142 API Key,,,
+thesubtleties/atria,,130 streaming,,,,
+memex-lab/memex,,46 timeline,100 OAuth,190 data sources,,
+InukaAsith/TwinDesk,,90 animations,,,1551 WebRTC,9 notifications
+batnoter/batnoter,,,,,,
+langchain-ai/langgraph,,42 transitions,,,,
+walidboulanouar/freefall,,473 streaming,195 API key,210 MCP server,,
+xiangsx/gpt4free-ts,,,17 Api Key,,,
+placemark/placemark,29 MapLibre,,,,,
+gaogaotiantian/viztracer,,15 timeline,,,,
+datajuicer/data-juicer,,24 clusters,,,,
+pydoit/doit,,,,,,25 task management
+vcaesar/riot,,,,,,
+KKKKhazix/khazix-skills,,32 动态,32 API Key,228 MCP server,,
+erikw/vim-keybindings-everywhere-the-ultimate-list,,578 layer,,,,509 Task Management
+mlflow/mlflow,,293 clusters,,,187 livekit,
+yakyak/yakyak,,,,,,27 Notifications
+primus/primus,,83 Cluster,,,,
+IncarnaMind/IncarnaMind,,14 layer,130 API keys,,,
+alyssaxuu/omni,,,,,,
+Ciao1019/ArcMD,,121 timeline,,,,
+Donchitos/Claude-Code-Game-Studios,,,,,,281 notification
+CesiumGS/cesium-unreal,3 geospatial,26 streaming,,,,
+ecomfe/echarts-for-weixin,,15 Canvas,,,,
+doorlessai/explainer-video,19 WebGL,19 Canvas,146 API key,150 MCP server,,
+OpenAdaptAI/OpenAdapt,,,93 API key,107 MCP server,,60 Follow-up
+activerecord-hackery/ransack,,,,,,
+coleam00/Archon,206 geographic,,,157 webhooks,,181 task management
+agentes-chat/agentes-chat,,,,39 connector,,81 Notifications
+community-scripts/ProxmoxVE,,,,,,
+stfalcon-studio/ChatKit,,47 animations,,,,
+SakiRinn/LiveCaptions-Translator,,,,,,
+Robinson-AI-Lab/FridayOS1.0,,,,,,
+ohmybash/oh-my-bash,,,,,,
+satellitecomponent/Neurite,,88 rendering,467 API keys,,,
+gitroomhq/postiz-app,,128 Temporal,166 API keys,84 MCP Server,,129 notifications
+run-llama/llama_index,,,55 API key,89 connectors,,
+opengeos/Awesome-GEE,169 Geospatial,68 animations,,,,144 notifications
+dc-js/dc.js,,11 d3.js,,,,
+fenwii/OpenHarmony,,,,,,
+TubeLabHQ/youtube-research-skills,,140 layer,63 OAuth,64 connector,,
+nayafia/lemonade-stand,,,,,,
+plausible/analytics,,31 layers,,38 events API,,47 notifications
+ifzhang/FairMOT,,,,,,
+JerryZLiu/Dayflow,,7 timeline,92 API key,,,
+LinwoodDev/Butterfly,,32 canvas,,,,
+Kong/kong,,8 layer,63 OAuth,,,
+InternLM/InternLM,,,,,,411 Summarize
+antvis/Infographic,,7 Rendering,,,,
+NICEXAI/leaflet_zh,1 Leaflet,45 Layer,,,,
+cxli233/FriendsDontLetFriends,,28 Heatmap,,,,
+869413421/ai-moive-studio,,8 canvas,67 API Key,,,
+Tribler/tribler,,33 Streaming,,,,
+jub0t/Concat,,10 timeline,,57 MCP server,,
+juggleim/im-server,,136 clustering,,56 WebHooks,,
+apache/nuttx,,,,,,
+di-sukharev/opencommit,,,31 API key,,,
+ZhFahim/anchor,,,53 OIDC,351 connector,,45 Reminders
+HKUDS/Vibe-Trading,104 globe,105 Playback,196 API key,130 connectors,,137 Notifications
+deeppavlov/DeepPavlov,,,,,,
+pyproj4/pyproj,5 cartographic,,,,,
+jwilber/roughViz,,469 D3.js,,,,
+evidence-dev/evidence,,,,,,
+EtienneLescot/n8n-as-code,,198 layer,,215 webhook,,
+algolia/autocomplete,,,,,,
+weechat/weechat,,,,,,
+pnnbao97/VieNeu-TTS,,14 streaming,651 API key,25 MCP server,38 LiveKit,
+zhitongblog/solomd,,187 rendering,493 API keys,337 MCP server,9 E2EE,457 Summarize
+tinyhumansai/openhuman,,275 cluster,233 API key,,,287 Summarize
+paperless-ngx/paperless-ngx,,,,,,
+mylxsw/aidea,,,34 API key,33 MCP server,,
+jblindsay/whitebox-tools,7 geospatial,,,,,
+microsoft/SandDance,69 Deck.gl,5 animation,,,,
+heqiangdiao-wq/AI-Cross-Border-Ecommerce-Agent-Toolkit,,,78 API key,,,
+liriliri/eruda,,,,,,
+zensical/zensical,,,,,,
+ArchiveBox/ArchiveBox,,655 rendering,124 API Key,21 webhooks,,
+OpenGVLab/Ask-Anything,,30 streaming,,,,
+dathudeptrai/TensorFlowTTS,,,,,,
+agarwalvishal/claude-chat-exporter,,150 animated,,,,
+linearmouse/linearmouse,,,,,,
+patchy631/ai-engineering-hub,,80 Streaming,,186 data sources,,
+sbstjn/timesheet.js,,,,,,
+simonepri/geo-maps,5 geojson,,,,,
+codeaholicguy/ai-devkit,,9 layer,163 OAuth,,,52 follow-up
+appbaseio/reactivesearch,,73 rendering,,,,
+SWE-agent/SWE-agent,,,,,,114 summarizer
+RichardLitt/standard-readme,,,,,,
+LodyAI/Lody,,,256 OAuth,256 MCP server,,249 scheduled task
+henrygd/beszel,,,5 OAuth,,,18 notification
+errbotio/errbot,,89 rendering,,81 Webhook,,
+abhiTronix/vidgear,,137 layer,,,160 WebRTC,
+unigraph-dev/unigraph-dev,,,91 API Keys,,,
+ashishpatel26/500-AI-Agents-Projects,,23 animated,50 API key,333 data sources,,
+can1357/oh-my-pi,,163 rendering,363 oauth,,495 WebRTC,139 summarize
+axa-group/nlp.js,,,,41 connectors,,
+reactchartjs/react-chartjs-2,,,,,,
+qiuxiang/react-native-amap3d,,24 HeatMap,38 API Key,,,
+rulego/rulego,,73 streaming,,115 webhook,,
+searchkit/searchkit,,,,,,
+ahmedkhaleel2004/gitdiagram,,,38 API key,5 MCP server,,
+tensorflow/docs,,,,,,
+DuarteSantos8/openGym,,49 animated,105 API key,137 MCP server,,115 notification
+conversejs/converse.js,,112 Layer,,,,91 Notifications
+eclipse-threadx/threadx,,161 layer,195 device code,,,
+mindmuxai/brain.md,,8 layer,,,,
+uditgoenka/autoresearch,,491 temporal,,141 webhook,,138 reminder
+akosbalasko/yarle,,,,,,225 reminders
+alchaincyf/nuwa-skill,,,,,,
+ahujasid/mcp-for-blender,,200 animation,207 API keys,95 MCP server,,
+paulmach/orb,10 GeoJSON,142 layers,,,,
+ScottPlot/ScottPlot,,,,,,
+googlemaps/android-maps-compose,299 geographically,34 Clustering,25 API key,,,
+d60/twikit,,,23 API key,,,
+dailydotdev/daily,,5 animated,130 access token,130 MCP server,,
+codesandbox/sandpack,,,,,,
+Matterwiki/Matterwiki,,,35 access tokens,,,
+nicotine-plus/nicotine-plus,,,,,,
+grishy/any-sync-bundle,,63 clustering,,,,
+vinvcn/mattpocock-skills-zh-CN,,,,,,271 摘要
+microsoft/playwright-mcp,,1548 animated,,30 MCP server,,
+botman/botman,,,,,,
+marc-shade/world-intel-mcp,46 Geospatial,27 clusters,238 API key,3 MCP Server,,
+covid19india/covid19india.github.io,,,,,,
+hishizuka/pizero_bikecomputer,174 map tile,180 Heatmap,,180 data sources,,134 notification
+sourcerer-io/sourcerer-app,,,88 OAuth,,,
+nocode-js/sequential-workflow-designer,,7 rendering,,,,195 Notification
+biomejs/gritql,,,,,,
+Sync-in/server,,,38 OIDC,,,42 notifications
+FluidInference/FluidAudio,,45 streaming,,112 MCP server,,104 summarization
+phmullins/awesome-macos-commandline,,,,,,
+heilcheng/awesome-agent-skills,526 geospatial,154 canvas,225 OAuth,183 MCP server,,362 notifications
+VectifyAI/PageIndex,,114 layer,38 API key,159 MCP server,,107 summarizes
+milvus-io/milvus,,22 streaming,,156 connectors,,
+melgarafael/DeskcommCRM,,334 timeline,1032 OAuth,330 Webhooks,,321 follow-up
+Belluxx/Aleph,,49 layer,27 API keys,,,
+Bogdan-Lyashenko/Under-the-hood-ReactJS,,,,,,2 summarized
+vasturiano/3d-force-graph,14 WebGL,14 rendering,,,,
+amplifthq/openmeld,,,,103 connectors,,
+ssrajadh/sentrysearch,,,28 API key,,,
+lidge-jun/opencodex,,87 streaming,167 API key,167 MCP server,,
+scanopy/scanopy,,,,,,
+teamtype/teamtype,,,,,,
+navidrome/navidrome,,,,,,
+winstonkoh87/Athena-Public,,40 layer,47 API keys,,,
+team-reflect/reflect-open,,123 layer,,,,
+wrong-nebula/sculta,,27 Rendering,,3 MCP server,,
+the-open-agent/openagent,,158 layer,158 OIDC,,,246 summarize
+opengeospatial/geoparquet,5 geospatial,46 streaming,,,,
+gephi/gephi,,163 cluster,,,,
+JamesLMilner/terra-draw,17 Leaflet,,,,,
+ChartsCSS/charts.css,,2 animation,,,,
+ovh/utask,,37 cluster,,161 webhooks,,158 Notification
+unum-cloud/USearch,21 Geospatial,73 layers,,,,
+ZimengXiong/ExcaliDash,,,3 OIDC,,,
+louislam/dockge,,,,,,
+chattocorp/chatto,,,,38 webhooks,39 LiveKit,
+heavyai/heavydb,14 geospatial,13 heatmap,,15 data sources,,
+different-ai/obsidian-ava,,,,,,
+passbolt/passbolt_api,,,,,,
+JLiscom/OpenNote,,,,,,
+drawdb-io/drawdb,,,,,,
+Cog-Creators/Red-DiscordBot,,,,,,
+uber/h3-js,13 geographic,,,,,
+StrandedKitty/streets-gl,11 3D map,13 rendering,,42 Data sources,,
+pa7/heatmap.js,4 leaflet,1 heatmap,,,,
+algolia/docsearch,,,,,,
+Automattic/harper,,,,,,
+linagora/twake-legacy,,,,,,38 Task Management
+onetimesecret/onetimesecret,,,,,,
+SkyworkAI/Matrix-Game,,3 Streaming,,,,
+zosmaai/pi-llm-wiki,,117 layer,,144 MCP Server,,120 summarize
+AhmadHassan-BTed/Jantt,,3 Timeline,78 API keys,123 MCP Server,,100 reminders
+mindsdb/mindshub,,,,,,
+father-bot/chatgpt_telegram_bot,,10 streaming,28 API keys,,,
+uber/h3-py,3 Geospatial,,,,,
+ankane/chartkick,,114 Timeline,472 API key,,,
+evansiroky/timezone-boundary-builder,16 GeoJSON,,,,,
+aimhubio/aim,,,,,,160 notifications
+kdlbs/kandev,,70 layer,,51 webhooks,,49 task management
+elastic/elasticsearch-py,,24 cluster,,,,
+ParadevAI/Paradev,,,27 API keys,24 MCP server,,282 notifications
+YousefED/SyncedStore,,,,,,
+knadh/listmonk,,,,,,
+matrix-construct/tuwunel,,,,,,
+uber/aresdb,,,,,,
+kdsz001/OpenWiki,,60 Heatmap,65 API Key,,,58 summarizing
+ankitpokhrel/jira-cli,,52 transition,96 oauth,,,
+maqi1520/mdx-notes,,,,,,
+ItzCrazyKns/Vane,,,77 API keys,,,
+lyogavin/airllm,,32 layer,,,,
+PDFMathTranslate/PDFMathTranslate,,254 layers,,,,
+modelflare-ai/AnyModelBot,,430 动态,68 API Key,,,
+opengeos/streamlit-geospatial,1 geospatial,,,,,
+ondrajz/go-callvis,,98 rendering,,,,
+dimartarmizi/map-to-poster,7 Leaflet,16 Rendering,107 API key,,,
+durable-workflow/workflow,,,,125 connector,,
+apache/lucene-solr,,,,,,
+l0ng-ai/openidea,,,,,,
+LockGit/gochat,,,,,,
+bytewax/awesome-public-real-time-datasets,51 geographic,18 streaming,19 API key,15 data sources,,13 notifications
+Slackadays/Clipboard,,,,,,
+srid/neuron,,,,,,
+VoltAgent/claude-code-skills,,49 rendering,232 API key,49 MCP server,,280 notifications
+ray-project/ray,,29 cluster,,,,
+superduper-io/superduper,,,,,,
+konvajs/react-konva,,11 canvas,,,,
+smeijer/leaflet-geosearch,1 Leaflet,23 animation,193 API KEYS,,,
+Spielewoy/autoprompt-skill,,229 layers,,,,
+farzher/fuzzysort,,,,,,
+Team-Commonly/commonly,,,32 API key,60 connector,,
+dmotz/trystero,,41 canvas,46 API keys,,12 WebRTC,
+NVlabs/LongLive,,188 streaming,,,,
+tasks/tasks,,,,,,
+bholmesdev/hubble.md,,,,,,
+mukul975/Anthropic-Cybersecurity-Skills,,145 timelines,271 service accounts,313 MCP server,,271 Scheduled tasks
+Chevey339/kelivo,,127 playback,34 API keys,,,162 reminders
+pola-rs/geopolars,27 geospatial,31 streaming,,,,
+elliotchance/orderedmap,,,,,,
+modu-ai/moai-adk,,92 Layer,,,,
+toshi-search/Toshi,,,,,,
+public-api-lists/public-api-lists,615 geographical,210 streaming,62 OAuth,367 webhooks,,359 notifications
+chaitin/SafeLine,,,,133 MCP Server,,
+botui/botui,,,,,,
+binance/binance-connector-python,,,107 API Key,1 Connectors,,
+alainm23/planify,,,,,,23 Reminders
+twibiral/obsidian-execute-code,,,,,,
+h2oai/h2o-llmstudio,,,376 API Key,426 connectors,,
+reinterpretcat/utymap,35 globe,54 rendering,,91 data sources,,
+dariubs/awesome-workflow-automation,,67 canvas,314 OAuth,52 data source,,137 scheduled tasks
+algolia/instantsearch,,,,,,
+OrchestratorInc/agent-orchestrator,,56 timeline,,,,154 notification
+liam-hq/liam,,,,,,
+textbus/textbus,,,,,,
+m1k1o/neko,,44 streaming,,,36 WebRTC,
+ueberdosis/hocuspocus,,,,,,
+ahpxex/read-aware,,154 layer,,,,
+ponzu-cms/ponzu,,,,,,
+Demizo/Daily_You,,,,,,29 reminders
+CloakHQ/CloakBrowser,39 WebGL,39 canvas,1437 oidc,,39 WebRTC,
+DayuanJiang/next-ai-draw-io,,20 canvas,41 API key,14 MCP Server,,
+ianho7/maptoposter-online,162 geospatial,69 rendering,145 API key,,,
+rome-os/rome,,,,,,48 scheduled tasks
+TarekRaafat/autoComplete.js,,,,,,
+stackryze/FreeDomains,,,,,,
+drawpile/Drawpile,,5 animate,,,,
+Splode/pomotroid,,30 heatmap,,,,39 notifications
+pimterry/notes,,,,,,
+davila7/claude-code-templates,,,,,,
+github/github-mcp-server,,,43 OAuth,2 MCP Server,,12 notifications
+GaiaNet-AI/gaianet-node,,,,,,
+twpayne/go-geom,6 geospatial,,,,,
+reorx/httpstat,,,,,,
+danielemoraschi/maplace.js,6 MapLibre,31 clustering,49 API key,,,
+observablehq/plot,,,,,,
+pypa/gh-action-pypi-publish,,,43 OpenID Connect,,,
+yuka-friends/Windrecorder,,17 timelines,,,,17 summarization
+treeverse/dvc,,,,,,
+microsoft/tsdoc,,,,,,
+cloudflare/partykit,,,,,,
+EXXETA/exxperts,,,83 API key,123 Connectors,,159 Scheduled tasks
+RICHQAQ/PasteMD,,,,,,460 notification
+Fincept-Corporation/FinceptTerminal,,,113 API keys,19 data sources,,
+ruc-datalab/DeepAnalyze,,83 layer,92 API key,27 data sources,,
+developmentseed/lonboard,27 geospatial,30 rendering,,,,
+man-group/dtale,4 choropleth,4 Animated,,,,91 Summarize
+bubblelabai/BubbleLab,,97 layer,126 API keys,158 webhook,,172 summarizes
+dessant/search-by-image,,,,,,
+plandex-ai/plandex,,225 layers,315 API keys,,,
+dabingfy-dot/solo-to-team-skills,,,,,,
+papersgpt/papersgpt-for-zotero,,,13 API key,51 MCP Server,,66 summarize
+munafio/chatify,,35 playback,,,,
+TomBadash/Mouser,,,,,,
+tllovesxs/wandao,,278 timeline,252 API Key,,,
+AlexsJones/llmfit,,26 cluster,,,,
+gptme/gptme,,125 timeline,233 API keys,107 MCP server,,243 notification
+xeokit/xeokit-sdk,,77 canvas,,,,
+livebook-dev/livebook,,221 clustering,,36 data sources,,
+openglobus/openglobus,6 3D maps,9 layers,,,,
+ko1o/PYSearch,,86 animated,,,,
+GoogleContainerTools/skaffold,,12 clusters,,,,
+terraform-docs/terraform-docs,,,,,,
+i365dev/free4chat,,235 Layer,,,64 Screen sharing,
+hahahumble/speechgpt,,,36 API Key,,,
+leits/MeetingBar,,,140 OAuth,,85 Jitsi,67 reminders
+mudkipme/MoeMemosAndroid,,,,,,
+topoteretes/cognee,,274 Layer,44 API key,172 Data sources,,
+t8y2/dbx,242 geospatial,654 Layer,124 API key,2 MCP Server,,
+srizzon/git-city,,46 animated,52 OAuth,,,
+noncomputable/AgentMaps,16 Leaflet,,,,,
+asmuth/clip,,123 rendering,,,,
+apache/lucene,,,,,,
+corsairdev/corsair,,21 layer,29 OAuth,7 connector,,
+nikolaydubina/go-recipes,1217 WebGL,1174 cluster,,,,36 Summarize
+naim94a/lumen,,,,,,
+ersinkoc/phonebox,,,223 API key,67 Webhook,,67 notifications
+TavernAI/TavernAI-v1,,,,,,
+PKU-YuanGroup/Helios,,,,,,
+smartscanapp/smartscan-android,,,,,,
+johnste/finicky,,,,,,
+btw-so/btw,,,,,,
+datalab-to/marker,,126 layer,473 API key,,,638 summarize
+Yoctol/bottender,,,,23 webhook,,
+braedonsaunders/codeflow,,38 canvas,48 API keys,,,
+doganoo/PHPAlgorithms,,,,,,
+zj-unicom-ai/UniEmployee,,,20 OAuth,12 Connector,,22 SummarizationMiddleware
+ashvardanian/StringZilla,,223 Streaming,765 device code,,,
+loft-sh/devpod,,15 cluster,,,,
+danielgtaylor/huma,,24 layer,,,,
+Paradigm-Study/claude-share,,48 timeline,,,,
+C4illin/ConvertX,,,,,,
+cogwheel0/conduit,,100 streaming,122 API key,,,200 follow-up
+timeplus-io/proton,,35 Streaming,209 API key,80 Data sources,,
+zrt-ai-lab/ViNote,,,,,,10 总结
+OctoLinker/OctoLinker,,,,,,42 notification
+HKUDS/LightRAG,,270 rendering,213 OIDC,,,355 summarization
+HolmesGPT/holmesgpt,,25 streaming,117 API key,17 data source,,
+microsoft/farmvibes-ai,1 GeoSpatial,76 cluster,124 API keys,66 connectors,,
+weaveworks/scope,,,,,,
+aourednik/historical-basemaps,3 leaflet,19 timeline,,,,
+edp963/davinci,,,,28 Data Source,,
+temporalio/sdk-go,,1 Temporal,,,,
+lin-ycv/EverythingPowerToys,,,,,,
+CodebuffAI/freebuff,,55 Cluster,5 API key,,,
+gbdev/awesome-gbdev,609 tilesets,433 rendering,,,,
+Mininglamp-OSS/octo-server,,,,60 webhook,,136 summarisation
+rocketride-org/rocketride-server,,48 canvas,63 API key,35 MCP Server,,
+magenta/magenta-realtime,,15 streaming,,,,
+mcncarl/Mote,,222 temporal,,,,
+unhappychoice/gitlogue,,17 animated,,,,
+StashDock/StashDock,,131 Layer,,,,
+decolua/9router,,821 layers,94 API Key,,,
+alibaba/nacos,,,,,,
+SylphAI-Inc/AdalFlow,,205 Streaming,,,,295 summarization
+kvos/CoastSat,201 geographical,22 temporal,,,,
+ryanoasis/vim-devicons,,,,,,
+alandefreitas/matplotplusplus,61 Geography,116 heatmap,,,,
+Genivia/ugrep,,836 transitions,,1675 connector,,
+semantica-agi/semantica,,69 layer,405 OAuth,97 connectors,,
+dotnet/docfx,,,,,,
+docusealco/docuseal,,,,46 Webhooks,,53 reminders
+taoshihan1991/goflylivechat,,,,,,
+xmppjs/xmpp.js,,79 Layer,,,,
+JuneYaooo/teacher-to-skills,,113 layers,,,,
+bbodi/notecalc3,,,,,,
+tirth8205/code-review-graph,,,,191 MCP server,,
+xmanrui/dsh-im,,,,96 Connector,,
+opengeos/python-geospatial,1 geospatial,,,,,66 summarizing
+microsoft/MMdnn,,,,,,
+r-tmap/tmap,,,,,,
+komoot/photon,162 leaflet,,,,,
+sirmalloc/ccstatusline,,121 rendering,,,,241 summarizes
+brufdev/many-notes,,,29 OpenID Connect,,,
+molvqingtai/WebChat,,,,,13 WebRTC,
+Daniil-Osokin/lightweight-human-pose-estimation.pytorch,,,,,,
+AlexAnys/opencrew,,265 Layer,,128 Webhook,,
+sgl-project/sglang,,79 cluster,,,,
+atuinsh/atuin,,,,33 MCP server,,
+torchgeo/terratorch,18 geospatial,,,,,
+joewdavies/awesome-frontend-gis,7 Geographic,53 D3.js,192 API key,16 data sources,,
+teamtnt/tntsearch,,,,,,
+max-sixty/worktrunk,,92 streaming,,,,
+assemble/assemble,,104 rendering,,,,
+wangrongding/SuperHive,,,42 API key,,,176 scheduled tasks
+LewisOrton/tailremote,,32 streaming,,,32 WebRTC,
+osmoscraft/osmosmemo,,,33 access token,,,
+zidoro/pomatez,,71 animation,,,,51 notification
+tuan3w/obsidian-template,,101 cluster,,,,144 summarize
+feder-cr/Jobs_Applier_AI_Agent,,,,29 MCP server,,157 follow up
+aurelio-labs/semantic-router,,13 layer,34 API keys,,,
+chrieke/awesome-geospatial-companies,1 Geospatial,931 Transition,,,,
+vega/vega-lite,,,,,,
+GenericMappingTools/pygmt,22 geospatial,,,,,
+kossakovsky/selfhost-ai,,56 Temporal,134 API key,25 MCP server,,104 notifications
+deedy5/ddgs,,,,11 MCP Server,,
+lostintangent/gistpad,,173 layer,,13 MCP server,,60 reminders
+getmaxun/maxun,,,,,,
+vercel/chat,,73 streaming,,26 webhook,,
+MetalPetal/MetalPetal,,104 rendering,,,,
+cyanheads/atlas-mcp-server,,,,137 MCP Server,,1 Task Management
+swiftbar/SwiftBar,,150 Rendering,,,,283 notifications
+snipsco/snips-nlu,,,,,,
+roboflow/sports,,,,,,
+pubnub/eon,,,,,,
+r0f1/datascience,404 Geographical,301 Clustering,,247 data sources,,
+cloveric/tarobird,,35 canvas,466 service accounts,235 connectors,504 screen sharing,366 follow_up
+leeoniya/uFuzzy,,412 transitions,,,,
+darrenburns/posting,,19 streaming,,,,
+juhaku/utoipa,,,,,,
+publiclab/plots2,30 Leaflet,172 Layer,177 OAuth,,,27 notification
+AsyncFuncAI/deepwiki-open,,,,,,
+dino/dino,,,,,,
+ashawkey/torch-ngp,,15 rendering,,,,
+appml/neutrinote,,,,,,
+oinkvm/oink,,,,,,
+google/langextract,,153 animated,21 API Key,,,
+HanaokaYuzu/Gemini-API,,40 Streaming,,,,
+eddiesigner/sketch-map-generator,5 Mapbox,,17 API Key,,,
+Kanaries/Rath,,,,94 data source,,
+argoproj-labs/hera,,55 cluster,,,,
+swirlai/swirl-search,,,74 OAuth2,19 Connectors,,
+illacloud/illa-builder,,60 canvas,,69 connectors,,
+rmyndharis/OpenWA,,486 Layer,52 API key,36 webhooks,,

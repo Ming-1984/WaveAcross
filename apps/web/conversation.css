@@ -9,6 +9,8 @@
 #composer #utterance { flex: 1; min-width: 0; border: 0; border-radius: 5px; padding: 8px 5px; font-size: 14px; min-height: 38px; align-self: center; background: transparent; }
 #composer #send-chat, #expand-chat, #fold-chat { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; flex: none; padding: 0; cursor: pointer; }
 #expand-chat, #fold-chat { align-self: center; color: #2b5945; background: #eaf2e7; }
+#expand-chat[data-due] { position:relative; }
+#expand-chat[data-due]::after { content:""; position:absolute; top:3px; right:3px; border-radius:50%; width:9px; height:9px; background:#9e3c16; border:1px solid white; }
 #fold-chat { background: #f2f6f0; }
 #expand-chat svg, #fold-chat svg, #send-chat svg { width: 18px; height: 18px; }
 #composer #send-chat { color: #fff; background: #1f5944; align-self: center; }

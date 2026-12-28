@@ -258,6 +258,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&roomVisit
 byId('convo').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.matches('[data-brief-turn],[data-brief-retry],[data-brief-generate]')){briefClick(b);return;}
+  if(b.hasAttribute('data-more-reminders')){
+    const entry=privateHistory()[Number(b.dataset.moreReminders)];
+    if(entry){entry.shown=(entry.shown||6)+6;paintChat();}
+    return;
+  }
   if(b.dataset.chatConnection){
     if(b.dataset.chatConnection==='agents'&&deliveryScope()&&!window.WAVEACROSS_GOVERNED_MAP){
       WaveAgentConnection.open(b);return;

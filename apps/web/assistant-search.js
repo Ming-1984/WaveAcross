@@ -15,7 +15,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   function objectAnswer(ref,question){
     const item=refObject(ref);
     if(!item)return markdownText('此内容在当前范围不可用。');
-    if(ref.type==='member-finding')return markdownText(item.finding)+memberFindingButton(item);
+    if(ref.type==='member-finding')return markdownText(item.finding)+memberFindingButton(item)+followupButton(item);
     if(memberAtlas&&ref.type==='archive-source'){
       return '<button type="button" class="conv-link" data-open-message="'+esc(item.sourceId)+'">'+esc(item.title)+' <span aria-hidden="true">›</span></button><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
     }
@@ -58,6 +58,8 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function interpret(question){
     if(memberAtlas){
+      if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
+        return {list:question.startsWith('提醒我')?'schedule':'reminders'};
       const brief=briefIntent(question);if(brief)return brief;
       if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{readOnly:true}:{route:'create'};
       if(question==='查看会议')return {list:'meetings'};
@@ -97,6 +99,15 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     nearbyCache={index,at:state.t,now:NOW,rows};return rows;
   }
   function responseFor(entry){
+    if(entry.list==='reminders'||entry.list==='schedule'){
+      if(!window.WAVEACROSS_GOVERNED_MAP)return '';
+      const rows=memberFindings().filter(item=>entry.list==='schedule'||item.followup)
+        .sort((a,b)=>(a.followup?.at||'~').localeCompare(b.followup?.at||'~'));
+      if(!rows.length)return entry.list==='schedule'?'当前没有可跟进的议题。':'当前范围内没有个人提醒。';
+      const shown=entry.shown||6;
+      return rows.slice(0,shown).map(item=>memberFindingButton(item)+followupButton(item)).join('')+
+        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">更多议题</button>':'');
+    }
     if(entry.briefId)return briefMarkup(entry);
     if(entry.readOnly)return markdownText('这里可以查询已共享的会议和研究判断。');
     if(entry.matches){

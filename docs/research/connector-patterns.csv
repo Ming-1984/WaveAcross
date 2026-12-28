@@ -1,0 +1,108 @@
+provider,auth hint,auth line,trigger hint,source
+Slack,name: 'slackApi',46,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Slack/SlackTrigger.node.ts#L36
+Telegram,name: 'telegramApi',70,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Telegram/TelegramTrigger.node.ts#L74
+WhatsApp,name: 'whatsAppTriggerApi',81,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/WhatsApp/WhatsAppTrigger.node.ts#L85
+Gmail,name: 'googleApi',97,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Google/Gmail/GmailTrigger.node.ts#L115
+Notion,name: 'notionApi',81,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Notion/NotionTrigger.node.ts#L99
+Trello,name: 'trelloApi',31,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Trello/TrelloTrigger.node.ts#L41
+Github,name: 'githubApi',115,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Github/GithubTrigger.node.ts#L142
+Linear,name: 'linearApi',38,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Linear/LinearTrigger.node.ts#L57
+Asana,name: 'asanaApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Asana/AsanaTrigger.node.ts#L50
+Airtable,name: 'airtableApi',29,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Airtable/AirtableTrigger.node.ts#L56
+ClickUp,name: 'clickUpApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/ClickUp/ClickUpTrigger.node.ts#L50
+Hubspot,name: 'hubspotDeveloperApi',52,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Hubspot/HubspotTrigger.node.ts#L56
+Twilio,name: 'twilioApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Twilio/TwilioTrigger.node.ts#L36
+Zendesk,name: 'zendeskApi',34,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Zendesk/ZendeskTrigger.node.ts#L52
+Pipedrive,name: 'pipedriveApi',100,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Pipedrive/PipedriveTrigger.node.ts#L127
+Brevo,name: 'sendInBlueApi',17,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Brevo/BrevoTrigger.node.ts#L37
+Typeform,name: 'typeformApi',41,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Typeform/TypeformTrigger.node.ts#L60
+Figma,name: 'figmaApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Figma/FigmaTrigger.node.ts#L50
+GetResponse,name: 'getResponseApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/GetResponse/GetResponseTrigger.node.ts#L50
+Salesforce,name: 'salesforceOAuth2Api',39,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Salesforce/SalesforceTrigger.node.ts#L57
+Mautic,name: 'mauticApi',35,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Mautic/MauticTrigger.node.ts#L53
+HelpScout,name: 'helpScoutOAuth2Api',29,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/HelpScout/HelpScoutTrigger.node.ts#L33
+JotForm,name: 'jotFormApi',36,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/JotForm/JotFormTrigger.node.ts#L40
+Jira,name: 'jiraSoftwareCloudApi',166,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Jira/JiraTrigger.node.ts#L224
+Box,name: 'boxOAuth2Api',31,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Box/BoxTrigger.node.ts#L35
+Stripe,name: 'stripeApi',33,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Stripe/StripeTrigger.node.ts#L37
+Eventbrite,name: 'eventbriteApi',38,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Eventbrite/EventbriteTrigger.node.ts#L56
+Mailchimp,name: 'mailchimpApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Mailchimp/MailchimpTrigger.node.ts#L50
+Bitbucket,name: 'bitbucketApi',36,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Bitbucket/BitbucketTrigger.node.ts#L55
+Gitlab,name: 'gitlabApi',107,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Gitlab/GitlabTrigger.node.ts#L125
+Mailjet,name: 'mailjetEmailApi',28,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Mailjet/MailjetTrigger.node.ts#L32
+ActiveCampaign,name: 'activeCampaignApi',30,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/ActiveCampaign/ActiveCampaignTrigger.node.ts#L34
+AcuityScheduling,name: 'acuitySchedulingApi',31,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/AcuityScheduling/AcuitySchedulingTrigger.node.ts#L49
+Affinity,name: 'affinityApi',28,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Affinity/AffinityTrigger.node.ts#L32
+Autopilot,name: 'autopilotApi',30,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Autopilot/AutopilotTrigger.node.ts#L34
+AwsSns,,,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Aws/AwsSnsTrigger.node.ts#L33
+Chargebee,,,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Chargebee/ChargebeeTrigger.node.ts#L24
+CiscoWebex,name: 'ciscoWebexOAuth2Api',37,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Cisco/Webex/CiscoWebexTrigger.node.ts#L41
+Clockify,name: 'clockifyApi',35,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Clockify/ClockifyTrigger.node.ts#L39
+ConvertKit,name: 'convertKitApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/ConvertKit/ConvertKitTrigger.node.ts#L36
+Copper,name: 'copperApi',28,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Copper/CopperTrigger.node.ts#L32
+Currents,name: 'currentsApi',37,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Currents/CurrentsTrigger.node.ts#L41
+CustomerIo,name: 'customerIoApi',28,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/CustomerIo/CustomerIoTrigger.node.ts#L32
+Databricks,,,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Databricks/DatabricksTrigger.node.ts#L44
+Emelia,name: 'emeliaApi',37,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Emelia/EmeliaTrigger.node.ts#L42
+Facebook,name: 'facebookGraphAppApi',39,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Facebook/FacebookTrigger.node.ts#L57
+FacebookLeadAds,name: 'facebookLeadAdsOAuth2Api',44,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/FacebookLeadAds/FacebookLeadAdsTrigger.node.ts#L48
+Flow,name: 'flowApi',28,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Flow/FlowTrigger.node.ts#L32
+FormIo,name: 'formIoApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/FormIo/FormIoTrigger.node.ts#L36
+Formstack,name: 'formstackApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Formstack/FormstackTrigger.node.ts#L50
+GoogleBusinessProfile,name: 'googleBusinessProfileOAuth2Api',35,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Google/BusinessProfile/GoogleBusinessProfileTrigger.node.ts#L39
+GoogleCalendar,name: 'googleCalendarOAuth2Api',51,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Google/Calendar/GoogleCalendarTrigger.node.ts#L55
+GoogleDrive,name: 'googleApi',35,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Google/Drive/GoogleDriveTrigger.node.ts#L53
+GoogleSheets,name: 'googleApi',165,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Google/Sheet/GoogleSheetsTrigger.node.ts#L184
+Gumroad,name: 'gumroadApi',30,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Gumroad/GumroadTrigger.node.ts#L48
+InvoiceNinja,name: 'invoiceNinjaApi',32,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/InvoiceNinja/InvoiceNinjaTrigger.node.ts#L36
+Keap,name: 'keapOAuth2Api',33,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Keap/KeapTrigger.node.ts#L37
+KoBoToolbox,name: 'koBoToolboxApi',36,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/KoBoToolbox/KoBoToolboxTrigger.node.ts#L40
+Lemlist,name: 'lemlistApi',31,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Lemlist/LemlistTrigger.node.ts#L35
+LoneScale,name: 'loneScaleApi',31,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/LoneScale/LoneScaleTrigger.node.ts#L35
+MicrosoftOneDrive,name: 'microsoftOneDriveOAuth2Api',53,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Microsoft/OneDrive/MicrosoftOneDriveTrigger.node.ts#L80
+MicrosoftOutlook,name: 'microsoftOutlookOAuth2Api',55,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Microsoft/Outlook/MicrosoftOutlookTrigger.node.ts#L82
+MicrosoftSharePoint,name: 'microsoftOAuth2Api',53,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Microsoft/SharePoint/MicrosoftSharePointTrigger.node.ts#L71
+MicrosoftTeams,name: 'microsoftTeamsOAuth2Api',58,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Microsoft/Teams/MicrosoftTeamsTrigger.node.ts#L87
+Netlify,name: 'netlifyApi',34,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Netlify/NetlifyTrigger.node.ts#L38
+NextCloud,name: 'nextCloudApi',104,polling: true,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/NextCloud/NextCloudTrigger.node.ts#L122
+Onfleet,name: 'onfleetApi',33,webhooks:,https://github.com/n8n-io/n8n/blob/c0aa6066533fa0494de227c8bd70701703129a84/packages/nodes-base/nodes/Onfleet/OnfleetTrigger.node.ts#L38
+telegram-bot,PieceAuth.SecretText,57,triggers: [telegramNewMessage,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/telegram-bot/src/index.ts#L117
+microsoft-teams,auth: microsoftTeamsAuth,28,triggers: [   newChannelMessageTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/microsoft-teams/src/index.ts#L67
+microsoft-outlook,auth: microsoftOutlookAuth,68,triggers: [ 		newEmailTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/microsoft-outlook/src/index.ts#L151
+google-calendar,auth: googleCalendarAuth,63,triggers: [calendarEventChanged,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/google-calendar/src/index.ts#L109
+google-drive,auth: googleDriveAuth,146,triggers: [newFile,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/google-drive/src/index.ts#L89
+google-docs,auth: googleDocsAuth,34,triggers: [newDocumentTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/google-docs/src/index.ts#L50
+googlechat,auth: googleChatApiAuth,15,triggers: [   newMessage,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/googlechat/src/index.ts#L29
+webex,auth: webexAuth,19,triggers: [newRoom,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/webex/src/index.ts#L39
+discord,auth: discordAuth,76,triggers: [newMessage,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/discord/src/index.ts#L171
+fireflies-ai,auth: firefliesAiAuth,34,triggers: [newTranscriptionCompletedTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/fireflies-ai/src/index.ts#L61
+chatwoot,auth: chatwootAuth,12,triggers: [newMessage,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/chatwoot/src/index.ts#L38
+calendly,auth: calendlyAuth,42,triggers: [calendlyInviteeCreated,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/calendly/src/index.ts#L84
+add-event,auth: addEventAuth,21,triggers: [   addEventNewCalendarSubscriberTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/add-event/src/index.ts#L43
+microsoft-onedrive,auth: oneDriveAuth,50,triggers: [newFile,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/microsoft-onedrive/src/index.ts#L98
+dropbox,auth: dropboxAuth,93,triggers: [dropboxNewFolder,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/dropbox/src/index.ts#L116
+google-sheets,auth: googleSheetsAuth,154,triggers: [ 		newOrUpdatedRowTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/google-sheets/src/index.ts#L167
+fathom,auth: fathomAuth,24,triggers: [newRecording,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/fathom/src/index.ts#L60
+motion,auth: motionAuth,22,triggers: [taskCreated,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/motion/src/index.ts#L41
+todoist,PieceAuth.OAuth2,52,triggers: [todoistTaskCompletedTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/todoist/src/index.ts#L135
+xero,PieceAuth.OAuth2,102,triggers: [   xeroNewContact,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/xero/src/index.ts#L203
+teamwork,auth: teamworkAuth,34,triggers: [newTask,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/teamwork/src/index.ts#L59
+ringcentral,auth: ringcentralAuth,22,triggers: [newInboundSms,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/ringcentral/src/index.ts#L44
+zoho-crm,auth: zohoCrmAuth,28,triggers: [newContact,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/zoho-crm/src/index.ts#L43
+mailgun,PieceAuth.CustomAuth,27,triggers: [   newBounceEvent,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/mailgun/src/index.ts#L113
+microsoft-sharepoint,auth: microsoftSharePointAuth,39,triggers: [   newFileInFolderTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/microsoft-sharepoint/src/index.ts#L78
+microsoft-todo,auth: microsoftToDoAuth,62,triggers: [   newTaskCreatedTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/microsoft-todo/src/index.ts#L125
+google-tasks,auth: googleTasksAuth,38,triggers: [newTaskTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/google-tasks/src/index.ts#L54
+rss,auth: PieceAuth,14,triggers: [rssNewItemTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/rss/src/index.ts#L16
+front,auth: frontAuth,34,triggers: [   newComment,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/front/src/index.ts#L63
+youtube,auth: youtubeAuth,51,triggers: [youtubeNewVideoTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/youtube/src/index.ts#L112
+vimeo,auth: vimeoAuth,16,triggers: [   newVideoLiked,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/vimeo/src/index.ts#L36
+intercom,auth: intercomAuth,91,triggers: [ 		contactRepliedTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/intercom/src/index.ts#L161
+pinterest,auth: pinterestAuth,44,triggers: [newBoard,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/pinterest/src/index.ts#L86
+monday,auth: mondayAuth,123,triggers: [newItemInBoardTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/monday/src/index.ts#L226
+zoho-mail,auth: zohoMailAuth,21,triggers: [newEmailReceivedTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/zoho-mail/src/index.ts#L55
+smartsheet,auth: smartsheetAuth,37,triggers: [newRowAddedTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/smartsheet/src/index.ts#L50
+confluence,auth: confluenceAuth,39,triggers: [   newPageTrigger,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/confluence/src/index.ts#L85
+google-contacts,auth: googleContactsAuth,59,triggers: [googleContactNewOrUpdatedContact,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/google-contacts/src/index.ts#L83
+freshsales,auth: freshsalesAuth,56,triggers: [   newContact,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/freshsales/src/index.ts#L104
+actualbudget,auth: actualBudgetAuth,26,triggers: [newTransaction,https://github.com/activepieces/activepieces/blob/8bc913399f24547255fdbbb98893d1ecc4ef65b0/packages/pieces/community/actualbudget/src/index.ts#L48

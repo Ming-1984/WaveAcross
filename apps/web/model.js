@@ -126,7 +126,18 @@ function allowed(m){return inScope(m.org)&&(!m.importedArtifact||providerReady('
 function visibilityMinute(){return state.timeView==='days'?NOW:Math.min(state.t,NOW);}
 function known(m){return m.pub<=visibilityMinute();}
 function visibleMeetings(){return atlasItemsInRange().filter(m=>!m.entryType);}
-function phase(m,t=state.t){if(m.instantDiscussion)return '已发起';if(m.invitationOnly)return '已收录邀请';if(m.entryType)return '已收录';if(m.recordingOnly)return '已发现云录制';if(m.importedArtifact)return '会后材料已到';if(t<m.start)return '即将开始';if(m.scheduledOnly||m.start>NOW)return '待确认';if(t>=m.end&&m.end<=NOW)return '已结束';if(t>NOW)return '待确认';return '进行中';}
+function phase(m,t=state.t){
+  if(m.instantDiscussion)return '已发起';
+  if(m.invitationOnly)return '已收录邀请';
+  if(m.entryType)return '已收录';
+  if(m.recordingOnly)return '已发现云录制';
+  if(m.importedArtifact||m.catalogKind==='material')return '会后材料已到';
+  if(t<m.start)return '即将开始';
+  if(m.scheduledOnly||m.start>NOW)return '待确认';
+  if(t>=m.end&&m.end<=NOW)return '已结束';
+  if(t>NOW)return '待确认';
+  return '进行中';
+}
 function newId(prefix){const words=crypto.getRandomValues(new Uint32Array(3));return prefix+'-'+Array.from(words,w=>w.toString(36)).join('-');}
 function places(m){return state.t<m.start||m.start>NOW?m.planned||[]:m.cities;}
 function signal(m){return state.t>=m.start+5&&m.start<=NOW?m.level:null;}

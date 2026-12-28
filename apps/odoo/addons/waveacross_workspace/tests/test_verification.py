@@ -36,6 +36,27 @@ class TestMemberVerification(TransactionCase):
     def decide(self, actor, action, **data):
         self.env["waveacross.verification"].with_user(actor)._decide(self.members[actor.id], "trial", 2, action, data)
 
+    def test_private_reminder_deadline_scope_and_revocation(self):
+        reminders = self.env["waveacross.followup"].with_user(self.first)
+        member, other = self.members[self.first.id], self.members[self.second.id]
+        reminders._set(member, "trial", "hour")
+        reminders._set(member, "trial", "day")
+        row = reminders._mine(member).ensure_one()
+        self.assertFalse(row._display()["ready"])
+        with patch.object(fields.Datetime, "now", return_value=row.due + timedelta(seconds=1)):
+            self.assertTrue(row._display()["ready"])
+        self.assertFalse(reminders.with_user(self.second)._mine(other))
+        with self.assertRaises(AccessError):
+            reminders._set(other, "trial", "week")
+        with self.assertRaises(AccessError):
+            reminders.search_read([], ["topic"])
+        reminders._set(member, "trial", "clear")
+        self.assertFalse(reminders._mine(member))
+        reminders._set(member, "trial", "week")
+        member.with_user(self.first)._transition("leave")
+        with self.assertRaises(AccessError):
+            reminders._mine(member)
+
     def test_claim_release_and_independent_repetition(self):
         self.decide(self.first, "claim")
         self.decide(self.first, "claim")

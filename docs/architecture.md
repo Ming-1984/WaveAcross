@@ -20,6 +20,8 @@ An operator can manage intake on the host. Registering a portal account grants n
 
 ## Where to change a connector
 
+The [Odoo follow-up model](../apps/odoo/addons/waveacross_workspace/followup.py) stores one private deadline per membership and topic. Only a current, visible finding can contribute a reminder to the member map. The portal adds the deadline to the member's response before computing its ETag. MCP reads the publication service through a separate route and does not receive personal deadlines.
+
 | Task | Implementation | Ownership |
 | --- | --- | --- |
 | Read a member's recordings or group messages | [Personal adapters](../apps/workbench/official_sources.py) call [tmeet](https://github.com/TencentCloud/tencentmeeting-cli) and [lark-cli](https://github.com/larksuite/cli). | The vendor tools handle sign-in. WaveAcross selects a profile per organization, member and provider, limits the commands and checks the selected group before import. |

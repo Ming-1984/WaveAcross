@@ -47,6 +47,13 @@
               <a t-foreach="organizations" t-as="group" t-attf-href="/my/waveacross/workspace?org={{group.external_key}}"
                  t-att-aria-current="'true' if group == organization else None" t-out="group.name"/>
             </nav>
+            <section t-if="reminders" class="wa-desk-section" id="my-reminders">
+              <h2>我的提醒</h2>
+              <a t-foreach="reminders" t-as="item" class="wa-desk-row" t-att-href="item['href']">
+                <strong t-out="item['title']"/>
+                <span><b t-if="item['ready']">待跟进 · </b><time t-att-datetime="item['at']" t-out="item['when']"/></span>
+              </a>
+            </section>
             <section t-if="ongoing" class="wa-desk-section">
               <h2>我的验证</h2>
               <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
@@ -138,6 +145,18 @@
         <p class="text-muted mt-4 mb-1">已发布 · v<t t-out="data['version']"/> · <time t-att-datetime="data['at']" t-out="local_time(data['at'])"/></p>
         <h1 t-out="data['title']"/><p class="lead" t-out="data['finding']"/>
         <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
+        <form t-if="current" id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-3"
+              t-att-action="'/my/waveacross/research/%s/%s/followup' % (organization.external_key,data['topic'])">
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="version" t-att-value="data['version']"/>
+          <input type="hidden" name="meeting" t-att-value="source_meeting"/>
+          <span t-if="reminder" role="status"><t t-out="'待跟进' if reminder._display()['ready'] else '我的提醒'"/> · <t t-out="local_time(reminder.due)"/></span>
+          <span t-else="">站内提醒我</span>
+          <button class="btn btn-sm btn-outline-secondary" name="action" value="hour">1 小时后</button>
+          <button class="btn btn-sm btn-outline-secondary" name="action" value="day">明天</button>
+          <button class="btn btn-sm btn-outline-secondary" name="action" value="week">一周后</button>
+          <button t-if="reminder" class="btn btn-sm btn-link" name="action" value="clear">取消提醒</button>
+        </form>
         <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
         <section class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
           <p t-if="not data['evidence']" class="text-muted">此版本没有随判断发布的摘录。</p>
@@ -198,7 +217,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=6"></script>
+        <script src="/waveacross_workspace/static/src/map.js?v=7"></script>
       </section>
     </t>
   </template>
