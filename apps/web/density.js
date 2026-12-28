@@ -8,7 +8,8 @@ function paintAtlasLayers(markup){
   if(basePaintKey!==geometryKey){byId('atlas-base').innerHTML=baseGeometry;basePaintKey=geometryKey;}
   byId('atlas-data').innerHTML=markup;
 }
-function compactCount(n){return n<1000?String(n):n<10000?(n/1000).toFixed(1).replace(/\.0$/,'')+'k':(n/10000).toFixed(1).replace(/\.0$/,'')+'万';}
+const clusterCountFormat=new Intl.NumberFormat('zh-CN',{notation:'compact',maximumFractionDigits:1,useGrouping:false});
+function compactCount(n){return clusterCountFormat.format(n);}
 function geographicGroups(items){
   const citiesInView=aggregatePlaces(items).nodes;
   if(citiesInView)return citiesInView;

@@ -101,10 +101,35 @@ async function checkCamera(browser,width,view){
     await page.goto(workspace+'?reopen=1#map');
     const point=page.locator('#atlas [data-hit][aria-label*="旧金山"]');
     await point.waitFor();
+    assert.deepEqual(await page.evaluate(()=>[999,1000,8500,9999,10000,12800,100000000].map(compactCount)),
+      ['999','1000','8500','9999','1万','1.3万','1亿']);
+    const centered=()=>page.waitForFunction(()=>{
+      const marker=document.querySelector('#atlas [data-hit][aria-label*="旧金山"]');
+      if(!marker)return false;
+      const rect=marker.getBoundingClientRect(),map=atlas.getBoundingClientRect();
+      return Math.abs(rect.y+rect.height/2-map.y-map.height/2)<32 &&
+             Math.abs(rect.x+rect.width/2-map.x-map.width/2)<46;
+    },null,{timeout:4500});
+    await centered();
+    const original=page.viewportSize();
+    await page.setViewportSize(width===390?{width:1440,height:820}:{width:390,height:844});
+    await centered();
+    await page.locator(view==='flat'?'#globe':'#flat').click();
+    await centered();
+    await page.setViewportSize(original);
+    await centered();
+    await page.locator('#'+view).click();
+    await centered();
     const move=page.locator('#map-record-hint button[data-action=locate]');
     await page.mouse.move(width*.12,340);await page.mouse.down();
     await page.mouse.move(width*.9,340,{steps:18});await page.mouse.up();
     await move.waitFor();
+    const camera=()=>page.evaluate(()=>[state.lon,state.dy,state.zoom,...state.rot]);
+    const dragged=await camera();
+    await page.setViewportSize({...original,height:original.height-110});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    assert.deepEqual(await camera(),dragged);
+    await page.setViewportSize(original);
     await page.reload();await move.waitFor();
     assert.ok(await point.isHidden());
     await move.click();await point.waitFor();
