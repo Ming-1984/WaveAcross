@@ -59,6 +59,13 @@ class TestMemberVerification(TrustedMembers):
         with self.assertRaises(AccessError):
             reminders._mine(member)
 
+    def assert_only_claimant(self, actor):
+        claimed = self.env["waveacross.verification"].sudo().search([
+            ("organization_id", "=", self.org.id), ("state", "=", "claimed"),
+        ])
+        self.assertEqual(len(claimed), 1)
+        self.assertEqual(claimed.membership_id.user_id, actor)
+
     def test_claim_release_and_independent_repetition(self):
         self.decide(self.first, "claim")
         self.decide(self.first, "claim")
@@ -69,7 +76,7 @@ class TestMemberVerification(TrustedMembers):
         self.decide(self.first, "release")
         self.decide(self.first, "release")
         self.decide(self.second, "claim")
-        self.assertEqual(self.env["waveacross.verification"].sudo().search_count([("state", "=", "claimed")]), 1)
+        self.assert_only_claimant(self.second)
 
     def test_private_report_then_review(self):
         self.decide(self.first, "claim")
@@ -93,5 +100,4 @@ class TestMemberVerification(TrustedMembers):
         with self.assertRaises(AccessError):
             self.decide(self.first, "claim")
         self.decide(self.second, "claim")
-        claimed = self.env["waveacross.verification"].sudo().search([("state","=","claimed")])
-        self.assertEqual(claimed.membership_id.user_id, self.second)
+        self.assert_only_claimant(self.second)

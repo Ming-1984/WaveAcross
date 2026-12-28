@@ -169,8 +169,8 @@ class ProviderCLI:
             raise ValueError("原厂分页无法继续，请刷新列表。")
         return token
 
-    def recordings(self, path, cursor="", *, window=None):
-        args = ["record", "search", "--page-size", "20"]
+    def recordings(self, path, cursor="", *, window=None, page_size=20):
+        args = ["record", "search", "--page-size", str(page_size)]
         if window:
             args += ["--start", window[0], "--end", window[1]]
         if cursor:

@@ -9,6 +9,9 @@ from . import tencent
 
 WINDOW = timedelta(days=30)
 INTERVAL = timedelta(minutes=10)
+RECENT = timedelta(hours=6)
+REVISIT = timedelta(minutes=2)
+PAGES_PER_BURST = 4
 
 
 def utc(value):
@@ -81,6 +84,8 @@ class RecordingWatch(models.Model):
 
     watch_since = fields.Datetime(copy=False)
     watch_due = fields.Datetime(copy=False, index=True)
+    recent_due = fields.Datetime(copy=False, index=True)
+    recent_cursor = fields.Json(copy=False)
 
     def _clear_watch(self):
         if self:
@@ -89,6 +94,8 @@ class RecordingWatch(models.Model):
                 {
                     "watch_since": False,
                     "watch_due": False,
+                    "recent_due": False,
+                    "recent_cursor": False,
                     "sync_cursor": False,
                     "checked_at": False,
                     "problem": False,
@@ -121,28 +128,91 @@ class RecordingWatch(models.Model):
         else:
             alerts.create({"source_id": self.id, "external_id": row["id"], "recorded_at": recorded_at(row)})
 
-    def _scan_recordings(self, now):
-        state = self.sync_cursor or {}
-        start = datetime.fromisoformat(state["start"]) if state else max(self.watch_since, now - WINDOW)
+    def _scan_recordings(self, now, *, recent=False):
+        # A vendor page token belongs to an immutable query. Never move the
+        # bounds of an in-flight sweep when a new recording arrives.
+        state = (self.recent_cursor if recent else self.sync_cursor) or {}
+        window = RECENT if recent else WINDOW
+        start = datetime.fromisoformat(state["start"]) if state else max(self.watch_since, now - window)
         end = datetime.fromisoformat(state["end"]) if state else now
+        cursor, due = ("recent_cursor", "recent_due") if recent else ("sync_cursor", "watch_due")
         if start >= end:
+            self[due] = now + timedelta(seconds=1)
             return
+        # Tokens issued before the upgrade used 20 rows. Keep their original
+        # page size until that particular sweep finishes.
+        size = state.get("size", 20 if state else 30)
         page = tencent.cli.recordings(
-            tencent.profile(self.account), state.get("page", ""), window=(utc(start), utc(end))
+            tencent.profile(self.account), state.get("page", ""), window=(utc(start), utc(end)), page_size=size
         )
+        self._index_recordings(page["items"], start, end)
+        if page["next"]:
+            count = state.get("pages", 0) + 1
+            # Let Odoo commit each page, then yield periodically, even for a
+            # broken provider that keeps issuing fresh pagination tokens.
+            next_read = now if count % PAGES_PER_BURST else now + timedelta(minutes=1)
+            self.write(
+                {
+                    cursor: {
+                        "start": start.isoformat(),
+                        "end": end.isoformat(),
+                        "page": page["next"],
+                        "pages": count,
+                        "size": size,
+                        "again": state.get("again", False),
+                    },
+                    due: next_read,
+                }
+            )
+            if not recent and not self.recent_due and not self.problem:
+                self.recent_due = now + REVISIT
+            return
+
+        if recent:
+            # A narrow read cannot establish the absence of older recordings.
+            follow = now + REVISIT if self.sync_cursor else False
+            self.write(
+                {
+                    "recent_cursor": False,
+                    "recent_due": now + timedelta(minutes=1) if state.get("again") else follow,
+                }
+            )
+            return
+        self.env["waveacross.recording.alert"].sudo().search(
+            [
+                ("source_id", "=", self.id),
+                "|",
+                ("recorded_at", "<", start),
+                "&",
+                ("title", "!=", False),
+                ("confirmed", "<", end),
+            ]
+        ).unlink()
+        # An older fast scan must not recreate a recording just removed by
+        # this complete, newer sweep. Keep a coalesced wake-up if one arrived.
+        if self.recent_cursor and datetime.fromisoformat(self.recent_cursor["end"]) <= end:
+            self.recent_due = now if self.recent_cursor.get("again") else False
+            self.recent_cursor = False
+        self.write({"checked_at": now, "problem": False, "sync_cursor": False, "watch_due": now + INTERVAL})
+
+    def _index_recordings(self, items, start, end):
         alerts = self.env["waveacross.recording.alert"].sudo()
         batch = {
             row["id"]: row
-            for row in page["items"]
+            for row in items
             if row["at"] and not row["pending"] and start <= recorded_at(row) <= end
         }
         current = alerts.search([("source_id", "=", self.id), ("external_id", "in", list(batch))])
-        unread = current.filtered("title")
-        unread.write({"confirmed": end})
-        for alert in current:
-            row = batch.pop(alert.external_id)
-            if alert.title and alert.title != row["title"]:
+        # Older pages may overlap a newer preview. Never replace a more
+        # recent title or re-notify after a member has opened the recording.
+        fresh = current.filtered(lambda alert: alert.title and (not alert.confirmed or alert.confirmed <= end))
+        for alert in fresh:
+            row = batch[alert.external_id]
+            if alert.title != row["title"]:
                 alert.title = row["title"]
+        fresh.write({"confirmed": end})
+        for alert in current:
+            del batch[alert.external_id]
         if batch:
             alerts.create(
                 [
@@ -156,27 +226,6 @@ class RecordingWatch(models.Model):
                     for row in batch.values()
                 ]
             )
-        if page["next"]:
-            self.write(
-                {
-                    "sync_cursor": {"start": start.isoformat(), "end": end.isoformat(), "page": page["next"]},
-                    "watch_due": now,
-                }
-            )
-            return
-        # Remove stale entries only after the final page. A partial scan never
-        # proves that an older file has gone away.
-        alerts.search(
-            [
-                ("source_id", "=", self.id),
-                "|",
-                ("recorded_at", "<", start),
-                "&",
-                ("title", "!=", False),
-                ("confirmed", "<", end),
-            ]
-        ).unlink()
-        self.write({"checked_at": now, "problem": False, "sync_cursor": False, "watch_due": now + INTERVAL})
 
     @api.model
     def _listeners(self):
@@ -210,38 +259,58 @@ class RecordingWatch(models.Model):
         ):
             return
         now = fields.Datetime.now()
-        if source.watch_due > now:
-            source.watch_due = now
-            self.env.ref("waveacross_workspace.cron_recording_alerts")._trigger()
+        if source.problem:
+            return
+        if source.recent_cursor:
+            # A later event cannot be part of the frozen interval. Coalesce
+            # it into a single follow-up without bypassing the rate limit.
+            if not source.recent_cursor.get("again"):
+                source.recent_cursor = {**source.recent_cursor, "again": True}
+            return
+        if source.recent_due and source.recent_due <= now:
+            return
+        source.recent_due = now
+        self.env.ref("waveacross_workspace.cron_recording_alerts")._trigger()
+
+    def _retry_recordings(self, now, recent):
+        # A narrow read never clears an access failure. Resume the history
+        # sweep after backoff and restart it if a token fails twice.
+        state = self.sync_cursor
+        if state and not recent:
+            state = {**state, "retry": True} if not state.get("retry") else False
+        self.write(
+            {
+                "sync_cursor": state,
+                "recent_cursor": False,
+                "recent_due": False,
+                "problem": "同步暂时中断，将自动重试。",
+                "watch_due": now + REVISIT,
+            }
+        )
 
     @api.model
     def _poll_recordings(self):
         now = fields.Datetime.now()
-        due = self.sudo().search(
-            [
-                ("provider", "=", "tencent"),
-                ("state", "=", "active"),
-                ("watch_since", "!=", False),
-                ("watch_due", "<=", now),
-            ],
-            order="watch_due,id",
-            limit=12,
-        )
-        for index, source in enumerate(due):
-            if source not in source._visible(source.organization_id):
-                source._stop("成员授权已失效")
-            else:
-                try:
-                    with self.env.cr.savepoint():
-                        source._scan_recordings(now)
-                except (ValueError, OSError):
-                    source.write(
-                        {
-                            "problem": "同步暂时中断，将自动重试。",
-                            "sync_cursor": False,
-                            "watch_due": now + timedelta(minutes=2),
-                        }
-                    )
-            if self.env.context.get("ir_cron_progress_id"):
-                if not self.env["ir.cron"]._commit_progress(1, remaining=len(due) - index - 1):
-                    break
+        domain = [("provider", "=", "tencent"), ("state", "=", "active"), ("watch_since", "!=", False)]
+        sources = self.sudo()
+        # Check current membership on each callback. The scheduler starts the
+        # next page in a new transaction, including for the same connection.
+        source = sources.search(domain + [("recent_due", "<=", now)], order="recent_due,id", limit=1)
+        recent = bool(source)
+        if not source:
+            source = sources.search(domain + [("watch_due", "<=", now)], order="watch_due,id", limit=1)
+        if not source:
+            return
+        if source not in source._visible(source.organization_id):
+            source._stop("成员授权已失效")
+        else:
+            try:
+                with self.env.cr.savepoint():
+                    source._scan_recordings(now, recent=recent)
+            except (ValueError, OSError):
+                source._retry_recordings(now, recent)
+        if self.env.context.get("ir_cron_progress_id"):
+            remaining = sources.search_count(
+                domain + ["|", ("watch_due", "<=", now), ("recent_due", "<=", now)]
+            )
+            self.env["ir.cron"]._commit_progress(1, remaining=remaining)

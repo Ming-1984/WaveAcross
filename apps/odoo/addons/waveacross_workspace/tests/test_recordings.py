@@ -1,6 +1,6 @@
 """Real Odoo memberships and portal. Replace only the external meeting provider."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import MagicMock, Mock, patch
 
 from lxml import html
@@ -108,6 +108,143 @@ class TestRecordings(TrustedMembers):
         self.assertFalse(alerts.sudo().search_count([("source_id", "=", self.source.id)]))
         self.assertNotIn(self.source.id, self.model._listeners())
         self.assertEqual(self.item.body, "摘要")
+
+    def test_recent_event_interrupts_history_without_reverting_or_reopening_alerts(self):
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        now = fields.Datetime.now()
+        before = now - timedelta(days=2)
+        when = now - timedelta(hours=1)
+        self.source.write({"watch_since": before, "watch_due": now})
+        old = dict(ROW, id="old", at=before.isoformat() + "Z")
+        current = dict(ROW, id="current", title="新标题", at=when.isoformat() + "Z")
+        latest = dict(ROW, id="latest", at=now.isoformat() + "Z")
+        with patch.object(
+            tencent.cli,
+            "recordings",
+            side_effect=[
+                {"items": [old], "next": "history-2"},
+                {"items": [current, latest], "next": "recent-2"},
+                {"items": [current], "next": ""},
+                {"items": [dict(current, title="迟到的旧标题"), latest], "next": ""},
+            ],
+        ) as calls:
+            self.source._scan_recordings(now - timedelta(minutes=1))
+            history = self.source.sync_cursor
+            self.model._wake_recordings(self.source.id, KEY)
+            self.model._poll_recordings()
+            self.assertEqual(self.source.sync_cursor, history)
+            self.assertEqual(self.source.recent_cursor["page"], "recent-2")
+            self.assertEqual(len(alerts._unread(self.mine)), 3)
+            self.source._mark_opened(latest)
+            self.model._wake_recordings(self.source.id, KEY)
+            self.model._wake_recordings(self.source.id, KEY)
+            self.assertTrue(self.source.recent_cursor["again"])
+            self.model._poll_recordings()
+            self.assertGreater(self.source.recent_due, now)
+            self.assertFalse(self.source.recent_cursor)
+            self.model._poll_recordings()
+            self.assertFalse(self.source.sync_cursor)
+            pages = calls.call_args_list
+            self.assertEqual([c.args[1] for c in pages], ["", "", "recent-2", "history-2"])
+            self.assertEqual(pages[0].kwargs, pages[3].kwargs)
+            self.assertEqual(pages[1].kwargs, pages[2].kwargs)
+            self.assertNotEqual(pages[0].kwargs, pages[1].kwargs)
+            self.assertEqual(set(alerts._unread(self.mine).mapped("title")), {"新标题", old["title"]})
+
+    def test_resume_original_page_size_backoff_and_restart_expired_cursor(self):
+        now = fields.Datetime.now()
+        since = now - timedelta(days=1)
+        state = {"start": since.isoformat(), "end": now.isoformat(), "page": "before-upgrade"}
+        self.source.write({"watch_since": since, "watch_due": now, "sync_cursor": state})
+        with patch.object(
+            tencent.cli,
+            "recordings",
+            side_effect=[OSError(), ValueError("expired token"), {"items": [], "next": ""}],
+        ) as calls:
+            self.model._poll_recordings()
+            due = self.source.watch_due
+            self.assertEqual(self.source.sync_cursor["page"], state["page"])
+            self.model._wake_recordings(self.source.id, KEY)
+            self.model._poll_recordings()
+            self.assertEqual(calls.call_count, 1)
+            self.assertEqual(self.source.watch_due, due)
+            self.source.watch_due = now
+            self.model._poll_recordings()
+            self.assertFalse(self.source.sync_cursor)
+            self.source.watch_due = now
+            self.model._poll_recordings()
+            self.assertFalse(self.source.problem)
+            self.assertEqual([r.kwargs["page_size"] for r in calls.call_args_list], [20, 20, 30])
+            self.assertEqual(
+                [r.args[1] for r in calls.call_args_list], ["before-upgrade", "before-upgrade", ""]
+            )
+
+    def test_long_history_catches_up_with_the_listener_off(self):
+        now = fields.Datetime.now()
+        self.source.write({"watch_since": now - timedelta(days=10), "watch_due": now})
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        pages = []
+
+        def fetch(_, cursor, *, window, page_size):
+
+            start, end = map(datetime.fromisoformat, window)
+            if end - start <= timedelta(hours=6):
+                pages.append("recent")
+                return {
+                    "items": [dict(ROW, id="arrived", at=(now + timedelta(seconds=15)).isoformat() + "Z")],
+                    "next": "",
+                }
+            pages.append("history")
+            offset = int(cursor or 0)
+            entries = [
+                dict(ROW, id=f"past-{i}", at=(now - timedelta(days=1, seconds=i)).isoformat() + "Z")
+                for i in range(offset, min(1000, offset + page_size))
+            ]
+            return {"items": entries, "next": str(offset + page_size) if offset + page_size < 1000 else ""}
+
+        with patch.object(tencent.cli, "recordings", side_effect=fetch):
+            for minute in range(9):
+                tick = now + timedelta(minutes=minute)
+                with patch.object(fields.Datetime, "now", return_value=tick):
+                    for _ in range(6):
+                        self.model._poll_recordings()
+                    if minute == 0:
+                        self.assertEqual(pages, ["history"] * 4)
+                        self.assertEqual(len(alerts._unread(self.mine)), 120)
+                    if minute == 2:
+                        self.assertEqual(pages.index("recent"), 8)
+                        self.assertIn("arrived", alerts._unread(self.mine).mapped("external_id"))
+            self.assertEqual(pages.count("history"), 34)
+            self.assertFalse(self.source.sync_cursor)
+            self.assertEqual(len(alerts._unread(self.mine)), 1001)
+            self.assertFalse(alerts.with_user(self.second)._unread(self.peer))
+
+    def test_cron_continues_across_pages_and_retires_superseded_queries(self):
+        now = fields.Datetime.now()
+        self.source.write({"watch_since": now - timedelta(days=5), "watch_due": now})
+        reader = self.model.with_context(ir_cron_progress_id=1)
+        alert = dict(ROW, id="soon-gone", at=(now - timedelta(minutes=10)).isoformat() + "Z")
+        with (
+            patch.object(
+                tencent.cli,
+                "recordings",
+                side_effect=[
+                    {"items": [alert], "next": "old-priority"},
+                    {"items": [], "next": "full-page-2"},
+                    {"items": [], "next": ""},
+                ],
+            ),
+            patch.object(type(self.env["ir.cron"]), "_commit_progress", return_value=10) as progress,
+        ):
+            self.source._scan_recordings(now - timedelta(minutes=2), recent=True)
+            self.source.recent_due = now + timedelta(minutes=2)
+            reader._poll_recordings()
+            progress.assert_called_once_with(1, remaining=1)
+            self.assertTrue(self.source.sync_cursor)
+            reader._poll_recordings()
+            progress.assert_called_with(1, remaining=0)
+            self.assertFalse(self.source.recent_cursor or self.source.sync_cursor)
+            self.assertFalse(self.env["waveacross.recording.alert"].with_user(self.first)._unread(self.mine))
 
     def test_recording_watch_cleared_on_revocation(self):
         self.source._watch(self.mine, True)

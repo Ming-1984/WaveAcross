@@ -385,6 +385,13 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             map_link=browser_page.get_by_role("link",name="打开会议地图")
             switcher.click()
             assert map_link.get_attribute("href")=="/my/waveacross/map?org="+a[0]
+            # Initial page display must not undo an early click. Restoring
+            # from the browser cache must dismiss a previously open menu.
+            browser_page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")
+            assert map_link.is_visible()
+            browser_page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+            assert not map_link.is_visible()
+            switcher.click()
             if screenshots:
                 for width in (390,1440):
                     browser_page.set_viewport_size({"width":width,"height":844 if width==390 else 900})
