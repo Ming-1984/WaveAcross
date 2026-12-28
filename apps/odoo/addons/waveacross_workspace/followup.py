@@ -22,7 +22,7 @@ class Followup(models.Model):
     _unique_topic = models.Constraint("UNIQUE(membership_id, topic)", "同一议题只能设置一个提醒。")
 
     @api.model
-    def _mine(self, member, topics=None, limit=None, *, calls=None, recordings=None):
+    def _mine(self, member, topics=None, limit=None, *, calls=None, recordings=None, offset=0):
         self.env["waveacross.verification"]._check_current(member)
         domain = [("membership_id", "=", member.id)]
         if topics is not None:
@@ -39,7 +39,7 @@ class Followup(models.Model):
             domain.append(("call_id", "!=", False))
         elif calls is not None:
             domain.append(("call_id", "in", calls))
-        return self.sudo().search(domain, limit=limit)
+        return self.sudo().search(domain, limit=limit, offset=offset)
 
     @api.model
     def _set(self, member, topic, action, *, call=None, recording=None):

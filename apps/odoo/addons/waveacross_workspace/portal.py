@@ -78,6 +78,44 @@ def cards(org, after):
     return data
 
 
+def reminder_links(member, entries, page):
+    """Read one private page plus a lookahead. Never cache a withdrawn title."""
+    model = request.env["waveacross.followup"]
+    size = 6
+    rows = model._mine(member, limit=size + 1, offset=(page - 1) * size)
+    if page > 1 and not rows:
+        page = 1
+        rows = model._mine(member, limit=size + 1)
+    visible = rows[:size]
+    org = member.organization_id
+    current = {c["topic"]: c for c in entries["items"]} if entries and entries["bound"] else {}
+    missing = {r.topic for r in visible if r.topic and r.topic not in current}
+    if missing and entries and entries["bound"]:
+        try:
+            data = published(org, "findings", {"topics": ",".join(sorted(missing))})
+        except (BadRequest, ServiceUnavailable):
+            # Keep local calls and recordings available during a publisher upgrade.
+            pass
+        else:
+            current.update((c["topic"], c) for c in data["items"])
+    items = []
+    for row in visible:
+        if row.recording_id:
+            title = row.recording_id.recording_title
+            href = f"/my/waveacross/recordings/{row.recording_id.id}"
+        elif row.call_id:
+            title = row.call_id.name
+            href = f"/my/waveacross/calls/{row.call_id.id}"
+        elif row.topic in current:
+            card = current[row.topic]
+            title = card["title"]
+            href = topic_url(org, row.topic, card["version"])
+        else:
+            continue
+        items.append({**row._display(), "href": href + "#followup", "title": title, "when": local_time(row.due)})
+    return items, page, len(rows) > size
+
+
 def citation_form(origin, member, message_id, after, revision):
     """Render the same member-controlled preview and review form for both origins."""
     quote = origin._citation(message_id)
@@ -165,8 +203,8 @@ class ResearchWorkspace(http.Controller):
         return request.redirect("/my/waveacross/workspace?" + urlencode({"org": org}) + "#new-recordings", code=303)
 
     @http.route("/my/waveacross/workspace", type="http", auth="user", methods=["GET"], sitemap=False)
-    def workspace(self, org=None, inbox="1", **kw):
-        if not re.fullmatch(r"[1-9][0-9]{0,8}", inbox):
+    def workspace(self, org=None, inbox="1", reminders_page="1", **kw):
+        if not all(re.fullmatch(r"[1-9][0-9]{0,8}", n) for n in (inbox, reminders_page)):
             raise BadRequest()
         memberships = request.env["waveacross.membership"]
         available = memberships._readable_organizations().sorted("name")
@@ -180,7 +218,7 @@ class ResearchWorkspace(http.Controller):
         ], order="id desc", limit=5)
         entries = None
         ongoing, reviews = [], []
-        reminders = []
+        reminders, reminder_page, more_reminders = [], int(reminders_page) if selected else 1, False
         alerts = request.env["waveacross.recording.alert"]
         new_recordings = []
         inbox_page = 1
@@ -194,22 +232,7 @@ class ResearchWorkspace(http.Controller):
             inbox_total = alerts._unread_count(member)
             inbox_page = min(int(inbox), max(1, (inbox_total + 4) // 5))
             new_recordings = alerts._unread(member, offset=(inbox_page - 1) * 5, limit=5)
-            current = {c["topic"]: c for c in entries["items"]} if entries else {}
-            for reminder in request.env["waveacross.followup"]._mine(member, limit=6):
-                if reminder.recording_id:
-                    item = {"title": reminder.recording_id.recording_title,
-                            "href": f"/my/waveacross/recordings/{reminder.recording_id.id}"}
-                elif reminder.call_id:
-                    item = {"title": reminder.call_id.name, "href": f"/my/waveacross/calls/{reminder.call_id.id}"}
-                elif entries and entries["bound"]:
-                    try:
-                        item = current.get(reminder.topic) or detail(selected, reminder.topic, "0")
-                    except (NotFound, ServiceUnavailable):
-                        continue
-                else:
-                    continue
-                reminders.append({**reminder._display(), "href": item["href"] + "#followup",
-                                  "title": item["title"], "when": local_time(reminder.due)})
+            reminders, reminder_page, more_reminders = reminder_links(member, entries, reminder_page)
         if entries and entries["bound"]:
             current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
             verification = request.env["waveacross.verification"]
@@ -237,6 +260,7 @@ class ResearchWorkspace(http.Controller):
             "organizations": available, "organization": selected, "invitations": invitations,
             "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders, "new_recordings": new_recordings, "local_time": local_time,
             "inbox_page": inbox_page, "inbox_total": inbox_total,
+            "reminder_page": reminder_page, "more_reminders": more_reminders,
             "other_alerts": alerts._counts(available - selected) if len(available) > 1 else {},
         }, headers=PRIVATE)
 
