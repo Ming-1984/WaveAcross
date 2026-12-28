@@ -42,6 +42,12 @@ jobs:
           docker compose -p "$PROJECT" -f apps/odoo/compose.yaml --profile feishu-events run \
             --rm --no-deps --build -T --entrypoint python3 \
             -v "$PWD/apps/odoo/feishu_events/verify.py:/opt/events/verify.py:ro" feishu-events -B /opt/events/verify.py
+      - name: Exercise the Tencent Meeting listener with two local CLI profiles
+        run: |
+          export WA_STATE_DIR="$RUNNER_TEMP/portal" WA_SOURCE_DIR="$RUNNER_TEMP/portal/source" WA_ODOO_PORT=18979
+          docker compose -p "$PROJECT" -f apps/odoo/compose.yaml --profile tencent-events run \
+            --rm --no-deps -T --entrypoint python3 \
+            -v "$PWD/apps/odoo/verify_tencent_events.py:/opt/events/verify.py:ro" tencent-events -B /opt/events/verify.py
       - name: Verify two organizations through HTTP, Chrome and MCP
         run: |
           python apps/odoo/verify_portal.py --container "$PROJECT-odoo-1" --port 18979 \

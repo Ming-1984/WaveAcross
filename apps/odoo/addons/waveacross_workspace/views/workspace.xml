@@ -54,8 +54,30 @@
             </section>
             <nav t-if="len(organizations) &gt; 1" aria-label="工作区组织" class="wa-desk-orgs">
               <a t-foreach="organizations" t-as="group" t-attf-href="/my/waveacross/workspace?org={{group.external_key}}"
-                 t-att-aria-current="'true' if group == organization else None" t-out="group.name"/>
+                 t-att-aria-current="'true' if group == organization else None">
+                <t t-out="group.name"/><small t-if="group.id in other_alerts"> · <t t-out="other_alerts[group.id]"/> 条新纪要</small>
+              </a>
             </nav>
+            <section t-if="new_recordings" id="new-recordings" class="wa-desk-section wa-sources">
+              <h2>新纪要 · 仅自己可见</h2>
+              <form method="post" action="/my/waveacross/sources/tencent">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <input type="hidden" name="org" t-att-value="organization.external_key"/>
+                <input type="hidden" name="action" value="alert"/>
+                <div t-foreach="new_recordings[:5]" t-as="alert" class="wa-source-row align-items-center">
+                  <div><strong t-out="alert.title"/><small>腾讯会议 · <t t-out="local_time(alert.recorded_at)"/></small></div>
+                  <button type="submit" class="btn btn-sm btn-outline-primary" name="choice" t-att-value="alert.id">预览纪要</button>
+                </div>
+              </form>
+              <small t-if="len(new_recordings) &gt; 5">另有 <t t-out="len(new_recordings)-5"/> 条未读</small>
+              <form class="d-flex align-items-center justify-content-between" method="post" action="/my/waveacross/sources/tencent">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <input type="hidden" name="org" t-att-value="organization.external_key"/>
+                <input type="hidden" name="through" t-att-value="max(new_recordings.ids)"/>
+                <a class="small" t-attf-href="/my/waveacross/sources/tencent?org={{organization.external_key}}">录制与提醒设置</a>
+                <button class="btn btn-link btn-sm" name="action" value="read">全部标为已读</button>
+              </form>
+            </section>
             <section t-if="reminders" class="wa-desk-section" id="my-reminders">
               <h2>我的提醒</h2>
               <a t-foreach="reminders" t-as="item" class="wa-desk-row" t-att-href="item['href']">
@@ -235,7 +257,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=10"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=11"></script>
       </section>
     </t>
   </template>

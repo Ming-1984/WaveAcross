@@ -64,13 +64,23 @@ class TencentPortal(http.Controller):
             "enabled": model._tencent_enabled(),
         }
         try:
-            if action == "disconnect" and source:
+            if action in ("watch", "unwatch", "disconnect") and source:
                 if kw.get("binding_id") != str(source.id):
                     raise UserError("连接已变更，请刷新后重试。")
+                if action != "disconnect":
+                    source._watch(member, action == "watch")
+                    return request.redirect(url, code=303)
                 member.organization_id._lock()
                 source._stop("本人断开腾讯会议")
                 request.session.pop(key, None)
                 return request.redirect(url, code=303)
+            if action == "read" and source:
+                through = kw.get("through", "")
+                if not through.isdecimal() or len(through) > 10:
+                    raise BadRequest()
+                unread = request.env["waveacross.recording.alert"]._unread(member)
+                unread.filtered(lambda alert: alert.id <= int(through)).write({"title": False})
+                return request.redirect("/my/waveacross/workspace?" + urlencode({"org": org}), code=303)
             if not values["enabled"]:
                 return request.render("waveacross_workspace.tencent", values, headers=HEADERS)
             if not source:
@@ -100,12 +110,19 @@ class TencentPortal(http.Controller):
                     raise UserError("请重新授权。")
             else:
                 path = tencent.profile(source.account)
-                if action == "preview":
-                    row = next((r for r in state.get("items", []) if revision(r) == choice), None)
+                if action in ("preview", "alert"):
+                    if action == "alert":
+                        alerts = request.env["waveacross.recording.alert"]._unread(member)
+                        row = next(
+                            (a._record() for a in alerts if str(a.id) == choice and a.source_id == source), None
+                        )
+                    else:
+                        row = next((r for r in state.get("items", []) if revision(r) == choice), None)
                     if not row or row["pending"]:
                         raise UserError("请重新选择可用的录制。")
                     details = tencent.cli.preview(path, row["id"])
                     check_current(member, source)
+                    source._mark_opened(row)
                     digest = revision([source.id, row, details["minute"]])
                     request.session[key] = {
                         "source": source.id,

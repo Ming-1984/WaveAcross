@@ -49,7 +49,7 @@ async function test(){
       const markup=[
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
         '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
-        '<header class="atlas-nav"><a href="'+base+'">我的组织</a>',
+        '<header class="atlas-nav"><a class="wa-workspace-entry" href="'+base+'/workspace">工作区</a><a href="'+base+'">我的组织</a>',
         '<label>地图范围<select id="org-selector"><option value="">全部正式组织</option>'+options+'</select></label>',
         '<a href="'+base+'/research'+(selected?'?org='+selected:'')+'">组织研究</a></header><div id="atlas-status" role="status" hidden></div>',
         visible.length?'<iframe id="atlas" title="组织会议地图与时间线"></iframe>':'<p>取得正式成员权限后即可查看地图。</p>',
@@ -99,7 +99,7 @@ async function test(){
       callReminders:{71:{title:'会后回访',...personal.followup}}
     }:{};
     const recordingReminders=revision==='recording:44'?{44:{title:'低温启动复测',...personal.followup}}:{};
-    const body=JSON.stringify({...meeting,recordingReminders,messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
+    const body=JSON.stringify({...meeting,recordingReminders,newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -279,6 +279,9 @@ async function test(){
     await rec.goto(origin+base+'/map?org=alpha');
     await rec.waitForFunction(()=>window.memberMapMessages?.some(item=>item.recording));
     assert.equal(await rec.evaluate(()=>window.memberCallReminders[0].recordingId),44);
+    const workspace=rec.locator('.wa-workspace-entry');
+    assert.equal(await workspace.getAttribute("data-unread"),"2");
+    assert.equal(await workspace.getAttribute("href"),base+"/workspace?org=alpha#new-recordings");
     const fm=rec.frameLocator('#atlas');
     await fm.locator('#utterance').fill('低温启动复测');
     await fm.locator('#send-chat').click();
@@ -304,6 +307,8 @@ async function test(){
     await rec.evaluate(()=>refreshContext());
     await rec.waitForFunction(()=>!window.memberMapMessages.length&&!window.memberCallReminders.length);
     await detail.waitFor({state:'detached'});
+    assert.equal(await workspace.getAttribute("data-unread"),null);
+    assert.equal(await workspace.getAttribute("href"),base+"/workspace");
     await rec.close();
     activeOrgs.delete('alpha');
     await page.locator('#atlas-status').getByText(/登录状态已变化/).waitFor();

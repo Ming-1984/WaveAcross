@@ -169,15 +169,18 @@ class ProviderCLI:
             raise ValueError("原厂分页无法继续，请刷新列表。")
         return token
 
-    def recordings(self, path, cursor=""):
+    def recordings(self, path, cursor="", *, window=None):
         args = ["record", "search", "--page-size", "20"]
+        if window:
+            args += ["--start", window[0], "--end", window[1]]
         if cursor:
             args += ["--page-token", cursor]
         data = self.run("tencent", path, args)
         rows = []
         for record in self.items(data, "records"):
             key = record.get("record_file_id")
-            if not key:
+            # Missing readiness flags allow a manual preview but never a background notification.
+            if not key or (window and record.get("has_smart_minutes") is not True):
                 continue
             title = (
                 record.get("meeting_subject")

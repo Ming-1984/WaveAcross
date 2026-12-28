@@ -1,3 +1,5 @@
+.wa-workspace-entry[data-unread] {position:relative}
+.wa-workspace-entry[data-unread]::after {content:attr(data-unread);position:absolute;top:-5px;right:-6px;min-width:18px;padding:0 4px;line-height:16px;font-size:11px;text-align:center;border:1px solid #fff;border-radius:12px;background:#ffdf91;color:#372701}
 .wa-site-nav {display:flex;align-items:center;gap:clamp(1rem,4vw,3rem);min-height:58px;padding:0 clamp(16px,4vw,56px);background:#fbfcfa;border-bottom:1px solid #dbe3dd;color:#162821}
 .wa-brand img {display:block;width:118px;height:28px;object-fit:contain;object-position:left}
 .wa-account {margin-left:auto;min-width:0}
@@ -38,6 +40,9 @@
 .wa-sources {overflow-wrap:anywhere}
 .wa-sources .wa-source-row {display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;border-bottom:1px solid var(--wa-edge);padding:14px 0}
 .wa-sources .wa-source-row small {display:block;margin-top:4px;color:var(--wa-muted)}
+.wa-sources .btn-outline-primary {--btn-color:#175b49;--btn-border-color:#98b5ab;--btn-hover-bg:#e7f1ea;--btn-hover-color:#103f34;--btn-hover-border-color:#175b49;color:#175b49;border-color:#98b5ab}
+.wa-sources .btn-outline-primary:is(:hover,:focus-visible,:active) {background:#e7f1ea;color:#103f34;border-color:#175b49}
+.wa-sources .btn-link {color:#175b49}
 .wa-sources .wa-message-copy {white-space:pre-wrap;margin:.5rem 0}
 .wa-sources summary {cursor:pointer;color:var(--wa-primary);padding:.4rem 0}
 .wa-sources form .btn {min-height:42px}
