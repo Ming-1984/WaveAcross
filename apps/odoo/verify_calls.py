@@ -62,34 +62,34 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
         frame = page.frame_locator("#wa-discuss")
         welcome = frame.locator(".o-mail-WelcomePage")
         welcome.wait_for()
-        from playwright.sync_api import TimeoutError as DeviceTimeout
-
         native_frame = page.locator("#wa-discuss").element_handle().content_frame()
-        try:
-            native_frame.wait_for_function("()=>document.querySelector('video')?.videoWidth > 0", timeout=4000)
-        except DeviceTimeout:
-            disable = welcome.locator('button[title="关闭摄像头"],button[title="Turn camera off"]')
-            if disable.is_visible():
-                disable.click()
-            camera = welcome.locator('button[title="打开相机"],button[title="Turn camera on"]')
-            camera.click()
-            native_frame.wait_for_function("()=>document.querySelector('video')?.videoWidth > 0", timeout=7000)
+        # Exercise the device picker and release Chrome's preview stream before
+        # switching to the in-call stream, as on a single-camera phone.
+        native_frame.wait_for_function("()=>document.querySelector('video')?.videoWidth > 0", timeout=12000)
+        welcome.locator('button[title="关闭摄像头"],button[title="Turn camera off"]').first.click()
+        native_frame.wait_for_function("()=>!document.querySelector('video')?.srcObject")
         frame.locator(
             'button[title="加入频道"],button[aria-label="加入频道"],button[title="Join Channel"],button[aria-label="Join Channel"]'
         ).first.click()
-        # The user can leave camera and microphone disabled in the device picker.
-        # Wait for the call controls, then opt in on the two fictitious devices.
-        native_frame.locator("button[title='中断连接'],button[title='Disconnect']").first.wait_for()
-        native_frame.wait_for_timeout(1800)
-        for titles in [("打开相机", "Turn camera on"), ("打开麦克风", "Unmute")]:
-            toggle = native_frame.locator(",".join(f'button[title="{label}"]:visible' for label in titles)).first
-            if toggle.is_visible():
-                try:
-                    toggle.click(timeout=1800)
-                except DeviceTimeout:
-                    if toggle.is_visible():
-                        print(native_frame.locator("[role=dialog]").all_inner_texts(), flush=True)
-                        raise
+        native_frame.locator('button[name="disconnect"]').first.wait_for()
+        # Wait until Discuss has finished joining. During negotiation the controls
+        # are already visible but the session can still reset the outgoing video.
+        if page is peer:
+            native_frame.wait_for_function(
+                """()=>window.qaPeers.some(pc=>pc.connectionState==='connected')
+                    && Array.from(document.querySelectorAll('video')).some(v=>v.videoWidth>0)"""
+            )
+        else:
+            expect(page.locator("#wa-presence")).to_contain_text("1 人在线")
+        unmute = native_frame.locator('button[title="打开麦克风"],button[title="Unmute"]').first
+        if unmute.is_visible():
+            unmute.click()
+        native_frame.locator('button[title="打开相机"],button[title="Turn camera on"]').first.click()
+        native_frame.wait_for_function(
+            """()=>Array.from(document.querySelectorAll('video')).some(v=>v.readyState>=2 && v.videoWidth>0
+                 && v.srcObject?.getVideoTracks().some(t=>t.getSettings().deviceId && t.readyState==='live'))""",
+            timeout=12000,
+        )
         return native_frame
 
     frame1 = join(host)
