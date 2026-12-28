@@ -1,11 +1,9 @@
 """Optional outbound Feishu event receiver. No listener and no browser credentials."""
 import json
 import logging
-from multiprocessing import get_context
 from pathlib import Path
-from time import sleep
 
-from event_db import registry
+from event_db import registry, supervise
 
 APPS = Path("/run/secrets/feishu_apps")
 
@@ -83,20 +81,5 @@ def listen(organization):
         raise SystemExit(1) from None
 
 
-def main():
-    # Each SDK client owns a blocking asyncio loop. A bad app must not stop the others.
-    workers = dict.fromkeys(json.loads(APPS.read_text() or "{}"))
-    if not workers:
-        raise SystemExit("No Feishu applications configured")
-    context = get_context("spawn")
-    print(f"Starting {len(workers)} Feishu listener(s)")
-    while True:
-        for org, process in workers.items():
-            if not process or not process.is_alive():
-                workers[org] = context.Process(target=listen, args=(org,), daemon=True)
-                workers[org].start()
-        sleep(30)
-
-
 if __name__ == "__main__":
-    main()
+    supervise(APPS, listen)

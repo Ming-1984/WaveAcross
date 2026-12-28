@@ -1,1 +1,1 @@
-from . import test_verification, test_sources, test_calls, test_feishu, test_recordings, test_meet
+from . import test_verification, test_sources, test_calls, test_feishu, test_recordings, test_meet, test_slack

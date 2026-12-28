@@ -52,6 +52,11 @@ export WA_STATE_DIR="$state" WA_SOURCE_DIR="$state/source" WA_ODOO_PORT=18979
 docker compose -p "$project" -f apps/odoo/compose.yaml --profile feishu-events run \
   --rm --no-deps --build -T --entrypoint python3 \
   -v "$PWD/apps/odoo/feishu_events/verify.py:/opt/events/verify.py:ro" feishu-events -B /opt/events/verify.py
+# Slack Web API and Socket Mode. The loopback server is test-only.
+docker compose -p "$project" -f apps/odoo/compose.yaml --profile slack-events run \
+  --rm --no-deps --build -T --entrypoint sh \
+  -v "$PWD/apps/odoo/slack_events/verify.py:/opt/events/verify.py:ro" slack-events -ec \
+  'python3 -m pip install -q --target /tmp/qa websockets==15.0.1 && PYTHONPATH=/tmp/qa:$PYTHONPATH python3 -B /opt/events/verify.py'
 # Optional Tencent Meeting test. Two command-line fixtures without a Tencent account.
 docker compose -p "$project" -f apps/odoo/compose.yaml --profile tencent-events run \
   --rm --no-deps -T --entrypoint python3 \
@@ -82,6 +87,12 @@ The native tests cover consent per group, a source older than the latest 30 mess
 The verifier writes test accounts, invitations and research material. It checks the project prefix, published port and source mount. It exercises real Odoo sessions and MCP reads with two organizations. Tencent Meeting, Google Meet and Feishu replies are fixtures. Stopping the stack retains the test volumes and state directory. Keep them together if you want to restart it.
 
 The portal browser check sets seven reminders in one organization and follows both page links at 320, 390 and 1280 CSS pixels. It checks that the other organization has no reminders, withdraws all six topics on the first page and cancels the final reminder before reopening the old page. The publication reader tests cover titles beyond the first research page, current versions, withdrawals and cross-organization filtering.
+
+### Slack
+
+The [SDK check](../apps/odoo/slack_events/verify.py) uses loopback HTTP and WebSocket servers. It checks two pages of joined channels, workspace and bot filters, and acknowledgment only after the handler returns. [Odoo tests](../apps/odoo/addons/waveacross_workspace/tests/test_slack.py) cover owner consent, same-second edits, stale permissions, replay after deletion, binding removal and disconnect.
+
+To check a real installation, use a [dedicated internal app](../apps/odoo/README.md#连接-slack-频道) and two consenting test channels. Connect one channel to organization A. Send distinct text to each. A member should find only the selected message in A and neither message in B. Edit it, submit the updated quote for review, then delete the original. Verify that the map and review both stop showing the text. Remove the bot and check the next directory refresh. Document any gap during reconnects. There is no automatic historical replay.
 
 ### Google Meet
 

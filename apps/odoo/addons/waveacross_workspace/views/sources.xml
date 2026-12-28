@@ -34,6 +34,10 @@
               <strong class="text-break" t-out="source._group_name()"/>
               <small class="text-muted" t-out="source._platform()"/>
               <p t-if="source.problem" class="text-danger mb-0" t-out="source.problem"/>
+              <t t-elif="source.provider == 'slack'">
+                <small t-if="slack_directory and source.account == slack_directory.account and source.username == slack_directory.team and source.channel in slack_directory.channels">上次权限检查 · <t t-out="local_time(slack_directory.checked)"/></small>
+                <small t-else="">同步已暂停，频道消息暂不可见。</small>
+              </t>
               <small t-elif="source.checked_at">上次权限检查 · <t t-out="local_time(source.checked_at)"/></small>
               <small t-else="">等待权限检查</small>
               <small t-if="source.feishu_event_at and not source.problem">上次收到飞书事件 · <t t-out="local_time(source.feishu_event_at)"/></small>
@@ -58,6 +62,21 @@
               </form>
             </details>
           </div>
+        </section>
+        <section t-if="slack_enabled and not picker" class="my-4 col-lg-8" aria-label="Slack 连接" id="slack">
+          <h2 class="h5">Slack<t t-if="slack_directory"> · <t t-out="slack_directory.name"/></t></h2>
+          <p t-if="not slack_directory" class="text-muted">正在等待 Slack 连接，稍后刷新。</p>
+          <form t-elif="slack_groups" method="post" action="/my/waveacross/sources/change">
+            <t t-call="waveacross_workspace.source_action"/>
+            <label class="form-label" for="slack-channel">选择机器人已加入的公开频道</label>
+            <select id="slack-channel" class="form-select" required="required" name="choice">
+              <option value="">选择频道</option>
+              <option t-foreach="slack_groups" t-as="entry" t-att-value="entry['key']">#<t t-out="entry['name']"/></option>
+            </select>
+            <p class="small text-muted mt-2">确认频道成员同意后，新收到的文字将向「<t t-out="selected.name"/>」正式成员开放搜索和引用。不会补收历史消息。</p>
+            <button class="btn btn-primary" name="action" value="connect_slack">连接此频道</button>
+          </form>
+          <p t-else="" class="text-muted">没有其他可选频道。将机器人加入工作区内部的公开频道后刷新。</p>
         </section>
         <section t-if="owner" class="my-4 col-lg-8" aria-label="飞书连接" id="feishu">
           <h2 class="h5">飞书</h2>
