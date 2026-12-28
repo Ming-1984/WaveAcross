@@ -39,7 +39,7 @@ The Pi SDK communicates with a loopback model fixture. Source tests use simulate
 Run the [Odoo workflow](../.github/workflows/odoo.yml) for native addon tests and the browser, HTTP and stdio checks. Its GitHub-hosted runner starts with empty volumes. To reproduce the portal check locally, use an unused project name, directory, network and port. The following commands use Bash and Docker Compose v2.
 
 ```sh
-python -m pip install -r tests/integration/requirements.txt
+python -m pip install -r apps/mcp/requirements.txt -r tests/integration/requirements.txt
 export WA_SUBNET_PREFIX=10.239.201
 state=$(mktemp -d)
 project=waveacross-governance-qa-$(date +%s)
