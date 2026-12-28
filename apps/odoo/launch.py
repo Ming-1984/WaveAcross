@@ -103,6 +103,8 @@ def main():
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
     parser.add_argument("--tencent-meeting", action="store_true", help="Install the pinned Tencent Meeting CLI for member connections")
+    parser.add_argument("--tencent-events", action=argparse.BooleanOptionalAction, default=None,
+                        help="Notify the Odoo scheduler through the official Tencent Meeting event stream")
     parser.add_argument("--feishu-events", action=argparse.BooleanOptionalAction, default=None,
                         help="Run the optional Feishu WebSocket worker for configured custom apps")
     connector = parser.add_mutually_exclusive_group()
@@ -156,6 +158,15 @@ def main():
             Room(source / "rooms.sqlite3", "local")
     env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
     command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
+    meeting_setting = state / "tencent-events-enabled"
+    meeting_events = meeting_setting.exists() if args.tencent_events is None else args.tencent_events
+    meeting_command = command + ["--profile", "tencent-events"]
+    if meeting_events and not args.stop and not (state / "tools/tmeet").is_file():
+        parser.error("Install the official tool with --tencent-meeting first")
+    if meeting_setting.exists() or args.tencent_events is not None or args.stop:
+        subprocess.run(meeting_command + ["stop", "tencent-events"], env=env, check=True)
+        if not meeting_events:
+            meeting_setting.unlink(missing_ok=True)
     event_setting = state / "feishu-events-enabled"
     events = event_setting.exists() if args.feishu_events is None else args.feishu_events
     event_command = command + ["--profile", "feishu-events"]
@@ -177,6 +188,10 @@ def main():
         subprocess.run(command + profile + ["up", "-d", "--wait", "db", "publications"] +
                        (["summary"] if profile else []), env=env, check=True)
     subprocess.run(command + profile + action, env=env, check=True)
+    if meeting_events and not args.stop:
+        subprocess.run(meeting_command + ["up", "-d", "--force-recreate", "--no-deps", "--wait", "tencent-events"],
+                       env=env, check=True)
+        meeting_setting.touch()
     if events and not args.stop:
         subprocess.run(event_command + ["up", "-d", "--build", "--force-recreate", "--no-deps", "--wait", "feishu-events"],
                        env=env, check=True)

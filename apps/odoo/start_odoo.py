@@ -94,6 +94,8 @@ env.cr.commit()
         subprocess.run(["odoo", "shell", "-c", config.name, "-d", DB, "--no-http"],
                        input=configure,
                        text=True, check=True)
+    # Only this subdirectory is mounted into the optional meeting event receiver.
+    (Path("/var/lib/odoo") / "waveacross-tmeet").mkdir(mode=0o700, exist_ok=True)
     os.execvp("odoo", ["odoo", "-c", config.name])
 
 

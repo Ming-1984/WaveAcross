@@ -8,6 +8,22 @@ const notice = document.getElementById("atlas-status");
 let requested = new URL(location.href).searchParams.get("meeting");
 let disconnected = false;
 let findingPages = new Map();
+const workspace = document.querySelector(".wa-workspace-entry");
+const workspaceHome = workspace?.getAttribute("href");
+function showRecordingNotice(results) {
+    if (!workspace) return;
+    const first = results.find(([page]) => page.newRecordings > 0);
+    if (!first) {
+        workspace.removeAttribute("data-unread");
+        workspace.removeAttribute("aria-label");
+        workspace.setAttribute("href", workspaceHome);
+        return;
+    }
+    const count = results.reduce((sum, [page]) => sum + page.newRecordings, 0);
+    workspace.dataset.unread = String(count);
+    workspace.setAttribute("aria-label", "工作区，" + count + " 条新纪要，仅自己可见");
+    workspace.setAttribute("href", "/my/waveacross/workspace?org=" + encodeURIComponent(first[0].org) + "#new-recordings");
+}
 window.memberOrganizations = groups;
 window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";
 window.memberMapFindingsReady = groups.length === 0;
@@ -47,6 +63,7 @@ function disconnect(accessChanged = false) {
     disconnected = true;
     allowed.clear();
     findingPages.clear();
+    showRecordingNotice([]);
     groups.length = 0;
     mapRegion.removeAttribute("data-groups");
     mapRegion.removeAttribute("data-org");
@@ -83,7 +100,7 @@ async function get(org, resource, query, previous) {
     const data = await response.json();
     if (disconnected) throw new Error("地图会话已结束。");
     if (resource === "findings") {
-        return {tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
+        return {org, newRecordings: data.newRecordings || 0, tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
                 closedCalls: data.closedCalls || 0,
                 reminders: Object.entries(data.callReminders || {}).map(([id,{title,...followup}]) =>
                     ({callId:Number(id), scope:'group:' + org, title, followup})).concat(
@@ -213,6 +230,7 @@ async function refreshContext() {
         if (disconnected || revision !== refreshRevision) return;
         if (checked.size === findingPages.size && [...checked].every(([key,page]) => page === findingPages.get(key))) return;
         findingPages = checked;
+        showRecordingNotice(results);
         window.memberMapFindingsReady = true;
         window.memberMapFindings = results.flat().flatMap(page => page.items);
         window.memberMapCalls = results.flatMap(([first]) => first.calls.concat(first.history || []));

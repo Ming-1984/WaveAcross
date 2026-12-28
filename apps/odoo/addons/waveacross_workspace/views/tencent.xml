@@ -9,6 +9,20 @@
           <a t-else="" t-attf-href="/my/waveacross/sources?org={{selected.external_key}}">‹ 组织连接</a>
           <h1 class="h3 mt-4 mb-2" t-out="preview['title'] if preview else '腾讯会议'"/>
           <p class="text-muted"><t t-out="selected.name"/> · <t t-if="preview and preview['at']"><t t-out="local_time(preview['at'])"/> · </t>仅自己可见</p>
+          <form t-if="source and enabled and not preview" method="post" action="/my/waveacross/sources/tencent"
+                class="wa-source-row align-items-center">
+            <t t-call="waveacross_workspace.source_action"/>
+            <input type="hidden" name="binding_id" t-att-value="source.id"/>
+            <div>
+              <strong>新纪要提醒</strong>
+              <small t-if="not source.watch_since">只检查开启后的录制，分享前由你确认。</small>
+              <small t-elif="source.problem" t-out="source.problem"/>
+              <small t-elif="source.checked_at">上次检查 · <t t-out="local_time(source.checked_at)"/></small>
+              <small t-else="">已开启 · 新纪要会出现在工作台</small>
+            </div>
+            <button t-if="source.watch_since" class="btn btn-sm btn-outline-secondary" name="action" value="unwatch">关闭提醒</button>
+            <button t-else="" class="btn btn-sm btn-outline-primary" name="action" value="watch">开启提醒</button>
+          </form>
           <p t-if="notice" role="alert" class="alert alert-warning" t-out="notice"/>
           <form method="post" action="/my/waveacross/sources/tencent">
             <t t-call="waveacross_workspace.source_action"/>

@@ -52,6 +52,10 @@ export WA_STATE_DIR="$state" WA_SOURCE_DIR="$state/source" WA_ODOO_PORT=18979
 docker compose -p "$project" -f apps/odoo/compose.yaml --profile feishu-events run \
   --rm --no-deps --build -T --entrypoint python3 \
   -v "$PWD/apps/odoo/feishu_events/verify.py:/opt/events/verify.py:ro" feishu-events -B /opt/events/verify.py
+# Optional Tencent Meeting test. Two command-line fixtures without a Tencent account.
+docker compose -p "$project" -f apps/odoo/compose.yaml --profile tencent-events run \
+  --rm --no-deps -T --entrypoint python3 \
+  -v "$PWD/apps/odoo/verify_tencent_events.py:/opt/events/verify.py:ro" tencent-events -B /opt/events/verify.py
 python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979 --stop
 ```
 
@@ -64,6 +68,8 @@ The portal test submits a meeting comment alongside a manual report. A second me
 Both participants enter with video enabled. On each side check that [encoded frames](https://developer.mozilla.org/en-US/docs/Web/API/RTCOutboundRtpStreamStats/framesEncoded), [decoded frames and audio samples](https://developer.mozilla.org/en-US/docs/Web/API/RTCInboundRtpStreamStats) advance and that two live videos render. Inject a missing device in the lobby and during a call. End one camera track and remove the video input from the simulated device list while audio continues. Restore it through a device change event and verify that the camera stays off. Verify recovery through the camera button and repeat the media checks after each interruption. A deliberate camera stop should show no warning. This is a loopback test. Run a separate deployment check with real phones, networks and devices before rollout.
 
 The [WebSocket check](../apps/odoo/feishu_events/verify.py) runs the official SDK against a loopback server and rolls back the ORM transaction. It forces a reconnect and checks private chats, unrelated apps and groups, replay, recall and disconnection. Append `--messages 1000` for sequential deliveries. The reported acknowledgment times include the ORM flush and exclude commit, WAN latency and browser rendering.
+
+The [listener check](../apps/odoo/verify_tencent_events.py) runs a temporary executable with two isolated profile directories using the optional receiver image. It checks CLI arguments, private directories, filtering and process shutdown. The native tests separately cover paged recovery, read markers, duplicate events, membership loss and private access. For a live check use an approved account, enable [personal notifications](../apps/odoo/README.md#新纪要提醒), and record a new test meeting. Verify that the badge leads to the correct organization, that a peer sees nothing before sharing, and that stopping the listener still allows a later recording to arrive by scheduled sync.
 
 The [Tencent Meeting tests](../apps/odoo/addons/waveacross_workspace/tests/test_recordings.py) use the Odoo database and HTTP stack with substitute provider responses. They cover private fields, missing timestamps, stale previews and disconnect forms, duplicate shares, revalidation and revocation. The [map test](browser/governed-map.cjs) checks both projections at 390 px and removes the preview and reminder after withdrawal. To verify the [optional installation](../apps/odoo/README.md#连接腾讯会议), repeat the same launch command with `--tencent-meeting` and run `/opt/waveacross/tools/tmeet -V` in the Odoo container. This checks installation only. Use a separate approved account to verify the vendor sign-in, actual recording fields and revocation.
 

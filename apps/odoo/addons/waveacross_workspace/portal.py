@@ -168,12 +168,15 @@ class ResearchWorkspace(http.Controller):
         entries = None
         ongoing, reviews = [], []
         reminders = []
+        alerts = request.env["waveacross.recording.alert"]
+        new_recordings = []
         if selected:
             try:
                 entries = cards(selected, "")
             except ServiceUnavailable:
                 pass
             member = self._member(selected.external_key)
+            new_recordings = alerts._unread(member)
             current = {c["topic"]: c for c in entries["items"]} if entries else {}
             for reminder in request.env["waveacross.followup"]._mine(member, limit=6):
                 if reminder.recording_id:
@@ -215,7 +218,8 @@ class ResearchWorkspace(http.Controller):
                               "state": report.state, "href": topic_url(selected, report.topic, report.version) + anchor})
         return request.render("waveacross_workspace.workspace", {
             "organizations": available, "organization": selected, "invitations": invitations,
-            "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders,
+            "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders, "new_recordings": new_recordings, "local_time": local_time,
+            "other_alerts": alerts._counts(available - selected) if len(available) > 1 else {},
         }, headers=PRIVATE)
 
     @http.route("/my/waveacross/research", type="http", auth="user", methods=["GET"], website=True, sitemap=False)
@@ -437,6 +441,7 @@ class ResearchWorkspace(http.Controller):
                     r.call_id.id: {**r._display(), "title": r.call_id.name}
                     for r in request.env["waveacross.followup"]._mine(member, calls=True)
                 }
+                data["newRecordings"] = len(request.env["waveacross.recording.alert"]._unread(member))
                 data["recordingReminders"] = {
                     r.recording_id.id: {**r._display(), "title": r.recording_id.recording_title}
                     for r in request.env["waveacross.followup"]._mine(member, recordings=True)

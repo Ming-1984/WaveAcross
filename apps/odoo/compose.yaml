@@ -26,7 +26,7 @@ services:
     ports: ["127.0.0.1:${WA_ODOO_PORT:-18875}:8069"]
     volumes:
       - &addons ./addons:/mnt/extra-addons:ro
-      - ${WA_STATE_DIR:?}/tools:/opt/waveacross/tools:ro
+      - &meeting-tools ${WA_STATE_DIR:?}/tools:/opt/waveacross/tools:ro
       - &vendor ../workbench/vendor_cli.py:/opt/waveacross/python/vendor_cli.py:ro
       - &readers ../workbench/source_readers.py:/opt/waveacross/python/source_readers.py:ro
       - &answers ../workbench/answers.py:/opt/waveacross/python/answers.py:ro
@@ -56,10 +56,38 @@ services:
     volumes:
       - *addons
       - *vendor
+      - &event-db ./event_db.py:/opt/waveacross/python/event_db.py:ro
       - *readers
       - *answers
       - *model
     secrets: [database, feishu_apps]
+    networks: [database, web]
+
+  tencent-events:
+    profiles: [tencent-events]
+    image: *odoo-image
+    entrypoint: ["python3", "-B", "-u", "/opt/events/tencent.py"]
+    environment:
+      PYTHONPATH: /opt/waveacross/python
+    depends_on:
+      odoo: {condition: service_healthy}
+    init: true
+    restart: on-failure
+    volumes:
+      - *addons
+      - *event-db
+      - *meeting-tools
+      - *vendor
+      - *readers
+      - *answers
+      - *model
+      - ./tencent_events.py:/opt/events/tencent.py:ro
+      - type: volume
+        source: filestore
+        target: /var/lib/odoo/waveacross-tmeet
+        volume:
+          subpath: waveacross-tmeet
+    secrets: [database]
     networks: [database, web]
 
   publications:

@@ -47,6 +47,104 @@ class TestRecordings(TrustedMembers):
         self.assertFalse(self.reminders._mine(self.peer))
         self.assertFalse(self.env["waveacross.followup"].search_count([("recording_id", "=", self.item.id)]))
 
+    def test_recording_watch_is_private_and_idempotent(self):
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        now = fields.Datetime.now()
+        self.assertNotIn(self.source.id, self.model._listeners())
+        self.source._watch(self.mine, True)
+        self.assertEqual(self.model._listeners()[self.source.id], KEY)
+        self.source.watch_since = now - timedelta(minutes=10)
+
+        def recording(key, age=5, **kw):
+            return dict(ROW, id=key, at=(now - timedelta(minutes=age)).isoformat() + "Z", **kw)
+
+        rows = [
+            recording("old", 11),
+            recording("pending", pending=True),
+            recording("recent"),
+            recording("recent"),
+            recording("future", -1),
+        ]
+        with patch.object(
+            tencent.cli,
+            "recordings",
+            side_effect=[
+                {"items": rows, "next": "second"},
+                {"items": [recording("other")], "next": ""},
+                OSError(),
+                {"items": [recording("recent"), recording("other")], "next": ""},
+                {"items": [recording("recent")], "next": ""},
+            ],
+        ) as calls:
+            self.source.watch_due = now
+            self.model._poll_recordings()
+            self.assertEqual(self.source.sync_cursor["page"], "second")
+            self.model._poll_recordings()
+            self.assertEqual(calls.call_args_list[0].kwargs, calls.call_args_list[1].kwargs)
+            self.assertEqual(calls.call_args.args[1], "second")
+            self.assertFalse(self.source.sync_cursor)
+            self.assertEqual(len(alerts._unread(self.mine)), 2)
+            self.assertFalse(alerts.with_user(self.second)._unread(self.peer))
+            with self.assertRaises(AccessError):
+                alerts.with_user(self.second)._unread(self.mine)
+            self.source._mark_opened(recording("recent"))
+            self.assertEqual(alerts._unread(self.mine).external_id, "other")
+            self.assertFalse(
+                alerts.sudo().search([("source_id", "=", self.source.id), ("external_id", "=", "recent")]).title
+            )
+            self.model._wake_recordings(self.source.id, "wrong")
+            self.assertGreater(self.source.watch_due, now)
+            self.model._wake_recordings(self.source.id, KEY)
+            self.model._poll_recordings()
+            self.assertTrue(self.source.problem)
+            self.assertFalse(alerts._unread(self.mine))
+            self.source.watch_due = now
+            self.model._poll_recordings()
+            self.assertFalse(self.source.problem)
+            self.assertEqual(alerts._unread(self.mine).external_id, "other")
+            self.source._scan_recordings(now + timedelta(seconds=2))
+            self.assertFalse(alerts._unread(self.mine))
+        self.source._watch(self.mine, False)
+        self.assertFalse(alerts.sudo().search_count([("source_id", "=", self.source.id)]))
+        self.assertNotIn(self.source.id, self.model._listeners())
+        self.assertEqual(self.item.body, "摘要")
+
+    def test_recording_watch_cleared_on_revocation(self):
+        self.source._watch(self.mine, True)
+        self.source.watch_since = fields.Datetime.now() - timedelta(minutes=10)
+        now = fields.Datetime.now()
+        row = dict(ROW, id="q1", at=now.isoformat() + "Z")
+        with patch.object(tencent.cli, "recordings", return_value={"items": [row], "next": ""}):
+            self.source._scan_recordings(now)
+        alerts = self.env["waveacross.recording.alert"].sudo()
+        self.assertEqual(alerts.search_count([("source_id", "=", self.source.id)]), 1)
+        self.mine.with_user(self.owner)._transition("revoke", reason="left")
+        self.model._wake_recordings(self.source.id, KEY)
+        self.assertFalse(self.source.watch_due or self.source.watch_since)
+        self.assertFalse(alerts.search_count([("source_id", "=", self.source.id)]))
+
+    def test_recording_search_limits_automatic_results(self):
+        window = ("2026-06-01T00:00:00+00:00", "2026-06-21T00:00:00+00:00")
+        record = {"record_start_time": ROW["at"], "record_file_id": "a"}
+        with patch.object(
+            tencent.cli,
+            "run",
+            return_value={
+                "records": [
+                    record,
+                    dict(record, record_file_id="b", has_smart_minutes=False),
+                    dict(record, record_file_id="c", has_smart_minutes=True),
+                ]
+            },
+        ) as runner:
+            result = tencent.cli.recordings(None, "next", window=window)
+            self.assertEqual([r["id"] for r in result["items"]], ["c"])
+            self.assertEqual(
+                runner.call_args.args[2][-6:],
+                ["--start", window[0], "--end", window[1], "--page-token", "next"],
+            )
+            self.assertEqual(len(tencent.cli.recordings(None)["items"]), 3)
+
     def test_recheck_suspends_and_does_not_publish_new_text(self):
         self.reminders._set(self.peer, False, "week", recording=self.item)
         quote = self.source._citation(self.item.id)
@@ -188,6 +286,45 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         self.assertEqual(len(messages), 1)
         self.assertTrue(messages[0]["recording"])
         self.assertNotIn("私人待办", str(messages))
+        self.assertIn("开启提醒", post("watch", binding_id="0").text)
+        self.assertIn("关闭提醒", post("watch", binding_id=binding).text)
+        source = self.env["waveacross.source"].sudo().browse(int(binding))
+        alert = (
+            self.env["waveacross.recording.alert"]
+            .sudo()
+            .create(
+                {
+                    "source_id": source.id,
+                    "external_id": "private_01",
+                    "title": "新录制标题",
+                    "recorded_at": fields.Datetime.now(),
+                }
+            )
+        )
+
+        def findings():
+            return self.url_open("/my/waveacross/map/" + org + "/findings")
+
+        with patch(
+            "odoo.addons.waveacross_workspace.portal.cards",
+            return_value={"bound": True, "items": [], "next": None},
+        ):
+            result = findings()
+            self.assertEqual(result.json()["newRecordings"], 1)
+            self.assertNotIn("新录制标题", result.text)
+            self.assertNotIn("private_01", result.text)
+            desk = self.url_open("/my/waveacross/workspace?org=" + org)
+            self.assertIn("新录制标题", desk.text)
+            self.assertNotIn("private_01", desk.text)
+            self.assertIn("私人待办", post("alert", choice=str(alert.id)).text)
+            self.assertEqual(findings().json()["newRecordings"], 0)
+            self.assertIn("重新选择", post("alert", choice=str(alert.id)).text)
+            late = alert.copy({"external_id": "private_02", "title": "稍后到达"})
+            post("read", through=str(alert.id))
+            self.assertEqual(findings().json()["newRecordings"], 1)
+            post("read", through=str(late.id))
+            self.assertEqual(findings().json()["newRecordings"], 0)
+        self.assertIn("开启提醒", post("unwatch", binding_id=binding).text)
         self.assertIn("连接已变更", post("disconnect", binding_id="0").text)
         self.assertTrue(self.url_open(endpoint).json()["items"])
         post("disconnect", binding_id=binding)
