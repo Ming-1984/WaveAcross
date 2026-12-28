@@ -187,8 +187,7 @@ window.WaveAgentConnection=(()=>{
         const opened=opening,seq=++attempt;
         save.disabled=true;status.textContent='正在验证本机 Harness…';
         try{
-          const response=await fetchSource('/api/owner-harness',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({port:form.elements.port.valueAsNumber,model,key})});
+          const response=await fetchSource('/api/owner-harness',{body:{port:form.elements.port.valueAsNumber,model,key}});
           const result=await response.json();
           if(!dialog.open||opened!==opening||seq!==attempt||scope!==deliveryScope()||!form.elements.consent.checked)return;
           if(!response.ok||!result.ok)throw Error(result.error==='auth'?'令牌未通过验证。':result.error==='port'?'此端口不可登记，请检查是否已有连接。':'未收到有效的测试回答，请检查端口、模型和运行状态。');

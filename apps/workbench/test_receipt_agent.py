@@ -16,7 +16,8 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 from pi_profile import PiProfileBridge, PiProfileError
 from receipt_agent import ReceiptAgent
 from room import Room
-from server import Feed, SourceError, iso, required
+from source_feed import Feed, required
+from source_readers import SourceError, iso
 from source_journal import SourceJournal
 
 
@@ -41,7 +42,7 @@ class AutomaticReceiptTest(unittest.TestCase):
         return room,feed,agent
 
     def source(self, events, name="feishu", failure=None, feed=None):
-        with patch("server.time.time",return_value=self.now),patch("server."+name,return_value=(events,"同步"),side_effect=failure):
+        with patch("source_readers.time.time",return_value=self.now),patch("source_readers."+name,return_value=(events,"同步"),side_effect=failure):
             (feed or self.feed).refresh(name)
 
     def event(self, key, version="1", at=None, **extra):
@@ -251,6 +252,7 @@ class AutomaticReceiptTest(unittest.TestCase):
 import os,time
 from pathlib import Path
 import server
+import source_readers
 class Bridge(server.PiProfileBridge):
     def _run(self, mode, payload=None):
         if mode=='probe':
@@ -262,8 +264,8 @@ def source(*args,**kwargs):
     trigger=Path(os.environ['TEST_SOURCE_FILE'])
     if not trigger.exists():
         return [],'通畅'
-    return [server.receipt('feishu','message',int(trigger.read_text()),'原始读数 2.6，待复核。',name='一次读数',locator='群消息 1')],'通畅'
-server.feishu=source
+    return [source_readers.receipt('feishu','message',int(trigger.read_text()),'原始读数 2.6，待复核。',name='一次读数',locator='群消息 1')],'通畅'
+source_readers.feishu=source
 def loop(self,name):
     while True:
         self.refresh(name)

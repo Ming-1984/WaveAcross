@@ -18,10 +18,12 @@ async function run() {
   const common = `import os,sys,time
 sys.path.insert(0,'apps/workbench')
 import server
+import source_readers
+from collections import Counter
 from source_journal import SourceJournal
 from room import Room
 def sample(key, now):
-    return dict(provider='feishu',origin='live',id=key,version='v1',at=server.iso(now-12),
+    return dict(provider='feishu',origin='live',id=key,version='v1',at=source_readers.iso(now-12),
                 body='isolated receipt body',name='isolated message',locator=key)
 def archived():
     return {'message_id':'archived-qa','chat_id':'allowed','create_time':str(int(os.environ['QA_ARCHIVE_AT'])*1000),
@@ -30,8 +32,8 @@ def archived():
   const seed = `from unittest.mock import patch
 feed=server.Feed(os.environ,journal=SourceJournal(Room(os.environ['OM_ROOM_DB'],'journal-qa'),os.environ))
 earlier=int(os.environ['QA_ARCHIVE_AT'])
-row=server.feishu_event(archived(),server.Counter(),server.Counter(),{})
-with patch('server.time.time',return_value=earlier),patch('server.feishu',return_value=([row],'ok')):
+row=source_readers.feishu_event(archived(),Counter(),Counter(),{})
+with patch('source_readers.time.time',return_value=earlier),patch('source_readers.feishu',return_value=([row],'ok')):
     feed.refresh('feishu')`;
   let browser, service, closed;
   try {
@@ -39,7 +41,7 @@ with patch('server.time.time',return_value=earlier),patch('server.feishu',return
     const start = `def provider(conf, token, *, now, unavailable):
     token['token']='fixture'
     return [sample('live-'+str(i),now) for i in range(42)],'fixture'
-server.feishu=provider
+source_readers.feishu=provider
 def tencent_api(host,path,*,params=None,headers):
     if host=='open.feishu.cn' and path=='/open-apis/im/v1/messages/archived-qa':
         return {'data':{'items':[archived()]}}
@@ -49,7 +51,7 @@ def tencent_api(host,path,*,params=None,headers):
             'meeting_record_id':'first','subject':'无纪要隔离云录制','media_start_time':(int(time.time())-1800)*1000,
             'record_files':[]}]}
     raise AssertionError('unexpected upstream request')
-server.api=tencent_api
+source_readers.api=tencent_api
 `;
     const html = process.env.WAVEACROSS_QA_HTML;
     let override = '';

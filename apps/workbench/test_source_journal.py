@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import patch
 
 from room import Room
-from server import Feed, SourceError, iso, required
+from source_feed import Feed, required
+from source_readers import SourceError, iso
 from source_journal import SourceJournal, exception_signal
 
 
@@ -27,7 +28,7 @@ class SourceJournalTest(unittest.TestCase):
                     version=str(version), sourceRevision=version, body="PRIVATE FIXTURE BODY", **kwargs)
 
     def poll(self, feed, at, rows):
-        with patch("server.time.time", return_value=at), patch("server.feishu", return_value=(rows, "ok")):
+        with patch("source_readers.time.time", return_value=at), patch("source_readers.feishu", return_value=(rows, "ok")):
             feed.refresh("feishu")
 
     def test_closed_browser_restart_revisions_and_withdrawal(self):
@@ -58,7 +59,7 @@ class SourceJournalTest(unittest.TestCase):
         feed = self.start()
         self.poll(feed, self.now, [self.event("a", 10)])
         restart = self.start()
-        with patch("server.time.time", return_value=self.now+100), patch("server.feishu", side_effect=SourceError("denied",403)):
+        with patch("source_readers.time.time", return_value=self.now+100), patch("source_readers.feishu", side_effect=SourceError("denied",403)):
             restart.refresh("feishu")
         self.assertEqual(restart.events["feishu"], [])
         self.assertEqual(restart.coverage["feishu"]["state"], "denied")
@@ -89,10 +90,10 @@ class SourceJournalTest(unittest.TestCase):
         feed = self.start()
         rows = [dict(id=str(i), version="v1", at=iso(self.now-30), body="PRIVATE FIXTURE BODY",
                      origin="live", provider="tencent") for i in range(90)]
-        with patch("server.time.time", return_value=self.now), patch("server.tencent", return_value=(rows,"ok")):
+        with patch("source_readers.time.time", return_value=self.now), patch("source_readers.tencent", return_value=(rows,"ok")):
             feed.refresh("tencent")
         first = feed.journal.history("tencent","receipts")
-        with patch("server.time.time", return_value=self.now+100), patch("server.tencent", return_value=(rows,"ok")):
+        with patch("source_readers.time.time", return_value=self.now+100), patch("source_readers.tencent", return_value=(rows,"ok")):
             feed.refresh("tencent")
         second = feed.journal.history("tencent","receipts",first["next"])
         third = feed.journal.history("tencent","receipts",second["next"])
@@ -123,7 +124,7 @@ class SourceJournalTest(unittest.TestCase):
         snapshots = []
         for i, text in enumerate(("A","B","A","A","B","A")):
             item = dict(id="file",version=text,body=text,at=iso(self.now),provider="tencent",origin="live")
-            with patch("server.tencent", return_value=([item],"ok")), patch("server.time.time",return_value=self.now+i):
+            with patch("source_readers.tencent", return_value=([item],"ok")), patch("source_readers.time.time",return_value=self.now+i):
                 feed.refresh("tencent")
             row, = feed.snapshot()["events"]
             snapshots.append((row["version"],row["journalSeq"]))
@@ -137,7 +138,7 @@ class SourceJournalTest(unittest.TestCase):
         feed = self.start(conf=conf)
         row = dict(self.event("note", 10), body="冷启动失败，PRIVATE_CHAT")
         meeting = dict(self.event("file","1"), provider="tencent",body="冷启动成功，PRIVATE_MEETING")
-        with patch("server.tencent", return_value=([meeting],"ok")),patch("server.time.time",return_value=self.now):
+        with patch("source_readers.tencent", return_value=([meeting],"ok")),patch("source_readers.time.time",return_value=self.now):
             feed.refresh("tencent")
         self.poll(feed,self.now,[row])
         queue = feed.snapshot()["candidateQueue"]
@@ -155,7 +156,7 @@ class SourceJournalTest(unittest.TestCase):
         self.assertEqual(restarted.candidate_page()["items"],[dict(item,meetingSeq=None)])
         self.assertFalse(restarted.snapshot()["events"])
         denied = SourceError("forbidden",403)
-        with patch("server.feishu", side_effect=denied):
+        with patch("source_readers.feishu", side_effect=denied):
             restarted.refresh("feishu")
         self.assertEqual(restarted.candidate_page()["items"],[])
         with self.assertRaises(PermissionError):
@@ -168,7 +169,7 @@ class SourceJournalTest(unittest.TestCase):
         with restarted.journal.room.db() as db:
             self.assertEqual(db.execute("SELECT access_state,rechecked_at FROM source_receipt WHERE seq=?",(seq,)).fetchone()[:],
                              ("denied",None))
-        with patch.object(restarted,"single_message",return_value=row),patch("server.time.time",return_value=later+20):
+        with patch.object(restarted,"single_message",return_value=row),patch("source_readers.time.time",return_value=later+20):
             self.assertEqual(restarted.candidate_action(seq,"check"),"ready")
         self.assertEqual(restarted.events["feishu"][0]["body"],row["body"])
         with restarted.journal.room.db() as db:
@@ -195,6 +196,6 @@ class SourceJournalTest(unittest.TestCase):
               "body":{"content":'{"text":"PRIVATE"}'}}
         for record in (data,dict(data,chat_id=self.conf["OM_FEISHU_CHAT_ID"],message_id="other")):
             unavailable={}
-            with patch("server.api",return_value={"data":{"items":[record]}}):
+            with patch("source_readers.api",return_value={"data":{"items":[record]}}):
                 self.assertIsNone(feed.single_message("note",unavailable))
             self.assertEqual(unavailable,{"note":"missing"})

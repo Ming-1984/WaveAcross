@@ -28,6 +28,15 @@ def next_task_time(previous):
     return now.isoformat()
 
 class Room:
+    @contextmanager
+    def actor_write(self, actor):
+        """Recheck the author under the same SQLite write lock as the change."""
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if actor["id"] != "local-owner" and not self.active_actor(db, actor["id"]):
+                raise PermissionError("成员授权已失效")
+            yield db
+
     def __init__(self, path, org, *, initialize=True):
         self.path, self.org = Path(path), org
         if not initialize:
@@ -414,10 +423,7 @@ class Room:
         topic,v=data["topic"],data["version"]
         if not isinstance(topic,str) or type(v) is not int or not 0<v<2**31:
             raise ValueError("无效议题或版本")
-        with self.db() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if actor["id"]!="local-owner" and not self.active_actor(db,actor["id"]):
-                raise PermissionError("成员授权已失效")
+        with self.actor_write(actor) as db:
             row=db.execute("""SELECT h.task,h.history,f.version FROM finding_versions h JOIN findings f
                 ON h.org=f.org AND h.topic=f.topic WHERE h.org=? AND h.topic=? AND h.version=? AND f.withdrawn=0""",
                 (self.org,topic,v)).fetchone()
@@ -496,10 +502,7 @@ class Room:
             raise ValueError("无效回复")
         if topic is not None and (not isinstance(topic,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",topic)):
             raise ValueError("无效议题")
-        with self.db() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if actor["id"]!="local-owner" and not self.active_actor(db,actor["id"]):
-                raise PermissionError("成员授权已失效")
+        with self.actor_write(actor) as db:
             retracted=0
             if reply is not None:
                 parent = db.execute("SELECT context_topic,context_version,context_retracted FROM messages WHERE id=? AND org=?", (reply,self.org)).fetchone()

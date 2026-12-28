@@ -99,7 +99,7 @@ function denseSymbols(items,w,h){
     const key=c.indices.join(','),summary=previous?.get(key)||bucketRecords(c.indices,index);
     summaries.set(key,summary);c.orgs=summary.orgs;c.count=summary.count;
     const r=Math.min(step*.40,8+Math.log2(c.count+1)*1.08),circle=2*Math.PI*r;
-    const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=ranked.reduce((n,v)=>n+v[1],0);
+    const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=d3.sum(ranked,entry=>entry[1]);
     const label=cities[c.places[0].id][0]+(c.placeCount>1?' 等 '+c.placeCount+' 处地点':'')+' · '+c.count+' 条活动记录';
     symbols+='<g transform="translate('+dp(c.x)+' '+dp(c.y)+')" '+hit('bucket',[i],label)+'><title>'+esc(label)+'</title><circle r="'+(r+2)+'" fill="var(--wa-surface)" stroke="var(--wa-muted)" stroke-width=".9"/><circle r="'+r+'" fill="var(--wa-paper)" stroke="var(--wa-line)" stroke-width="3"/>';
     let offset=0;

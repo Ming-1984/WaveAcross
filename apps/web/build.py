@@ -75,9 +75,21 @@ def workspace(fragments):
     connections = (root/"agent-connection.html").read_text(encoding="utf-8")
     template = template.replace("<!-- AGENT CONNECTION -->", connections)
     shell = "../odoo/addons/waveacross_workspace/static/src/"
-    style = inline_styles([*component_styles, "style.css", "pages.css", "conversation.css", "experience.css", "atlas-scale.css", shell+"workspace-sidebar.css", "work-layout.css", "detail-layout.css", "source-connectors.css", "dayline.css","agent-connection.css"])
-    scripts = ["vendor/chat-ui.js", "vendor/geo.js", "vendor/ical.js", "model.js", "vendor/places.js", "metadata.js", "research.js", "atlas.js", shell+"workspace-sidebar.js", "views.js",
-               "official-sources.js", "workspace.js", "calendar.js", "intake.js", "pages.js", "finding-detail.js", "shared.js", "agent-connection.js", "member-brief.js", "conversation.js", "discovery.js", "density.js", "archive.js", shell+"workspace-drawer.js", "workbench.js", "receipt-agent.js", "dayline.js", "meeting-catalog.js", "app.js", "map-controls.js"]
+    style = inline_styles([
+        *component_styles, "style.css", "pages.css", "conversation.css", "experience.css", "atlas-scale.css",
+        shell + "workspace-sidebar.css", "work-layout.css", "detail-layout.css", "source-connectors.css",
+        "dayline.css", "agent-connection.css",
+    ])
+    # Classic scripts keep file:// usable without a module server. Bind controls before startup.
+    scripts = [
+        "vendor/chat-ui.js", "vendor/geo.js", "vendor/ical.js", "model.js", "vendor/places.js",
+        "metadata.js", "research.js", "atlas.js", shell + "workspace-sidebar.js", "views.js",
+        "source-api.js", "official-sources.js", "source-settings.js", "workspace.js", "calendar.js",
+        "intake.js", "source-sync.js", "pages.js", "finding-detail.js", "shared.js", "agent-connection.js", "member-brief.js",
+        "assistant-search.js", "chat-render.js", "conversation.js", "atlas-index.js", "discovery.js", "density.js", "archive.js",
+        shell + "workspace-drawer.js", "workbench.js", "receipt-agent.js", "dayline.js", "meeting-catalog.js",
+        "navigation.js", "timeline-controls.js", "workspace-forms.js", "app.js", "map-controls.js",
+    ]
     rules = (project/"apps/workbench/source_signals.json").read_text(encoding="utf-8")
     code = inline_scripts(scripts).replace("/* SOURCE_RULES */null", rules.strip())
     return template.replace("<!-- STYLE -->", "<style>\n" + style + "\n</style>").replace("<!-- SCRIPTS -->", code)

@@ -46,7 +46,7 @@ async function run(){
     const memberInbox=await member.evaluate(async token=>(await fetch('/api/official-sources',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'inbox'})})).status,token);
     assert.equal(memberInbox,403);
     await owner.goto(base+'/unlock#open/connectors');
-    await owner.getByRole('button',{name:'重新检查本机授权'}).waitFor();
+    await owner.getByRole('button',{name:'检查授权状态'}).waitFor();
     await owner.goto(unlock);await owner.waitForURL('**/#connectors');
     await owner.getByRole('heading',{name:'来源与接入',exact:true}).waitFor();
     const returnOrg='18040bd8-7417-4870-a640-628802a9dab0';

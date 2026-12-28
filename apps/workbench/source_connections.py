@@ -8,6 +8,7 @@ from threading import RLock
 import time
 from urllib.parse import quote, urlencode, urlsplit
 from source_apps import SourceAppStore
+from source_readers import feishu_auth
 
 
 class ConnectionProblem(ValueError):
@@ -79,9 +80,7 @@ class SourceConnections:
             fields["OM_TENCENT_DISCOVERY"]="user-recordings"
         else:
             try:
-                reply=self.upstream("open.feishu.cn","/open-apis/auth/v3/tenant_access_token/internal",
-                    body={"app_id":fields[names["id"]],"app_secret":fields[names["secret"]]})
-                if not reply.get("tenant_access_token"):raise ValueError()
+                feishu_auth(self.upstream, fields[names["id"]], fields[names["secret"]])
             except Exception:raise ConnectionProblem("飞书未确认应用凭据，请核对后重试。") from None
         with self.lock,self.room.db() as db:
             if provider in self.local_apps and self.stored(db,provider) and any(
@@ -275,8 +274,7 @@ class SourceConnections:
             self.tencent_notice = ""
 
     def feishu_headers(self):
-        auth=self.upstream("open.feishu.cn","/open-apis/auth/v3/tenant_access_token/internal",
-                           body={"app_id":self.apps["feishu"],"app_secret":self.base["OM_FEISHU_APP_SECRET"]})
+        auth = feishu_auth(self.upstream, self.apps["feishu"], self.base["OM_FEISHU_APP_SECRET"])
         return {"Authorization":"Bearer "+auth["tenant_access_token"]}
 
     def feishu_chats(self, cursor=None):

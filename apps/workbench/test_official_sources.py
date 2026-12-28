@@ -44,6 +44,23 @@ class OfficialSources(unittest.TestCase):
         self.cli=FixtureCLI(self.room,Path(temp.name)/"tools")
         self.actor=self.room.issue("person","测试成员")[0]
 
+    def test_chat_scope_for_preview_and_import(self):
+        row = {"msg_type": "text", "body": {"content": json.dumps({"text": "verified"})}}
+        read = self.cli.message_text
+        self.assertEqual(read(row, "chat", preview=True), "verified")
+        self.assertEqual(read(row, "chat"), "")
+        for invalid in ({"chat_id": "other"}, {"deleted": True}, {"msg_type": "file"}, {"body": {}}):
+            event = {**row, "chat_id": "chat", **invalid}
+            self.assertEqual(read(event, "chat"), "")
+            self.assertEqual(read(event, "chat", preview=True), "")
+
+    def test_paging_requires_an_advancing_token(self):
+        self.assertEqual(self.cli.next_cursor({"has_more": False}, "prev"), "")
+        self.assertEqual(self.cli.next_cursor({"next_page_token": "new"}, "prev"), "new")
+        for token in ("", "prev", "a" * 2049, 42):
+            with self.assertRaises(ValueError):
+                self.cli.next_cursor({"has_more": True, "page_token": token}, "prev")
+
     def connect(self,provider):
         key=("alpha",self.actor,provider)
         exe=self.cli.executable(provider)

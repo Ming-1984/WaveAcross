@@ -6,20 +6,21 @@ import platform
 import shutil
 import subprocess
 import tempfile
-from official_sources import TOOLS,install_dir
+from official_sources import CLI_PROJECT, TOOLS, install_dir
+from node_tools import npm_command
 
 
 def install():
     if os.name!="nt" or platform.machine().lower() not in ("amd64","x86_64"):
         raise SystemExit("此安装器支持 Windows x64。")
-    npm,node=shutil.which("npm.cmd"),shutil.which("node")
-    if not npm or not node:raise SystemExit("安装需要 Node.js LTS 和 npm。")
+    node = shutil.which("node")
+    command = npm_command(node, os.environ)
+    if not node or not command:
+        raise SystemExit("安装需要 Node.js LTS 和 npm。")
     with tempfile.TemporaryDirectory(prefix="wa-official-") as scratch:
-        # Use Node to launch npm's JS entry, never ask a shell to interpret a path or a token.
-        npm_cli=Path(npm).parent/"node_modules/npm/bin/npm-cli.js"
-        if not npm_cli.exists():raise SystemExit("未找到标准 Node.js 安装目录中的 npm-cli.js。")
-        subprocess.run([node,str(npm_cli),"install","--registry=https://registry.npmjs.org","--ignore-scripts","--no-audit","--no-fund",
-            "--prefix",scratch,"@tencentcloud/tmeet@"+TOOLS["tencent"][1],"@larksuite/cli@"+TOOLS["feishu"][1]],check=True)
+        for name in ("package.json", "package-lock.json"):
+            shutil.copyfile(CLI_PROJECT / name, Path(scratch) / name)
+        subprocess.run([*command, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=scratch, check=True)
         modules=Path(scratch)/"node_modules"
         lark=modules/"@larksuite/cli"
         subprocess.run([node,str(lark/"scripts/install.js")],check=True,cwd=lark)

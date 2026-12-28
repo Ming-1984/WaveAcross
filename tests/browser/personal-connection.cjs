@@ -25,17 +25,17 @@ async function main(){
     const fixture=`import sys,json
 from types import SimpleNamespace
 sys.path.insert(0,"apps/workbench")
-import model_catalog,server
+import model_connection
 class Provider:
     def __init__(self,host,timeout):
         assert host=="api.openai.com"
     def request(self,method,path,headers):
         assert method=="GET" and path=="/v1/models"
-        assert headers=={"accept":"application/json","Authorization":"Bearer unused-demo-value"}
+        assert headers=={"Accept":"application/json","Authorization":"Bearer unused-demo-value"}
     def getresponse(self):
         return SimpleNamespace(status=200,read=lambda n: json.dumps({"data":[{"id":"qa-chat-small"},{"id":"gpt-5.4-mini"}]}).encode())
     def close(self): pass
-model_catalog.http=SimpleNamespace(client=SimpleNamespace(HTTPSConnection=Provider,HTTPException=model_catalog.http.client.HTTPException))
+model_connection.http.client.HTTPSConnection=Provider
 from tests.browser.legacy.fixture import main;main()`;
     service=spawn('python',['-B','-c',fixture,'--port','0'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
     const unlock=await new Promise((resolve,reject)=>{

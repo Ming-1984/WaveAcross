@@ -5816,7 +5816,7 @@ function meetingStore(cut=Infinity){
     meetingCache={ordinary,groups,revised,boundaries:[...boundaries].sort((a,b)=>a-b),scope,
       primary:local.meetings,n:local.meetings.length,archive:archiveRows,revision:atlasRevision};
   }
-  const epoch=passedBoundaries(meetingCache.boundaries,cut);
+  const epoch=d3.bisectRight(meetingCache.boundaries,cut);
   const cacheSlot=epoch===meetingCache.boundaries.length?'current':'replay';
   if(meetingCache[cacheSlot]?.epoch!==epoch){
     const rows=meetingCache.ordinary.slice(),aliases=new Map();
@@ -6648,6 +6648,40 @@ function view(type,id){
 
 </script>
 <script>
+// The workbench scopes these routes to one source configuration. Never retry writes.
+async function fetchSource(path,{body,signal}={}){
+  const headers=new Headers({'X-WaveAcross-Source-Scope':liveConfig?.scope||''});
+  const deadline=AbortSignal.timeout(body===undefined?20000:90000);
+  const request={cache:'no-store',mode:'same-origin',redirect:'error',headers,
+    signal:signal?AbortSignal.any([signal,deadline]):deadline};
+  if(body!==undefined){
+    headers.set('Content-Type','application/json');
+    request.method='POST';
+    request.body=JSON.stringify(body);
+  }
+  const result=await fetch(path,request);
+  if(result.status===409){
+    location.reload();
+    throw Error('来源范围已变更。');
+  }
+  return result;
+}
+
+async function sourceJSON(path,{body,signal,query,error='暂时无法读取来源，请稍后重试。'}={}){
+  const params=new URLSearchParams(query);
+  const response=await fetchSource(params.size?path+'?'+params:path,{body,signal});
+  const data=await response.json().catch(cause=>{
+    if(cause.name==='AbortError'||cause.name==='TimeoutError')throw cause;
+    throw Error(error);
+  });
+  if(!response.ok||!data||typeof data!=='object'||Array.isArray(data)){
+    throw Error(typeof data?.error==='string'?data.error:error);
+  }
+  return data;
+}
+
+</script>
+<script>
 // The member portal and the local owner's map share this dialog. The host supplies a scoped request.
 window.WaveOfficial=(()=>{
   const dialog=document.createElement('dialog');dialog.className='wa-official';
@@ -6813,6 +6847,357 @@ window.WaveOfficial=(()=>{
 
 </script>
 <script>
+const {refreshConnectorStatuses,manualSources,connectorsView,openSourceDialog}=(()=>{
+  const connectorSetup={
+    tencent:{name:'腾讯会议',scope:'读取授权创建者近七天的云录制与已生成纪要，或部署指定的一场会议。'},
+    feishu:{name:'飞书研究群',scope:'仅读取所选群近 24 小时的文本和富文本消息。'},
+    wecom:{name:'企业微信 · 内部群存档',scope:'存档由企业管理员启用，这里显示同步状态，原文保存在企业内。'}
+  };
+  function connectorHealth(key){
+    const archive=key==='wecom',data=archive?wecomArchiveStatus:sourceCoverage[key];
+    const state=!isLive?'offline':data?.state||'waiting';
+    if(!archive&&state==='ready'&&Object.keys(data.unavailable||{}).length)return ['attention','部分材料待核'];
+    if(key==='tencent'&&sourceAdmin.tencent?.confirm)return ['attention','待确认账号'];
+    if(key==='tencent'&&sourceAdmin.tencent?.waiting)return ['neutral','等待腾讯授权'];
+    if(!archive&&sourceAdmin[key]?.enabled&&!sourceAdmin[key]?.connected)return ['neutral','可连接'];
+    return ({
+      offline:['neutral','本机服务未连接'],unconfigured:['neutral','未配置'],waiting:['neutral','等待读取'],
+      awaiting:['neutral','等待首次同步'],disabled:['neutral','已停用'],ready:['good','已连接'],active:['good','已连接'],
+      denied:['attention','授权受限'],retry:['attention','读取失败'],unavailable:['attention','状态不可用'],stale:['attention','同步延迟']
+    })[state]||['neutral','等待确认'];
+  }
+  function sourceSyncText(key){
+    const info=key==='wecom'?wecomArchiveLabel():sourceStatus[key];
+    return info==='未配置 · 未连接'?'':info;
+  }
+  function connectorDetail(key,expanded){
+    const setup=connectorSetup[key],[tone,label]=connectorHealth(key);
+    const info=sourceSyncText(key);
+    return '<section class="source-service" data-source-service="'+key+'">'+(key==='tencent'?'<div data-start-source>'+quickTencentAction()+'</div>':'')+'<details'+(expanded?' open':'')+'><summary>'+
+      '<span class="source-service-heading"><strong>'+esc(setup.name)+'</strong>'+(isLive?'<span class="source-state" data-tone="'+tone+'" data-source-status role="status">'+esc(label)+'</span>':'')+'</span></summary>'+
+      '<p class="source-scope">'+esc(setup.scope)+'</p>'+
+      (key==='wecom'?'<div data-archive-setup>'+archiveSetup()+'</div>':'<div data-source-admin data-state="'+esc(sourceAdminState(key))+'">'+sourceAdminPanel(key)+'</div>')+
+      '<p class="source-sync" data-source-info>'+esc(info)+'</p>'+
+      (key==='wecom'?'':'<div data-source-recent>'+sourceRecent(key)+'</div><div data-source-next>'+sourceAgentLink(key)+'</div><div data-source-history>'+journalLinks(key)+'</div>')+
+      '</details></section>';
+  }
+  function quickTencentAction(){
+    const s=sourceAdmin.tencent;
+    return isLive&&deliveryScope()==='lab'&&s?.enabled&&!s.connected&&!s.waiting&&!s.confirm?sourceControl('start','连接腾讯会议'):'';
+  }
+  function setupInstructions(key,missing){
+    if(!missing?.length)return '';
+    return '<details class="setup-gaps"><summary>管理员配置状态</summary><ul>'+missing.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul></details>';
+  }
+  function applicationForm(key,replace=false){
+    const feishu=key==='feishu';
+    const input=(label,name,type='text')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" required maxlength="2048" autocomplete="off" spellcheck="false"></label>';
+    const form='<form data-register-application="'+key+'" autocomplete="off"><p>使用组织已有的'+(feishu?'飞书自建应用。':'腾讯会议应用。回调路径为 /oauth/tencent/callback。')+'</p>'+
+      input(feishu?'App ID':'SDK ID','id')+input(feishu?'App Secret':'SDK Secret','secret','password')+
+      (feishu?'':input('企业 ID','corp')+input('已登记的 HTTPS 回调地址','redirect','url'))+
+      '<button type="submit" class="primary">'+(feishu?'验证应用并列出群聊':'保存应用，继续账号授权')+'</button><p role="status"></p></form>';
+    return replace?'<details><summary>更新应用凭据</summary>'+form+'</details>':form;
+  }
+  function archiveSetup(){
+    if(!isLive||!wecomArchiveStatus)return '';
+    const missing={
+      'missing-path':'将企业读取器的存档台账关联到工作台（OM_WECOM_ARCHIVE_DB）。',
+      'missing-ledger':'当前台账文件不存在。请启动企业读取器，并核对服务端的台账位置。',
+      unbound:'台账尚未绑定此组织。请由企业管理员核验内部群并启用读取器。'
+    }[wecomArchiveStatus.setup];
+    if(missing)return setupInstructions('wecom',[missing]);
+    if(wecomArchiveStatus.state==='awaiting')return '<p>读取器已绑定，等待首次成功同步。</p>';
+    return '';
+  }
+  function sourceAgentLink(key){
+    return isLive&&(sourceAdmin[key]?.connected||sourceCoverage[key]?.state==='ready')?
+      '<details data-source-automation="'+key+'"><summary>自动整理新到资料</summary><div data-automation-slot></div></details>':'';
+  }
+  function sourceRecent(key){
+    if(!isLive||deliveryScope()!=='lab')return '';
+    const latest=readableReceipts().filter(item=>item.provider===key).sort((a,b)=>
+      (b.receivedAt||0)-(a.receivedAt||0)||Date.parse(b.at)-Date.parse(a.at))[0];
+    return latest?'<details data-latest-receipt><summary>最新到件 · '+esc(latest.name)+'</summary><blockquote>'+esc((latest.body||'').slice(0,240))+'</blockquote>'+
+      linkTo('receipt',latest.key,'最新可读到件 · '+latest.name,'textlink')+'</details>':'';
+  }
+  let feishuDirectory=null,feishuLoading=false,feishuError='';
+  let tencentConsentLink='',tencentAttempt=0;
+  function sourceAdminState(key){
+    return JSON.stringify([sourceAdmin[key]||{},key==='feishu'?[feishuDirectory,feishuLoading,feishuError]:tencentConsentLink]);
+  }
+  const sourceControl=(action,label)=>'<button type="button" class="secondary outline" data-connect-action="'+action+'">'+esc(label)+'</button>';
+  function groupPicker(){
+    let body='';
+    if(feishuLoading)body+='<p role="status">正在读取可选群…</p>';
+    if(feishuError)body+='<p role="status">'+esc(feishuError)+'</p>'+sourceControl('groups','重新读取群列表');
+    if(feishuDirectory){
+      const {groups,next,history}=feishuDirectory,single=groups.length===1&&!next&&history.length===1;
+      if(groups.length)body+='<label>研究群<select data-source-group>'+(single?'':'<option value="">选择研究群</option>')+
+        groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('')+'</select></label>'+sourceControl('choose','连接所选群');
+      else body+='<p>此页没有可选群。请先将机器人添加到研究群。</p>'+sourceControl('groups','重新读取群列表');
+      if(history.length>1)body+=sourceControl('prev','上一页群组');
+      if(next)body+=sourceControl('next','下一页群组');
+    }
+    if(feishuError||feishuDirectory&&!feishuDirectory.groups.length)body+='<details><summary>输入群 ID</summary><label>群 ID<input type="text" data-source-chat maxlength="131" placeholder="oc_…" autocomplete="off"></label>'+sourceControl('verify','核验并连接此群')+'</details>';
+    return body;
+  }
+  function sourceAdminPanel(key){
+    if(!isLive||deliveryScope()!=='lab'||!sourceAdmin[key])return '';
+    const state=sourceAdmin[key],control=sourceControl;
+    if(!state.enabled&&state.registerable)return applicationForm(key);
+    if(!state.enabled&&state.notice)return '<p role="status">'+esc(state.notice)+'</p>';
+    if(key==='feishu'&&state.canVerify)return '<p>研究群由服务端指定。</p>'+control('verify','核验指定群权限');
+    if(!state.enabled)return state.missing?.length?setupInstructions(key,state.missing):
+      (sourceCoverage[key]?.state==='ready'?'<p>此来源已由服务端配置。</p>':'');
+    const lines=[];
+    if(state.connected&&state.target)lines.push('<p>'+esc((key==='feishu'?'已连接研究群 · ':'已连接腾讯账号 · ')+state.target)+'</p>');
+    if(key==='tencent'){
+      if(state.confirm)lines.push(control('confirm','确认绑定腾讯账号 '+state.confirm),control('cancel','取消'));
+      else if(state.waiting)lines.push('<p>等待腾讯授权，完成后此处会更新。</p>',tencentConsentLink?
+        '<a href="'+esc(tencentConsentLink)+'" target="_blank" rel="noopener noreferrer">打开腾讯授权</a>':control('start','重新打开腾讯授权'),control('cancel','取消本次授权'));
+      else lines.push(control('start',state.connected?'重新授权腾讯会议':'连接腾讯会议'));
+    }else if(!state.connected)lines.push(groupPicker());
+    if(state.notice)lines.push('<p role="status">'+esc(state.notice)+'</p>');
+    if(state.connected)lines.push(control('disconnect','断开本组织接入'));
+    if(state.registerable&&!state.waiting&&!state.confirm)lines.push(applicationForm(key,true));
+    return lines.join(' ');
+  }
+  async function loadFeishuDirectory(action='groups'){
+    if(feishuLoading||!isLive||deliveryScope()!=='lab'||!sourceAdmin.feishu?.enabled||sourceAdmin.feishu.connected)return;
+    const history=action==='groups'?[null]:action==='prev'?feishuDirectory.history.slice(0,-1):[...feishuDirectory.history,feishuDirectory.next];
+    const payload={provider:'feishu',action:'groups'};
+    if(history.at(-1))payload.cursor=history.at(-1);
+    feishuLoading=true;feishuError='';refreshConnectorStatuses();
+    try{
+      const data=await sourceJSON('/api/source-connections',{body:payload,error:'暂时无法读取群列表。'});
+      if(deliveryScope()!=='lab'||sourceAdmin.feishu?.connected||!sourceAdmin.feishu?.enabled)return;
+      if(data.next&&history.includes(data.next))throw Error('群列表分页重复，请重新读取。');
+      feishuDirectory={groups:data.groups,next:data.next,history};
+    }catch(error){feishuError=error.message||'读取群列表失败。';}
+    finally{feishuLoading=false;refreshConnectorStatuses();}
+  }
+  document.addEventListener('toggle',event=>{
+    const details=event.target;
+    if(details.matches?.('[data-source-service="feishu"] > details[open]')&&!feishuDirectory&&!feishuError)loadFeishuDirectory();
+    if(details.matches?.('[data-source-automation]')){
+      const slot=details.querySelector('[data-automation-slot]');
+      if(!details.open){slot.replaceChildren();return;}
+      if(!slot.childElementCount){
+        slot.innerHTML=receiptAgentControls();
+        mountReceiptAgent(slot.firstElementChild,details.dataset.sourceAutomation);
+      }
+    }
+  },true);
+  function openTencentConsent(){
+    const popup=window.open('about:blank','_blank','popup,width=600,height=740');
+    if(popup){
+      popup.opener=null;
+      try{popup.sessionStorage.setItem('wa.tencent.consent','popup');}catch{}
+      popup.document.title='腾讯会议授权';
+      popup.document.body.textContent='正在打开腾讯会议授权…';
+    }
+    return popup;
+  }
+  document.addEventListener('submit',async event=>{
+    const form=event.target.closest('[data-register-application]');
+    if(!form||!isLive||deliveryScope()!=='lab')return;
+    event.preventDefault();
+    const provider=form.dataset.registerApplication,button=form.querySelector('button'),status=form.querySelector('[role=status]');
+    if(button.disabled)return;
+    const application=Object.fromEntries(new FormData(form));form.elements.secret.value='';
+    const section=form.closest('[data-source-service]');
+    const popup=provider==='tencent'?openTencentConsent():null;
+    button.disabled=true;status.textContent='正在保存应用…';
+    try{
+      const result=await sourceJSON('/api/source-connections',{
+        body:{provider,action:'register',application},error:'保存失败，请重试。'
+      });
+      if(!section.isConnected||deliveryScope()!=='lab'){popup?.close();return;}
+      status.textContent='应用凭据已保存。';
+      sourceAdmin=result.connections;
+      if(provider==='feishu'){feishuDirectory=null;feishuError='';}
+      refreshConnectorStatuses();
+      if(provider==='tencent'){
+        const start=section.querySelector('[data-connect-action=start]');
+        if(start)await updateSource(start,popup);else popup?.close();
+      }
+    }catch(e){popup?.close();status.textContent=e.message||'保存失败，请重试。';}
+    finally{button.disabled=false;}
+  });
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-connect-action]');
+    if(!button||!isLive||deliveryScope()!=='lab')return;
+    updateSource(button,button.dataset.connectAction==='start'?openTencentConsent():null);
+  });
+  async function updateSource(button,consentWindow){
+    const section=button.closest('[data-source-service]'),provider=section.dataset.sourceService,action=button.dataset.connectAction;
+    if(['groups','prev','next'].includes(action)){loadFeishuDirectory(action);return;}
+    if(action==='disconnect'&&!window.confirm('断开后，本组织将停止同步这个来源。是否继续？'))return;
+    const payload={provider,action:action==='choose'?'verify':action},input=section.querySelector(action==='choose'?'[data-source-group]':'[data-source-chat]');
+    if(payload.action==='verify'&&input){
+      payload.chat=input.value.trim();
+      if(!/^oc_[A-Za-z0-9_-]{1,128}$/.test(payload.chat)){toast(action==='choose'?'请先选一个研究群。':'请输入有效的群 ID。');input.focus();return;}
+    }
+    button.disabled=true;
+    try{
+      const data=await sourceJSON('/api/source-connections',{body:payload,error:'无法更新当前组织的来源。'});
+      if(!section.isConnected||deliveryScope()!=='lab'){consentWindow?.close();return;}
+      if(provider==='tencent')tencentAttempt++;
+      if(action==='start'){
+        const url=new URL(data.authorizeUrl);
+        if(url.origin!=='https://meeting.tencent.com'||url.pathname!=='/marketplace/authorize.html')throw Error('授权地址无效。');
+        sourceAdmin.tencent={...sourceAdmin.tencent,waiting:true,confirm:null,notice:''};
+        const attempt=tencentAttempt;
+        tencentConsentLink=consentWindow&&!consentWindow.closed?'':url.href;
+        section.querySelector('details').open=true;
+        refreshConnectorStatuses();
+        if(!tencentConsentLink)consentWindow.location.replace(url.href);
+        // The server expires a pending authorization after five minutes.
+        const deadline=AbortSignal.timeout(300000);
+        const active=()=>!deadline.aborted&&attempt===tencentAttempt&&section.isConnected&&deliveryScope()==='lab';
+        const poll=async()=>{
+          if(!active())return;
+          try{
+            const {connections}=await sourceJSON('/api/source-connections',{signal:deadline});
+            if(active()){
+              sourceAdmin=connections;
+              if(!sourceAdmin.tencent?.waiting)tencentConsentLink='';
+              refreshConnectorStatuses();
+              if(!sourceAdmin.tencent?.waiting){consentWindow?.close();return;}
+            }
+          }catch{}
+          if(active()&&!consentWindow?.closed)setTimeout(poll,1500);
+        };
+        setTimeout(poll,1000);return;
+      }
+      if(data.connections)sourceAdmin=data.connections;
+      if(provider==='feishu'&&['verify','disconnect'].includes(payload.action)){feishuDirectory=null;feishuError='';}
+      refreshConnectorStatuses();
+      if(['verify','confirm','disconnect'].includes(payload.action)){
+        toast(action==='disconnect'?'已断开。':payload.action==='verify'?'已核验研究群读取权限。':'已绑定腾讯会议账号。');
+        const request=++sourceRequest;
+        try{
+          applySourceFeed(await sourceJSON('/api/feed'),request);
+          refreshIntake();
+        }catch{toast('连接状态已保存，资料将在下次同步时刷新。');}
+      }
+    }catch(error){consentWindow?.close();toast(error.message||'暂时无法更新来源。');}
+    finally{button.disabled=false;}
+  }
+  function refreshConnectorStatuses(){
+    for(const service of document.querySelectorAll('[data-source-service]')){
+      const key=service.dataset.sourceService,[tone,label]=connectorHealth(key);
+      const status=service.querySelector('[data-source-status]'),info=service.querySelector('[data-source-info]');
+      const quick=service.querySelector('[data-start-source]');
+      if(quick&&Boolean(quick.firstElementChild)!==Boolean(quickTencentAction()))quick.innerHTML=quickTencentAction();
+      if(status){
+        if(status.textContent!==label)status.textContent=label;
+        status.dataset.tone=tone;
+      }
+      const detail=sourceSyncText(key);
+      if(info.textContent!==detail)info.textContent=detail;
+      const archive=service.querySelector('[data-archive-setup]');
+      if(archive){const setup=archiveSetup();if(archive.dataset.view!==setup){archive.innerHTML=setup;archive.dataset.view=setup;}}
+      const history=service.querySelector('[data-source-history]');
+      const controls=service.querySelector('[data-source-admin]');
+      if(controls){
+        const state=sourceAdminState(key);
+        if(controls.dataset.state!==state){controls.innerHTML=sourceAdminPanel(key);controls.dataset.state=state;}
+        const next=service.querySelector('[data-source-next]'),target=sourceAgentLink(key);
+        if(Boolean(next.firstElementChild)!==Boolean(target))next.innerHTML=target;
+        if(key==='feishu'&&service.querySelector('details').open&&!feishuDirectory&&!feishuError&&!feishuLoading)loadFeishuDirectory();
+        const recent=service.querySelector('[data-source-recent]'),link=sourceRecent(key);
+        if(recent.dataset.link!==link){const expanded=recent.querySelector('details')?.open;recent.innerHTML=link;recent.dataset.link=link;if(expanded&&recent.firstElementChild)recent.firstElementChild.open=true;}
+      }
+      if(history){
+        const run=sourceJournal[key],revision=run?[run.through,run.versions,run.gaps].join('/'):'';
+        if(history.dataset.revision!==revision){
+          const focused=history.contains(document.activeElement)?document.activeElement.getAttribute('href'):null;
+          history.innerHTML=journalLinks(key);history.dataset.revision=revision;
+          if(focused)[...history.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
+        }
+      }
+    }
+  }
+  const manualSources={
+    wechat:{name:'普通微信群',kind:'微信群选摘'},
+    zoom:{name:'Zoom',kind:'Zoom 会议记录'},
+    teams:{name:'Microsoft Teams',kind:'Microsoft Teams 会议记录'},
+    meet:{name:'Google Meet',kind:'Google Meet 会议记录'},
+    slack:{name:'Slack',kind:'Slack 消息'},
+    telegram:{name:'Telegram',kind:'Telegram 消息'}
+  };
+  function importLinks(keys){
+    return keys.map(key=>linkTo('import-channel',key,manualSources[key].name,'section-link')).join('');
+  }
+  function connectorsView(){
+    return panelFrame('资料来源',connectorContent(false));
+  }
+  function openSourceDialog(){
+    const dialog=byId('map-connections');
+    if(dialog.open)return;
+    dialog.querySelector('[data-connect-content]').innerHTML=connectorContent(true);
+    dialog.showModal();
+    dialog.querySelector('button').focus({preventScroll:true});
+  }
+  {
+    const dialog=byId('map-connections');
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.addEventListener('close',()=>dialog.querySelector('[data-connect-content]').replaceChildren());
+    dialog.addEventListener('click',e=>{
+      if(e.target.closest('a[href^="#"]'))dialog.close();
+    });
+    dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
+    window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();});
+  }
+  function connectorContent(inMap){
+    const scoped=isLive?deliveryScope()==='lab':inScope(['lab']),selected=page()?.id;
+    const personal=inMap&&isLive&&deliveryScope()?'<button type="button" class="textlink" data-agent-settings="current">设置回答模型</button>':'';
+    return '<div class="reader-page source-page">'+(inMap?'':title('来源与接入'))+
+      (isLive&&scoped?(liveConfig?.personalSources?'<button type="button" data-official-personal>连接我的会议与群聊</button>':!liveConfig?.governancePortal&&liveConfig?.memberships?'<p>重启本机工作台后可使用个人官方连接。</p>':''):'')+
+      '<section aria-labelledby="source-auto"><div class="source-section-heading"><h2 id="source-auto">组织自动接入'+(!isLive&&scoped?' <small class="source-state">本机服务未连接</small>':'')+'</h2>'+
+      (scoped?linkTo('inbox','review','待审核材料','textlink'):'')+'</div>'+
+      (scoped?'<div class="pico source-services" data-theme="light">'+Object.keys(connectorSetup).map(key=>connectorDetail(key,key===selected)).join('')+'</div>':
+        quietEmpty(isLive&&state.org==='all'?'选择一个组织后查看来源连接。':'当前组织没有配置自动接入。'))+
+      '</section>'+
+      (personal?'<div class="source-personal"><div><strong>个人 Agent</strong><small data-personal-current>'+esc(WaveAgentConnection.label(deliveryScope())||'组织默认回答方式')+'</small></div>'+personal+'</div>':'')+
+      (inMap?'<details class="source-manual"><summary>一次性导入</summary>':'')+'<section aria-labelledby="source-import"><div class="source-section-heading"><h2 id="source-import">手动导入</h2>'+
+      linkTo('inbox','records','查看已收资料','textlink')+'</div>'+
+      '<div class="manual-sources"><div><h3>获准分享的群聊摘录</h3>'+importLinks(['wechat','slack','telegram'])+'</div>'+
+      '<div><h3>会议纪要与字幕</h3>'+importLinks(['zoom','teams','meet'])+'</div></div>'+
+      row('ics','','导入日历','ICS 日程、改期和取消','cal')+
+      row('import','','其他研究材料','实验报告、文献与代码摘录','source')+
+      (!isLive?row('bulk-import','','批量导入活动','JSON Lines 格式的会议、消息与资料','layers'):'')+
+      '</section>'+(inMap?'</details>':'')+'</div>';
+  }
+
+  document.addEventListener('click',event=>{
+    const trigger=event.target.closest('[data-official-personal],[data-official-inbox]');
+    if(!trigger)return;
+    if(memberAtlas){parent.WaveMemberConnections?.personal(deliveryScope(),trigger);return;}
+    const scope=deliveryScope();if(!isLive||scope!=='lab')return;
+    WaveOfficial.open({group:orgs[scope],valid:()=>deliveryScope()===scope,
+      request:data=>fetchSource('/api/official-sources',{body:data}),
+      settings:host=>{
+        host.innerHTML=receiptAgentControls();
+        mountReceiptAgent(host.firstElementChild,null,true);
+      },
+      review:item=>{
+        const key=String(item.seq);
+        const m=local.materials.find(r=>r.officialSeq===key&&r.sourceOrg===scope)||newDraft({officialSeq:key,topic:null,sourceOrg:scope,
+          kind:item.provider==='tencent'?'腾讯会议纪要':'飞书群消息',relation:'依据',conditions:'',name:item.title,body:item.body,
+          locator:(item.provider==='tencent'?'腾讯会议录制 ':'飞书原消息 ')+item.source+(item.at?' · '+item.at:'')});
+        if(item.at){m.sourceAt=item.at;m.timeSource='原厂记录时间';}
+        if(!m.published&&!m.rejected&&item.draft&&m.body.includes(item.draft.quote))m.officialDraft=item.draft;
+        persist();
+        openPanel('material',m.id);
+      }},trigger,trigger.hasAttribute('data-official-inbox'));
+  });
+  return {refreshConnectorStatuses,manualSources,connectorsView,openSourceDialog};
+})();
+
+</script>
+<script>
 function sourceRow(s){
   if(s.receipt)return receiptRow(receiptByKey(s.receipt));
   return row(s.id.includes('|')?'source':'material',s.id,s.name,s.relation+' · '+s.locator,'source');
@@ -6921,325 +7306,6 @@ function agentsView(){
     '<section class="agent-method"><div><h2>自动整理新资料</h2><p>腾讯会议与飞书研究群</p></div>'+linkTo('receipt-agent','','查看整理草稿','section-link')+'</section>'+
     '<section><h2>外部 Agent 读取资料</h2>'+row('export','','导出可见资料','JSON、Markdown 或只读 MCP 快照','source')+
     (scope?'<details class="reader-fold"><summary>连接实时组织 MCP</summary><div class="fold-contents">'+portal+'</div></details>':'')+'</section></div>');
-}
-const connectorSetup={
-  tencent:{name:'腾讯会议',scope:'读取授权创建者近七天的云录制与已生成纪要，或部署指定的一场会议。'},
-  feishu:{name:'飞书研究群',scope:'仅读取所选群近 24 小时的文本和富文本消息。'},
-  wecom:{name:'企业微信 · 内部群存档',scope:'存档由企业管理员启用，这里显示同步状态，原文保存在企业内。'}
-};
-function connectorHealth(key){
-  const archive=key==='wecom',data=archive?wecomArchiveStatus:sourceCoverage[key];
-  const state=!isLive?'offline':data?.state||'waiting';
-  if(!archive&&state==='ready'&&Object.keys(data.unavailable||{}).length)return ['attention','部分材料待核'];
-  if(key==='tencent'&&sourceAdmin.tencent?.confirm)return ['attention','待确认账号'];
-  if(key==='tencent'&&sourceAdmin.tencent?.waiting)return ['neutral','等待腾讯授权'];
-  if(!archive&&sourceAdmin[key]?.enabled&&!sourceAdmin[key]?.connected)return ['neutral','可连接'];
-  return ({
-    offline:['neutral','本机服务未连接'],unconfigured:['neutral','未配置'],waiting:['neutral','等待读取'],
-    awaiting:['neutral','等待首次同步'],disabled:['neutral','已停用'],ready:['good','已连接'],active:['good','已连接'],
-    denied:['attention','授权受限'],retry:['attention','读取失败'],unavailable:['attention','状态不可用'],stale:['attention','同步延迟']
-  })[state]||['neutral','等待确认'];
-}
-function sourceSyncText(key){
-  const info=key==='wecom'?wecomArchiveLabel():sourceStatus[key];
-  return info==='未配置 · 未连接'?'':info;
-}
-function connectorDetail(key,expanded){
-  const setup=connectorSetup[key],[tone,label]=connectorHealth(key);
-  const info=sourceSyncText(key);
-  return '<section class="source-service" data-source-service="'+key+'">'+(key==='tencent'?'<div data-start-source>'+quickTencentAction()+'</div>':'')+'<details'+(expanded?' open':'')+'><summary>'+
-    '<span class="source-service-heading"><strong>'+esc(setup.name)+'</strong>'+(isLive?'<span class="source-state" data-tone="'+tone+'" data-source-status role="status">'+esc(label)+'</span>':'')+'</span></summary>'+
-    '<p class="source-scope">'+esc(setup.scope)+'</p>'+
-    (key==='wecom'?'<div data-archive-setup>'+archiveSetup()+'</div>':'<div data-source-admin data-state="'+esc(sourceAdminState(key))+'">'+sourceAdminPanel(key)+'</div>')+
-    '<p class="source-sync" data-source-info>'+esc(info)+'</p>'+
-    (key==='wecom'?'':'<div data-source-recent>'+sourceRecent(key)+'</div><div data-source-next>'+sourceAgentLink(key)+'</div><div data-source-history>'+journalLinks(key)+'</div>')+
-    '</details></section>';
-}
-function quickTencentAction(){
-  const s=sourceAdmin.tencent;
-  return isLive&&deliveryScope()==='lab'&&s?.enabled&&!s.connected&&!s.waiting&&!s.confirm?sourceControl('start','连接腾讯会议'):'';
-}
-function setupInstructions(key,missing){
-  if(!missing?.length)return '';
-  return '<details class="setup-gaps"><summary>管理员配置状态</summary><ul>'+missing.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul></details>';
-}
-function applicationForm(key,replace=false){
-  const feishu=key==='feishu';
-  const input=(label,name,type='text')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" required maxlength="2048" autocomplete="off" spellcheck="false"></label>';
-  const form='<form data-register-application="'+key+'" autocomplete="off"><p>使用组织已有的'+(feishu?'飞书自建应用。':'腾讯会议应用。回调路径为 /oauth/tencent/callback。')+'</p>'+
-    input(feishu?'App ID':'SDK ID','id')+input(feishu?'App Secret':'SDK Secret','secret','password')+
-    (feishu?'':input('企业 ID','corp')+input('已登记的 HTTPS 回调地址','redirect','url'))+
-    '<button type="submit" class="primary">'+(feishu?'验证应用并列出群聊':'保存应用，继续账号授权')+'</button><p role="status"></p></form>';
-  return replace?'<details><summary>更新应用凭据</summary>'+form+'</details>':form;
-}
-function archiveSetup(){
-  if(!isLive||!wecomArchiveStatus)return '';
-  const missing={
-    'missing-path':'将企业读取器的存档台账关联到工作台（OM_WECOM_ARCHIVE_DB）。',
-    'missing-ledger':'当前台账文件不存在。请启动企业读取器，并核对服务端的台账位置。',
-    unbound:'台账尚未绑定此组织。请由企业管理员核验内部群并启用读取器。'
-  }[wecomArchiveStatus.setup];
-  if(missing)return setupInstructions('wecom',[missing]);
-  if(wecomArchiveStatus.state==='awaiting')return '<p>读取器已绑定，等待首次成功同步。</p>';
-  return '';
-}
-function sourceAgentLink(key){
-  return isLive&&(sourceAdmin[key]?.connected||sourceCoverage[key]?.state==='ready')?
-    '<details data-source-automation="'+key+'"><summary>自动整理新到资料</summary><div data-automation-slot></div></details>':'';
-}
-function sourceRecent(key){
-  if(!isLive||deliveryScope()!=='lab')return '';
-  const latest=readableReceipts().filter(item=>item.provider===key).sort((a,b)=>
-    (b.receivedAt||0)-(a.receivedAt||0)||Date.parse(b.at)-Date.parse(a.at))[0];
-  return latest?'<details data-latest-receipt><summary>最新到件 · '+esc(latest.name)+'</summary><blockquote>'+esc((latest.body||'').slice(0,240))+'</blockquote>'+
-    linkTo('receipt',latest.key,'最新可读到件 · '+latest.name,'textlink')+'</details>':'';
-}
-let feishuDirectory=null,feishuLoading=false,feishuError='';
-let tencentConsentLink='',tencentAttempt=0;
-function sourceAdminState(key){
-  return JSON.stringify([sourceAdmin[key]||{},key==='feishu'?[feishuDirectory,feishuLoading,feishuError]:tencentConsentLink]);
-}
-const sourceControl=(action,label)=>'<button type="button" class="secondary outline" data-connect-action="'+action+'">'+esc(label)+'</button>';
-function groupPicker(){
-  let body='';
-  if(feishuLoading)body+='<p role="status">正在读取可选群…</p>';
-  if(feishuError)body+='<p role="status">'+esc(feishuError)+'</p>'+sourceControl('groups','重新读取群列表');
-  if(feishuDirectory){
-    const {groups,next,history}=feishuDirectory,single=groups.length===1&&!next&&history.length===1;
-    if(groups.length)body+='<label>研究群<select data-source-group>'+(single?'':'<option value="">选择研究群</option>')+
-      groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+'</option>').join('')+'</select></label>'+sourceControl('choose','连接所选群');
-    else body+='<p>此页没有可选群。请先将机器人添加到研究群。</p>'+sourceControl('groups','重新读取群列表');
-    if(history.length>1)body+=sourceControl('prev','上一页群组');
-    if(next)body+=sourceControl('next','下一页群组');
-  }
-  if(feishuError||feishuDirectory&&!feishuDirectory.groups.length)body+='<details><summary>输入群 ID</summary><label>群 ID<input type="text" data-source-chat maxlength="131" placeholder="oc_…" autocomplete="off"></label>'+sourceControl('verify','核验并连接此群')+'</details>';
-  return body;
-}
-function sourceAdminPanel(key){
-  if(!isLive||deliveryScope()!=='lab'||!sourceAdmin[key])return '';
-  const state=sourceAdmin[key],control=sourceControl;
-  if(!state.enabled&&state.registerable)return applicationForm(key);
-  if(!state.enabled&&state.notice)return '<p role="status">'+esc(state.notice)+'</p>';
-  if(key==='feishu'&&state.canVerify)return '<p>研究群由服务端指定。</p>'+control('verify','核验指定群权限');
-  if(!state.enabled)return state.missing?.length?setupInstructions(key,state.missing):
-    (sourceCoverage[key]?.state==='ready'?'<p>此来源已由服务端配置。</p>':'');
-  const lines=[];
-  if(state.connected&&state.target)lines.push('<p>'+esc((key==='feishu'?'已连接研究群 · ':'已连接腾讯账号 · ')+state.target)+'</p>');
-  if(key==='tencent'){
-    if(state.confirm)lines.push(control('confirm','确认绑定腾讯账号 '+state.confirm),control('cancel','取消'));
-    else if(state.waiting)lines.push('<p>等待腾讯授权，完成后此处会更新。</p>',tencentConsentLink?
-      '<a href="'+esc(tencentConsentLink)+'" target="_blank" rel="noopener noreferrer">打开腾讯授权</a>':control('start','重新打开腾讯授权'),control('cancel','取消本次授权'));
-    else lines.push(control('start',state.connected?'重新授权腾讯会议':'连接腾讯会议'));
-  }else if(!state.connected)lines.push(groupPicker());
-  if(state.notice)lines.push('<p role="status">'+esc(state.notice)+'</p>');
-  if(state.connected)lines.push(control('disconnect','断开本组织接入'));
-  if(state.registerable&&!state.waiting&&!state.confirm)lines.push(applicationForm(key,true));
-  return lines.join(' ');
-}
-async function loadFeishuDirectory(action='groups'){
-  if(feishuLoading||!isLive||deliveryScope()!=='lab'||!sourceAdmin.feishu?.enabled||sourceAdmin.feishu.connected)return;
-  const history=action==='groups'?[null]:action==='prev'?feishuDirectory.history.slice(0,-1):[...feishuDirectory.history,feishuDirectory.next];
-  const payload={provider:'feishu',action:'groups'};
-  if(history.at(-1))payload.cursor=history.at(-1);
-  feishuLoading=true;feishuError='';refreshConnectorStatuses();
-  try{
-    const res=await fetchSource('/api/source-connections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    const data=await res.json();
-    if(!res.ok)throw Error(data.error||'暂时无法读取群列表。');
-    if(data.next&&history.includes(data.next))throw Error('群列表分页重复，请重新读取。');
-    feishuDirectory={groups:data.groups,next:data.next,history};
-  }catch(error){feishuError=error.message||'读取群列表失败。';}
-  finally{feishuLoading=false;refreshConnectorStatuses();}
-}
-document.addEventListener('toggle',event=>{
-  const details=event.target;
-  if(details.matches?.('[data-source-service="feishu"] > details[open]')&&!feishuDirectory&&!feishuError)loadFeishuDirectory();
-  if(details.matches?.('[data-source-automation]')){
-    const slot=details.querySelector('[data-automation-slot]');
-    if(!details.open){slot.replaceChildren();return;}
-    if(!slot.childElementCount){
-      slot.innerHTML=receiptAgentControls();
-      mountReceiptAgent(slot.firstElementChild,details.dataset.sourceAutomation);
-    }
-  }
-},true);
-function openTencentConsent(){
-  const popup=window.open('about:blank','_blank','popup,width=600,height=740');
-  if(popup){
-    popup.opener=null;
-    try{popup.sessionStorage.setItem('wa.tencent.consent','popup');}catch{}
-    popup.document.title='腾讯会议授权';
-    popup.document.body.textContent='正在打开腾讯会议授权…';
-  }
-  return popup;
-}
-document.addEventListener('submit',async event=>{
-  const form=event.target.closest('[data-register-application]');
-  if(!form||!isLive||deliveryScope()!=='lab')return;
-  event.preventDefault();
-  const provider=form.dataset.registerApplication,button=form.querySelector('button'),status=form.querySelector('[role=status]');
-  if(button.disabled)return;
-  const application=Object.fromEntries(new FormData(form));form.elements.secret.value='';
-  const section=form.closest('[data-source-service]');
-  const popup=provider==='tencent'?openTencentConsent():null;
-  button.disabled=true;status.textContent='正在保存应用…';
-  try{
-    const response=await fetchSource('/api/source-connections',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({provider,action:'register',application})});
-    const result=await response.json();
-    if(!response.ok)throw Error(result.error||'保存失败，请重试。');
-    if(!section.isConnected||deliveryScope()!=='lab'){popup?.close();return;}
-    status.textContent='应用凭据已保存。';
-    sourceAdmin=result.connections;
-    if(provider==='feishu'){feishuDirectory=null;feishuError='';}
-    refreshConnectorStatuses();
-    if(provider==='tencent'){
-      const start=section.querySelector('[data-connect-action=start]');
-      if(start)await updateSource(start,popup);else popup?.close();
-    }
-  }catch(e){popup?.close();status.textContent=e.message||'保存失败，请重试。';}
-  finally{button.disabled=false;}
-});
-document.addEventListener('click',event=>{
-  const button=event.target.closest('[data-connect-action]');
-  if(!button||!isLive||deliveryScope()!=='lab')return;
-  updateSource(button,button.dataset.connectAction==='start'?openTencentConsent():null);
-});
-async function updateSource(button,consentWindow){
-  const section=button.closest('[data-source-service]'),provider=section.dataset.sourceService,action=button.dataset.connectAction;
-  if(['groups','prev','next'].includes(action)){loadFeishuDirectory(action);return;}
-  if(action==='disconnect'&&!window.confirm('断开后，本组织将停止同步这个来源。是否继续？'))return;
-  const payload={provider,action:action==='choose'?'verify':action},input=section.querySelector(action==='choose'?'[data-source-group]':'[data-source-chat]');
-  if(payload.action==='verify'&&input){
-    payload.chat=input.value.trim();
-    if(!/^oc_[A-Za-z0-9_-]{1,128}$/.test(payload.chat)){toast(action==='choose'?'请先选一个研究群。':'请输入有效的群 ID。');input.focus();return;}
-  }
-  button.disabled=true;
-  try{
-    const res=await fetchSource('/api/source-connections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),data=await res.json();
-    if(!section.isConnected||deliveryScope()!=='lab'){consentWindow?.close();return;}
-    if(!res.ok)throw Error(data.error||'无法更新当前组织的来源。');
-    if(action==='start'){
-      const url=new URL(data.authorizeUrl);
-      if(url.origin!=='https://meeting.tencent.com'||url.pathname!=='/marketplace/authorize.html')throw Error('授权地址无效。');
-      sourceAdmin.tencent={...sourceAdmin.tencent,waiting:true,confirm:null,notice:''};
-      const attempt=++tencentAttempt;
-      tencentConsentLink=consentWindow&&!consentWindow.closed?'':url.href;
-      section.querySelector('details').open=true;
-      refreshConnectorStatuses();
-      if(!tencentConsentLink)consentWindow.location.replace(url.href);
-      const poll=async()=>{
-        if(attempt!==tencentAttempt||!section.isConnected||deliveryScope()!=='lab')return;
-        try{
-          const r=await fetchSource('/api/source-connections',{cache:'no-store'});
-          if(r.ok&&section.isConnected&&deliveryScope()==='lab'){
-            sourceAdmin=(await r.json()).connections;
-            if(!sourceAdmin.tencent?.waiting)tencentConsentLink='';
-            refreshConnectorStatuses();
-            if(!sourceAdmin.tencent?.waiting){consentWindow?.close();return;}
-          }
-        }catch{}
-        if(!consentWindow?.closed)setTimeout(poll,1500);
-      };
-      setTimeout(poll,1000);return;
-    }
-    if(data.connections)sourceAdmin=data.connections;
-    if(provider==='feishu'&&['verify','disconnect'].includes(payload.action)){feishuDirectory=null;feishuError='';}
-    refreshConnectorStatuses();
-    if(['verify','confirm','disconnect'].includes(payload.action)){
-      toast(action==='disconnect'?'已断开。':payload.action==='verify'?'已核验研究群读取权限。':'已绑定腾讯会议账号。');
-      const request=++sourceRequest;
-      const latest=await fetchSource('/api/feed',{cache:'no-store'});
-      if(latest.ok){applySourceFeed(await latest.json(),request);refreshIntake();}
-    }
-  }catch(error){consentWindow?.close();toast(error.message||'暂时无法更新来源。');}
-  finally{button.disabled=false;}
-}
-function refreshConnectorStatuses(){
-  for(const service of document.querySelectorAll('[data-source-service]')){
-    const key=service.dataset.sourceService,[tone,label]=connectorHealth(key);
-    const status=service.querySelector('[data-source-status]'),info=service.querySelector('[data-source-info]');
-    const quick=service.querySelector('[data-start-source]');
-    if(quick&&Boolean(quick.firstElementChild)!==Boolean(quickTencentAction()))quick.innerHTML=quickTencentAction();
-    if(status){
-      if(status.textContent!==label)status.textContent=label;
-      status.dataset.tone=tone;
-    }
-    const detail=sourceSyncText(key);
-    if(info.textContent!==detail)info.textContent=detail;
-    const archive=service.querySelector('[data-archive-setup]');
-    if(archive){const setup=archiveSetup();if(archive.dataset.view!==setup){archive.innerHTML=setup;archive.dataset.view=setup;}}
-    const history=service.querySelector('[data-source-history]');
-    const controls=service.querySelector('[data-source-admin]');
-    if(controls){
-      const state=sourceAdminState(key);
-      if(controls.dataset.state!==state){controls.innerHTML=sourceAdminPanel(key);controls.dataset.state=state;}
-      const next=service.querySelector('[data-source-next]'),target=sourceAgentLink(key);
-      if(Boolean(next.firstElementChild)!==Boolean(target))next.innerHTML=target;
-      if(key==='feishu'&&service.querySelector('details').open&&!feishuDirectory&&!feishuError&&!feishuLoading)loadFeishuDirectory();
-      const recent=service.querySelector('[data-source-recent]'),link=sourceRecent(key);
-      if(recent.dataset.link!==link){const expanded=recent.querySelector('details')?.open;recent.innerHTML=link;recent.dataset.link=link;if(expanded&&recent.firstElementChild)recent.firstElementChild.open=true;}
-    }
-    if(history){
-      const run=sourceJournal[key],revision=run?[run.through,run.versions,run.gaps].join('/'):'';
-      if(history.dataset.revision!==revision){
-        const focused=history.contains(document.activeElement)?document.activeElement.getAttribute('href'):null;
-        history.innerHTML=journalLinks(key);history.dataset.revision=revision;
-        if(focused)[...history.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
-      }
-    }
-  }
-}
-const manualSources={
-  wechat:{name:'普通微信群',kind:'微信群选摘'},
-  zoom:{name:'Zoom',kind:'Zoom 会议记录'},
-  teams:{name:'Microsoft Teams',kind:'Microsoft Teams 会议记录'},
-  meet:{name:'Google Meet',kind:'Google Meet 会议记录'},
-  slack:{name:'Slack',kind:'Slack 消息'},
-  telegram:{name:'Telegram',kind:'Telegram 消息'}
-};
-function importLinks(keys){
-  return keys.map(key=>linkTo('import-channel',key,manualSources[key].name,'section-link')).join('');
-}
-function connectorsView(){
-  return panelFrame('资料来源',connectorContent(false));
-}
-function openSourceDialog(){
-  const dialog=byId('map-connections');
-  if(dialog.open)return;
-  dialog.querySelector('[data-connect-content]').innerHTML=connectorContent(true);
-  dialog.showModal();
-  dialog.querySelector('button').focus({preventScroll:true});
-}
-{
-  const dialog=byId('map-connections');
-  dialog.querySelector('button').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>dialog.querySelector('[data-connect-content]').replaceChildren());
-  dialog.addEventListener('click',e=>{
-    if(e.target.closest('a[href^="#"]'))dialog.close();
-  });
-  dialog.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
-  window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();});
-}
-function connectorContent(inMap){
-  const scoped=isLive?deliveryScope()==='lab':inScope(['lab']),selected=page()?.id;
-  const personal=inMap&&isLive&&deliveryScope()?'<button type="button" class="textlink" data-agent-settings="current">设置回答模型</button>':'';
-  return '<div class="reader-page source-page">'+(inMap?'':title('来源与接入'))+
-    (isLive&&scoped?(liveConfig?.personalSources?'<button type="button" data-official-personal>连接我的会议与群聊</button>':!liveConfig?.governancePortal&&liveConfig?.memberships?'<p>重启本机工作台后可使用个人官方连接。</p>':''):'')+
-    '<section aria-labelledby="source-auto"><div class="source-section-heading"><h2 id="source-auto">组织自动接入'+(!isLive&&scoped?' <small class="source-state">本机服务未连接</small>':'')+'</h2>'+
-    (scoped?linkTo('inbox','review','待审核材料','textlink'):'')+'</div>'+
-    (scoped?'<div class="pico source-services" data-theme="light">'+Object.keys(connectorSetup).map(key=>connectorDetail(key,key===selected)).join('')+'</div>':
-      quietEmpty(isLive&&state.org==='all'?'选择一个组织后查看来源连接。':'当前组织没有配置自动接入。'))+
-    '</section>'+
-    (personal?'<div class="source-personal"><div><strong>个人 Agent</strong><small data-personal-current>'+esc(WaveAgentConnection.label(deliveryScope())||'组织默认回答方式')+'</small></div>'+personal+'</div>':'')+
-    (inMap?'<details class="source-manual"><summary>一次性导入</summary>':'')+'<section aria-labelledby="source-import"><div class="source-section-heading"><h2 id="source-import">手动导入</h2>'+
-    linkTo('inbox','records','查看已收资料','textlink')+'</div>'+
-    '<div class="manual-sources"><div><h3>获准分享的群聊摘录</h3>'+importLinks(['wechat','slack','telegram'])+'</div>'+
-    '<div><h3>会议纪要与字幕</h3>'+importLinks(['zoom','teams','meet'])+'</div></div>'+
-    row('ics','','导入日历','ICS 日程、改期和取消','cal')+
-    row('import','','其他研究材料','实验报告、文献与代码摘录','source')+
-    (!isLive?row('bulk-import','','批量导入活动','JSON Lines 格式的会议、消息与资料','layers'):'')+
-    '</section>'+(inMap?'</details>':'')+'</div>';
 }
 function importView(k,meetingId='',channel=''){
   const ts=allTopics();
@@ -7386,29 +7452,6 @@ function meetingOptions(q,id,sourceOrg){
   }
   return list.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===id?'selected':'')+'>'+esc(m.title)+'</option>').join('');
 }
-
-document.addEventListener('click',event=>{
-  const trigger=event.target.closest('[data-official-personal],[data-official-inbox]');
-  if(!trigger)return;
-  if(memberAtlas){parent.WaveMemberConnections?.personal(deliveryScope(),trigger);return;}
-  const scope=deliveryScope();if(!isLive||scope!=='lab')return;
-  WaveOfficial.open({group:orgs[scope],valid:()=>deliveryScope()===scope,
-    request:data=>fetchSource('/api/official-sources',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),
-    settings:host=>{
-      host.innerHTML=receiptAgentControls();
-      mountReceiptAgent(host.firstElementChild,null,true);
-    },
-    review:item=>{
-      const key=String(item.seq);
-      const m=local.materials.find(r=>r.officialSeq===key&&r.sourceOrg===scope)||newDraft({officialSeq:key,topic:null,sourceOrg:scope,
-        kind:item.provider==='tencent'?'腾讯会议纪要':'飞书群消息',relation:'依据',conditions:'',name:item.title,body:item.body,
-        locator:(item.provider==='tencent'?'腾讯会议录制 ':'飞书原消息 ')+item.source+(item.at?' · '+item.at:'')});
-      if(item.at){m.sourceAt=item.at;m.timeSource='原厂记录时间';}
-      if(!m.published&&!m.rejected&&item.draft&&m.body.includes(item.draft.quote))m.officialDraft=item.draft;
-      persist();
-      openPanel('material',m.id);
-    }},trigger,trigger.hasAttribute('data-official-inbox'));
-});
 
 </script>
 <script>
@@ -7638,9 +7681,20 @@ function expandCalendar(org,merged,changed,save=true){
 const workflowTopic='research';
 const sourceNames={tencent:'腾讯会议',feishu:'飞书研究群'};
 local.receipts ||= [];
+// A sync replaces the receipt array. Only index the current snapshot.
+const receiptIndexes=new WeakMap();
+function receiptByKey(key){
+  let index=receiptIndexes.get(local.receipts);
+  if(!index){
+    index=new Map();
+    for(const row of local.receipts)if(!index.has(row.key))index.set(row.key,row);
+    receiptIndexes.set(local.receipts,index);
+  }
+  return index.get(key);
+}
 const receiptCurrent=e=>!!e&&!e.retired&&(!e.availability||e.availability==='available');
 const activeReceipts=()=>local.receipts.filter(receiptCurrent);
-const providerReady=p=>isLive&&sourceStatus[p]?.startsWith('原厂读取成功');
+const providerReady=p=>isLive&&sourceCoverage[p]?.state==='ready';
 function lineageAvailable(m){
   if(!isLive)return true;
   for(let v=m;v;v=v.basis?getMaterial(v.basis):null){
@@ -7809,8 +7863,9 @@ function receiptMarker(e,availability){
   const retired=availability==='deleted'||availability==='replaced';
   return {provider,id,version,key,sourceRevision,at,topic,org,origin,firstSeenAt,availability,retired};
 }
-function reconcileFeed(events,coverage={}){
+function reconcileFeed(events,coverage=sourceCoverage){
   if(!isLive)return;
+  sourceCoverage=coverage;
   const incoming=new Map(),current=new Set();
   const deletedIds=new Set(),retiredVersions=new Set(),latestRevision=new Map(),staleIds=new Set();
   for(const e of local.receipts){
@@ -7884,10 +7939,9 @@ function reconcileFeed(events,coverage={}){
   previousReadable=ready;
   previousRecordingMetadata=metadataKey;
   local.receipts=next;
-  const byKey=new Map(next.map(e=>[e.key,e]));
   for(const m of local.materials){
     if(m.author!=='agent'||!m.refs)continue;
-    const chat=m.refs.map(k=>byKey.get(k)).find(e=>e?.provider==='feishu');
+    const chat=m.refs.map(receiptByKey).find(e=>e?.provider==='feishu');
     if(chat)m.body=receiptCurrent(chat)?chat.body:'';
   }
   syncRecordingMeetings(metadata);matchReceipts();persist();
@@ -7905,24 +7959,41 @@ function appendCoverageNotes(){
 function applySourceFeed(data,request){
   if(request<latestSourceResponse)return;
   latestSourceResponse=request;
-  sourceStatus=data.status;sourceJournal=data.journal||{};sourceCoverage=data.coverage||{};
+  sourceStatus={...data.status};sourceJournal=data.journal||{};
   if(Object.hasOwn(data,'sourceConnections'))sourceAdmin=data.sourceConnections||{};
   if(Object.hasOwn(data,'wecomArchive'))wecomArchiveStatus=data.wecomArchive;
   pendingSources=data.candidateQueue||{items:[],next:null};
+  reconcileFeed(data.events,data.coverage||{});
   if(!providerReady('feishu'))olderSources=null;
-  reconcileFeed(data.events,data.coverage);
+  appendCoverageNotes();
 }
+
+</script>
+<script>
 function remoteCandidateRows(){
   if(!isLive||!inScope(['lab'])||!providerReady('feishu'))return [];
-  return (olderSources||pendingSources).items.filter(item=>{
-    const known=activeReceipts().find(e=>e.provider==='feishu'&&e.journalSeq===item.seq);
+  const {items}=olderSources||pendingSources;
+  if(!items.length)return [];
+  const active=new Map(),handled=new Set();
+  for(const row of local.receipts){
+    if(row.provider==='feishu'&&receiptCurrent(row)&&row.journalSeq)active.set(row.journalSeq,row);
+  }
+  for(const material of local.materials){
+    if(!material.published&&!material.rejected)continue;
+    for(const key of material.refs||[]){
+      const row=receiptByKey(key);
+      if(row?.provider==='feishu')handled.add(row.journalSeq);
+    }
+  }
+  return items.filter(item=>{
+    const known=active.get(item.seq);
     const candidate=known&&receiptCandidate(known);
     return !candidate||!rawVisible(candidate)||candidate.published||candidate.rejected;
-  });
+  }).map(item=>({...item,checked:handled.has(item.seq)}));
 }
 function candidateRow(item){
+  const {checked}=item;
   const caption='飞书研究群 · '+stamp(item.at)+(item.meetingSeq?' · 收件时关联到会议纪要':'');
-  const checked=local.materials.some(m=>(m.published||m.rejected)&&m.refs?.some(key=>receiptByKey(key)?.journalSeq===item.seq));
   return '<div class="ledger"><strong>'+ (checked?'已在此工作区处理的线索':'后台发现的待核线索')+'</strong><p>'+esc(caption)+'</p><div class="actions">'+
     '<button type="button" class="secondary" data-source-check="'+item.seq+'">重新核对原消息</button>'+
     '<button type="button" class="secondary" data-source-dismiss="'+item.seq+'">'+(checked?'完成待办':'忽略线索')+'</button></div></div>';
@@ -7933,16 +8004,11 @@ function candidatePagination(){
   return (olderSources?'<button type="button" class="secondary" data-source-page="0">最近的后台线索</button>':'')+
     (next?'<button type="button" class="secondary" data-source-page="'+next+'">较早的后台线索</button>':'');
 }
-async function fetchSource(path,options={}){
-  const result=await fetch(path,{...options,headers:{...(options.headers||{}),'X-WaveAcross-Source-Scope':liveConfig?.scope||''}});
-  if(result.status===409){location.reload();throw Error('来源范围已变更。');}
-  return result;
-}
+const readCandidates=before=>sourceJSON('/api/intake-candidates',{query:{before}});
 async function processCandidate(seq,action){
   const request=++sourceRequest;
-  const res=await fetchSource('/api/intake-candidates',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seq,action})});
-  if(!res.ok)throw Error();
-  const data=await res.json();olderSources=null;applySourceFeed(data.feed,request);
+  const data=await sourceJSON('/api/intake-candidates',{body:{seq,action}});
+  olderSources=null;applySourceFeed(data.feed,request);
   return data.outcome;
 }
 document.addEventListener('click',async event=>{
@@ -7954,9 +8020,7 @@ document.addEventListener('click',async event=>{
       const cursor=target.dataset.sourcePage;
       if(cursor==='0')olderSources=null;
       else{
-        const res=await fetchSource('/api/intake-candidates?before='+encodeURIComponent(cursor),{cache:'no-store'});
-        if(!res.ok)throw Error();
-        const results=await res.json();
+        const results=await readCandidates(cursor);
         olderSources=providerReady('feishu')?{...results,before:cursor}:null;
       }
     }else{
@@ -7981,21 +8045,40 @@ async function finishReviewedCandidate(material){
   if(!source)return;
   try{await processCandidate(source.journalSeq,'dismiss');refreshIntake();}catch{toast('本地复核已保存，可在待审核列表重试完成后台待办。');}
 }
-async function pollLive(){
+let feedTimer,feedRead;
+function pollLive(){
+  if(feedRead)return feedRead;
+  clearTimeout(feedTimer);
+  feedRead=readSourceFeed().finally(()=>{
+    feedRead=null;
+    feedTimer=setTimeout(pollLive,15000);
+  });
+  return feedRead;
+}
+async function readSourceFeed(){
   const request=++sourceRequest;
   try{
-    const res=await fetchSource('/api/feed',{cache:'no-store'});
-    if(!res.ok)throw Error();
-    applySourceFeed(await res.json(),request);
+    applySourceFeed(await sourceJSON('/api/feed'),request);
     const cursor=olderSources?.before;
     if(cursor&&providerReady('feishu')){
-      const older=await fetchSource('/api/intake-candidates?before='+encodeURIComponent(cursor),{cache:'no-store'});
-      if(!older.ok)throw Error();
-      const results=await older.json();
-      if(request===latestSourceResponse&&olderSources?.before===cursor)olderSources={...results,before:cursor};
+      // A failed history page must not invalidate a successful current feed.
+      const results=await readCandidates(cursor).catch(()=>null);
+      if(request===latestSourceResponse&&olderSources?.before===cursor){
+        olderSources=results?{...results,before:cursor}:null;
+      }
     }
-  }catch{if(request>=latestSourceResponse){latestSourceResponse=request;sourceStatus={tencent:'本机接入服务不可用',feishu:'本机接入服务不可用'};sourceCoverage={tencent:{state:'unavailable'},feishu:{state:'unavailable'}};pendingSources={items:[],next:null};olderSources=null;wecomArchiveStatus={state:'unavailable'};reconcileFeed([]);}}
-  appendCoverageNotes();refreshIntake();setTimeout(pollLive,15000);
+  }catch{
+    if(request>=latestSourceResponse){
+      const status={},coverage={};
+      for(const name of Object.keys(sourceNames)){
+        status[name]='本机接入服务不可用';
+        coverage[name]={state:'unavailable'};
+      }
+      applySourceFeed({events:[],status,coverage,wecomArchive:{state:'unavailable'}},request);
+    }
+  }finally{
+    refreshIntake();
+  }
 }
 
 const journalDate=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -8025,9 +8108,7 @@ function intakeHistoryView(id){
     const box=byId('source-journal-rows');
     if(!box||box.dataset.id!==id)return;
     try{
-      const res=await fetchSource('/api/intake-history?'+new URLSearchParams({source:provider,kind,before:cursor}),{cache:'no-store'});
-      if(!res.ok)throw Error();
-      const data=await res.json();
+      const data=await sourceJSON('/api/intake-history',{query:{source:provider,kind,before:cursor}});
       if(!box.isConnected)return;
       const stateLabels={observed:'已收到',superseded:'已有新版本',withdrawn:'原厂撤回'};
       box.innerHTML=data.items.map(r=>gaps?
@@ -8049,7 +8130,6 @@ function intakeHistoryView(id){
     linkTo('connectors',provider,'返回来源连接','section-link'));
 }
 
-
 </script>
 <script>
 const overlays=new Set(['map','atlas-list','activity','topic-preview','org-key','preview','city','routes','guide','calendar']);
@@ -8068,7 +8148,6 @@ function meetingPreview(id){
   return panelFrame('会议预览',title(m.title)+'<div class="meta"><span class="status">'+esc(phase(m))+'</span>'+esc(m.platform)+' · '+meetingOrigin(m)+'</div>'+(m.blurb&&m.blurb!=='由工作区成员创建。'?'<p>'+esc(m.blurb)+'</p>':'')+'<div class="preview-when">'+previewMeetingTimes(m)+'<small>'+esc(location)+'</small></div>'+
     actions(linkTo('meeting',id,'查看会议详情','primary'),join,button('discuss',id,'问 Agent')));
 }
-function receiptByKey(key){return local.receipts.find(r=>r.key===key);}
 function receiptRow(e){return row('receipt',e.key,e.name,sourceNames[e.provider]+' · '+stamp(e.at)+' · '+receiptOrigin(e),'source');}
 function receiptPage(key){
   const e=receiptByKey(key);
@@ -8091,21 +8170,12 @@ function candidateStrip(k){
   const pending=pendingFor(k);if(!pending.length)return '';
   return '<div class="review-strip"><div><strong>待复核 · '+pending.length+' 份</strong><small>'+esc(pending[0].name)+'</small></div>'+linkTo('material',pending[0].id,canReview(k)?'核对材料 →':'查看提交','secondary')+'</div>';
 }
-function evidencePair(m){
-  if(!m.refs)return '';
-  return '<section class="pair-section">'+section('并排核对两份原文')+'<div class="pair">'+m.refs.map(key=>receiptByKey(key)).filter(canReadReceipt).map(e=>
-    '<div><small>'+esc(sourceNames[e.provider]+' · '+receiptOrigin(e))+'</small><blockquote>'+esc(e.body)+'</blockquote>'+linkTo('receipt',e.key,e.locator+' ↗','textlink')+'</div>').join('')+'</div></section>';
-}
 function sourceTrail(m){
   const all=readableReceipts().filter(e=>e.meetingId===m.id);
   if(!all.length)return '';
   return '<section class="trail">'+section('会后自动到件')+(all.map(receiptRow).join(''))+
     (m.topic?candidateStrip(m.topic):'')+linkTo('inbox','','查看来源状态与群消息 →','textlink')+'</section>';
 }
-function statusScope(){
-  return isLive?'本机单人工作区 · 原厂接入状态见「设置 → 来源连接」':'本机文件 · 来源服务未连接';
-}
-
 
 </script>
 <script>
@@ -8622,8 +8692,7 @@ window.WaveAgentConnection=(()=>{
         const opened=opening,seq=++attempt;
         save.disabled=true;status.textContent='正在验证本机 Harness…';
         try{
-          const response=await fetchSource('/api/owner-harness',{method:'POST',headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({port:form.elements.port.valueAsNumber,model,key})});
+          const response=await fetchSource('/api/owner-harness',{body:{port:form.elements.port.valueAsNumber,model,key}});
           const result=await response.json();
           if(!dialog.open||opened!==opening||seq!==attempt||scope!==deliveryScope()||!form.elements.consent.checked)return;
           if(!response.ok||!result.ok)throw Error(result.error==='auth'?'令牌未通过验证。':result.error==='port'?'此端口不可登记，请检查是否已有连接。':'未收到有效的测试回答，请检查端口、模型和运行状态。');
@@ -8819,6 +8888,263 @@ if(window.WAVEACROSS_GOVERNED_MAP){
 
 </script>
 <script>
+const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText}=(()=>{
+  function goButton(route,label,id=''){
+    return '<button type="button" class="conv-link" data-go="'+esc(route)+'" data-id="'+esc(id)+'">'+esc(label)+' <span aria-hidden="true">›</span></button>';
+  }
+  function refObject(ref){
+    if(!ref)return null;
+    if(memberAtlas&&ref.type==='member-finding')return memberFindings().find(f=>f.topic===ref.id&&f.scope===ref.scope);
+    if(ref.type==='meeting')return linkedMeeting(ref.id);
+    if(ref.type==='archive-source'){const row=atlasIndexForScope().byKey.get(ref.id);return ['archive-info','room-note'].includes(row?.entryType)&&row.pub<=NOW?row:null;}
+    if(ref.type==='topic'&&canTopic(ref.id))return datasets[ref.id];
+    if(ref.type==='receipt'){const e=receiptByKey(ref.id);return canReadReceipt(e)?e:null;}
+    if(ref.type==='material'){const m=getMaterial(ref.id);return rawVisible(m)&&!m.rejected?m:null;}
+    return null;
+  }
+  function objectAnswer(ref,question){
+    const item=refObject(ref);
+    if(!item)return markdownText('此内容在当前范围不可用。');
+    if(ref.type==='member-finding')return markdownText(item.finding)+memberFindingButton(item);
+    if(memberAtlas&&ref.type==='archive-source'){
+      return '<button type="button" class="conv-link" data-open-message="'+esc(item.sourceId)+'">'+esc(item.title)+' <span aria-hidden="true">›</span></button><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
+    }
+    if(ref.type==='archive-source')return goButton('archive-source',item.title,item.id)+'<p>'+esc(eventClock(item))+'</p><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
+    if(ref.type==='meeting'){
+      const topic=item.topic&&canTopic(item.topic)?goButton('topic',datasets[item.topic].title,item.topic):'';
+      return '<p>'+esc(locationLabel(item))+'</p><p class="chat-meeting-time">'+esc(eventClock(item))+'</p>'+goButton('preview',item.title,item.id)+topic;
+    }
+    if(ref.type==='receipt'||ref.type==='material'){
+      const topic=canTopic(item.topic)?goButton('topic',datasets[item.topic].title,item.topic):'';
+      return goButton(ref.type,item.name+' · '+item.locator,ref.id)+'<blockquote>'+esc((item.body||'').slice(0,280))+'</blockquote>'+topic;
+    }
+    const versions=topicVersions(ref.id).filter(v=>!v.withdrawn),latest=versions.at(-1);
+    const evidence=evidenceFor(ref.id);
+    let content='';
+    if(/跟进|下一步|验证|待办/.test(question))content=markdownText(item.task+' · '+taskFor(ref.id).stage);
+    else if(/依据|证据|来源|出处/.test(question))content=markdownText(evidence.length?'已发布的判断可追溯到以下材料。':'这个议题还没有已发布的证据。');
+    else content=markdownText(latest?.number?'v'+latest.number+' · '+latest.finding:'这个议题目前没有可引用的已发布判断。');
+    return goButton('topic',item.title,ref.id)+content+evidence.slice(0,3).map(e=>goButton(e.receipt?'receipt':'material',e.name+' · '+e.locator,e.receipt||e.id)).join('');
+  }
+  function matchObjects(q){
+    const terms=(q.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]+/g)||[]).flatMap(s=>/[\u3400-\u9fff]/.test(s)&&s.length>2?[s,...Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2))]:[s]);
+    const needles=[...new Set(terms)].slice(0,24),lower=q.toLowerCase();
+    const best=[];let highest=0;
+    function consider(type,id,title,source,scope){
+      const text=source.toLowerCase();
+      const exact=lower===title.toLowerCase();
+      const score=(exact?1000:lower.includes(title.toLowerCase())?100:0)+needles.reduce((n,t)=>n+Number(text.includes(t)),0);
+      if(!score||score<highest)return;
+      if(score>highest){best.length=0;highest=score;}
+      if(best.length<4)best.push({type,id,scope});
+    }
+    if(memberAtlas)for(const f of memberFindings())consider('member-finding',f.topic,f.title,[f.title,f.finding,f.conditions,f.next].join(' '),f.scope);
+    for(const [id,t] of allTopics())consider('topic',id,t.title,[t.title,...(t.keywords||[]),latestFinding(id)].join(' '));
+    for(const e of readableReceipts())consider('receipt',e.key,e.name,[e.name,e.locator,e.body].join(' '));
+    for(const m of local.materials)if(rawVisible(m)&&!m.rejected)consider('material',m.id,m.name,[m.name,m.locator,m.body].join(' '));
+    const index=atlasIndexForScope();
+    for(const m of index.rows){if(m.pub>NOW)continue;if(!m.entryType)consider('meeting',m.id,m.title,termsFor(index,m));else if(['archive-info','room-note'].includes(m.entryType))consider('archive-source',m.id,m.title,termsFor(index,m)+' '+m.body);}
+    return best;
+  }
+  function interpret(question){
+    if(memberAtlas){
+      const brief=briefIntent(question);if(brief)return brief;
+      if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{readOnly:true}:{route:'create'};
+      if(question==='查看会议')return {list:'meetings'};
+      const matches=matchObjects(question);
+      if(matches.length)return matches.length===1?{ref:matches[0]}:{matches};
+      if(contextRef&&refObject(contextRef)&&/它|这场|依据|证据|下一步/.test(question))return {ref:contextRef};
+      if(/议题|判断|验证|跟进/.test(question))return {list:'member-findings'};
+      return /会议|日程/.test(question)?{list:'meetings'}:{};
+    }
+    if(/^(建立|新建|创建|发起).*(议题|课题)/.test(question))return {route:'new-topic'};
+    if(/^(建立|新建|创建|发起|安排).*(讨论|会议)/.test(question))return {route:'create'};
+    if(/^(连接|授权|接入|查看来源|自动到件)/.test(question))return {route:'inbox'};
+    if(/^(添加|补充|导入).*(材料|来源|证据)/.test(question))return {route:'import'};
+    if(question==='查看会议')return {list:'meetings'};
+    const matches=matchObjects(question);
+    if(contextRef&&refObject(contextRef)&&!matches.length&&/它|这[场个条]|依据|下一步|证据|跟进|结论|出处/.test(question))return {ref:contextRef};
+    if(matches.length)return matches.length===1?{ref:matches[0]}:{matches};
+    if(/议题|课题|研究问题/.test(question))return {list:'topics'};
+    if(/会议|日程|旁听|加入/.test(question))return {list:'meetings'};
+    if(/待办|跟进|验证/.test(question))return {list:'tasks'};
+    return {};
+  }
+  const routeTitles={'new-topic':'建立议题',create:'发起讨论',inbox:'查看到件与授权',import:'补充来源证据'};
+  function memberFindingButton(f,label){
+    return '<button type="button" class="conv-link" data-open-finding="'+esc(f.topic)+'" data-version="'+esc(f.version)+'" data-scope="'+esc(f.scope)+'">'+esc(typeof label==='string'?label:orgs[f.scope]+' · '+f.title+' · v'+f.version)+' <span aria-hidden="true">›</span></button>';
+  }
+  let nearbyCache=null;
+  function nearbyMeetings(){
+    const index=atlasIndexForScope();
+    if(nearbyCache?.index===index&&nearbyCache.at===state.t&&nearbyCache.now===NOW)return nearbyCache.rows;
+    const rows=[];
+    for(const m of index.rows){
+      if(m.entryType||m.pub>NOW)continue;
+      if(rows.length===4&&Math.abs(m.start-state.t)>=Math.abs(rows[3].start-state.t))continue;
+      rows.push(m);rows.sort((a,b)=>Math.abs(a.start-state.t)-Math.abs(b.start-state.t));if(rows.length>4)rows.pop();
+    }
+    nearbyCache={index,at:state.t,now:NOW,rows};return rows;
+  }
+  function responseFor(entry){
+    if(entry.briefId)return briefMarkup(entry);
+    if(entry.readOnly)return markdownText('这里可以查询已共享的会议和研究判断。');
+    if(entry.matches){
+      const choices=entry.matches.map(ref=>{
+        const obj=refObject(ref);if(!obj)return '';
+        if(ref.type==='member-finding')return memberFindingButton(obj);
+        if(memberAtlas&&ref.type==='archive-source')return '<button type="button" class="conv-link" data-open-message="'+esc(obj.sourceId)+'">'+esc(orgs[obj.org[0]]+' · '+obj.title)+' <span aria-hidden="true">›</span></button>';
+        return goButton(ref.type==='meeting'?'preview':ref.type,obj.title||obj.name,ref.id);
+      }).join('');
+      return choices?markdownText('有多条匹配记录，可以打开一条核对。')+choices:markdownText('这些记录已不在当前可见范围。');
+    }
+    if(entry.ref)return objectAnswer(entry.ref,entry.question);
+    if(entry.route)return '打开后可以检查并填写。'+goButton(entry.route,routeTitles[entry.route]);
+    if(entry.list==='meetings'){
+      const rows=nearbyMeetings();
+      if(!rows.length)return markdownText('当前可检索的记录中没有找到会议。');
+      return '所选日期附近的会议'+rows.slice(0,4).map(m=>goButton('preview',m.title,m.id)).join('')+(memberAtlas?'':goButton('meetings','所有会议'));
+    }
+    if(entry.list==='member-findings'){
+      const rows=memberFindings().slice(0,4);return rows.length?rows.map(memberFindingButton).join(''):'当前组织范围还没有已共享的判断。';
+    }
+    if(entry.list){
+      const rows=allTopics();
+      return (rows.length?'':'还没有研究议题。')+rows.slice(0,4).map(([id,t])=>goButton('topic',entry.list==='tasks'?t.task+' · '+taskFor(id).stage:t.title,id)).join('')+goButton(rows.length?'topics':'new-topic',rows.length?'所有议题':'建立议题');
+    }
+    return markdownText('没有找到可以引用的记录。可以用议题名称、会议标题或材料里的关键词再问一次。');
+  }
+  function markdownText(text){
+    return '<div data-ai-markdown>'+esc(text)+'</div>';
+  }
+  return {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText};
+})();
+
+</script>
+<script>
+const paintChat=(()=>{
+  function bubble(role,label,body,actions='',at=null){
+    return '<wa-chat-turn data-role="'+role+'"><span slot="label">'+esc(label)+(at?'<time>'+esc(stamp(at))+'</time>':'')+'</span><div slot="body">'+body+'</div>'+
+      (actions?'<div slot="actions">'+actions+'</div>':'')+'</wa-chat-turn>';
+  }
+  function shelfTurnMarkup(turn){
+    const question=bubble('user','我',esc(turn.q));
+    if(!turn.result||turn.checking){
+      const status=turn.checking?'正在核对引用权限…':turn.status;
+      return question+'<p class="chat-empty" role="status">'+esc(status)+'</p>';
+    }
+    const result=turn.result;
+    let body=markdownText(result.answer);
+    const quotes=t=>(t.evidence||[]).map(s=>s.share_status==='withheld'?'<p>'+esc(s.name)+'</p>':
+      '<blockquote class="reply-quote">'+esc(s.excerpt)+'<small>'+
+      [s.name,s.locator,sourceStatusLabel(s.source_status)].filter(Boolean).map(esc).join(' · ')+'</small></blockquote>').join('');
+    const fields=t=>'<p><strong>已共享判断</strong> '+esc(t.finding)+'</p>'+
+      (t.conditions?'<p><strong>适用条件</strong> '+esc(t.conditions)+'</p>':'')+
+      (t.next?'<p><strong>下一次验证</strong> '+esc(t.next)+'</p>':'');
+    if(result.mode==='search'){
+      const cards=result.refs.filter(t=>t.finding);
+      if(cards.length===1){
+        if(result.answer==='可核对以下共享判断。')body='';
+        body+=fields(cards[0])+quotes(cards[0]);
+      }else if(cards.length>1)body+=cards.map(t=>'<details class="answer-finding"><summary>'+esc(t.title)+'</summary>'+fields(t)+quotes(t)+'</details>').join('');
+    }else{
+      if(result.refs.length===1&&result.refs[0].finding)body+=fields(result.refs[0]);
+      body+=result.refs.map(quotes).join('');
+    }
+    const sources=result.refs.map(t=>memberAtlas?memberFindingButton({...t,scope:deliveryScope()}):
+      goButton('shared',t.title+' · v'+t.version,sharedVersionId(t.topic,t.version))).join('');
+    const engines={openai:'OpenAI',anthropic:'Anthropic',harness:'个人 Agent',ollama:'本机 Ollama'};
+    const speaker=result.mode==='model'?(engines[result.engine]||'本机模型'):
+      result.provider_error?'组织库检索 · '+(engines[result.engine]||'所选服务')+' 未完成':'组织库检索';
+    const mapSearch=result.map_query&&!result.refs.length?
+      '<button type="button" class="conv-link" data-search-map="'+esc(result.map_query)+'">在当前组织的会议和消息中搜索 <span aria-hidden="true">›</span></button>':'';
+    return question+bubble('assistant',speaker,body,
+      sources?'<small class="answer-sources">引用的组织判断</small>'+sources:mapSearch);
+  }
+  function messageFindingLinks(m){
+    if(!m.context_topic)return '';
+    const current=memberAtlas?memberFindings().find(f=>f.topic===m.context_topic&&f.scope===m.scope):currentSharedTitles.get(m.context_topic);
+    const cited=m.context_version;
+    if(!current||(cited||m.context_current_version||0)<(current.first_version||1))return '';
+    const link=(label,version)=>memberAtlas?
+      '<button type="button" class="conv-link" data-open-finding="'+esc(m.context_topic)+'" data-scope="'+esc(m.scope)+'" data-version="'+version+'">'+esc(label)+' <span aria-hidden="true">›</span></button>':
+      goButton('shared',label,sharedVersionId(m.context_topic,version));
+    return (cited?link('当时依据 v'+cited,cited):'<small>原消息未记录版本 </small>')+
+      (current.version===cited?'':link('当前 v'+current.version,current.version));
+  }
+  function emptyPrivateChat(hasRecords){
+    if(memberQueryLoading())return '正在读取共享会议和议题，可以先输入问题。';
+    if(hasRecords&&window.WAVEACROSS_GOVERNED_MAP)return '输入会议名称，或问「这个议题上周有什么变化？」';
+    if(hasRecords)return '按会议标题、议题名称或原文关键词查找。';
+    if(memberAtlas||isLive){
+      if(catalogReadFailed||roomFailure)return '部分组织记录暂时无法读取，可查看来源状态。';
+      if((memberAtlas||liveConfig.catalog)&&!catalogAvailable)return '正在读取组织记录…';
+      return '当前已读取的组织记录中，还没有可供检索的资料。';
+    }
+    if(archiveReadState==='error')return '本机资料暂时无法读取。';
+    if(archiveReadState!=='ready')return '正在读取本机资料…';
+    return '本机还没有可查询的会议或研究资料。';
+  }
+  function paintChat(force=false){
+    syncConversationScope();composerState();
+    const room=recipient.value==='room', scope=deliveryScope(), opened=!byId('conversation-panel').hidden;
+    byId('expand-chat').setAttribute('aria-expanded',String(opened));
+    byId('expand-chat').setAttribute('aria-label',opened?'收起对话':'展开对话');
+    byId('expand-chat').title=opened?'收起对话':'展开对话';
+    byId('chat-answer-method').hidden=room||!!window.WAVEACROSS_GOVERNED_MAP;
+    byId('chat-connect-source').hidden=room||!scope||!(memberAtlas?parent.WaveOfficial:liveConfig?.personalSources);
+    showIncoming();renderReplyContext();
+    if(!opened)return;
+    const near=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<45;
+    const queryScope=state.org==='all'&&owner().orgs.length===1?owner().orgs[0]:state.org;
+    const queryTitle=queryScope==='all'?'查询已加入的组织':'问'+(orgs[queryScope]||'我的工作区');
+    byId('conversation-title').textContent=room?orgs[scope]+' · 讨论室':queryTitle;
+    byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?'共享资料检索 · 仅自己可见':'本机检索 · 仅自己可见';
+    let markup;
+    if(recipient.value==='shelf'){
+      byId('conversation-title').textContent=(orgs[scope]||'组织')+' · 共享判断';
+      const engine=window.WaveAgentConnection?.label(scope)||(isLive?(liveConfig.model?'本机 Ollama':'组织检索'):'组织默认');
+      byId('conversation-description').textContent=engine+' · 仅自己可见';
+      markup=shelfTurns.map(shelfTurnMarkup).join('');
+      if(!markup)markup='<p class="chat-empty">输入研究问题，查询组织已发布的判断和出处。</p>';
+    }else if(room){
+      markup=roomRows.filter(m=>(m.scope||'lab')===scope).map(m=>bubble('member',(m.kind==='agent'?'外部 Agent · ':'成员 · ')+m.name,
+        (m.reply_to?'<blockquote class="reply-quote">'+(m.nomination?'提议复核 · ':'回复 ')+esc(m.reply_name)+'<small>'+esc(m.reply_excerpt)+'</small></blockquote>':'')+esc(m.body).replace(/\n/g,'<br>'),
+        messageFindingLinks(m)+
+        '<div class="msg-tools"><button data-reply="'+esc(m.id)+'">回复</button>'+(memberAtlas?(!m.nomination?'<button data-nominate="'+esc(m.id)+'">提议复核</button>':''):'<button data-capture="'+esc(m.id)+'">归入议题</button>')+'</div>',m.at)).join('');
+      const status=draftsByAudience.pending?.error||roomFailure;
+      if(status||roomSending)markup+='<p class="chat-empty" role="status">'+esc(roomSending?'正在发送到组织讨论室…':status)+'</p>';
+      if(!markup)markup='<p class="chat-empty">还没有发言。</p>';
+    }else{
+      markup=privateHistory().map(e=>bubble('user','我',esc(e.question))+bubble('assistant',window.WAVEACROSS_GOVERNED_MAP?'地图检索':'本机检索',responseFor(e))).join('');
+      if(!markup){
+        const hasRecords=atlasIndexForScope().rows.some(row=>row.pub<=NOW)||allTopics().length>0||(memberAtlas&&memberFindings().length>0);
+        markup='<div class="chat-start-state"><p class="chat-empty">'+emptyPrivateChat(hasRecords)+'</p>'+
+          (hasRecords||window.WAVEACROSS_GOVERNED_MAP?'':'<button type="button" data-chat-connection="sources">查看来源 <span aria-hidden="true">›</span></button>')+'</div>';
+      }
+    }
+    if(lastTranscript!==markup){
+      const settled=WaveChat.render(transcript,markup);lastTranscript=markup;
+      if(near||force)Promise.resolve(settled).then(()=>{
+        if(lastTranscript!==markup||byId('conversation-panel').hidden)return;
+        const lastAnswer=transcript.querySelector('vaadin-message[data-chat-role="assistant"]:last-child');
+        if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){
+          transcript.scrollTop+=lastAnswer.getBoundingClientRect().top-transcript.getBoundingClientRect().top-12;
+        }else transcript.scrollTop=transcript.scrollHeight;
+      });
+    }
+    const obj=refObject(contextRef);
+    let shortcuts='';
+    if(recipient.value==='private'){
+      if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
+    }
+    if(byId('quick-actions').innerHTML!==shortcuts)byId('quick-actions').innerHTML=shortcuts;
+  }
+  return paintChat;
+})();
+
+</script>
+<script>
 /* Private lookup runs in this browser. Shared lookup and room posts use their own explicit destinations. */
 const recipient=byId('recipient'), utterance=byId('utterance'), transcript=byId('messages');
 let contextRef=null, roomRows=[], roomFailure='', roomPolling=false, roomSending=false;
@@ -8910,257 +9236,9 @@ function newTopicView(){
   const choices=pendingAssignment(m)?'<option value="'+esc(m.sourceOrg)+'">'+esc(orgs[m.sourceOrg])+'</option>':orgOptions();
   return panelFrame('研究议题',title('建立研究议题')+'<form id="topic-form"><label class="field">想弄清的问题<input name="title" required maxlength="100" placeholder="把问题写成一句话"></label><label class="field">所属工作区<select name="org">'+choices+'</select></label><label class="field">下一次验证<input name="task" required maxlength="240" placeholder="怎样的观察能推进这个问题？"></label><label class="field">检索关键词（可选）<input name="keywords" maxlength="240" placeholder="用逗号分开"></label><button class="primary">建立议题</button></form>');
 }
-function agentDirectory(){
-  return '<dl class="agent-list"><div><dt>我的 Agent</dt><dd>本机检索。回答可以打开会议、议题和出处，私人问题保存在此浏览器。</dd></div><div><dt>组织整理助手</dt><dd>腾讯会议与飞书群均有授权并匹配到线索时，会产生待复核材料。</dd></div><div><dt>外部个人 Agent</dt><dd>可用 MCP 查询你导出的快照。另授讨论室权限后，可用独立身份收发组织消息。</dd></div></dl>'+actions(button('discuss','','打开私人查询'),button('export','','连接我的 Agent'));
-}
 function privateHistory(){
   mine().conversations ||= {};
   return mine().conversations[state.org] ||= [];
-}
-function goButton(route,label,id=''){
-  return '<button type="button" class="conv-link" data-go="'+esc(route)+'" data-id="'+esc(id)+'">'+esc(label)+' <span aria-hidden="true">›</span></button>';
-}
-function refObject(ref){
-  if(!ref)return null;
-  if(memberAtlas&&ref.type==='member-finding')return memberFindings().find(f=>f.topic===ref.id&&f.scope===ref.scope);
-  if(ref.type==='meeting')return linkedMeeting(ref.id);
-  if(ref.type==='archive-source'){const row=atlasIndexForScope().byKey.get(ref.id);return ['archive-info','room-note'].includes(row?.entryType)&&row.pub<=NOW?row:null;}
-  if(ref.type==='topic'&&canTopic(ref.id))return datasets[ref.id];
-  if(ref.type==='receipt'){const e=receiptByKey(ref.id);return canReadReceipt(e)?e:null;}
-  if(ref.type==='material'){const m=getMaterial(ref.id);return rawVisible(m)&&!m.rejected?m:null;}
-  return null;
-}
-function objectAnswer(ref,question){
-  const item=refObject(ref);
-  if(!item)return markdownText('此内容在当前范围不可用。');
-  if(ref.type==='member-finding')return markdownText(item.finding)+memberFindingButton(item);
-  if(memberAtlas&&ref.type==='archive-source'){
-    return '<button type="button" class="conv-link" data-open-message="'+esc(item.sourceId)+'">'+esc(item.title)+' <span aria-hidden="true">›</span></button><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
-  }
-  if(ref.type==='archive-source')return goButton('archive-source',item.title,item.id)+'<p>'+esc(eventClock(item))+'</p><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
-  if(ref.type==='meeting'){
-    const topic=item.topic&&canTopic(item.topic)?goButton('topic',datasets[item.topic].title,item.topic):'';
-    return '<p>'+esc(locationLabel(item))+'</p><p class="chat-meeting-time">'+esc(eventClock(item))+'</p>'+goButton('preview',item.title,item.id)+topic;
-  }
-  if(ref.type==='receipt'||ref.type==='material'){
-    const topic=canTopic(item.topic)?goButton('topic',datasets[item.topic].title,item.topic):'';
-    return goButton(ref.type,item.name+' · '+item.locator,ref.id)+'<blockquote>'+esc((item.body||'').slice(0,280))+'</blockquote>'+topic;
-  }
-  const versions=topicVersions(ref.id).filter(v=>!v.withdrawn),latest=versions.at(-1);
-  const evidence=evidenceFor(ref.id);
-  let content='';
-  if(/跟进|下一步|验证|待办/.test(question))content=markdownText(item.task+' · '+taskFor(ref.id).stage);
-  else if(/依据|证据|来源|出处/.test(question))content=markdownText(evidence.length?'已发布的判断可追溯到以下材料。':'这个议题还没有已发布的证据。');
-  else content=markdownText(latest?.number?'v'+latest.number+' · '+latest.finding:'这个议题目前没有可引用的已发布判断。');
-  return goButton('topic',item.title,ref.id)+content+evidence.slice(0,3).map(e=>goButton(e.receipt?'receipt':'material',e.name+' · '+e.locator,e.receipt||e.id)).join('');
-}
-function matchObjects(q){
-  const terms=(q.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]+/g)||[]).flatMap(s=>/[\u3400-\u9fff]/.test(s)&&s.length>2?[s,...Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2))]:[s]);
-  const needles=[...new Set(terms)].slice(0,24),lower=q.toLowerCase();
-  const best=[];let highest=0;
-  function consider(type,id,title,source,scope){
-    const text=source.toLowerCase();
-    const exact=lower===title.toLowerCase();
-    const score=(exact?1000:lower.includes(title.toLowerCase())?100:0)+needles.reduce((n,t)=>n+Number(text.includes(t)),0);
-    if(!score||score<highest)return;
-    if(score>highest){best.length=0;highest=score;}
-    if(best.length<4)best.push({type,id,scope});
-  }
-  if(memberAtlas)for(const f of memberFindings())consider('member-finding',f.topic,f.title,[f.title,f.finding,f.conditions,f.next].join(' '),f.scope);
-  for(const [id,t] of allTopics())consider('topic',id,t.title,[t.title,...(t.keywords||[]),latestFinding(id)].join(' '));
-  for(const e of readableReceipts())consider('receipt',e.key,e.name,[e.name,e.locator,e.body].join(' '));
-  for(const m of local.materials)if(rawVisible(m)&&!m.rejected)consider('material',m.id,m.name,[m.name,m.locator,m.body].join(' '));
-  const index=atlasIndexForScope();
-  for(const m of index.rows){if(m.pub>NOW)continue;if(!m.entryType)consider('meeting',m.id,m.title,termsFor(index,m));else if(['archive-info','room-note'].includes(m.entryType))consider('archive-source',m.id,m.title,termsFor(index,m)+' '+m.body);}
-  return best;
-}
-function interpret(question){
-  if(memberAtlas){
-    const brief=briefIntent(question);if(brief)return brief;
-    if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{readOnly:true}:{route:'create'};
-    if(question==='查看会议')return {list:'meetings'};
-    const matches=matchObjects(question);
-    if(matches.length)return matches.length===1?{ref:matches[0]}:{matches};
-    if(contextRef&&refObject(contextRef)&&/它|这场|依据|证据|下一步/.test(question))return {ref:contextRef};
-    if(/议题|判断|验证|跟进/.test(question))return {list:'member-findings'};
-    return /会议|日程/.test(question)?{list:'meetings'}:{};
-  }
-  if(/^(建立|新建|创建|发起).*(议题|课题)/.test(question))return {route:'new-topic'};
-  if(/^(建立|新建|创建|发起|安排).*(讨论|会议)/.test(question))return {route:'create'};
-  if(/^(连接|授权|接入|查看来源|自动到件)/.test(question))return {route:'inbox'};
-  if(/^(添加|补充|导入).*(材料|来源|证据)/.test(question))return {route:'import'};
-  if(question==='查看会议')return {list:'meetings'};
-  const matches=matchObjects(question);
-  if(contextRef&&refObject(contextRef)&&!matches.length&&/它|这[场个条]|依据|下一步|证据|跟进|结论|出处/.test(question))return {ref:contextRef};
-  if(matches.length)return matches.length===1?{ref:matches[0]}:{matches};
-  if(/议题|课题|研究问题/.test(question))return {list:'topics'};
-  if(/会议|日程|旁听|加入/.test(question))return {list:'meetings'};
-  if(/待办|跟进|验证/.test(question))return {list:'tasks'};
-  return {};
-}
-const routeTitles={'new-topic':'建立议题',create:'发起讨论',inbox:'查看到件与授权',import:'补充来源证据'};
-function memberFindingButton(f,label){
-  return '<button type="button" class="conv-link" data-open-finding="'+esc(f.topic)+'" data-version="'+esc(f.version)+'" data-scope="'+esc(f.scope)+'">'+esc(typeof label==='string'?label:orgs[f.scope]+' · '+f.title+' · v'+f.version)+' <span aria-hidden="true">›</span></button>';
-}
-let nearbyCache=null;
-function nearbyMeetings(){
-  const index=atlasIndexForScope();
-  if(nearbyCache?.index===index&&nearbyCache.at===state.t&&nearbyCache.now===NOW)return nearbyCache.rows;
-  const rows=[];
-  for(const m of index.rows){
-    if(m.entryType||m.pub>NOW)continue;
-    if(rows.length===4&&Math.abs(m.start-state.t)>=Math.abs(rows[3].start-state.t))continue;
-    rows.push(m);rows.sort((a,b)=>Math.abs(a.start-state.t)-Math.abs(b.start-state.t));if(rows.length>4)rows.pop();
-  }
-  nearbyCache={index,at:state.t,now:NOW,rows};return rows;
-}
-function responseFor(entry){
-  if(entry.briefId)return briefMarkup(entry);
-  if(entry.readOnly)return markdownText('这里可以查询已共享的会议和研究判断。');
-  if(entry.matches){
-    const choices=entry.matches.map(ref=>{
-      const obj=refObject(ref);if(!obj)return '';
-      if(ref.type==='member-finding')return memberFindingButton(obj);
-      if(memberAtlas&&ref.type==='archive-source')return '<button type="button" class="conv-link" data-open-message="'+esc(obj.sourceId)+'">'+esc(orgs[obj.org[0]]+' · '+obj.title)+' <span aria-hidden="true">›</span></button>';
-      return goButton(ref.type==='meeting'?'preview':ref.type,obj.title||obj.name,ref.id);
-    }).join('');
-    return choices?markdownText('有多条匹配记录，可以打开一条核对。')+choices:markdownText('这些记录已不在当前可见范围。');
-  }
-  if(entry.ref)return objectAnswer(entry.ref,entry.question);
-  if(entry.route)return '打开后可以检查并填写。'+goButton(entry.route,routeTitles[entry.route]);
-  if(entry.list==='meetings'){
-    const rows=nearbyMeetings();
-    if(!rows.length)return markdownText('当前可检索的记录中没有找到会议。');
-    return '所选日期附近的会议'+rows.slice(0,4).map(m=>goButton('preview',m.title,m.id)).join('')+(memberAtlas?'':goButton('meetings','所有会议'));
-  }
-  if(entry.list==='member-findings'){
-    const rows=memberFindings().slice(0,4);return rows.length?rows.map(memberFindingButton).join(''):'当前组织范围还没有已共享的判断。';
-  }
-  if(entry.list){
-    const rows=allTopics();
-    return (rows.length?'':'还没有研究议题。')+rows.slice(0,4).map(([id,t])=>goButton('topic',entry.list==='tasks'?t.task+' · '+taskFor(id).stage:t.title,id)).join('')+goButton(rows.length?'topics':'new-topic',rows.length?'所有议题':'建立议题');
-  }
-  return markdownText('没有找到可以引用的记录。可以用议题名称、会议标题或材料里的关键词再问一次。');
-}
-function markdownText(text){
-  return '<div data-ai-markdown>'+esc(text)+'</div>';
-}
-function bubble(role,label,body,actions='',at=null){
-  return '<wa-chat-turn data-role="'+role+'"><span slot="label">'+esc(label)+(at?'<time>'+esc(stamp(at))+'</time>':'')+'</span><div slot="body">'+body+'</div>'+
-    (actions?'<div slot="actions">'+actions+'</div>':'')+'</wa-chat-turn>';
-}
-function shelfTurnMarkup(turn){
-  const question=bubble('user','我',esc(turn.q));
-  if(!turn.result||turn.checking){
-    const status=turn.checking?'正在核对引用权限…':turn.status;
-    return question+'<p class="chat-empty" role="status">'+esc(status)+'</p>';
-  }
-  const result=turn.result;
-  let body=markdownText(result.answer);
-  const quotes=t=>(t.evidence||[]).map(s=>s.share_status==='withheld'?'<p>'+esc(s.name)+'</p>':
-    '<blockquote class="reply-quote">'+esc(s.excerpt)+'<small>'+
-    [s.name,s.locator,sourceStatusLabel(s.source_status)].filter(Boolean).map(esc).join(' · ')+'</small></blockquote>').join('');
-  const fields=t=>'<p><strong>已共享判断</strong> '+esc(t.finding)+'</p>'+
-    (t.conditions?'<p><strong>适用条件</strong> '+esc(t.conditions)+'</p>':'')+
-    (t.next?'<p><strong>下一次验证</strong> '+esc(t.next)+'</p>':'');
-  if(result.mode==='search'){
-    const cards=result.refs.filter(t=>t.finding);
-    if(cards.length===1){
-      if(result.answer==='可核对以下共享判断。')body='';
-      body+=fields(cards[0])+quotes(cards[0]);
-    }else if(cards.length>1)body+=cards.map(t=>'<details class="answer-finding"><summary>'+esc(t.title)+'</summary>'+fields(t)+quotes(t)+'</details>').join('');
-  }else{
-    if(result.refs.length===1&&result.refs[0].finding)body+=fields(result.refs[0]);
-    body+=result.refs.map(quotes).join('');
-  }
-  const sources=result.refs.map(t=>memberAtlas?memberFindingButton({...t,scope:deliveryScope()}):
-    goButton('shared',t.title+' · v'+t.version,sharedVersionId(t.topic,t.version))).join('');
-  const engines={openai:'OpenAI',anthropic:'Anthropic',harness:'个人 Agent',ollama:'本机 Ollama'};
-  const speaker=result.mode==='model'?(engines[result.engine]||'本机模型'):
-    result.provider_error?'组织库检索 · '+(engines[result.engine]||'所选服务')+' 未完成':'组织库检索';
-  const mapSearch=result.map_query&&!result.refs.length?
-    '<button type="button" class="conv-link" data-search-map="'+esc(result.map_query)+'">在当前组织的会议和消息中搜索 <span aria-hidden="true">›</span></button>':'';
-  return question+bubble('assistant',speaker,body,
-    sources?'<small class="answer-sources">引用的组织判断</small>'+sources:mapSearch);
-}
-function messageFindingLinks(m){
-  if(!m.context_topic)return '';
-  const current=memberAtlas?memberFindings().find(f=>f.topic===m.context_topic&&f.scope===m.scope):currentSharedTitles.get(m.context_topic);
-  const cited=m.context_version;
-  if(!current||(cited||m.context_current_version||0)<(current.first_version||1))return '';
-  const link=(label,version)=>memberAtlas?
-    '<button type="button" class="conv-link" data-open-finding="'+esc(m.context_topic)+'" data-scope="'+esc(m.scope)+'" data-version="'+version+'">'+esc(label)+' <span aria-hidden="true">›</span></button>':
-    goButton('shared',label,sharedVersionId(m.context_topic,version));
-  return (cited?link('当时依据 v'+cited,cited):'<small>原消息未记录版本 </small>')+
-    (current.version===cited?'':link('当前 v'+current.version,current.version));
-}
-function emptyPrivateChat(hasRecords){
-  if(memberQueryLoading())return '正在读取共享会议和议题，可以先输入问题。';
-  if(hasRecords&&window.WAVEACROSS_GOVERNED_MAP)return '输入会议名称，或问「这个议题上周有什么变化？」';
-  if(hasRecords)return '按会议标题、议题名称或原文关键词查找。';
-  if(memberAtlas||isLive){
-    if(catalogReadFailed||roomFailure)return '部分组织记录暂时无法读取，可查看来源状态。';
-    if((memberAtlas||liveConfig.catalog)&&!catalogAvailable)return '正在读取组织记录…';
-    return '当前已读取的组织记录中，还没有可供检索的资料。';
-  }
-  if(archiveReadState==='error')return '本机资料暂时无法读取。';
-  if(archiveReadState!=='ready')return '正在读取本机资料…';
-  return '本机还没有可查询的会议或研究资料。';
-}
-function paintChat(force=false){
-  syncConversationScope();composerState();
-  const room=recipient.value==='room', scope=deliveryScope(), opened=!byId('conversation-panel').hidden;
-  byId('expand-chat').setAttribute('aria-expanded',String(opened));
-  byId('expand-chat').setAttribute('aria-label',opened?'收起对话':'展开对话');
-  byId('expand-chat').title=opened?'收起对话':'展开对话';
-  byId('chat-answer-method').hidden=room||!!window.WAVEACROSS_GOVERNED_MAP;
-  byId('chat-connect-source').hidden=room||!scope||!(memberAtlas?parent.WaveOfficial:liveConfig?.personalSources);
-  showIncoming();renderReplyContext();
-  if(!opened)return;
-  const near=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<45;
-  const queryScope=state.org==='all'&&owner().orgs.length===1?owner().orgs[0]:state.org;
-  const queryTitle=queryScope==='all'?'查询已加入的组织':'问'+(orgs[queryScope]||'我的工作区');
-  byId('conversation-title').textContent=room?orgs[scope]+' · 讨论室':queryTitle;
-  byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?'共享资料检索 · 仅自己可见':'本机检索 · 仅自己可见';
-  let markup;
-  if(recipient.value==='shelf'){
-    byId('conversation-title').textContent=(orgs[scope]||'组织')+' · 共享判断';
-    const engine=window.WaveAgentConnection?.label(scope)||(isLive?(liveConfig.model?'本机 Ollama':'组织检索'):'组织默认');
-    byId('conversation-description').textContent=engine+' · 仅自己可见';
-    markup=shelfTurns.map(shelfTurnMarkup).join('');
-    if(!markup)markup='<p class="chat-empty">输入研究问题，查询组织已发布的判断和出处。</p>';
-  }else if(room){
-    markup=roomRows.filter(m=>(m.scope||'lab')===scope).map(m=>bubble('member',(m.kind==='agent'?'外部 Agent · ':'成员 · ')+m.name,
-      (m.reply_to?'<blockquote class="reply-quote">'+(m.nomination?'提议复核 · ':'回复 ')+esc(m.reply_name)+'<small>'+esc(m.reply_excerpt)+'</small></blockquote>':'')+esc(m.body).replace(/\n/g,'<br>'),
-      messageFindingLinks(m)+
-      '<div class="msg-tools"><button data-reply="'+esc(m.id)+'">回复</button>'+(memberAtlas?(!m.nomination?'<button data-nominate="'+esc(m.id)+'">提议复核</button>':''):'<button data-capture="'+esc(m.id)+'">归入议题</button>')+'</div>',m.at)).join('');
-    const status=draftsByAudience.pending?.error||roomFailure;
-    if(status||roomSending)markup+='<p class="chat-empty" role="status">'+esc(roomSending?'正在发送到组织讨论室…':status)+'</p>';
-    if(!markup)markup='<p class="chat-empty">还没有发言。</p>';
-  }else{
-    markup=privateHistory().map(e=>bubble('user','我',esc(e.question))+bubble('assistant',window.WAVEACROSS_GOVERNED_MAP?'地图检索':'本机检索',responseFor(e))).join('');
-    if(!markup){
-      const hasRecords=atlasIndexForScope().rows.some(row=>row.pub<=NOW)||allTopics().length>0||(memberAtlas&&memberFindings().length>0);
-      markup='<div class="chat-start-state"><p class="chat-empty">'+emptyPrivateChat(hasRecords)+'</p>'+
-        (hasRecords||window.WAVEACROSS_GOVERNED_MAP?'':'<button type="button" data-chat-connection="sources">查看来源 <span aria-hidden="true">›</span></button>')+'</div>';
-    }
-  }
-  if(lastTranscript!==markup){
-    const settled=WaveChat.render(transcript,markup);lastTranscript=markup;
-    if(near||force)Promise.resolve(settled).then(()=>{
-      if(lastTranscript!==markup||byId('conversation-panel').hidden)return;
-      const lastAnswer=transcript.querySelector('vaadin-message[data-chat-role="assistant"]:last-child');
-      if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){
-        transcript.scrollTop+=lastAnswer.getBoundingClientRect().top-transcript.getBoundingClientRect().top-12;
-      }else transcript.scrollTop=transcript.scrollHeight;
-    });
-  }
-  const obj=refObject(contextRef);
-  let shortcuts='';
-  if(recipient.value==='private'){
-    if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
-  }
-  if(byId('quick-actions').innerHTML!==shortcuts)byId('quick-actions').innerHTML=shortcuts;
 }
 function expandChat(){
   const wasHidden=byId('conversation-panel').hidden;
@@ -9400,14 +9478,10 @@ async function verifySharedAnswer(hideUntilChecked=false){
 }
 if(isLive||memberAtlas)setInterval(()=>{if(isLive)refreshRoom();verifySharedAnswer();},3500);
 
-
 </script>
 <script>
 /* One permission-filtered index for the map, time rail, search and drill-down. */
 let atlasRevision=0,atlasIndex=null,windowMemo=null,rangeGroups=null,archiveRows=[];
-let activeList=null,listOffset=0,listTitle='',searchOffset=0,searchActive=-1,searchKind='all';
-let searchFrame=0;
-const resultPageSize=18;
 // IBM Carbon categorical palette for light backgrounds. Names remain visible in the legend and filters.
 const orgPalette=['#6929c4','#1192e8','#005d5d','#9f1853','#fa4d56','#570408','#198038','#002d9c','#ee538b','#b28600','#009d9a','#012749','#8a3800','#a56eff'];
 let paletteMembership=null,paletteSize=0,paletteColors=new Map();
@@ -9466,11 +9540,6 @@ function atlasIndexForScope(){
   atlasIndex={key,store,rows,byKey,keywords:new WeakMap(),searchBodies:new WeakMap()};
   return atlasIndex;
 }
-function passedBoundaries(times,cut){
-  let lo=0,hi=times.length;
-  while(lo<hi){const mid=(lo+hi)>>>1;if(times[mid]<=cut)lo=mid+1;else hi=mid;}
-  return lo;
-}
 function sourceDated(m){return Boolean(m.entryType||m.calendarOrg||m.archiveOrg||m.catalogId||m.importedArtifact);}
 function atlasItemsInRange(){
   const index=atlasIndexForScope(),[a,b]=range(),key=a+'/'+b;
@@ -9490,7 +9559,7 @@ function atlasItemsInRange(){
   const cut=visibilityMinute();
   const selected=index.byKey.get(state.selected);
   const extra=selected&&!sourceDated(selected)&&selected.pub>cut&&selected.pub<=NOW?selected.id:'';
-  const stamp=passedBoundaries(windowMemo.breaks,cut)+'/'+passedBoundaries(windowMemo.moves,Math.min(state.t,NOW))+'/'+extra;
+  const stamp=d3.bisectRight(windowMemo.breaks,cut)+'/'+d3.bisectRight(windowMemo.moves,Math.min(state.t,NOW))+'/'+extra;
   if(stamp!==windowMemo.stamp){
     const items=[];
     for(const m of windowMemo.rows){
@@ -9529,6 +9598,12 @@ function aggregatePlaces(items){
   }
   rangeGroups={items,nodes:[...nodes.values()].sort((a,b)=>b.count-a.count),unknown};return rangeGroups;
 }
+
+</script>
+<script>
+let activeList=null,listOffset=0,listTitle='',searchOffset=0,searchActive=-1,searchKind='all';
+let searchFrame=0;
+const resultPageSize=18;
 function termsFor(index,m){
   if(!index.keywords.has(m))index.keywords.set(m,[m.title,m.body||'',m.calendarLocation||'',m.platform,...m.org.filter(inOrg).map(k=>orgs[k]),...(m.cities||[]).map(k=>citySearchNames.get(k)||cities[k]?.[0])].join(' ').toLowerCase());
   return index.keywords.get(m);
@@ -9913,7 +9988,7 @@ function denseSymbols(items,w,h){
     const key=c.indices.join(','),summary=previous?.get(key)||bucketRecords(c.indices,index);
     summaries.set(key,summary);c.orgs=summary.orgs;c.count=summary.count;
     const r=Math.min(step*.40,8+Math.log2(c.count+1)*1.08),circle=2*Math.PI*r;
-    const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=ranked.reduce((n,v)=>n+v[1],0);
+    const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=d3.sum(ranked,entry=>entry[1]);
     const label=cities[c.places[0].id][0]+(c.placeCount>1?' 等 '+c.placeCount+' 处地点':'')+' · '+c.count+' 条活动记录';
     symbols+='<g transform="translate('+dp(c.x)+' '+dp(c.y)+')" '+hit('bucket',[i],label)+'><title>'+esc(label)+'</title><circle r="'+(r+2)+'" fill="var(--wa-surface)" stroke="var(--wa-muted)" stroke-width=".9"/><circle r="'+r+'" fill="var(--wa-paper)" stroke="var(--wa-line)" stroke-width="3"/>';
     let offset=0;
@@ -10422,7 +10497,6 @@ document.addEventListener('input',e=>{
 
 </script>
 <script>
-const receiptAgentNames={tencent:'腾讯会议',feishu:'飞书研究群'};
 const receiptAgentStates={queued:'排队中',running:'正在整理',ready:'待核草稿',failed:'需要重试'};
 
 function receiptAgentControls(){
@@ -10437,7 +10511,7 @@ function receiptAgentView(){
 
 function mountReceiptAgent(root,selected,accountOnly=false){
   const config=root.querySelector('[data-r-config]'),list=root.querySelector('[data-r-items]'),status=root.querySelector('[data-r-status]');
-  const sources=Object.hasOwn(receiptAgentNames,selected)?[selected]:Object.keys(receiptAgentNames);
+  const sources=Object.hasOwn(sourceNames,selected)?[selected]:Object.keys(sourceNames);
   const account=root.querySelector('[data-r-account]');
   let model='',snapshot=null,pages=[0],busy=false,confirm='',timer,initial=true,webState='';
   let edit=false,disconnect=false,probing=true;
@@ -10485,7 +10559,7 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     }
     if(accountOnly)return;
     const cards=snapshot?sources.map(provider=>{
-      const s=snapshot.sources[provider],name=receiptAgentNames[provider];
+      const s=snapshot.sources[provider],name=sourceNames[provider];
       let detail='',action='';
       if(s.enabled){
         const expired=s.model.startsWith('byok:')&&snapshot.inlineBinding!==s.model;
@@ -10511,13 +10585,13 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     const items=snapshot?.items||[];
     const drafts=items.map(item=>{
       const original=readableReceipts().find(e=>e.provider===item.provider&&e.journalSeq===item.seq&&e.version===item.version);
-      return '<section class="reader-fold"><h3>'+esc(item.title)+'</h3><p class="hint">'+esc([receiptAgentNames[item.provider],receiptAgentStates[item.state],item.locator].filter(Boolean).join(' · '))+'</p>'+
+      return '<section class="reader-fold"><h3>'+esc(item.title)+'</h3><p class="hint">'+esc([sourceNames[item.provider],receiptAgentStates[item.state],item.locator].filter(Boolean).join(' · '))+'</p>'+
         (item.state==='ready'?'<p>'+esc(item.summary)+'</p><blockquote>'+esc(item.quote)+'</blockquote>'+(item.next?'<p><strong>待验证</strong> '+esc(item.next)+'</p>':''):'')+
         (item.state==='failed'?'<p>'+esc(item.error||'处理未完成')+'</p>'+btn('retry','重试此版本',item.provider,item.seq):'')+
         (original?actions(linkTo('receipt',original.key,'查看原文','section-link'),
           item.state==='ready'&&canReview(original.topic)?btn('review','带入议题复核',item.provider,item.seq):''):'')+'</section>';
     }).join('');
-    const results=snapshot?sectionHead('最近整理 · '+(sources.length===1?receiptAgentNames[selected]:'全部来源'))+(drafts||quietEmpty('还没有整理记录。启用后，下一份新到资料将在这里显示。'))+
+    const results=snapshot?sectionHead('最近整理 · '+(sources.length===1?sourceNames[selected]:'全部来源'))+(drafts||quietEmpty('还没有整理记录。启用后，下一份新到资料将在这里显示。'))+
       actions(pages.length>1?btn('previous','较新记录'):'',snapshot.next?btn('next','较早记录'):''):'';
     if(list._shown!==results){list.innerHTML=results;list._shown=results;}
   }
@@ -10532,13 +10606,13 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     const autoProbe=action==='probe'&&probing;
     if(action&&!autoProbe)status.textContent='正在'+(action==='probe'?'检测 Pi 账户…':'更新…');
     try{
-      const opts=payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{cache:'no-store',signal:controller?.signal};
       const params=new URLSearchParams();
       if(!payload&&sources.length===1)params.set('provider',selected);
       if(!payload&&pages.at(-1))params.set('before',pages.at(-1));
-      const res=await fetchSource('/api/receipt-agent'+(params.size?'?'+params:''),opts);
-      let data=await res.json();if(!here()||controller?.signal.aborted)return;
-      if(!res.ok)throw Error(data.error||'无法读取当前组织的整理状态。');
+      let data=await sourceJSON('/api/receipt-agent',{
+        body:payload||undefined,query:params,signal:controller?.signal,error:'无法读取当前组织的整理状态。'
+      });
+      if(!here()||controller?.signal.aborted)return;
       if(action==='probe'){model=data.model;probing=false;if(!autoProbe)status.textContent='';}
       else if(action==='connect-key'){
         model=data.model;snapshot.inlineBinding=model;edit=false;probing=false;
@@ -10552,9 +10626,7 @@ function mountReceiptAgent(root,selected,accountOnly=false){
         if(action&&sources.length===1){
           snapshot=null;pages=[0];
           try{
-            const result=await fetchSource('/api/receipt-agent?provider='+selected,{cache:'no-store'});
-            if(!result.ok)throw Error();
-            data=await result.json();
+            data=await sourceJSON('/api/receipt-agent',{query:{provider:selected}});
           }catch{throw Error('更改已保存，暂时无法读取本来源的整理记录。正在重试。');}
           if(!here())return;
         }
@@ -10600,10 +10672,9 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     runtimeBusy=true;
     if(action==='install'){runtime={state:'installing',message:'正在安装整理组件…'};paint();}
     try{
-      const res=await fetchSource('/api/pi-runtime',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
-      const data=await res.json();
+      const data=await sourceJSON('/api/pi-runtime',{body:{action}});
       if(!here())return;
-      if(!res.ok||!['ready','missing','installing','failed','unavailable'].includes(data.state))throw Error();
+      if(!['ready','missing','installing','failed','unavailable'].includes(data.state))throw Error();
       runtime={state:data.state,message:data.message||'正在检查整理组件。'};
     }catch{runtime={state:'unavailable',message:'无法检查整理组件，请重试。'};}
     finally{
@@ -10628,10 +10699,9 @@ function mountReceiptAgent(root,selected,accountOnly=false){
     if(!event.target.matches?.('[data-local-pi]')||!event.target.open||webState)return;
     webState='checking';
     try{
-      const response=await fetchSource('/api/receipt-agent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'login-status'})});
-      const data=await response.json();if(!here())return;
-      webState=response.ok?data.state:'stopped';paint();
-    }catch{webState='stopped';paint();}
+      const data=await sourceJSON('/api/receipt-agent',{body:{action:'login-status'}});
+      if(here()){webState=data.state;paint();}
+    }catch{if(here()){webState='stopped';paint();}}
   },true);
   root.addEventListener('click',e=>{
     const piSettings=e.target.closest('[data-local-pi] > summary')?.parentElement;
@@ -10998,9 +11068,8 @@ async function syncCatalog(full=false){
     }
     const recovered=!catalogAvailable;catalogAvailable=true;catalogReadFailed=false;
     if(changed||recovered){
-      invalidateAtlas();refreshClock();update();
-      if(!byId('conversation-panel').hidden)paintChat();
-      if(!byId('discovery').hidden)showDiscovery();
+      invalidateAtlas();refreshClock();
+      refreshMapPanels();
       if(page()?.type==='preview'||page()?.type==='meeting'&&!document.querySelector('.catalog-share:focus-within'))renderPanel();
       if(memberAtlas&&parent!==window)parent.memberMapReady?.(window);
     }
@@ -11131,14 +11200,17 @@ function startMeetingCatalog(){
   window.addEventListener('hashchange',whenVisible);
   document.addEventListener('visibilitychange',whenVisible);
 }
+function refreshMapPanels(){
+  update();
+  if(!byId('conversation-panel').hidden)paintChat();
+  if(!byId('discovery').hidden)showDiscovery();
+}
 function memberContextChanged(){
   if(!memberMapStarted||!memberAtlas||parent===window)return;
   roomRows=parent.memberMapMessages||[];
   invalidateAtlas();
   if(!memberMapHostVisible())return;
-  update();
-  if(!byId('conversation-panel').hidden)paintChat();
-  if(!byId('discovery').hidden)showDiscovery();
+  refreshMapPanels();
   if(page()?.type==='activity')renderPanel();
 }
 async function issueMemberAccess(type,data,button){
@@ -11286,6 +11358,9 @@ function selectMeeting(id,focusMap=true,replaceEntry=false){
   if(focusMap)focusLocation(m);
   navigate('preview',id,replaceEntry);
 }
+
+</script>
+<script>
 function updateRail(){
   const [a,b]=range(),span=b-a,wrap=byId('time-wrap');
   byId('flat').setAttribute('aria-pressed',String(state.proj==='flat'));byId('globe').setAttribute('aria-pressed',String(state.proj==='globe'));
@@ -11419,6 +11494,268 @@ track.addEventListener('keydown',e=>{
   if(e.key===' '){play();return;}
   stopPlay();const [a,b]=range();setCursor(e.key==='Home'?a:e.key==='End'?b-1:state.t+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?60:5)*(state.span===7?6:1));
 });
+
+</script>
+<script>
+(()=>{
+  panel.addEventListener('input',event=>{
+    const field=event.target,form=field.form;
+    if(form)form.dataset.dirty='1';
+    if(form?.id!=='import-form')return;
+    if(field.name==='sourceOrg'||field.id==='filter-meeting'){
+      const meeting=form.elements.meetingId,selected=field.name==='sourceOrg'?meeting.value:'';
+      meeting.innerHTML='<option value="">独立材料</option>'+meetingOptions(form.querySelector('#filter-meeting').value,selected,form.elements.sourceOrg.value);
+    }
+    if(field.name==='body'&&form.dataset.fileLocator){
+      if(form.elements.locator.value===form.dataset.fileLocator)form.elements.locator.value='';
+      delete form.dataset.fileLocator;
+    }
+    if(field.name==='sourceOrg'){
+      for(const option of form.elements.topic.options)if(option.dataset.org){
+        option.hidden=option.disabled=option.dataset.org!==field.value;
+        if(option.selected&&option.disabled)form.elements.topic.value='';
+      }
+    }
+  });
+  function subtitleCues(text){
+    const timing=/^((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})(?:\s.*)?$/;
+    const cues=[];
+    let offset=0,block=[];
+    for(const line of text.split('\n').concat('')){
+      if(line.trim())block.push({line,offset});
+      else if(block.length){
+        if(!/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(block[0].line)){
+          const header=timing.test(block[0].line.trim())?0:1;
+          const times=block[header]?.line.trim().match(timing);
+          if(times&&block.length>header+1){
+            const last=block[block.length-1];
+            cues.push({at:times[1],until:times[2],start:block[header+1].offset,end:last.offset+last.line.length});
+          }
+        }
+        block=[];
+      }
+      offset+=line.length+1;
+    }
+    return cues;
+  }
+  function applySourceExcerpt(form,fileName,fullText,start,end,cues){
+    const fields=form.elements;
+    let text=fullText.slice(start,end),timeRange='';
+    if(cues.length){
+      const overlap=cues.filter(c=>c.start<end&&c.end>start&&fullText.slice(Math.max(start,c.start),Math.min(end,c.end)).trim());
+      if(!overlap.length)return false;
+      const first=overlap[0],last=overlap[overlap.length-1];
+      text=overlap.map(c=>fullText.slice(Math.max(start,c.start),Math.min(end,c.end))).join('\n');
+      start=Math.max(start,first.start);end=Math.min(end,last.end);
+      timeRange=' · '+first.at+'–'+last.until;
+      if(fields.kind.value==='研究材料')fields.kind.value='会议纪要';
+    }
+    const line=fullText.slice(0,start).split('\n').length;
+    const last=line+fullText.slice(start,end).trimEnd().split('\n').length-1;
+    const location=' · 第 '+(line===last?line:line+'–'+last)+' 行'+timeRange;
+    fields.body.value=text;
+    fields.body.setCustomValidity('');
+    fields.locator.value=fileName.slice(0,260-location.length)+location;
+    form.dataset.fileLocator=fields.locator.value;
+    if(!fields.name.value||fields.name.value===form.dataset.importedTitle){
+      fields.name.value=fileName.slice(0,80);form.dataset.importedTitle=fields.name.value;
+    }
+    form.dataset.dirty='1';
+    return true;
+  }
+  function chooseSourceExcerpt(form,fileName,text,cues){
+    const box=document.createElement('section');
+    box.id='source-excerpt';
+    box.innerHTML='<label class="field">选择要引用的原文片段<textarea rows="7" readonly aria-label="完整文件，选取引用片段"></textarea></label>'
+      +'<p role="status" class="hint"></p><div class="actions"><button type="button" class="secondary" data-excerpt>使用选中片段</button><button type="button" data-cancel>取消选择</button></div>';
+    const preview=box.querySelector('textarea'),hint=box.querySelector('[role=status]');
+    preview.value=text;
+    hint.textContent='文件共 '+text.length.toLocaleString()+' 个字符，请选中 5 至 6,000 个字符作为引用。';
+    form.elements.body.setCustomValidity('请先选取文件中的引用片段，或取消选择。');
+    box.onclick=e=>{
+      if(e.target.closest('[data-cancel]')){
+        form.elements.body.setCustomValidity('');box.remove();form.elements.body.focus();return;
+      }
+      if(!e.target.closest('[data-excerpt]'))return;
+      const {selectionStart:a,selectionEnd:b,value}=preview;
+      if(b-a>6000 || value.slice(a,b).trim().length<5){
+        hint.textContent='已选 '+(b-a)+' 个字符，请选取 5 至 6,000 个字符。';preview.focus();return;
+      }
+      if(!applySourceExcerpt(form,fileName,value,a,b,cues)){
+        hint.textContent='请选中字幕正文以定位起止时间。';preview.focus();return;
+      }
+      box.remove();form.elements.body.focus();
+    };
+    form.elements.body.closest('label').after(box);preview.focus();
+  }
+  function calendarFeedback(form,message){
+    const output=form.querySelector('#calendar-feedback');
+    output.textContent=message;
+    output.hidden=!message;
+  }
+  panel.addEventListener('input',e=>{
+    if(e.target.form?.id==='snapshot-client'&&e.target.name){
+      const result=e.target.form.querySelector('[data-client-result]');
+      result.hidden=true;result.querySelector('textarea').value='';return;
+    }
+    if(!e.target.matches('#ics-form [name=ics]'))return;
+    const form=e.target.form;
+    form.querySelector('button.primary').disabled=!e.target.value.trim();
+    calendarFeedback(form,'');
+  });
+  panel.addEventListener('change',async e=>{
+    if(e.target.id==='ics-file'){
+      const input=e.target,file=input.files[0],form=input.form,text=form.elements.ics,submit=form.querySelector('button.primary');
+      text.value='';text.readOnly=false;submit.disabled=true;
+      if(!file){calendarFeedback(form,'');return;}
+      if(file.size>180000){calendarFeedback(form,'文件超过 180 KB。请选择较小的日历文件，或粘贴日程原文。');return;}
+      text.readOnly=true;
+      calendarFeedback(form,'正在读取日历文件…');
+      try{
+        const value=await file.text();
+        if(!form.isConnected||input.files[0]!==file)return;
+        text.value=value;
+        submit.disabled=!value.trim();
+        calendarFeedback(form,submit.disabled?'日历文件为空。请选择其他文件或粘贴日程原文。':'');
+      }catch{
+        if(form.isConnected&&input.files[0]===file)calendarFeedback(form,'日历文件读取失败。请重新选择文件或粘贴日程原文。');
+      }finally{
+        if(input.files[0]===file)text.readOnly=false;
+      }
+      return;
+    }
+    if(e.target.id!=='source-file'||!e.target.files.length)return;
+    const input=e.target,file=input.files[0],form=input.form;
+    form.querySelector('#source-excerpt')?.remove();
+    form.elements.body.setCustomValidity('');
+    if(file.size>120000){toast('支持 120 KB 以内的文本。');return;}
+    try{
+      const value=(await file.text()).replace(/\r\n?/g,'\n');
+      if(!form.isConnected||input.files[0]!==file)return;
+      input.value='';
+      const cues=subtitleCues(value);
+      if(value.length>6000)chooseSourceExcerpt(form,file.name,value,cues);
+      else applySourceExcerpt(form,file.name,value,0,value.length,cues);
+    }catch{toast('读取失败，请粘贴文本后重试。');}
+  });
+  panel.addEventListener('submit',async e=>{
+    e.preventDefault();const form=e.target,f=new FormData(form),val=k=>String(f.get(k)||'').trim(),id=page()?.id;
+    switch(form.id){
+        case 'snapshot-client':{
+          const result=form.querySelector('[data-client-result]');
+          const paths=['server','snapshot'].map(name=>val(name));
+          if(paths.some(path=>!(/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(path)))){
+            result.hidden=true;toast('请填写脚本和 JSON 文件的完整路径。');return;
+          }
+          result.hidden=false;
+          const output=result.querySelector('textarea');
+          output.value=JSON.stringify({mcpServers:{waveacross:{command:val('python'),args:paths}}},null,2);
+          output.focus();output.select();return;
+        }
+      case 'account-issue':await issueMemberAccess('account',{name:val('name')},form.querySelector('button'));return;
+      case 'topic-form':{
+        if(!val('title')||!val('task')||!inScope([val('org')]))return;
+        const unassigned=id?.startsWith('material/')?getMaterial(id.slice(9)):null;
+        if(id?.startsWith('material/')&&(!pendingAssignment(unassigned)||unassigned.sourceOrg!==val('org'))){toast('材料或来源组织已变更。请返回资料箱核对。');return;}
+        const key=newId('topic');const item={org:val('org'),title:val('title'),task:val('task'),finding:'等待第一份有出处的判断。',sources:[],keywords:[val('title'),...val('keywords').split(/[,，、]/).map(x=>x.trim()).filter(Boolean)]};
+        local.topics[key]=datasets[key]=item;if(unassigned)unassigned.topic=key;persist();
+        if(unassigned)openPanel('material',unassigned.id);
+        else if(id?.startsWith('channel/')&&Object.hasOwn(manualSources,id.slice(8)))openPanel('import-channel',id.slice(8));
+        else if(id?.startsWith('meeting/')&&linkedMeeting(id.slice(8)))openPanel('meeting-import',id.slice(8));
+        else openPanel(id==='import'?'import':'topic',key);
+        return;
+      }
+      case 'note-form':if(!canTopic(id))return;mine().notes[id]=val('body');persist();toast('私人笔记已保存');return;
+      case 'result-form':{
+        const t=taskFor(id);if(!canTopic(id)||t.owner!==state.member||!['已认领','待补充'].includes(t.stage)||!val('body')||!val('locator')||!val('conditions'))return;
+        const sourceOrg=state.org!=='all'?state.org:inOrg(datasets[id].org)?datasets[id].org:owner().orgs[0];
+        const m=newDraft({topic:id,sourceOrg,name:'验证报告 · '+owner().name,kind:'实验报告',origin:'verification',relation:'验证',body:val('body'),locator:val('locator'),conditions:val('conditions')});
+        t.stage=m.published?'已复核':'待复核';t.submission=m.id;persist();openPanel('topic',id,true);toast('报告已提交，等待复核');return;
+      }
+      case 'ics-form':{
+        if(form.elements.ics.readOnly||!val('ics'))return;
+        try{
+          const org=val('org'),res=importCalendar(val('ics'),org),single=res.entries.length===1&&res.entries[0];
+          const current=single&&getMeeting(single.id);
+          if(current&&!current.calendarCopies?.length&&single.status!=='已撤出'&&visibilityMinute()>=local.calendarImports[org].at){
+            openPanel('meeting',single.id);
+            toast(single.status==='无变化'?'日程无变化':single.status==='更新'?'日程已更新':'日程已导入');
+          }
+          else openPanel('calendar-import',org);
+        }catch(err){calendarFeedback(form,err.message||'导入失败，请检查日历原文。');}return;
+      }
+      case 'new-org-form':case 'bulk-import-form':await submitArchiveForm(form);return;
+      case 'create-form':{
+        if(form.dataset.busy||!val('title')||!inScope([val('org')]))return;
+        const submit=form.querySelector('button.primary');submit.disabled=true;form.dataset.busy='1';
+        try{
+          const invite=val('invitation'),fields=invitationFields(invite);
+          const city=!invite&&f.get('allowCity')?await captureCity():null;
+          if(!form.isConnected||!inScope([val('org')]))return;
+          const received=minuteOfDate(Date.now()),start=fields.at??received;
+          const spots=city?[city]:fields.cities;
+          const m={id:form.dataset.catalogKey||(form.dataset.catalogKey=newId('local')),title:val('title'),org:[val('org')],start,end:fields.endAt??(start+1),pub:received,cities:spots,planned:spots,multi:spots.length>2,
+            timeSource:fields.at!==null?fields.timeSource:invite?'邀请收录时间':'发起时间',sourceZone:fields.sourceZone,placeSource:city?(city.startsWith('area-')?'已授权设备 · 约 0.1° 区域':'浏览器授权 · 城市级'):fields.placeSource,
+            pointEvent:fields.endAt==null,instantDiscussion:!invite,invitationOnly:!!invite&&fields.at===null,scheduledOnly:!!invite,level:null,
+            topic:id&&canTopic(id)?id:null,platform:invite?'外部邀请':'工作区讨论',joinUrl:fields.url,sourceUrl:fields.sourceUrl,blurb:''};
+          let publishedId;
+          if(memberAtlas||liveConfig?.catalog&&val('org')==='lab')publishedId=await writeCatalog(m.id,cardFromMeeting(m,!!f.get('allowJoin')),val('org'));
+          let saved=true;
+          if(!memberAtlas){
+            local.meetings.push(m);saved=persist(false);
+            if(!saved&&!publishedId){
+              local.meetings.pop();invalidateAtlas();
+              toast('讨论未保存。请保留本页，恢复浏览器存储后重试。');return;
+            }
+          }
+          refreshClock();state.day=dayOf(start);state.t=start;
+          closePanel();selectMeeting(memberAtlas?publishedId:m.id);
+          toast(saved?(spots.length?'已加入时间线与地图':'已加入时间线 · 地点未提供'):'组织会议已发布，本机副本暂未保存。');
+        }catch(err){toast(err.message||'发起未确认，请重试');}finally{delete form.dataset.busy;submit.disabled=false;}return;
+      }
+      case 'import-form':{
+        const body=val('body'),sourceOrg=val('sourceOrg'),topic=val('topic')||null;
+        if(!body||!inScope([sourceOrg])){toast('请确认原文和可见组织。');return;}
+        const meeting=linkedMeeting(val('meetingId'));
+        if(topic&&(!canTopic(topic)||datasets[topic].org!==sourceOrg)||val('meetingId')&&(!meeting||!meeting.org.includes(sourceOrg))){
+          toast('所选议题或会议不属于原文可见组织。请核对后保存。');return;
+        }
+        const first=body.split(/[\n。！？]/u).find(line=>line.trim())||body;
+        const name=val('name')||Array.from(first.trim()).slice(0,64).join('');
+        const item=newDraft({topic,sourceOrg,meetingId:meeting?.id||null,kind:val('kind'),relation:val('relation'),
+          conditions:val('conditions'),locator:val('locator')||'手动摘录 · 未提供上游定位',name,body});
+        openPanel('material',item.id);return;
+      }
+      case 'assign-topic-form':{
+        const m=getMaterial(id),topic=val('topic');
+        if(!pendingAssignment(m)||!canTopic(topic)||datasets[topic].org!==m.sourceOrg){toast('议题或组织已变更。请重新核对。');return;}
+        m.topic=topic;persist();openPanel('material',m.id);return;
+      }
+      case 'candidate-pair':{
+        const m=getMaterial(id),chat=m?.refs?.map(receiptByKey).find(e=>e?.provider==='feishu');
+        if(!rawVisible(m)||!chat||!canReview(m.topic)||m.published||m.rejected)return;
+        const key=val('recording'),chosen=key?receiptByKey(key):null;
+        if(key&&(!canReadReceipt(chosen)||chosen.provider!=='tencent'||chosen.org!==chat.org||chosen.topic!==chat.topic)){toast('录制已不可用，请重新选择');return;}
+        const review=byId('publish-form');
+        if(review){m.summary=review.elements.summary.value;m.conditions=review.elements.conditions.value;m.proposedChange=review.elements.change.value;}
+        m.refs=chosen?[key,chat.key]:[chat.key];m.meetingId=chosen?.meetingId||null;m.pairEdited=true;
+        persist();renderPanel();toast('已保存会议关联');return;
+      }
+      case 'publish-form':{
+        const item=getMaterial(id);if(!rawVisible(item)||!canReview(item.topic)||!val('conditions'))return;
+        const pair=byId('candidate-pair');
+        if(pair&&pair.elements.recording.value!==(item.refs.map(receiptByKey).find(e=>e?.provider==='tencent')?.key||'')){
+          toast('请先保存刚选择的会议关联');pair.elements.recording.focus();return;
+        }
+        item.conditions=val('conditions');if(!reviewDraft(item,val('summary'),val('change')))return;
+        openPanel('topic',item.topic,true);toast('判断及依据已发布为新版本');finishReviewedCandidate(item);return;
+      }
+    }
+  });
+})();
+
+</script>
+<script>
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();if(page()&&!isDocument(page().type))back();else stopPlay();}});
 function refreshAction(msg,action){
   renderPanel();update();if(action)panel.querySelector('[data-act="'+action+'"]')?.focus({preventScroll:true});if(msg)toast(msg);
@@ -11486,260 +11823,6 @@ panel.addEventListener('click',e=>{
     case 'zoom':zoomBy(Number(id));return;
     case 'reset-map':resetView();return;
     default:openPanel(a,id);
-  }
-});
-panel.addEventListener('input',event=>{
-  const field=event.target,form=field.form;
-  if(form)form.dataset.dirty='1';
-  if(form?.id!=='import-form')return;
-  if(field.name==='sourceOrg'||field.id==='filter-meeting'){
-    const meeting=form.elements.meetingId,selected=field.name==='sourceOrg'?meeting.value:'';
-    meeting.innerHTML='<option value="">独立材料</option>'+meetingOptions(form.querySelector('#filter-meeting').value,selected,form.elements.sourceOrg.value);
-  }
-  if(field.name==='body'&&form.dataset.fileLocator){
-    if(form.elements.locator.value===form.dataset.fileLocator)form.elements.locator.value='';
-    delete form.dataset.fileLocator;
-  }
-  if(field.name==='sourceOrg'){
-    for(const option of form.elements.topic.options)if(option.dataset.org){
-      option.hidden=option.disabled=option.dataset.org!==field.value;
-      if(option.selected&&option.disabled)form.elements.topic.value='';
-    }
-  }
-});
-function subtitleCues(text){
-  const timing=/^((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})(?:\s.*)?$/;
-  const cues=[];
-  let offset=0,block=[];
-  for(const line of text.split('\n').concat('')){
-    if(line.trim())block.push({line,offset});
-    else if(block.length){
-      if(!/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(block[0].line)){
-        const header=timing.test(block[0].line.trim())?0:1;
-        const times=block[header]?.line.trim().match(timing);
-        if(times&&block.length>header+1){
-          const last=block[block.length-1];
-          cues.push({at:times[1],until:times[2],start:block[header+1].offset,end:last.offset+last.line.length});
-        }
-      }
-      block=[];
-    }
-    offset+=line.length+1;
-  }
-  return cues;
-}
-function applySourceExcerpt(form,fileName,fullText,start,end,cues){
-  const fields=form.elements;
-  let text=fullText.slice(start,end),timeRange='';
-  if(cues.length){
-    const overlap=cues.filter(c=>c.start<end&&c.end>start&&fullText.slice(Math.max(start,c.start),Math.min(end,c.end)).trim());
-    if(!overlap.length)return false;
-    const first=overlap[0],last=overlap[overlap.length-1];
-    text=overlap.map(c=>fullText.slice(Math.max(start,c.start),Math.min(end,c.end))).join('\n');
-    start=Math.max(start,first.start);end=Math.min(end,last.end);
-    timeRange=' · '+first.at+'–'+last.until;
-    if(fields.kind.value==='研究材料')fields.kind.value='会议纪要';
-  }
-  const line=fullText.slice(0,start).split('\n').length;
-  const last=line+fullText.slice(start,end).trimEnd().split('\n').length-1;
-  const location=' · 第 '+(line===last?line:line+'–'+last)+' 行'+timeRange;
-  fields.body.value=text;
-  fields.body.setCustomValidity('');
-  fields.locator.value=fileName.slice(0,260-location.length)+location;
-  form.dataset.fileLocator=fields.locator.value;
-  if(!fields.name.value||fields.name.value===form.dataset.importedTitle){
-    fields.name.value=fileName.slice(0,80);form.dataset.importedTitle=fields.name.value;
-  }
-  form.dataset.dirty='1';
-  return true;
-}
-function chooseSourceExcerpt(form,fileName,text,cues){
-  const box=document.createElement('section');
-  box.id='source-excerpt';
-  box.innerHTML='<label class="field">选择要引用的原文片段<textarea rows="7" readonly aria-label="完整文件，选取引用片段"></textarea></label>'
-    +'<p role="status" class="hint"></p><div class="actions"><button type="button" class="secondary" data-excerpt>使用选中片段</button><button type="button" data-cancel>取消选择</button></div>';
-  const preview=box.querySelector('textarea'),hint=box.querySelector('[role=status]');
-  preview.value=text;
-  hint.textContent='文件共 '+text.length.toLocaleString()+' 个字符，请选中 5 至 6,000 个字符作为引用。';
-  form.elements.body.setCustomValidity('请先选取文件中的引用片段，或取消选择。');
-  box.onclick=e=>{
-    if(e.target.closest('[data-cancel]')){
-      form.elements.body.setCustomValidity('');box.remove();form.elements.body.focus();return;
-    }
-    if(!e.target.closest('[data-excerpt]'))return;
-    const {selectionStart:a,selectionEnd:b,value}=preview;
-    if(b-a>6000 || value.slice(a,b).trim().length<5){
-      hint.textContent='已选 '+(b-a)+' 个字符，请选取 5 至 6,000 个字符。';preview.focus();return;
-    }
-    if(!applySourceExcerpt(form,fileName,value,a,b,cues)){
-      hint.textContent='请选中字幕正文以定位起止时间。';preview.focus();return;
-    }
-    box.remove();form.elements.body.focus();
-  };
-  form.elements.body.closest('label').after(box);preview.focus();
-}
-function calendarFeedback(form,message){
-  const output=form.querySelector('#calendar-feedback');
-  output.textContent=message;
-  output.hidden=!message;
-}
-panel.addEventListener('input',e=>{
-  if(e.target.form?.id==='snapshot-client'&&e.target.name){
-    const result=e.target.form.querySelector('[data-client-result]');
-    result.hidden=true;result.querySelector('textarea').value='';return;
-  }
-  if(!e.target.matches('#ics-form [name=ics]'))return;
-  const form=e.target.form;
-  form.querySelector('button.primary').disabled=!e.target.value.trim();
-  calendarFeedback(form,'');
-});
-panel.addEventListener('change',async e=>{
-  if(e.target.id==='ics-file'){
-    const input=e.target,file=input.files[0],form=input.form,text=form.elements.ics,submit=form.querySelector('button.primary');
-    text.value='';text.readOnly=false;submit.disabled=true;
-    if(!file){calendarFeedback(form,'');return;}
-    if(file.size>180000){calendarFeedback(form,'文件超过 180 KB。请选择较小的日历文件，或粘贴日程原文。');return;}
-    text.readOnly=true;
-    calendarFeedback(form,'正在读取日历文件…');
-    try{
-      const value=await file.text();
-      if(!form.isConnected||input.files[0]!==file)return;
-      text.value=value;
-      submit.disabled=!value.trim();
-      calendarFeedback(form,submit.disabled?'日历文件为空。请选择其他文件或粘贴日程原文。':'');
-    }catch{
-      if(form.isConnected&&input.files[0]===file)calendarFeedback(form,'日历文件读取失败。请重新选择文件或粘贴日程原文。');
-    }finally{
-      if(input.files[0]===file)text.readOnly=false;
-    }
-    return;
-  }
-  if(e.target.id!=='source-file'||!e.target.files.length)return;
-  const input=e.target,file=input.files[0],form=input.form;
-  form.querySelector('#source-excerpt')?.remove();
-  form.elements.body.setCustomValidity('');
-  if(file.size>120000){toast('支持 120 KB 以内的文本。');return;}
-  try{
-    const value=(await file.text()).replace(/\r\n?/g,'\n');
-    if(!form.isConnected||input.files[0]!==file)return;
-    input.value='';
-    const cues=subtitleCues(value);
-    if(value.length>6000)chooseSourceExcerpt(form,file.name,value,cues);
-    else applySourceExcerpt(form,file.name,value,0,value.length,cues);
-  }catch{toast('读取失败，请粘贴文本后重试。');}
-});
-panel.addEventListener('submit',async e=>{
-  e.preventDefault();const form=e.target,f=new FormData(form),val=k=>String(f.get(k)||'').trim(),id=page()?.id;
-  switch(form.id){
-      case 'snapshot-client':{
-        const result=form.querySelector('[data-client-result]');
-        const paths=['server','snapshot'].map(name=>val(name));
-        if(paths.some(path=>!(/^(?:[a-z]:[\\/]|\/|\\\\)/i.test(path)))){
-          result.hidden=true;toast('请填写脚本和 JSON 文件的完整路径。');return;
-        }
-        result.hidden=false;
-        const output=result.querySelector('textarea');
-        output.value=JSON.stringify({mcpServers:{waveacross:{command:val('python'),args:paths}}},null,2);
-        output.focus();output.select();return;
-      }
-    case 'account-issue':await issueMemberAccess('account',{name:val('name')},form.querySelector('button'));return;
-    case 'topic-form':{
-      if(!val('title')||!val('task')||!inScope([val('org')]))return;
-      const unassigned=id?.startsWith('material/')?getMaterial(id.slice(9)):null;
-      if(id?.startsWith('material/')&&(!pendingAssignment(unassigned)||unassigned.sourceOrg!==val('org'))){toast('材料或来源组织已变更。请返回资料箱核对。');return;}
-      const key=newId('topic');const item={org:val('org'),title:val('title'),task:val('task'),finding:'等待第一份有出处的判断。',sources:[],keywords:[val('title'),...val('keywords').split(/[,，、]/).map(x=>x.trim()).filter(Boolean)]};
-      local.topics[key]=datasets[key]=item;if(unassigned)unassigned.topic=key;persist();
-      if(unassigned)openPanel('material',unassigned.id);
-      else if(id?.startsWith('channel/')&&Object.hasOwn(manualSources,id.slice(8)))openPanel('import-channel',id.slice(8));
-      else if(id?.startsWith('meeting/')&&linkedMeeting(id.slice(8)))openPanel('meeting-import',id.slice(8));
-      else openPanel(id==='import'?'import':'topic',key);
-      return;
-    }
-    case 'note-form':if(!canTopic(id))return;mine().notes[id]=val('body');persist();toast('私人笔记已保存');return;
-    case 'result-form':{
-      const t=taskFor(id);if(!canTopic(id)||t.owner!==state.member||!['已认领','待补充'].includes(t.stage)||!val('body')||!val('locator')||!val('conditions'))return;
-      const sourceOrg=state.org!=='all'?state.org:inOrg(datasets[id].org)?datasets[id].org:owner().orgs[0];
-      const m=newDraft({topic:id,sourceOrg,name:'验证报告 · '+owner().name,kind:'实验报告',origin:'verification',relation:'验证',body:val('body'),locator:val('locator'),conditions:val('conditions')});
-      t.stage=m.published?'已复核':'待复核';t.submission=m.id;persist();openPanel('topic',id,true);toast('报告已提交，等待复核');return;
-    }
-    case 'ics-form':{
-      if(form.elements.ics.readOnly||!val('ics'))return;
-      try{
-        const org=val('org'),res=importCalendar(val('ics'),org),single=res.entries.length===1&&res.entries[0];
-        const current=single&&getMeeting(single.id);
-        if(current&&!current.calendarCopies?.length&&single.status!=='已撤出'&&visibilityMinute()>=local.calendarImports[org].at){
-          openPanel('meeting',single.id);
-          toast(single.status==='无变化'?'日程无变化':single.status==='更新'?'日程已更新':'日程已导入');
-        }
-        else openPanel('calendar-import',org);
-      }catch(err){calendarFeedback(form,err.message||'导入失败，请检查日历原文。');}return;
-    }
-    case 'new-org-form':case 'bulk-import-form':await submitArchiveForm(form);return;
-    case 'create-form':{
-      if(form.dataset.busy||!val('title')||!inScope([val('org')]))return;
-      const submit=form.querySelector('button.primary');submit.disabled=true;form.dataset.busy='1';
-      try{
-        const invite=val('invitation'),fields=invitationFields(invite);
-        const city=!invite&&f.get('allowCity')?await captureCity():null;
-        if(!form.isConnected||!inScope([val('org')]))return;
-        const received=minuteOfDate(Date.now()),start=fields.at??received;
-        const spots=city?[city]:fields.cities;
-        const m={id:form.dataset.catalogKey||(form.dataset.catalogKey=newId('local')),title:val('title'),org:[val('org')],start,end:fields.endAt??(start+1),pub:received,cities:spots,planned:spots,multi:spots.length>2,
-          timeSource:fields.at!==null?fields.timeSource:invite?'邀请收录时间':'发起时间',sourceZone:fields.sourceZone,placeSource:city?(city.startsWith('area-')?'已授权设备 · 约 0.1° 区域':'浏览器授权 · 城市级'):fields.placeSource,
-          pointEvent:fields.endAt==null,instantDiscussion:!invite,invitationOnly:!!invite&&fields.at===null,scheduledOnly:!!invite,level:null,
-          topic:id&&canTopic(id)?id:null,platform:invite?'外部邀请':'工作区讨论',joinUrl:fields.url,sourceUrl:fields.sourceUrl,blurb:''};
-        let publishedId;
-        if(memberAtlas||liveConfig?.catalog&&val('org')==='lab')publishedId=await writeCatalog(m.id,cardFromMeeting(m,!!f.get('allowJoin')),val('org'));
-        let saved=true;
-        if(!memberAtlas){
-          local.meetings.push(m);saved=persist(false);
-          if(!saved&&!publishedId){
-            local.meetings.pop();invalidateAtlas();
-            toast('讨论未保存。请保留本页，恢复浏览器存储后重试。');return;
-          }
-        }
-        refreshClock();state.day=dayOf(start);state.t=start;
-        closePanel();selectMeeting(memberAtlas?publishedId:m.id);
-        toast(saved?(spots.length?'已加入时间线与地图':'已加入时间线 · 地点未提供'):'组织会议已发布，本机副本暂未保存。');
-      }catch(err){toast(err.message||'发起未确认，请重试');}finally{delete form.dataset.busy;submit.disabled=false;}return;
-    }
-    case 'import-form':{
-      const body=val('body'),sourceOrg=val('sourceOrg'),topic=val('topic')||null;
-      if(!body||!inScope([sourceOrg])){toast('请确认原文和可见组织。');return;}
-      const meeting=linkedMeeting(val('meetingId'));
-      if(topic&&(!canTopic(topic)||datasets[topic].org!==sourceOrg)||val('meetingId')&&(!meeting||!meeting.org.includes(sourceOrg))){
-        toast('所选议题或会议不属于原文可见组织。请核对后保存。');return;
-      }
-      const first=body.split(/[\n。！？]/u).find(line=>line.trim())||body;
-      const name=val('name')||Array.from(first.trim()).slice(0,64).join('');
-      const item=newDraft({topic,sourceOrg,meetingId:meeting?.id||null,kind:val('kind'),relation:val('relation'),
-        conditions:val('conditions'),locator:val('locator')||'手动摘录 · 未提供上游定位',name,body});
-      openPanel('material',item.id);return;
-    }
-    case 'assign-topic-form':{
-      const m=getMaterial(id),topic=val('topic');
-      if(!pendingAssignment(m)||!canTopic(topic)||datasets[topic].org!==m.sourceOrg){toast('议题或组织已变更。请重新核对。');return;}
-      m.topic=topic;persist();openPanel('material',m.id);return;
-    }
-    case 'candidate-pair':{
-      const m=getMaterial(id),chat=m?.refs?.map(receiptByKey).find(e=>e?.provider==='feishu');
-      if(!rawVisible(m)||!chat||!canReview(m.topic)||m.published||m.rejected)return;
-      const key=val('recording'),chosen=key?receiptByKey(key):null;
-      if(key&&(!canReadReceipt(chosen)||chosen.provider!=='tencent'||chosen.org!==chat.org||chosen.topic!==chat.topic)){toast('录制已不可用，请重新选择');return;}
-      const review=byId('publish-form');
-      if(review){m.summary=review.elements.summary.value;m.conditions=review.elements.conditions.value;m.proposedChange=review.elements.change.value;}
-      m.refs=chosen?[key,chat.key]:[chat.key];m.meetingId=chosen?.meetingId||null;m.pairEdited=true;
-      persist();renderPanel();toast('已保存会议关联');return;
-    }
-    case 'publish-form':{
-      const item=getMaterial(id);if(!rawVisible(item)||!canReview(item.topic)||!val('conditions'))return;
-      const pair=byId('candidate-pair');
-      if(pair&&pair.elements.recording.value!==(item.refs.map(receiptByKey).find(e=>e?.provider==='tencent')?.key||'')){
-        toast('请先保存刚选择的会议关联');pair.elements.recording.focus();return;
-      }
-      item.conditions=val('conditions');if(!reviewDraft(item,val('summary'),val('change')))return;
-      openPanel('topic',item.topic,true);toast('判断及依据已发布为新版本');finishReviewedCandidate(item);return;
-    }
   }
 });
 function saveIdentity(){try{sessionStorage.setItem(storeKey+'.identity',JSON.stringify({member:state.member,org:state.org}));}catch{}}

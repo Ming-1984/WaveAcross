@@ -14,7 +14,6 @@ function meetingPreview(id){
   return panelFrame('会议预览',title(m.title)+'<div class="meta"><span class="status">'+esc(phase(m))+'</span>'+esc(m.platform)+' · '+meetingOrigin(m)+'</div>'+(m.blurb&&m.blurb!=='由工作区成员创建。'?'<p>'+esc(m.blurb)+'</p>':'')+'<div class="preview-when">'+previewMeetingTimes(m)+'<small>'+esc(location)+'</small></div>'+
     actions(linkTo('meeting',id,'查看会议详情','primary'),join,button('discuss',id,'问 Agent')));
 }
-function receiptByKey(key){return local.receipts.find(r=>r.key===key);}
 function receiptRow(e){return row('receipt',e.key,e.name,sourceNames[e.provider]+' · '+stamp(e.at)+' · '+receiptOrigin(e),'source');}
 function receiptPage(key){
   const e=receiptByKey(key);
@@ -37,18 +36,9 @@ function candidateStrip(k){
   const pending=pendingFor(k);if(!pending.length)return '';
   return '<div class="review-strip"><div><strong>待复核 · '+pending.length+' 份</strong><small>'+esc(pending[0].name)+'</small></div>'+linkTo('material',pending[0].id,canReview(k)?'核对材料 →':'查看提交','secondary')+'</div>';
 }
-function evidencePair(m){
-  if(!m.refs)return '';
-  return '<section class="pair-section">'+section('并排核对两份原文')+'<div class="pair">'+m.refs.map(key=>receiptByKey(key)).filter(canReadReceipt).map(e=>
-    '<div><small>'+esc(sourceNames[e.provider]+' · '+receiptOrigin(e))+'</small><blockquote>'+esc(e.body)+'</blockquote>'+linkTo('receipt',e.key,e.locator+' ↗','textlink')+'</div>').join('')+'</div></section>';
-}
 function sourceTrail(m){
   const all=readableReceipts().filter(e=>e.meetingId===m.id);
   if(!all.length)return '';
   return '<section class="trail">'+section('会后自动到件')+(all.map(receiptRow).join(''))+
     (m.topic?candidateStrip(m.topic):'')+linkTo('inbox','','查看来源状态与群消息 →','textlink')+'</section>';
 }
-function statusScope(){
-  return isLive?'本机单人工作区 · 原厂接入状态见「设置 → 来源连接」':'本机文件 · 来源服务未连接';
-}
-
