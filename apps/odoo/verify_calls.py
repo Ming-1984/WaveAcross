@@ -1,5 +1,11 @@
 """Two browser contexts, real Odoo Discuss/WebRTC and simulated cameras, mics and cities."""
 
+from time import monotonic
+
+CAMERA_ON = 'button[title="打开相机"],button[title="Turn camera on"]'
+CAMERA_OFF = 'button[title="关闭摄像头"],button[title="Turn camera off"]'
+INTERRUPTION = "摄像头中断，点相机重试"
+
 
 def verify_calls(driver, base, prefix, password, org, other, screenshots):
     options = ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
@@ -28,6 +34,23 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
         )
         ctx.add_init_script("""window.qaPeers=[];window.RTCPeerConnection=class extends RTCPeerConnection {
             constructor(...args) {super(...args); window.qaPeers.push(this);}
+        };
+        window.qaMedia=async()=>{
+            const totals={sent:0,received:0,samples:0};
+            for(const peer of window.qaPeers){
+                if(peer.connectionState!=="connected") continue;
+                const stats=await peer.getStats();
+                stats.forEach(s=>{
+                    if(s.type==="outbound-rtp" && s.kind==="video") totals.sent+=s.framesEncoded||0;
+                    if(s.type==="inbound-rtp" && s.kind==="video") totals.received+=s.framesDecoded||0;
+                    if(s.type==="inbound-rtp" && s.kind==="audio") totals.samples+=s.totalSamplesReceived||0;
+                });
+            }
+            totals.playing=Array.from(document.querySelectorAll("video")).filter(
+                v=>v.readyState>=2 && v.videoWidth>0 && !v.paused
+                    && v.srcObject?.getVideoTracks().some(t=>t.readyState==="live")
+            ).length;
+            return totals;
         }""")
         page = ctx.new_page()
         page.set_default_timeout(30000)
@@ -63,32 +86,21 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
         welcome = frame.locator(".o-mail-WelcomePage")
         welcome.wait_for()
         native_frame = page.locator("#wa-discuss").element_handle().content_frame()
-        # Exercise the device picker and release Chrome's preview stream before
-        # switching to the in-call stream, as on a single-camera phone.
         native_frame.wait_for_function("()=>document.querySelector('video')?.videoWidth > 0", timeout=12000)
-        welcome.locator('button[title="关闭摄像头"],button[title="Turn camera off"]').first.click()
-        native_frame.wait_for_function("()=>!document.querySelector('video')?.srcObject")
+        if page is host:
+            # A camera that disappears during preview leaves the user in the lobby.
+            welcome.locator(CAMERA_OFF).first.click()
+            lose_next_camera(native_frame)
+            welcome.locator(CAMERA_ON).first.click()
+            expect(frame.get_by_text(INTERRUPTION, exact=True)).to_be_visible()
+            welcome.locator(CAMERA_ON).first.click()
+            native_frame.wait_for_function("()=>document.querySelector('video')?.videoWidth > 0")
         frame.locator(
             'button[title="加入频道"],button[aria-label="加入频道"],button[title="Join Channel"],button[aria-label="Join Channel"]'
         ).first.click()
         native_frame.locator('button[name="disconnect"]').first.wait_for()
-        # Wait until Discuss has finished joining. During negotiation the controls
-        # are already visible but the session can still reset the outgoing video.
-        if page is peer:
-            native_frame.wait_for_function(
-                """()=>window.qaPeers.some(pc=>pc.connectionState==='connected')
-                    && Array.from(document.querySelectorAll('video')).some(v=>v.videoWidth>0)"""
-            )
-        else:
-            expect(page.locator("#wa-presence")).to_contain_text("1 人在线")
-        unmute = native_frame.locator('button[title="打开麦克风"],button[title="Unmute"]').first
-        if unmute.is_visible():
-            unmute.click()
-        native_frame.locator('button[title="打开相机"],button[title="Turn camera on"]').first.click()
-        native_frame.wait_for_function(
-            """()=>Array.from(document.querySelectorAll('video')).some(v=>v.readyState>=2 && v.videoWidth>0
-                 && v.srcObject?.getVideoTracks().some(t=>t.getSettings().deviceId && t.readyState==='live'))""",
-            timeout=12000,
+        expect(page.locator("#wa-presence")).to_contain_text(
+            "2 人在线" if page is peer else "1 人在线", timeout=16000
         )
         return native_frame
 
@@ -101,26 +113,7 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     atlas.get_by_role("button", name="打开入会预览").click()
     peer.wait_for_url("**/calls/*?enter=1")
     frame2 = join(peer)
-    for page, frame, width in [(host, frame1, 1280), (peer, frame2, 390)]:
-        page.bring_to_front()
-        expect(page.locator("#wa-presence")).to_contain_text("2 人在线", timeout=16000)
-        frame.wait_for_function(
-            """async()=>{
-          const tracks=new Set();
-          for(const peer of window.qaPeers){
-            const stats=await peer.getStats();
-            stats.forEach(s=>{if(s.type==='inbound-rtp'&&s.bytesReceived>0&&(s.framesDecoded||s.totalSamplesReceived))tracks.add(s.kind)});
-          }
-          return tracks.has('video') && tracks.has('audio')
-        }""",
-            timeout=30000,
-        )
-        frame.wait_for_function(
-            """()=>Array.from(document.querySelectorAll("video")).filter(v=>v.readyState>=2&&v.videoWidth>0).length>=2""",
-            timeout=16000,
-        )
-        if screenshots:
-            page.screenshot(path=str(screenshots / f"{width}-通话.png"))
+    verify_media(host, frame1, peer, frame2, screenshots)
 
     frame1.locator('button[title="聊天"],button[title="Chat"]').last.click()
 
@@ -171,3 +164,118 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     host.get_by_role("button", name="结束会议").click()
     host.get_by_role("heading", name="会议聊天").wait_for()
     print("Joined without camera, microphone or location. No location was published.")
+
+
+def lose_next_camera(frame):
+    frame.evaluate("""()=>{
+        const devices=navigator.mediaDevices;
+        const capture=devices.getUserMedia.bind(devices);
+        devices.getUserMedia=async constraints=>{
+            if(!constraints.video) return capture(constraints);
+            delete devices.getUserMedia;
+            throw new DOMException('Requested device not found', 'NotFoundError');
+        }
+    }""")
+
+
+def verify_media(host, frame1, peer, frame2, screenshots):
+    from playwright.sync_api import expect
+
+    devices = [(host, frame1, 1280), (peer, frame2, 390)]
+
+    def check_media(*, joining=False):
+        # wait_for_function treats a Promise as truthy in some Playwright releases.
+        # evaluate resolves it before returning, so compare actual samples in Python.
+        baseline = [frame.evaluate("()=>window.qaMedia()") for _, frame, _ in devices]
+        deadline = monotonic() + 25
+        retried = set()
+        while True:
+            current = [frame.evaluate("()=>window.qaMedia()") for _, frame, _ in devices]
+            if all(
+                now["sent"] >= start["sent"] + 10
+                and now["received"] >= start["received"] + 10
+                and now["samples"] > start["samples"]
+                and now["playing"] >= 2
+                for start, now in zip(baseline, current)
+            ):
+                print(f"Confirmed media {baseline} -> {current}", flush=True)
+                return
+            if monotonic() >= deadline:
+                raise AssertionError(f"Media stopped: {baseline} -> {current}")
+            if joining:
+                for page, frame, width in devices:
+                    if (
+                        width not in retried
+                        and frame.get_by_text(INTERRUPTION, exact=True).is_visible()
+                        and frame.locator(CAMERA_ON).first.is_visible()
+                    ):
+                        print(
+                            f"Camera unavailable at join on {width}px, using the visible retry control", flush=True
+                        )
+                        page.bring_to_front()
+                        frame.locator(CAMERA_ON).first.click()
+                        retried.add(width)
+            host.wait_for_timeout(200)
+
+    check_media(joining=True)
+    if screenshots:
+        for page, frame, width in devices:
+            page.screenshot(path=str(screenshots / f"{width}-通话.png"))
+
+    # A lost camera must not hang up the call, prompt for permissions again
+    # or restart capture without an explicit click. Exercise the native controls.
+    peer.bring_to_front()
+    warning = frame2.get_by_text(INTERRUPTION, exact=True)
+    camera = frame2.locator(CAMERA_ON).first
+    frame2.evaluate("""()=>{
+        const devices=navigator.mediaDevices;
+        const enumerate=devices.enumerateDevices.bind(devices);
+        devices.enumerateDevices=async()=>(await enumerate()).filter(d=>d.kind!=="videoinput");
+        const track=window.qaPeers.flatMap(pc=>pc.getSenders()).find(s=>s.track?.kind==="video").track;
+        track.stop();
+        track.dispatchEvent(new Event("ended"));
+    }""")
+    missing = frame2.get_by_text("未检测到摄像头，请检查设备", exact=True)
+    expect(missing).to_be_visible()
+    before = frame1.evaluate("()=>window.qaMedia()")
+    deadline = monotonic() + 8
+    while frame1.evaluate("()=>window.qaMedia()")["samples"] <= before["samples"] + 24000:
+        if monotonic() >= deadline:
+            raise AssertionError("Audio did not continue after camera loss")
+        host.wait_for_timeout(200)
+    assert not frame2.evaluate("""()=>window.qaPeers.some(pc=>pc.getSenders().some(
+        s=>s.track?.kind==="video" && s.track.readyState==="live"))""")
+    expect(camera).to_be_visible()
+    frame2.wait_for_function(
+        """()=>{
+            const remote=window.qaPeers.flatMap(pc=>pc.getReceivers()).map(r=>r.track);
+            return Array.from(document.querySelectorAll('video')).some(v=>v.videoWidth>0
+                && v.srcObject?.getVideoTracks().some(t=>remote.includes(t) && t.readyState==='live'))
+        }"""
+    )
+    if screenshots:
+        peer.screenshot(path=str(screenshots / "摄像头中断.png"))
+    frame2.evaluate("""()=>{
+        delete navigator.mediaDevices.enumerateDevices;
+        navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+    }""")
+    expect(missing).to_have_count(0)
+    expect(warning).to_be_visible()
+    expect(camera).to_be_visible()
+    camera.click()
+    expect(warning).to_have_count(0)
+    check_media()
+
+    # A manual camera stop is quiet. Simulate a missing device on the next
+    # attempt without changing the user's browser permissions.
+    frame2.locator(CAMERA_OFF).first.click()
+    expect(camera).to_be_visible()
+    expect(warning).to_have_count(0)
+    lose_next_camera(frame2)
+    camera.click()
+    expect(warning).to_be_visible()
+    expect(frame2.locator(".o-discuss-CallPermissionDeniedDialog")).to_have_count(0)
+    camera.click()
+    expect(warning).to_have_count(0)
+    check_media()
+    print("Camera disconnected, audio continued and two-way media recovered after explicit restart.")
