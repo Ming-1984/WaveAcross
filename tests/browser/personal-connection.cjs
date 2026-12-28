@@ -109,7 +109,13 @@ from tests.browser.legacy.fixture import main;main()`;
       await form.locator('[type=submit]').click();assert.ok(await form.isVisible());
       await form.locator('[name=consent]').check();await key.fill('draft-change');assert.ok(!await form.locator('[name=consent]').isChecked());
       await key.fill('qa-fixture-only');await form.locator('[name=consent]').check();
+      await key.evaluate(input=>{
+        window.addEventListener('wave-agent-change',()=>{
+          input.dataset.emptyOnChange=String(input.value==='');
+        },{once:true});
+      });
       await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
+      assert.equal(await key.getAttribute('data-empty-on-change'),'true');
       assert.equal(await key.inputValue(),'');
       assert.equal(await frame.locator('#recipient').inputValue(),'shelf');
     }

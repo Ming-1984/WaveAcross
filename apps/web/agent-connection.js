@@ -23,6 +23,11 @@ window.WaveAgentConnection=(()=>{
     keyField.value='';keyField.invalid=false;
     if(keyField.passwordVisible)keyField.querySelector('[slot=reveal]')?.click();
   }
+  function closeConnection(){
+    // The native close event is queued. Empty the field before focus leaves the dialog.
+    clearKey();
+    dialog.close();
+  }
   function validCredentials(){
     if(!validKey())return false;
     if(selectedModel())return true;
@@ -48,7 +53,7 @@ window.WaveAgentConnection=(()=>{
     window.dispatchEvent(new Event('wave-agent-change'));
   }
   function reset(){
-    active=null;++opening;if(dialog.open)dialog.close();clearForm();scope='';changed();
+    active=null;++opening;if(dialog.open)closeConnection();clearForm();scope='';changed();
   }
   function edit(){
     ++attempt;test.disabled=false;
@@ -162,7 +167,8 @@ window.WaveAgentConnection=(()=>{
     }catch{if(seq===attempt&&opened===opening)status.textContent='当前无法完成连接测试。';}
     finally{if(seq===attempt&&opened===opening)test.disabled=false;}
   });
-  dialog.querySelector('.agent-close').addEventListener('click',()=>dialog.close());
+  dialog.querySelector('.agent-close').addEventListener('click',closeConnection);
+  dialog.addEventListener('cancel',clearKey);
   // The map dismisses its chat on outside presses. A modal opened from that chat owns this press.
   dialog.addEventListener('pointerdown',event=>event.stopPropagation());
   dialog.addEventListener('keydown',event=>{if(event.key==='Escape')event.stopPropagation();});
@@ -202,7 +208,7 @@ window.WaveAgentConnection=(()=>{
     }
     const fromMap=!page()&&!byId('map-connections').open;
     if(fromMap)returnFocus=null;
-    dialog.close();changed();
+    closeConnection();changed();
     if(!fromMap){toast('已应用到本次会话。');return;}
     if(recipient.value==='private'&&utterance.value.trim()){
       toast('组织库回答方式已更新，当前私人草稿已保留。');expandChat();
