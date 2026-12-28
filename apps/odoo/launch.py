@@ -47,7 +47,7 @@ def main():
     parser.add_argument("--call-recaps", action=argparse.BooleanOptionalAction, default=None,
                         help="Allow the private summary model to select excerpts from new Discuss meetings")
     parser.add_argument("--topic-matching", action=argparse.BooleanOptionalAction, default=None,
-                        help="Install local BGE-M3 for member-initiated matching of meeting quotes to published topics")
+                        help="Install local BGE-M3 for member-initiated matching of meeting and authorized group quotes to published topics")
     args = parser.parse_args()
     if (args.call_recaps is not None or args.topic_matching is not None) and not args.summary_model:
         parser.error("Specify --summary-model when changing meeting recaps")

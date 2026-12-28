@@ -6,7 +6,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from .portal import PRIVATE, local_time
+from .portal import PRIVATE, ResearchWorkspace, citation_form, local_time
 from .telegram import Unavailable, configured_token
 
 
@@ -18,13 +18,27 @@ def organizations():
 
 
 class SourcePortal(http.Controller):
+    @http.route("/my/waveacross/sources/cite/<int:message_id>", type="http", auth="user", website=True,
+                methods=["GET", "POST"], csrf=True, sitemap=False)
+    def cite(self, message_id, after="", **kw):
+        if not 0 < message_id < 2**31:
+            raise NotFound()
+        item = request.env["waveacross.source.message"].sudo().browse(message_id).exists()
+        if not item:
+            raise NotFound()
+        origin = item.source_id
+        member = ResearchWorkspace._trusted(request.env.uid, organization_id=origin.organization_id.id)
+        if not member:
+            raise NotFound()
+        return citation_form(origin, member, message_id, after, kw.get("revision"))
+
     @http.route("/my/waveacross/sources", type="http", auth="user", website=True, methods=["GET"], sitemap=False)
     def sources(self, org="", before="0", **kw):
         visible, managed, groups = organizations()
         selected = groups.filtered(lambda row: row.external_key == org) if org else groups[:1]
         if org and not selected:
             raise NotFound()
-        if not before.isdecimal() or len(before) > 10 or int(before) >= 2**31:
+        if not before.isdecimal() or len(before) > 10 or int(before) > 2**31:
             raise BadRequest()
         model = request.env["waveacross.source"]
         owner = bool(selected and selected in managed)
@@ -38,6 +52,7 @@ class SourcePortal(http.Controller):
             messages = messages.sudo().search(domain, order="id desc", limit=31)
         return request.render("waveacross_workspace.sources", {
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
+            "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
             "can_read": can_read, "owner": owner, "configured": bool(configured_token()),
             "pending": sources.filtered(lambda row: row.state in ("waiting", "ready"))[:1],
             "active": sources.filtered(lambda row: row.state == "active"),
@@ -73,11 +88,20 @@ class SourcePortal(http.Controller):
                         raise NotFound()
                     if action == "approve":
                         record._approve()
-                    elif action in ("disconnect", "withdraw"):
+                    elif action in ("disconnect", "withdraw", "allow_matching", "disable_matching"):
                         selected._lock()
                         model._require_owner(selected)
                         if action == "disconnect":
                             record._stop("负责人取消")
+                        elif action in ("allow_matching", "disable_matching"):
+                            if record not in model._visible(selected):
+                                raise NotFound()
+                            allow = action == "allow_matching"
+                            if allow and not request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"):
+                                raise BadRequest()
+                            record.matching_allowed = allow
+                            selected._log(request.env.user, "允许群消息匹配议题" if allow else "停用群消息匹配议题",
+                                          note=record.name)
                         else:
                             if selected not in visible or record not in model._visible(selected):
                                 raise NotFound()
@@ -85,8 +109,7 @@ class SourcePortal(http.Controller):
                                 ("source_id", "=", record.id), ("id", "=", int(message))], limit=1)
                             if not item:
                                 raise NotFound()
-                            item.write({"withdrawn": True, "body": False})
-                            record._messages_changed()
+                            item._revise(False, item.revision)
                             selected._log(request.env.user, "撤下共享消息", note=str(item.id))
                     else:
                         raise BadRequest()

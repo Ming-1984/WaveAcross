@@ -260,10 +260,14 @@ async function test(){
     await map.locator('#send-chat').click();
     await map.locator('#messages [data-open-message="42"]').first().click();
     await map.getByRole('heading',{name:'柏林小组'}).waitFor();
+    const cite=map.getByRole('link',{name:'关联议题'});
+    assert.equal(await cite.getAttribute('href'),'/my/waveacross/sources/cite/42');
+    assert.equal(await cite.getAttribute('target'),'_top');
     messageRevision='';
     await page.evaluate(()=>refreshContext());
     await map.getByRole('heading',{name:'此来源不可见'}).waitFor();
     assert.equal(await map.getByText(/QZ研究 修订/).count(),0);
+    assert.equal(await cite.count(),0);
     await page.goto(origin+base+'/map');
     await map.locator('#day-records').getByText(/2 场/).waitFor();
     activeOrgs.delete('alpha');

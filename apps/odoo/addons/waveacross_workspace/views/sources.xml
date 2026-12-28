@@ -21,8 +21,18 @@
             <div>
               <strong t-out="source.name"/>
               <p t-if="source.problem" class="text-danger mb-0" t-out="source.problem"/>
-              <small t-elif="source.checked_at">上次检查 · <t t-out="local_time(source.checked_at)"/></small>
-              <small t-else="">等待首次同步</small>
+              <small t-elif="source.checked_at">上次权限检查 · <t t-out="local_time(source.checked_at)"/></small>
+              <small t-else="">等待权限检查</small>
+              <form t-if="matching or source.matching_allowed" method="post" action="/my/waveacross/sources/change">
+                <t t-call="waveacross_workspace.source_action"/>
+                <input type="hidden" name="source" t-att-value="source.id"/>
+                <button t-if="source.matching_allowed" class="btn btn-link btn-sm p-0" name="action" value="disable_matching">停用本群 AI 匹配</button>
+                <details t-else="">
+                  <summary class="small">本地 AI 匹配</summary>
+                  <p class="small mb-1">成员主动请求时，在本机比较所选消息和本组织议题。</p>
+                  <button class="btn btn-outline-primary btn-sm" name="action" value="allow_matching">允许本群匹配</button>
+                </details>
+              </form>
             </div>
             <details>
               <summary>断开</summary>
@@ -47,7 +57,7 @@
             </t>
             <t t-else="">
               <h3 class="h5" t-out="pending.name"/>
-              <p>确认已获得群内授权后，机器人能收到的新文字会共享给「<t t-out="selected.name"/>」的正式成员，在地图和搜索中可见。群内删除不会自动撤回副本。</p>
+              <p>确认已获得群内授权后，机器人能收到的新文字会共享给「<t t-out="selected.name"/>」的正式成员，可在地图、搜索和议题中引用。群内删除不会同步，请在这里撤下消息。</p>
               <p t-if="pending.partial" class="text-muted">机器人开启了隐私模式，通常只能收到发给它的消息和回复。</p>
               <button class="btn btn-primary" name="action" value="approve">授权并开始同步</button>
             </t>
@@ -65,15 +75,18 @@
             <strong t-out="item.source_id.name"/>
             <small class="text-muted">Telegram · <t t-out="local_time(item.sent_at)"/></small>
             <p class="wa-message-copy" t-out="item.body"/>
-            <details t-if="owner">
-              <summary>撤下消息</summary>
-              <form action="/my/waveacross/sources/change" method="post" class="mt-2">
-                <t t-call="waveacross_workspace.source_action"/>
-                <input type="hidden" name="source" t-att-value="item.source_id.id"/>
-                <input type="hidden" name="message" t-att-value="item.id"/>
-                <button name="action" value="withdraw" class="btn btn-sm btn-outline-danger">确认移除站内原文</button>
-              </form>
-            </details>
+            <div class="d-flex flex-wrap gap-3 small">
+              <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
+              <details t-if="owner">
+                <summary>撤下消息</summary>
+                <form action="/my/waveacross/sources/change" method="post" class="mt-2">
+                  <t t-call="waveacross_workspace.source_action"/>
+                  <input type="hidden" name="source" t-att-value="item.source_id.id"/>
+                  <input type="hidden" name="message" t-att-value="item.id"/>
+                  <button name="action" value="withdraw" class="btn btn-sm btn-outline-danger">撤下原文及议题引用</button>
+                </form>
+              </details>
+            </div>
           </article>
           <a t-if="more" t-attf-href="?org={{selected.external_key}}&amp;before={{messages[-1].id}}">更早的消息</a>
         </section>

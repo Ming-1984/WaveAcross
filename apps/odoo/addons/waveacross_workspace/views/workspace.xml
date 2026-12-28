@@ -67,14 +67,14 @@
               <h2>待我复核</h2>
               <a t-foreach="reviews" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
-                <span t-out="'会议发言' if item['citation'] else '验证报告'"/>
+                <span t-out="item['citation'] or '验证报告'"/>
               </a>
             </section>
             <section t-if="ongoing" class="wa-desk-section">
               <h2>我的验证</h2>
               <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
-                <span t-if="item['citation']" t-out="'证据已退回' if item['state']=='returned' else '会议证据待复核'"/>
+                <span t-if="item['citation']" t-out="'证据已退回' if item['state']=='returned' else item['citation'] + '待复核'"/>
                 <span t-else="" t-out="{'claimed':'继续验证','returned':'补充报告','pending':'查看复核进度'}[item['state']]"/>
               </a>
             </section>

@@ -11,7 +11,8 @@ from odoo.tests.common import new_test_user
 
 from odoo.addons.waveacross_governance.models.governance import POLICY_VERSION
 
-from .. import source_portal, sources, telegram
+from .. import portal, source_portal, sources, telegram
+from .test_verification import TrustedMembers
 
 
 class TelegramFixture:
@@ -26,6 +27,7 @@ class TelegramFixture:
         cls.org = cls.org.sudo()
         cls.model = cls.env["waveacross.source"].with_user(cls.owner)
         cls.messages = cls.env["waveacross.source.message"]
+        cls.message_domain = [("source_id.organization_id", "=", cls.org.id)]
 
     def setUp(self):
         super().setUp()
@@ -78,10 +80,10 @@ class TestTelegram(TelegramFixture, TransactionCase):
         for i in range(51):
             self.push(str(i))
         self.model._poll_telegram()
-        self.assertEqual(self.messages.search_count([]), 50)
+        self.assertEqual(self.messages.search_count(self.message_domain), 50)
         revision = row._map_revision()
         self.model._poll_telegram()
-        self.assertEqual(self.messages.search_count([]), 51)
+        self.assertEqual(self.messages.search_count(self.message_domain), 51)
         self.assertEqual(revision.split(":")[0], row._map_revision().split(":")[0])
         self.assertNotEqual(revision, row._map_revision())
 
@@ -89,7 +91,7 @@ class TestTelegram(TelegramFixture, TransactionCase):
         row = self.pair()
         self.push("before consent")
         self.model._poll_telegram()
-        self.assertFalse(self.messages.search([]))
+        self.assertFalse(self.messages.search(self.message_domain))
         self.admin = 42
         with self.assertRaises(UserError):
             row._approve()
@@ -107,7 +109,7 @@ class TestTelegram(TelegramFixture, TransactionCase):
         self.push("edit", edited=True, message_id=mid, edit_date=self.sent + 5)
         self.push("older", edited=True, message_id=mid, edit_date=self.sent + 4)
         self.model._poll_telegram()
-        item = self.messages.search([]).ensure_one()
+        item = self.messages.search(self.message_domain).ensure_one()
         self.assertEqual(item.body, "edit")
         revision = row._map_revision()
         self.push("protected", edited=True, message_id=mid, has_protected_content=True, edit_date=self.sent + 6)
@@ -118,6 +120,19 @@ class TestTelegram(TelegramFixture, TransactionCase):
         self.assertNotEqual(revision, row._map_revision())
         self.assertFalse(self.api("getUpdates", offset=self.env["ir.config_parameter"].get_int(
             "waveacross.telegram.offset.81001"), limit=50))
+
+    def test_quiet_group_rechecks_admin_without_more_messages(self):
+        row = self.pair()
+        row._approve()
+        self.push("still shared")
+        self.model._poll_telegram()
+        item = self.messages.search([("source_id", "=", row.id)])
+        self.assertTrue(row._citation(item.id))
+        self.admin = 42
+        with patch.object(fields.Datetime, "now", return_value=row.checked_at + timedelta(minutes=6)):
+            self.model._poll_telegram()
+        self.assertEqual(row.state, "stopped")
+        self.assertFalse(row._citation(item.id))
 
     def test_ownership_and_webhook(self):
         with self.assertRaises(AccessError):
@@ -146,11 +161,11 @@ class TestTelegram(TelegramFixture, TransactionCase):
         self.push("second", -3)
         self.push("first")
         self.model._poll_telegram()
-        self.assertFalse(self.messages.search([]))
+        self.assertFalse(self.messages.search(self.message_domain))
         self.failure["-2"] = telegram.ChannelLost("lost")
         self.model._poll_telegram()
         self.assertEqual(a.state, "stopped")
-        self.assertEqual(self.messages.search([]).ensure_one().body, "second")
+        self.assertEqual(self.messages.search(self.message_domain).ensure_one().body, "second")
         self.assertEqual(self.model._visible(self.org), b)
         self.updates.append({"update_id": 5, "my_chat_member": {
             "chat": {"id": -3, "type": "group"}, "new_chat_member": {"status": "left"}}})
@@ -158,9 +173,73 @@ class TestTelegram(TelegramFixture, TransactionCase):
         self.assertFalse(self.model._visible(self.org))
 
 
+class TestSourceEvidence(TrustedMembers):
+    def setUp(self):
+        super().setUp()
+        self.patch(sources, "configured_token", lambda: "81001:" + "x" * 28)
+        self.row = self.env["waveacross.source"].create({
+            "organization_id": self.org.id, "operator_id": self.owner.id, "account": "81001",
+            "username": "qa_bot", "state": "active", "channel": "-201", "name": "Field group",
+        })
+        now = fields.Datetime.now()
+        self.item = self.env["waveacross.source.message"].create({
+            "source_id": self.row.id, "external_id": "9", "sent_at": now, "revision": now, "body": "Original",
+        })
+        self.model = self.env["waveacross.verification"]
+        self.values = {"source": self.row.id, "message": self.item.id, "kind": "challenge",
+                       "revision": self.row._citation(self.item.id)["revision"]}
+
+    def decide(self, actor, action, **data):
+        self.model.with_user(actor)._decide(self.members[actor.id], "trial", 2, action, data)
+
+    def test_edited_or_disconnected_source_requires_new_review(self):
+        self.decide(self.first, "claim")
+        self.decide(self.first, "cite", **self.values)
+        self.decide(self.first, "cite", **self.values)
+        review = self.model.with_user(self.second)
+        peer = self.members[self.second.id]
+        pending = review._to_review(peer).ensure_one()
+        self.assertEqual(pending.source_message_id, self.item)
+        self.assertEqual(pending._live_quote()["text"], "Original")
+        self.assertEqual(len(review._for_version(peer, "trial", 2)), 2)
+        self.assertNotIn("Original", pending.report)
+        decision = dict(record_id=pending.id, revision=self.values["revision"], category="反例", note="Checked")
+        self.item._revise("New", self.item.revision)
+        self.assertFalse(review._to_review(peer))
+        with self.assertRaises(UserError):
+            self.decide(self.second, "accept", **decision)
+        # Telegram edit dates have second resolution. Reverting the text in
+        # the same second must not restore a previously approved revision.
+        self.item._revise("Original", self.item.revision)
+        with self.assertRaises(UserError):
+            self.decide(self.first, "cite", **self.values)
+        decision["revision"] = self.values["revision"] = self.row._citation(self.item.id)["revision"]
+        self.decide(self.first, "cite", **self.values)
+        self.decide(self.second, "accept", **decision)
+        self.assertEqual(pending._live_quote()["text"], "Original")
+        self.row._stop("QA")
+        report = next(r for r in review._for_version(peer, "trial", 2) if r["citation"])
+        self.assertTrue(report["stale"])
+        self.assertFalse(report["quote"] or report["note"] or report["report"])
+        self.assertFalse(self.row._citation(self.item.id))
+
+    def test_distinct_origins_and_member_revocation(self):
+        other = self.env["waveacross.organization"].with_user(self.owner).create({"name": "Other", "proof": "QA"})
+        other.with_user(self.reviewer)._transition("approve", "QA")
+        self.row.organization_id = other
+        with self.assertRaises(UserError):
+            self.decide(self.first, "cite", **self.values)
+        self.row.organization_id = self.org
+        with self.assertRaises(UserError):
+            self.decide(self.first, "cite", call=1, **self.values)
+        self.decide(self.first, "cite", **self.values)
+        self.members[self.first.id].with_user(self.reviewer)._transition("revoke", reason="QA")
+        self.assertEqual(self.model.search([("source_message_id", "=", self.item.id)]).state, "withdrawn")
+
+
 @tagged("post_install", "-at_install")
 class TestChannelConsent(TelegramFixture, HttpCase):
-    def test_share_and_withdraw(self):
+    def trust_owner(self):
         peer = new_test_user(self.env, login="wa-channel-peer", groups="base.group_portal")
         self.org.with_user(self.reviewer)._transition("delegate", "review", peer.login)
         member = self.env["waveacross.membership"].with_user(peer)._nominate(
@@ -171,6 +250,45 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         member.with_user(self.owner)._transition("accept", policy=POLICY_VERSION)
         with patch.object(fields.Datetime, "now", return_value=member.sudo().review_after + timedelta(seconds=1)):
             member.with_user(self.reviewer)._transition("promote", reason="QA")
+
+    def test_cite_message_from_older_page(self):
+        self.trust_owner()
+        row = self.pair()
+        row._approve()
+        self.push("Original text")
+        for i in range(31):
+            self.push(str(i))
+        self.model._poll_telegram()
+        item = self.messages.search([("source_id", "=", row.id), ("body", "=", "Original text")])
+        path = f"/my/waveacross/sources/cite/{item.id}"
+        self.authenticate(self.owner.login, "qa-source-only")
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.patch(portal, "cards", lambda *a: {"items": [
+            {"topic": str(i), "version": 1, "finding": "QA", "title": "test", "href": "/"} for i in range(2)
+        ], "next": None})
+        page = self.url_open(path)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("用本地 AI 匹配", page.text)
+        doc = html.fromstring(page.content)
+        self.assertEqual(doc.xpath('//input[@name="source"]/@value')[0], str(row.id))
+        self.assertFalse(doc.xpath('//input[@name="call"]'))
+        href = doc.xpath('//*[@id="cite"]/a/@href')[0]
+        original = html.fromstring(self.url_open(href).content)
+        self.assertIn("Original text", original.get_element_by_id(f"message-{item.id}").text_content())
+        token = doc.xpath('//input[@name="csrf_token"]/@value')[0]
+        def change(action):
+            return self.url_open("/my/waveacross/sources/change", data={
+                "csrf_token": token, "org": self.org.external_key, "source": row.id, "action": action,
+            })
+        change("allow_matching")
+        self.assertIn("用本地 AI 匹配", self.url_open(path).text)
+        change("disable_matching")
+        self.assertNotIn("用本地 AI 匹配", self.url_open(path).text)
+        change("disconnect")
+        self.assertEqual(self.url_open(path).status_code, 404)
+
+    def test_share_and_withdraw(self):
+        self.trust_owner()
         row = self.pair()
         row._approve()
         mid = self.push("First group text")

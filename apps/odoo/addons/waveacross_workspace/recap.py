@@ -1,6 +1,5 @@
 """Extractive meeting cards. Retain source references only, never a second transcript."""
 
-import hashlib
 import json
 import re
 from http.client import HTTPException
@@ -10,11 +9,9 @@ from odoo.addons.mail.models.mail_message import SHARE_DOMAIN
 from odoo.fields import Domain
 from odoo.tools import html2plaintext
 
+from .verification import revision
+
 PAGE = 30
-
-
-def revision(notes):
-    return hashlib.sha256(json.dumps(notes, ensure_ascii=False).encode()).hexdigest()
 
 
 # Allow a suggested follow-up only when there is an explicit action cue.

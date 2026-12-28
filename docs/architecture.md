@@ -24,6 +24,12 @@ Each [meeting](../apps/odoo/addons/waveacross_workspace/calls.py) is linked to a
 
 The map uses RTC presence for current status and receives city-scale regions after consent. Closed calls are paged separately. The meeting record reads text from Discuss on demand. It does not produce an audio transcript or publish chat to MCP.
 
+## Linking messages to a finding
+
+The [review model](../apps/odoo/addons/waveacross_workspace/verification.py) stores a reference and revision for each cited Discuss comment or shared group message. A citation belongs to a member and a published topic version. A reviewer must be a different person. The topic page resolves the original on each read. Changed or unavailable originals suppress the text, classification and reviewer note. Accepting a citation does not change the published finding or expose the group message to MCP.
+
+[Telegram intake](../apps/odoo/addons/waveacross_workspace/sources.py) keeps the latest authorized text in PostgreSQL. The organization owner can allow local topic matching per connection. A member selects a message to compare with the current page of topics. The portal checks consent, membership, the message revision and the candidate list again after model inference. No embeddings are stored.
+
 ## Where to change a connector
 
 The [Odoo follow-up model](../apps/odoo/addons/waveacross_workspace/followup.py) stores one private deadline per membership and topic. Only a current, visible finding can contribute a reminder to the member map. The portal adds the deadline to the member's response before computing its ETag. MCP reads the publication service through a separate route and does not receive personal deadlines.
