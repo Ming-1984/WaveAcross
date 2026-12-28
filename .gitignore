@@ -1,0 +1,25 @@
+# Local meeting material, credentials and machine state
+.env
+.env.*
+!.env.example
+*.secret
+*.pem
+*.p12
+*.key
+*.sqlite*
+*.db
+*.db-*
+*.log
+.openminutes/
+.waveacross/
+.venv*/
+node_modules/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+.DS_Store
+Thumbs.db
+/规划/
+/demo/预览/
+/WaveAcross-Logos/WaveAcross-Brand.zip

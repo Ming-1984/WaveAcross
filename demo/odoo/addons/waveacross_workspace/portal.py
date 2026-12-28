@@ -1,0 +1,360 @@
+from datetime import datetime, timedelta, timezone
+from http.client import HTTPConnection, HTTPException
+import json
+from pathlib import Path
+import re
+from urllib.parse import urlencode, urlsplit
+from zoneinfo import ZoneInfo
+
+from odoo import fields, http, models
+from odoo.exceptions import UserError
+from odoo.http import request
+from odoo.tools import api_key
+from werkzeug.exceptions import BadRequest, Forbidden, NotFound, ServiceUnavailable
+
+
+PRIVATE = [("Cache-Control", "private, no-store")]
+STATUS = {"observed": "最近已收录", "superseded": "来源已有新版", "withdrawn": "来源已撤回",
+          "denied": "最近未获读取许可", "expired": "已超过原文读取窗口", "unknown": "来源状态待核验"}
+TOPIC = re.compile(r"[A-Za-z0-9_-]{1,100}")
+
+
+def published(org, resource, params=None):
+    path = "/v1/organizations/%s/%s" % (org.external_key, resource)
+    if params:
+        path += "?" + urlencode(params)
+    conn = HTTPConnection("publications", 8877, timeout=5)
+    try:
+        token = Path("/run/secrets/publication_service").read_text().strip()
+        conn.request("GET", path, headers={"Authorization": "Bearer " + token})
+        response = conn.getresponse()
+        if response.status == 404:
+            raise NotFound()
+        if response.status == 400:
+            raise BadRequest()
+        if response.status != 200:
+            raise ServiceUnavailable()
+        body = response.read(1_000_001)
+        if len(body) > 1_000_000:
+            raise ServiceUnavailable()
+        return json.loads(body)
+    except (OSError, HTTPException, ValueError) as exc:
+        raise ServiceUnavailable() from exc
+    finally:
+        conn.close()
+
+
+def meeting_id(value):
+    return value if isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,18}", value) else ""
+
+
+def topic_url(org, topic, version=None):
+    url = "/my/waveacross/research/%s/%s" % (org.external_key, topic)
+    return url + ("?" + urlencode({"version": version}) if version else "")
+
+
+def detail(org, topic, version, before="0"):
+    if not TOPIC.fullmatch(topic):
+        raise NotFound()
+    data = published(org, "findings/" + topic, {"version": version, "before": before})
+    data["href"] = topic_url(org, topic, data["version"])
+    return data
+
+
+def local_time(value):
+    stamp = datetime.fromisoformat(value) if isinstance(value, str) else value
+    if not stamp:
+        return ""
+    local = (stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)).astimezone(ZoneInfo(request.env.user.tz or "UTC"))
+    return local.strftime("%Y-%m-%d %H:%M %Z")
+
+
+def cards(org, after):
+    data = published(org, "findings", {"after": after} if after else None)
+    for row in data["items"]:
+        row["href"] = topic_url(org, row["topic"], row["version"])
+    return data
+
+
+class ResearchWorkspace(http.Controller):
+    @staticmethod
+    def _trusted(uid, env=None, **selectors):
+        authority = request.env if env is None else env
+        return authority["waveacross.membership"].sudo().search([
+            ("user_id", "=", uid), ("user_id.active", "=", True), ("state", "=", "trusted"),
+            ("kind", "=", "internal"), ("organization_id.state", "=", "approved"),
+            *[(f, "=", v) for f, v in selectors.items()],
+        ], limit=1)
+
+    def _member(self, org):
+        member = self._trusted(request.env.uid, **{"organization_id.external_key": org})
+        if not member:
+            raise NotFound()
+        return member
+
+    @http.route("/my/waveacross/workspace", type="http", auth="user", methods=["GET"], sitemap=False)
+    def workspace(self, org=None, **kw):
+        memberships = request.env["waveacross.membership"]
+        available = memberships._readable_organizations().sorted("name")
+        selected = available.filtered(lambda record: record.external_key == org) if org else available[:1]
+        if org and not selected:
+            raise NotFound()
+        invitations = memberships.sudo().search([
+            ("user_id", "=", request.env.uid), ("organization_id.state", "=", "approved"),
+            "|", ("state", "=", "rules"), "&", ("state", "=", "invited"),
+            ("invitation_deadline", ">", fields.Datetime.now()),
+        ], order="id desc", limit=5)
+        entries = None
+        ongoing = []
+        if selected:
+            try:
+                entries = cards(selected, "")
+            except ServiceUnavailable:
+                pass
+        if entries and entries["bound"]:
+            current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
+            recent = request.env["waveacross.verification"].sudo().search([
+                ("membership_id", "=", self._member(selected.external_key).id),
+                ("state", "in", ("claimed", "returned", "pending")),
+            ], order="write_date desc, id desc", limit=5)
+            for report in recent:
+                card = current_cards.get((report.topic, report.version))
+                if card is None:
+                    try:
+                        card = detail(selected, report.topic, report.version, "0")
+                    except NotFound:
+                        continue
+                    except ServiceUnavailable:
+                        break
+                ongoing.append({"title": card["title"], "version": report.version, "state": report.state,
+                                "href": topic_url(selected, report.topic, report.version) + "#verification"})
+        return request.render("waveacross_workspace.workspace", {
+            "organizations": available, "organization": selected, "invitations": invitations,
+            "entries": entries, "ongoing": ongoing,
+        }, headers=PRIVATE)
+
+    @http.route("/my/waveacross/research", type="http", auth="user", methods=["GET"], website=True, sitemap=False)
+    def research(self, org=None, after="", **kw):
+        available = request.env["waveacross.membership"]._readable_organizations()
+        selected = available.filtered(lambda r: r.external_key == org) if org else available[:1]
+        if org and not selected:
+            raise NotFound()
+        data, unavailable = {"items": [], "next": None, "bound": False}, False
+        agent_key = None
+        legacy_key = False
+        if selected:
+            member = self._member(selected.external_key)
+            scopes = ["waveacross.publications.%s" % member.id, "waveacross.research.%s" % member.id]
+            agent_key = request.env["res.users.apikeys"].sudo().search([
+                ("user_id", "=", request.env.uid), ("scope", "in", scopes),
+                "|", ("expiration_date", "=", False), ("expiration_date", ">", fields.Datetime.now()),
+            ], order="id desc", limit=1)
+            legacy_key = bool(agent_key and agent_key.scope == scopes[1])
+            try:
+                data = cards(selected, after)
+            except ServiceUnavailable:
+                unavailable = True
+        return request.render("waveacross_workspace.research", {
+            "organizations": available, "organization": selected, "entries": data, "unavailable": unavailable,
+            "open_agent": kw.get("connect")=="agent", "agent_key": agent_key,
+            "legacy_key": legacy_key, "local_time": local_time,
+        }, status=503 if unavailable else 200, headers=PRIVATE)
+
+    @http.route("/my/waveacross/research/<string:org>/<string:topic>", type="http", auth="user",
+                methods=["GET"], website=True, sitemap=False)
+    def topic(self, org, topic, version="0", before="0", **kw):
+        member = self._member(org)
+        data = detail(member.organization_id, topic, version, before)
+        reports = request.env["waveacross.verification"]._for_version(member, topic, data["version"])
+        mine = next((r["state"] for r in reports if r["mine"]), None)
+        current = data["version"] == data["current_version"]
+        meeting = meeting_id(kw.get("meeting"))
+        return request.render("waveacross_workspace.topic", {
+            "source_meeting": meeting,
+            "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
+            "local_time": local_time,
+            "can_claim": current and mine in (None, "released", "withdrawn"),
+            "other_work": any(not r["mine"] and r["state"] in ("claimed", "pending", "returned") for r in reports),
+            "can_submit": current and mine in ("claimed", "returned"),
+            "flash": request.session.pop("waveacross_verification_notice", None),
+        }, headers=PRIVATE)
+
+    @http.route("/my/waveacross/research/<string:org>/<string:topic>/verify", type="http", auth="user",
+                methods=["POST"], csrf=True, website=True, sitemap=False)
+    def verify(self, org, topic, version, action, meeting="", **values):
+        member = self._member(org)
+        data = detail(member.organization_id, topic, version)
+        try:
+            with request.env.cr.savepoint():
+                if action in ("claim", "submit") and data["version"] != data["current_version"]:
+                    raise UserError("判断已有新版，请在最新版本上提交验证。")
+                request.env["waveacross.verification"]._decide(member, topic, data["version"], action, values)
+            notice = ("success", "验证记录已更新。")
+        except UserError as exc:
+            notice = ("warning", str(exc))
+        except (TypeError, ValueError):
+            raise BadRequest()
+        request.session["waveacross_verification_notice"] = notice
+        context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
+        return request.redirect(data["href"] + context + "#verification", code=303)
+
+    @http.route("/my/waveacross/meetings", type="http", auth="user", methods=["GET"], sitemap=False)
+    def shared_meetings(self, org=None, after="0", **kw):
+        organizations = request.env["waveacross.membership"]._readable_organizations().sorted("name")
+        selected = organizations.filtered(lambda item: item.external_key == org) if org else organizations[:1]
+        if org and not selected:
+            raise NotFound()
+        if not re.fullmatch(r"[0-9]{1,19}", after) or int(after) >= 2**63:
+            raise BadRequest()
+        rows, next_url, unavailable, bound = [], "", False, False
+        if selected:
+            key = selected.external_key
+            try:
+                batch = published(selected, "meetings", {"after": after, "limit": 60})
+                bound = batch["bound"]
+                for entry in batch["items"]:
+                    card = entry["card"]
+                    if card:
+                        start = datetime(2020, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=card["start"] - 480)
+                        rows.append({"title": card["title"], "when": local_time(start),
+                                     "href": "/my/waveacross/map?" + urlencode({"org": key, "meeting": entry["id"]})})
+                if batch["more"]:
+                    next_url = "/my/waveacross/meetings?" + urlencode({"org": key, "after": batch["after"]})
+            except ServiceUnavailable:
+                unavailable = True
+        return request.render("waveacross_workspace.shared_meetings", {
+            "organizations": organizations, "organization": selected, "rows": rows, "next_url": next_url,
+            "unavailable": unavailable, "bound": bound,
+        }, headers=PRIVATE)
+
+    @http.route("/my/waveacross/map", type="http", auth="user", methods=["GET"], website=True, sitemap=False)
+    def map(self, org=None, **kw):
+        all_orgs = request.env["waveacross.membership"]._readable_organizations()
+        shown = all_orgs.filtered(lambda r: r.external_key == org) if org else all_orgs
+        if org and not shown:
+            raise NotFound()
+        groups = [{"id": r.external_key, "name": r.name} for r in shown]
+        return request.render("waveacross_workspace.map", {"all_orgs": all_orgs, "groups": json.dumps(groups),
+                              "shown": shown, "org_key": org or ""}, headers=PRIVATE)
+
+    @http.route("/my/waveacross/atlas", type="http", auth="user", methods=["GET"], sitemap=False)
+    def atlas(self, org=None, **kw):
+        if org:
+            self._member(org)
+        page = Path("/opt/waveacross/atlas.html").read_bytes()
+        page = page.replace(b"<!-- INSTANCE -->", b"<script>window.WAVEACROSS_MEMBER_MAP=true;window.WAVEACROSS_GOVERNED_MAP=true;</script>", 1)
+        return request.make_response(page, headers=PRIVATE + [("Content-Type", "text/html; charset=utf-8"),
+                                                              ("Content-Security-Policy", "frame-ancestors 'self'")])
+
+    def _digest(self, org, topic, period):
+        member = self._member(org)
+        if not TOPIC.fullmatch(topic) or period not in ("recent", "last-week", "this-week"):
+            raise BadRequest()
+        zone = ZoneInfo(request.env.user.tz or "UTC")
+        today = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+        monday = today - timedelta(days=today.weekday())
+        if period == "last-week":
+            start, until = monday-timedelta(days=7), monday
+        else:
+            start = monday if period == "this-week" else today-timedelta(days=6)
+            until = today+timedelta(days=1)
+        data = published(member.organization_id, "digests/"+topic, {
+            "start":start.astimezone(timezone.utc).isoformat(), "until":until.astimezone(timezone.utc).isoformat(),
+        })
+        data["timezone"] = zone.key
+        data["range_label"] = f"{start:%Y-%m-%d} 至 {until-timedelta(days=1):%Y-%m-%d} · {zone.key}"
+        return data
+
+    @http.route("/my/waveacross/map/<string:org>/digest/<string:topic>",
+                type="http", auth="user", methods=["GET"], sitemap=False)
+    def map_digest(self, org, topic, period="recent", **kw):
+        data = self._digest(org, topic, period)
+        data["can_generate"] = bool(request.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model"))
+        return request.make_json_response(data, headers=PRIVATE)
+
+    @http.route("/my/waveacross/map/<string:org>/digest/<string:topic>/generate",
+                type="http", auth="user", methods=["POST"], sitemap=False)
+    def generate_digest(self, org, topic, period="recent", **kw):
+        data = self._digest(org, topic, period)
+        model = request.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
+        answer = None
+        if data["records"] and model:
+            from answers import local_brief
+            try:
+                answer = local_brief(model, data["records"])
+            except (OSError, HTTPException, ValueError, KeyError, TypeError):
+                pass
+        # Recheck membership, excerpts and versions after inference.
+        with request.env.registry.cursor() as cursor:
+            if not self._trusted(request.env.uid, env=request.env(cr=cursor), **{"organization_id.external_key": org}):
+                raise NotFound()
+        if self._digest(org, topic, period) != data:
+            return request.make_json_response({"changed": True}, headers=PRIVATE, status=409)
+        return request.make_json_response({"answer":answer, "basis":data}, headers=PRIVATE)
+
+    @http.route("/my/waveacross/map/<string:org>/<string:resource>", type="http", auth="user", methods=["GET"], sitemap=False)
+    def map_data(self, org, resource, after="", limit="100", **kw):
+        member = self._member(org)
+        if resource == "meetings":
+            data = published(member.organization_id, "meetings", {"after": after or "0", "limit": limit})
+        elif resource == "findings":
+            data = cards(member.organization_id, after)
+        else:
+            raise NotFound()
+        response = request.make_json_response(data, headers=PRIVATE)
+        if resource == "findings":
+            # Recheck membership and the current publication (including source status)
+            # before accepting a validator from the member's live map.
+            response.add_etag()
+            tag, _ = response.get_etag()
+            if request.httprequest.if_none_match.contains_weak(tag):
+                response.status_code = 304
+                response.set_data(b"")
+        return response
+
+    @http.route("/my/waveacross/agent", type="http", auth="user", methods=["POST"], csrf=True, website=True, sitemap=False)
+    def agent(self, org, action, **kw):
+        member = self._member(org)
+        if action not in ("issue", "revoke"):
+            raise BadRequest()
+        scope = "waveacross.publications.%s" % member.id
+        keys = request.env["res.users.apikeys"]
+        request.env.cr.execute("SELECT id FROM waveacross_membership WHERE id=%s FOR UPDATE", (member.id,))
+        keys.sudo().search([("user_id", "=", request.env.uid),
+                            ("scope", "in", [scope, "waveacross.research.%s" % member.id])])._remove()
+        if action == "revoke":
+            return request.redirect("/my/waveacross/research?" + urlencode({"org": org, "connect": "agent"}) + "#agent-access", code=303)
+        token = keys._generate(scope, "WaveAcross · " + member.organization_id.name, fields.Datetime.now() + timedelta(hours=24), readonly=True)
+        return request.render("waveacross_workspace.agent_key", {"key": token, "membership": member.id,
+                              "organization": member.organization_id}, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
+
+    @http.route(["/waveacross/api/agent/<int:membership>/findings",
+                 "/waveacross/api/agent/<int:membership>/findings/<string:topic>"],
+                type="http", auth="public", methods=["GET"], sitemap=False, save_session=False)
+    def agent_findings(self, membership, topic=None, after="", version="0", before="0", **kw):
+        header = request.httprequest.headers.get("Authorization", "")
+        if not header.startswith("Bearer ") or not api_key.is_api_key(header[7:]):
+            raise Forbidden()
+        keys = request.env["res.users.apikeys"]
+        uid = keys._check_credentials(scope="waveacross.publications.%s" % membership, key=header[7:])
+        if not uid and not topic:
+            uid = keys._check_credentials(scope="waveacross.research.%s" % membership, key=header[7:])
+        member = self._trusted(uid, id=membership) if uid else None
+        if not member:
+            raise Forbidden()
+        org = member.organization_id
+        data = detail(org, topic, version, before) if topic else cards(org, after)
+        return request.make_json_response(data, headers=PRIVATE)
+
+
+class IrHttp(models.AbstractModel):
+    _inherit = "ir.http"
+
+    def _waveacross_tools_url(self):
+        # A loopback link always points at the viewer's computer.
+        if urlsplit(request.httprequest.url_root).hostname not in {"127.0.0.1", "localhost", "::1"}:
+            return None
+        port = request.env["ir.config_parameter"].sudo().get_str("waveacross.operator_port") or "8842"
+        if not port.isascii() or not port.isdecimal() or not 0 < int(port) <= 65535:
+            return None
+        return f"http://127.0.0.1:{port}/unlock#open/"

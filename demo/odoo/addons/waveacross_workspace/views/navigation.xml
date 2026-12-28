@@ -1,0 +1,48 @@
+<odoo>
+  <template id="site_navigation" inherit_id="portal.frontend_layout">
+    <xpath expr="//head" position="inside">
+      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=6"/>
+    </xpath>
+    <xpath expr="//header/nav" position="before">
+      <t t-set="wa_path" t-value="request.httprequest.path"/>
+      <t t-set="wa_site" t-value="request.session.uid and (wa_path == '/my' or wa_path.startswith('/my/'))"/>
+      <t t-if="wa_site and (wa_path == '/my/waveacross/map' or not wa_path.startswith('/my/waveacross'))">
+        <t t-set="wa_key" t-value="org_key or (organization.external_key if organization else '')"/>
+        <t t-set="wa_query" t-value="('?org=' + wa_key) if wa_key else ''"/>
+        <nav class="wa-site-nav" aria-label="WaveAcross 主导航">
+          <span t-if="wa_path == '/my/waveacross/map'" class="wa-brand"><img src="/web/binary/company_logo" alt="WaveAcross · 会议地图"/></span>
+          <a t-else="" class="wa-brand" t-att-href="'/my/waveacross/map' + wa_query"><img src="/web/binary/company_logo" alt="WaveAcross · 返回会议地图"/></a>
+          <ul class="wa-account nav navbar-nav">
+            <t t-call="portal.user_dropdown" _user_name="True" _item_class.f="nav-item dropdown" _link_class.f="nav-link" _dropdown_menu_class.f="dropdown-menu-end"/>
+          </ul>
+          <a class="wa-workspace-entry" t-att-href="'/my/waveacross/workspace' + wa_query"
+             t-att-aria-current="'page' if wa_path == '/my/waveacross/workspace' else None">工作区</a>
+        </nav>
+      </t>
+    </xpath>
+    <xpath expr="//header/nav" position="attributes"><attribute name="t-if">not wa_site</attribute></xpath>
+  </template>
+  <template id="member_layout">
+    <t t-call="web.frontend_layout" no_footer="True">
+      <t t-set="wa_path" t-value="request.httprequest.path"/>
+      <t t-set="wa_desk_mode" t-value="wa_path != '/my/waveacross/map'"/>
+      <div t-if="not wa_desk_mode" id="wrap" class="wa-member wa-map-page"><t t-out="0"/></div>
+      <div t-else="" id="wrap" class="wa-member work-shell wa-member-shell" data-wa-member-desk="1"
+           t-att-data-tools="request.env['ir.http']._waveacross_tools_url()"
+           t-att-data-org="org_key or (organization.external_key if organization else '')"
+           
+           t-att-data-active="'menu' if wa_path.endswith('/workspace') else 'sharedMeetings' if wa_path.endswith('/meetings') else 'organization' if wa_path == '/my/waveacross' else 'research'">
+        <link rel="stylesheet" href="/waveacross_workspace/static/src/workspace-sidebar.css?v=3"/>
+        <div class="work-main">
+          <div class="workbar">
+            <ul class="wa-account nav navbar-nav"><t t-call="portal.user_dropdown" _user_name="True" _item_class.f="nav-item dropdown" _link_class.f="nav-link" _dropdown_menu_class.f="dropdown-menu-end"/></ul>
+          </div>
+          <noscript><nav><a href="/my/waveacross/workspace">工作台</a> · <a href="/my/waveacross/map">会议地图</a> · <a href="/my/waveacross/research">组织研究</a> · <a href="/my/waveacross">组织与邀请</a></nav></noscript>
+          <t t-out="0"/>
+        </div>
+        <script src="/waveacross_workspace/static/src/workspace-sidebar.js?v=5"></script>
+        <script src="/waveacross_workspace/static/src/workspace-drawer.js?v=3"></script>
+      </div>
+    </t>
+  </template>
+</odoo>

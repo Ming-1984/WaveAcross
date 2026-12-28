@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content"><meta name="theme-color" content="#f8f9fb"><title>WaveAcross · 会议地图与研究议题</title>
+<!-- wa:icons --><!-- /wa:icons -->
+<!-- STYLE --></head>
+<body>
+<div id="app">
+<section id="map-area" aria-label="社区会议地图">
+<header id="atlas-head">
+  <div id="map-brand"><!-- wa:wordmark --><!-- /wa:wordmark --></div>
+  <nav aria-label="地图导航">
+    <div id="find-area">
+      <div class="atlas-query" role="search">
+        <button type="button" id="map-search" aria-label="搜索地图" title="搜索地图"></button>
+        <input id="map-query" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="found-items" aria-label="搜索会议、议题或城市" placeholder="搜索会议、议题或城市" autocomplete="off">
+        <kbd class="search-key" aria-hidden="true">/</kbd>
+        <button id="clear-map-query" type="button" aria-label="清除搜索" title="清除搜索" hidden>×</button>
+      </div>
+      <details id="map-add">
+        <summary aria-label="新增活动" title="新增活动"><span aria-hidden="true">＋</span>新增</summary>
+        <div class="add-options"><button type="button" data-add="create">发起讨论</button><button type="button" data-add="ics">导入日历文件</button><button type="button" data-add="import">导入研究材料</button><button type="button" data-add="room" hidden>进入组织讨论室</button></div>
+      </details>
+      <div id="discovery" hidden>
+        <header><span id="found-count" role="status"></span><select id="search-kind" aria-label="结果类型"><option value="all">全部类型</option><option value="meeting">会议</option><option value="topic">议题</option><option value="info">消息与材料</option></select></header>
+        <div id="found-items" role="listbox" aria-label="搜索结果"></div><div id="found-pages"></div>
+      </div>
+    </div>
+    <details id="org-tools"><summary><span id="org-tools-label">我的工作区</span></summary>
+      <div class="org-options">
+        <label id="org-choice" hidden>地图范围<select id="map-org" aria-label="地图组织范围"></select></label>
+        <button type="button" data-org-tool="sources">资料来源</button>
+        <button type="button" data-org-tool="agents">我的 Agent</button>
+        <button type="button" data-org-tool="groups" hidden>管理我的组织</button>
+      </div>
+    </details>
+    <button id="menu" class="icon menu-btn" aria-label="打开工作区"></button>
+  </nav>
+</header>
+<svg id="atlas" role="group" aria-label="世界地图。可拖动地图，点击城市、连线或会议节点。会议也可在时间线选择。"></svg>
+<div id="map-controls" aria-label="地图视图">
+  <div class="switch" role="group" aria-label="投影"><button id="flat" type="button" aria-label="平面地图">平面</button><button id="globe" type="button" aria-label="地球仪">地球仪</button></div>
+  <details id="camera-settings">
+    <summary aria-label="缩放与复位" title="缩放与复位"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8h7m5 0h4M4 16h3m5 0h8"/><circle cx="13.5" cy="8" r="2.5"/><circle cx="9.5" cy="16" r="2.5"/></svg></summary>
+    <div class="camera-menu">
+      <div class="camera-zoom"><button type="button" data-camera="out" title="缩小" aria-label="缩小">−</button><output id="camera-scale" aria-label="缩放比例">100%</output><button type="button" data-camera="in" title="放大" aria-label="放大">+</button></div>
+      <button type="button" data-camera="reset">恢复默认视图</button>
+    </div>
+  </details>
+</div>
+<div id="tip" role="tooltip" hidden></div>
+</section>
+<section id="convo" aria-label="地图对话" inert>
+<button id="incoming-reply" hidden type="button"></button><div id="conversation-panel" role="region" aria-labelledby="conversation-title" aria-describedby="conversation-description" hidden><header><div><h2 id="conversation-title" tabindex="-1">地图助手</h2><small id="conversation-description"></small></div><div class="chat-header-actions"><button type="button" id="chat-connect-source" data-official-personal hidden>连接资料</button><button type="button" id="chat-answer-method" data-chat-connection="agents" title="查看检索和个人 Agent 的回答方式">回答方式 <span aria-hidden="true">›</span></button><button type="button" id="fold-chat" aria-label="收起对话" title="收起对话" aria-controls="conversation-panel"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 10 6 6 6-6"/></svg></button></div></header>
+<div id="messages" role="log" aria-relevant="additions text" aria-label="对话记录"></div><div id="quick-actions"></div></div>
+<div id="reply-context" hidden></div>
+<form id="composer" class="pico" data-theme="light">
+  <vaadin-message-input class="wa-compose">
+  <div slot="prefix" class="composer-prefix">
+  <button type="button" id="expand-chat" class="secondary outline" aria-label="展开对话" aria-controls="conversation-panel" aria-expanded="false">✦</button>
+  <span id="composer-scope" hidden>本地查询</span>
+  <select id="recipient" aria-label="对话方式" disabled><option value="private">私人查询</option><option value="shelf">查共享判断</option><option value="room">发到组织</option></select>
+  </div>
+  <textarea slot="textarea" rows="1" id="utterance" dir="auto" aria-label="输入问题" maxlength="2000" autocomplete="off" placeholder="找会议、查出处…" required></textarea>
+  <button slot="button" id="send-chat" type="submit" aria-label="查询" title="查询"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+  </vaadin-message-input>
+</form>
+</section>
+<footer id="rail" data-time-view="days" aria-label="会议时间线">
+<div id="map-context" hidden>
+  <div id="map-empty-guide" hidden>
+    <span>还没有讨论记录</span>
+    <button type="button" data-map-start="sources">查看资料来源</button>
+    <button type="button" id="dismiss-map-guide" aria-label="收起开始提示" title="收起开始提示">×</button>
+  </div>
+  <div id="map-record-hint" hidden><span></span><button type="button"></button></div>
+  <span id="timeline-zone">UTC+8</span>
+</div>
+<div class="identity">
+  <button id="date" class="date-button" aria-label="选择日期"></button>
+  <button id="day-records" type="button" class="day-records"></button>
+  <span id="replay-clock" hidden></span>
+</div>
+<div class="timeline-stage">
+<div id="day-strip" role="group" aria-label="每日讨论">
+<button type="button" id="day-prev" class="day-step" aria-label="前一组日期">‹</button>
+<div id="day-points" role="toolbar" aria-label="选择日期，左右方向键切换"></div>
+<button type="button" id="day-next" class="day-step" aria-label="后一组日期">›</button>
+</div>
+<div id="replay-strip" role="group" aria-label="回放时间轴" hidden>
+  <button id="play" type="button" class="icon round" aria-label="播放时间线"></button>
+<div id="time-wrap"><div id="track" role="slider" tabindex="0" aria-label="时间游标，左右键调整时间" aria-valuemin="0"></div><div id="marks" aria-label="时间范围内的会议"></div><div id="ticks" aria-hidden="true"></div><div id="cursor" aria-hidden="true"></div></div>
+</div>
+</div>
+<div class="transport">
+  <div id="time-views" role="group" aria-label="时间线视图">
+    <button type="button" data-view="days" aria-controls="day-strip" aria-pressed="true">按天</button>
+    <button type="button" data-view="replay" aria-controls="replay-strip" aria-pressed="false">回放</button>
+  </div>
+  <button id="now" type="button" class="now" title="回到今天">今天</button>
+</div>
+</footer>
+<section id="panel" role="dialog" aria-labelledby="panel-title" hidden></section>
+<div id="notice" role="status" aria-live="polite" hidden></div>
+</div><dialog id="map-connections" aria-labelledby="map-connections-heading"><div class="map-connect-head"><h2 id="map-connections-heading">来源与接入</h2><button type="button" aria-label="关闭来源与接入">×</button></div><div data-connect-content></div></dialog><!-- AGENT CONNECTION --><!-- INSTANCE --><!-- SCRIPTS --></body></html>

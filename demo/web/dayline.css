@@ -1,0 +1,145 @@
+/* The map stays clear until someone asks for an action or a day's records. */
+#find-area { display:flex; align-items:center; gap:8px; }
+#find-area .atlas-query { flex:1; min-width:0; }
+#map-add { flex:none; position:relative; }
+#org-tools{position:relative;grid-column:3;grid-row:1;justify-self:end;min-width:0;max-width:100%;pointer-events:auto}
+#org-tools summary{display:flex;align-items:center;gap:7px;max-width:100%;min-height:var(--atlas-action);padding:0 8px;color:var(--wa-ink);font-size:13px;cursor:pointer;list-style:none}
+#org-tools summary::-webkit-details-marker{display:none}
+#org-tools summary::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+#org-tools-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.org-options{position:absolute;z-index:2;right:0;top:100%;width:200px;max-width:80vw;padding:5px;background:var(--wa-surface);border:1px solid var(--wa-edge);border-radius:10px;box-shadow:0 8px 24px #182f2520}
+.org-options button,.org-options label{width:100%;min-height:42px;padding:8px 10px;font-size:14px;text-align:left}
+#atlas-head .org-options button{display:block;border:0;border-radius:6px;background:transparent;color:var(--wa-ink);min-height:42px;padding:8px 10px;font-weight:500;text-align:left}
+#atlas-head .org-options button:hover,#atlas-head .org-options button:focus-visible,#org-tools summary:hover{background:var(--wa-subtle)}
+#org-tools summary{border-radius:7px}
+#app:has(#conversation-panel:not([hidden])) #map-empty-guide{visibility:hidden}
+.org-options label{display:block;border-bottom:1px solid var(--wa-edge);color:var(--wa-muted);font-size:12px}
+.org-options #map-org{display:block;width:100%;max-width:none;padding-left:0}
+.org-options [hidden],.member-atlas [data-add="import"],.governed-atlas #org-tools{display:none!important}
+@media(max-width:730px) and (min-height:541px),(max-width:619px){#org-tools{grid-column:2;max-width:26vw}#org-tools summary{padding:0 2px;font-size:12px}}
+#map-add summary { list-style:none; display:flex; align-items:center; justify-content:center; gap:4px; height:var(--atlas-action); padding:0 11px; background:var(--surface); border:1px solid var(--wa-edge); border-radius:9px; color:#2a503d; font-size:13px; font-weight:550; cursor:pointer; }
+#map-add summary::-webkit-details-marker { display:none; }
+#map-add summary span { font-size:19px; font-weight:400; line-height:1; }
+#map-add[open] summary,#map-add summary:hover { background:var(--wa-subtle); }
+.add-options { position:absolute; top:calc(100% + 7px); right:0; width:156px; border:1px solid var(--rule); padding:5px; border-radius:10px; background:var(--surface); box-shadow:0 8px 24px #1938291a; }
+#atlas-head .add-options button { display:flex; width:100%; min-height:42px; padding:7px 12px; border:0; border-radius:5px; background:transparent; font-weight:500; }
+#atlas-head .add-options button:hover { background:var(--wa-subtle); }
+/* Both views occupy the same grid, including the compact two-row layout. */
+#app:not(.work-mode) #rail {
+  grid-template: "date lane controls" 66px / 98px minmax(0,1fr) auto;
+  gap:0 8px; align-items:center;
+}
+#rail .identity {
+  grid-area:date; min-width:0; display:grid; grid-template-rows:32px 28px;
+  align-items:center; justify-items:start; gap:0;
+}
+#rail .day-records,#replay-clock {
+  padding:3px 4px; min-height:28px; display:inline-flex; align-items:center;
+  font-size:12px; color:var(--wa-muted); white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+#rail #date { font-variant-numeric:tabular-nums; }
+#rail .day-records:hover { text-decoration:underline; text-underline-offset:3px; }
+#rail .transport { grid-area:controls; display:flex; gap:8px; align-items:center; }
+#time-views {
+  display:flex; padding:2px; border:1px solid var(--wa-edge); border-radius:9px; background:var(--wa-subtle);
+}
+#time-views button {
+  min-width:44px; height:34px; padding:0 8px; border:1px solid transparent;
+  border-radius:6px; background:transparent; color:var(--wa-muted); font-size:12px; font-weight:550;
+}
+#time-views button:hover { color:var(--wa-primary); background:var(--wa-subtle); }
+#time-views button[aria-pressed=true] {
+  color:var(--wa-primary); background:#fff; border-color:var(--wa-edge); box-shadow:0 1px 2px #19382912;
+}
+#rail .timeline-stage { grid-area:lane; display:grid; min-width:0; align-items:center; height:100%; }
+#day-strip,#replay-strip {
+  display:grid; grid-template-columns:var(--lane-edge,40px) minmax(0,1fr) var(--lane-edge,40px);
+  align-items:center; min-width:0;
+}
+#replay-strip { height:100%; }
+#replay-strip #play { justify-self:center; width:40px; min-width:40px; }
+#day-strip .day-step { justify-self:stretch; }
+
+#rail #time-wrap { min-width:0; grid-row:1; grid-column:2; height:62px; width:100%; margin:0; }
+#replay-strip #ticks { top:34px; }
+#replay-strip #track { top:9px; }
+#replay-strip #cursor { top:6px; }
+#replay-strip .time-bin { bottom:calc(100% - 32px); }
+#replay-strip #emptytime { top:4px; background:transparent; }
+#day-points { min-width:0; flex:1; display:flex; align-items:stretch; }
+#day-points button { display:flex; flex:1 1 0%; flex-direction:column; gap:7px; align-items:center; justify-content:center; min-width:0; height:58px; padding:2px 0; border-radius:8px; border:1px solid transparent; color:var(--wa-muted); font-size:11px; font-variant-numeric:tabular-nums; line-height:1.1; }
+#day-points button:hover { background:var(--wa-subtle); }
+#day-points button[aria-pressed=true] { border-color:var(--wa-selection); background:var(--wa-subtle); color:var(--wa-primary); font-weight:650; }
+#day-points i,.day-legend i { display:inline-block; flex:none; width:13px; height:13px; border-radius:50%; }
+.level-0 { border:1px solid var(--wa-line); background:transparent; }
+.other-only { position:relative; }
+.other-only::after { content:''; position:absolute; background:#657e6d; height:2px; width:6px; left:50%; top:50%; transform:translate(-50%,-50%); }
+.level-1 { background:var(--wa-count-one); border:1px solid #628b63; }
+.level-2 { background:var(--wa-count-two); }
+.level-3 { background:var(--wa-count-three); }
+.level-4 { background:var(--wa-count-four); }
+#day-strip .day-step { flex:none; display:grid; place-content:center; min-height:44px; font:22px/1 system-ui; border-radius:7px; color:#46604f; }
+#day-strip .day-step:hover { background:#e8efe6; }
+.day-legend { display:flex; flex-wrap:wrap; gap:12px; }
+.day-legend span { display:inline-flex; align-items:center; gap:5px; color:#3e5948; font-size:13px; }
+.month-head { display:flex; justify-content:space-between; align-items:center; margin:0 0 6px; }
+.month-head strong { font-size:15px; font-weight:600; }
+.month-head button { display:grid; place-content:center; min-width:40px; min-height:40px; border-radius:6px; }
+.month-head .ico { width:15px; height:15px; }
+.month-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; margin-bottom:16px; }
+.month-grid small { text-align:center; padding-block:4px; color:#65756a; font-size:11px; }
+.month-grid button { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; min-height:40px; border:1px solid transparent; border-radius:6px; color:#385543; font-size:12px; }
+.month-grid button[aria-current=date] span { text-decoration:underline; text-underline-offset:2px; }
+.month-head button:hover,.month-grid button:hover { background:#edf3eb; }
+.month-grid button[aria-pressed=true] { border-color:#97b09c; background:var(--wa-subtle); font-weight:650; }
+.month-grid i { width:10px; height:10px; border-radius:50%; }
+.month-grid .other-only::after { width:4px; }
+#map-add summary:focus-visible,#day-points button:focus-visible,#day-strip .day-step:focus-visible { outline:2px solid #165a43; outline-offset:1px; }
+@media(max-width:730px) and (min-height:541px), (max-width:619px) {
+  #app:not(.work-mode) #rail {
+    grid-template:"date controls" 42px "lane lane" 52px / minmax(0,1fr) auto;
+    gap:0 4px; --lane-edge:44px;
+  }
+  #rail .identity { grid-template:1fr / auto minmax(0,1fr); gap:4px; }
+  #rail .transport { gap:5px; }
+  #rail #date { min-width:0; font-size:12px; height:40px; }
+  #rail .day-records,#replay-clock { max-width:100%; overflow:hidden; padding-inline:2px; min-height:36px; }
+  #time-views button { min-width:40px; padding:0 6px; }
+  #day-points button { height:47px; gap:6px; }
+  #rail #time-wrap { height:52px; }
+  #replay-strip #ticks { top:29px; }
+  #replay-strip #track { top:4px; }
+  #replay-strip #cursor { top:1px; }
+  #replay-strip .time-bin { bottom:calc(100% - 28px); }
+}
+@media(max-height:540px) and (min-width:620px) {
+  #day-points button { height:48px; }
+}
+.member-atlas [data-add="ics"],.member-atlas [data-act="ics"]{display:none!important}
+#catalog-sync,#catalog-loading{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);z-index:3}
+#catalog-loading{padding:.4rem .7rem;background:var(--wa-paper);border-radius:6px;color:#3b534c;font-size:.8rem}
+.member-atlas :is(#catalog-sync,#catalog-loading){bottom:calc(var(--composer-height,54px) + 25px)}
+.catalog-share label,#catalog-audience label{display:flex;align-items:center;gap:.5rem}
+
+/* The status belongs to the timeline. Keep the date and playback controls anchored. */
+#app { --map-context-height:44px; }
+#app:not(.work-mode) #rail:has(#map-context:not([hidden])) {
+  position:relative; height:calc(var(--rail) + var(--map-context-height)); padding-top:var(--map-context-height);
+}
+#app:has(#map-context:not([hidden])) #convo { margin-bottom:var(--map-context-height); }
+#map-context {
+  position:absolute; inset:0 var(--atlas-edge) auto;
+  height:var(--map-context-height); border-bottom:1px solid var(--wa-edge);
+  display:flex; align-items:center; color:var(--wa-muted); font-size:13px;
+}
+#map-context>div { display:flex; align-items:center; gap:12px; width:100%; }
+#map-context button { min-height:40px; padding:0 4px; color:var(--wa-primary); font:inherit; font-weight:600; }
+#map-context button:hover { text-decoration:underline; text-underline-offset:3px; }
+#map-context #dismiss-map-guide { margin-left:auto; min-width:36px; color:var(--wa-muted); font:20px/1 system-ui; }
+#map-context #timeline-zone { font-size:12px; font-weight:500; color:var(--wa-muted); }
+#map-context button:focus-visible { outline:2px solid var(--wa-focus); outline-offset:-1px; border-radius:4px; }
+@media(max-width:380px) {
+  #map-context { font-size:12px; }
+  #map-context>div { gap:7px; }
+  #map-context #dismiss-map-guide { min-width:30px; }
+}

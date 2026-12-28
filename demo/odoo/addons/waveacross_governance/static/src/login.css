@@ -1,0 +1,57 @@
+/* Authentication pages share the map's Sage and Teal palette. */
+body.wa-auth {
+    --wa-ink: #1a211e;
+    --wa-muted: #5f6563;
+    --wa-edge: #d7dcda;
+    --wa-primary: #0d3d38;
+    --wa-focus: #007d79;
+    --portal-primary-color: var(--wa-primary);
+    --portal-text-color: #fff;
+    background: #f2f5f3;
+    color: var(--wa-ink);
+    font-family: system-ui, sans-serif;
+}
+.wa-auth-layout {
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    padding: 32px 16px;
+}
+.wa-auth-panel {
+    width: 100%;
+    max-width: 420px;
+    padding: clamp(24px, 5vw, 40px);
+    background: #fff;
+    border: 1px solid var(--wa-edge);
+    border-radius: 18px;
+    box-shadow: 0 12px 40px rgb(26 33 30 / 5%);
+}
+.wa-auth-brand img { display: block; width: 150px; height: auto; max-width: 100%; }
+.wa-auth-brand { margin-bottom: 28px; }
+.wa-auth-heading { font-size: 1.6rem; letter-spacing: -.025em; margin-bottom: 24px; }
+.wa-auth-panel .form-label { font-weight: 600; }
+.wa-auth-panel .form-control,
+.wa-auth-panel .o_show_password { min-height: 44px; border-color: #abb5b0; background: white; }
+.wa-auth-panel .o_show_password { min-width: 44px; }
+.wa-auth-panel .form-control { font-size: 1rem; color: var(--wa-ink); }
+.wa-auth-panel .form-control:focus { border-color: var(--wa-focus); box-shadow: 0 0 0 3px #ccf3ea; }
+.wa-auth-panel a { color: var(--wa-primary); }
+.wa-auth-panel .btn-primary {
+    --btn-bg: var(--wa-primary);
+    --btn-border-color: var(--wa-primary);
+    background: var(--wa-primary);
+    border-color: var(--wa-primary);
+    color: white;
+    min-height: 44px;
+    border-radius: 8px;
+    font-weight: 600;
+}
+.wa-auth-panel .btn-primary:hover { --portal-primary-color: #15564f; background: #15564f; }
+.wa-auth-panel :is(a,button):focus-visible { outline: 3px solid var(--wa-focus); outline-offset: 2px; }
+.wa-auth-panel .list-group-item { border-color: var(--wa-edge); border-radius: 8px; min-height: 44px; }
+.wa-auth-panel .text-muted, .wa-auth-panel .small.border-top a { color: var(--wa-muted) !important; }
+@media (max-width: 480px) {
+    body.wa-auth { background: white; }
+    .wa-auth-layout { align-items: start; padding: clamp(32px, 9svh, 72px) 24px 28px; }
+    .wa-auth-panel { padding: 0; box-shadow: none; border: 0; }
+}

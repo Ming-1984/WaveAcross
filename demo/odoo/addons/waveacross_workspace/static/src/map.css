@@ -1,0 +1,5 @@
+#governed-atlas {position:relative;display:flex;flex:1;min-height:0;flex-direction:column;background:#f7faf7}
+#governed-atlas #atlas {width:100%;flex:1;min-height:0;border:0}
+#atlas-status {position:absolute;z-index:2;top:15%;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:.6rem 1rem;color:#334940;border:1px solid #d7dcda;border-radius:8px;background:white;box-shadow:0 3px 12px #10291b12}
+.atlas-scope {padding:.35rem clamp(16px,4vw,56px);font-size:.82rem;color:#42594f;background:#fbfcfa}
+.atlas-scope select {max-width:55vw;border:1px solid #ccd7d1;border-radius:.4rem;padding:.3rem;color:inherit;background:white;font:inherit}

@@ -1,0 +1,48 @@
+<odoo>
+    <record id="group_platform_reviewer" model="res.groups">
+        <field name="name">WaveAcross 平台组织审核</field>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+    </record>
+    <record id="organization_scope" model="ir.access">
+        <field name="name">WaveAcross · 本人负责的组织</field>
+        <field name="model_id" ref="model_waveacross_organization"/>
+        <field name="group_id" ref="base.group_user"/>
+        <field name="operation">r</field>
+        <field name="domain">['|', ('owner_id', '=', user.id), ('business_reviewer_id','=',user.id)]</field>
+    </record>
+    <record id="organization_review_scope" model="ir.access">
+        <field name="name">WaveAcross · 平台组织申请</field>
+        <field name="model_id" ref="model_waveacross_organization"/>
+        <field name="group_id" ref="group_platform_reviewer"/>
+        <field name="operation">r</field>
+        <field name="domain">[(1, '=', 1)]</field>
+    </record>
+    <record id="membership_scope" model="ir.access">
+        <field name="name">WaveAcross · 本人参与或负责的成员申请</field>
+        <field name="model_id" ref="model_waveacross_membership"/>
+        <field name="group_id" ref="base.group_user"/>
+        <field name="operation">r</field>
+        <field name="domain">['|','|', ('user_id','=',user.id), ('organization_id.owner_id','=',user.id), ('organization_id.business_reviewer_id','=',user.id)]</field>
+    </record>
+    <record id="membership_security_scope" model="ir.access">
+        <field name="name">WaveAcross · 负责组织的权限审核</field>
+        <field name="model_id" ref="model_waveacross_membership"/>
+        <field name="group_id" ref="group_platform_reviewer"/>
+        <field name="operation">r</field>
+        <field name="domain">[('organization_id.reviewer_id','=',user.id)]</field>
+    </record>
+    <record id="audit_scope" model="ir.access">
+        <field name="name">WaveAcross · 负责组织的审计</field>
+        <field name="model_id" ref="model_waveacross_audit"/>
+        <field name="group_id" ref="base.group_user"/>
+        <field name="operation">r</field>
+        <field name="domain">[('organization_id.owner_id','=',user.id)]</field>
+    </record>
+    <record id="audit_platform_scope" model="ir.access">
+        <field name="name">WaveAcross · 组织级平台决策</field>
+        <field name="model_id" ref="model_waveacross_audit"/>
+        <field name="group_id" ref="group_platform_reviewer"/>
+        <field name="operation">r</field>
+        <field name="domain">['|', ('membership_id','=',False), ('organization_id.reviewer_id','=',user.id)]</field>
+    </record>
+</odoo>

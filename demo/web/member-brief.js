@@ -1,0 +1,144 @@
+/* A member brief is scoped to one published topic. Only its active turn holds source text. */
+let activeBrief=null,briefSequence=0;
+function briefIntent(question){
+  if(!window.WAVEACROSS_GOVERNED_MAP||! /变化|改变|变更|进展|复盘|总结|小结|周报|回顾/.test(question))return null;
+  const period=/上周|上一周|上星期/.test(question)?'last-week':/本周|这周|本星期|这星期/.test(question)?'this-week':'recent';
+  const topics=memberFindings();
+  const named=topics.filter(t=>question.includes(t.title));
+  let choices=named.length?named:topics;
+  let useContext=false;
+  if(!named.length&&contextRef&&/这(?:个|项|场)|该议题|它/.test(question)){
+    const obj=refObject(contextRef);
+    const context=topics.find(t=>contextRef.type==='member-finding'?t.topic===contextRef.id&&t.scope===contextRef.scope:
+      contextRef.type==='meeting'&&t.topic===obj?.topic&&obj?.org.includes(t.scope));
+    if(context){choices=[context];useContext=true;}
+  }
+  const refs=choices.slice(0,8).map(({topic,scope})=>({type:'member-finding',id:topic,scope}));
+  const generic=/^(请|帮我|总结|一下|最近|七天|这|个|该|议题|判断|上周|本周|有|什么|哪些|变化|进展|的|了|[？?\s])+$/u.test(question);
+  return {briefId:++briefSequence,period,refs,moreChoices:choices.length>refs.length,
+    auto:refs.length===1&&(named.length>0||generic||useContext)};
+}
+function briefEndpoint(ref){
+  const org=ref.scope.slice('group:'.length);
+  return '/my/waveacross/map/'+encodeURIComponent(org)+'/digest/'+encodeURIComponent(ref.id);
+}
+function briefVersion(ref,record,label){
+  return memberFindingButton({scope:ref.scope,topic:ref.id,title:record.title,version:record.version},label);
+}
+function briefMarkup(entry){
+  const active=activeBrief?.entry===entry?activeBrief:null;
+  if(!active){
+    const refs=entry.refs.filter(ref=>refObject(ref));
+    if(!refs.length)return '当前组织范围没有可查看的已发布议题。';
+    return (refs.length===1?'查看议题的已发布版本。':'选择要比较的组织和议题。')+refs.map(ref=>{
+      const f=refObject(ref);
+      return '<button type="button" class="conv-link" data-brief-turn="'+entry.briefId+'" data-brief-choice="'+entry.refs.indexOf(ref)+'">'+esc(orgs[ref.scope]+' · '+f.title)+'</button>';
+    }).join('')+(entry.moreChoices?'<small>输入议题名称可以查找其他议题。</small>':'');
+  }
+  const {data,ref}=active;
+  if(!data)return '<p role="status">'+esc(active.error||'正在核对共享记录…')+'</p>'+(active.error?'<button data-brief-retry>重新读取</button>':'');
+  const records=data.records,period=entry.period==='last-week'?'上周':entry.period==='this-week'?'本周':'近七天';
+  let html='<p><strong>'+esc(orgs[ref.scope]+' · '+refObject(ref)?.title)+'</strong><br><small>'+esc(period+' · '+data.range_label)+'</small></p>';
+  if(active.answer){
+    html+='<strong>AI 摘要</strong>';
+    for(const p of active.answer.passages){
+      const r=records.find(record=>record.version===p.version);
+      if(!r)continue;
+      const e=p.kind==='共享摘录'&&r.evidence.find(item=>item.excerpt===p.text);
+      const label=e?[e.name,e.locator].filter(Boolean).join(' · '):(r===records.at(-1)?'期末':'此前')+p.kind;
+      html+='<blockquote>'+esc(p.text)+briefVersion(ref,r,label+' · v'+r.version)+'</blockquote>';
+    }
+  }else if(active.generating)html+='<p role="status">正在用本地模型归纳…</p>';
+  else if(active.modelFailed)html+='<p>模型未能生成有引用的摘要。<button data-brief-generate>重试</button></p>';
+  if(!records.length)html+='<p>所选时段没有发布新判断。</p>';
+  if(data.clipped)html+='<p>显示本期最近六次发布。</p>';
+  const latest=records.at(-1);
+  if(latest){
+    const shown=new Set(active.answer?.passages.filter(p=>p.version===latest.version).map(p=>p.text));
+    if(!shown.has(latest.finding))html+='<p><strong>期末判断</strong></p>'+markdownText(latest.finding);
+    if(latest.change&&!shown.has(latest.change))html+='<p>变更说明 · '+esc(latest.change)+'</p>';
+    if(latest.conditions)html+='<p>适用条件 · '+esc(latest.conditions)+'</p>';
+    if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
+    html+=briefVersion(ref,latest);
+    const dateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone:data.timezone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    html+='<details class="brief-history"><summary>版本与出处 · '+records.length+'</summary>';
+    for(const r of [...records].reverse()){
+      html+='<section><small>'+esc((r.baseline?'此前判断':'本期发布')+' · '+dateFormat.format(new Date(r.at)))+'</small>';
+      if(r!==latest)html+=markdownText(r.finding);
+      for(const e of r.evidence)html+='<blockquote>'+esc(e.excerpt)+'<small>'+esc([e.name,e.locator].filter(Boolean).join(' · '))+'</small></blockquote>';
+      html+=briefVersion(ref,r)+'</section>';
+    }
+    html+='</details>';
+  }
+  if(data.meetings.length){
+    html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
+    for(const m of data.meetings)html+='<a class="conv-link" target="_parent" href="'+esc('/my/waveacross/map?'+new URLSearchParams({org:ref.scope.slice(6),meeting:m.id}))+'">'+esc(m.title)+'</a>';
+  }
+  return html;
+}
+async function readBrief(active,generate=false){
+  if(active!==activeBrief||active.reading||document.hidden)return;
+  active.reading=true;
+  try{
+    const response=await fetch(active.url+'?period='+active.entry.period,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(active!==activeBrief||document.hidden)return;
+    const signature=JSON.stringify(data);
+    if(active.signature!==signature){active.answer=null;active.modelFailed=false;active.signature=signature;}
+    active.data=data;active.checkedAt=Date.now();active.error='';paintChat();
+    if(generate&&data.can_generate&&data.records.length)void generateBrief(active);
+  }catch{
+    if(active===activeBrief){active.data=null;active.answer=null;active.error='暂时无法读取这个议题，或共享范围已变化。';paintChat();}
+  }finally{active.reading=false;}
+}
+async function generateBrief(active){
+  if(active!==activeBrief||!active.data||active.generating)return;
+  active.generating=true;active.modelFailed=false;paintChat();
+  const {can_generate,...basis}=active.data;
+  const signature=active.signature;
+  try{
+    const body=new URLSearchParams({period:active.entry.period,csrf_token:parent.document.getElementById('governed-atlas').dataset.csrf});
+    const response=await fetch(active.url+'/generate',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(50000)});
+    if(active!==activeBrief||document.hidden)return;
+    if(!response.ok){active.data=null;throw Error();}
+    const result=await response.json();
+    if(active!==activeBrief||document.hidden)return;
+    if(!active.data||JSON.stringify(basis)!==JSON.stringify(result.basis)||active.signature!==signature){
+      active.data=null;throw Error();
+    }
+    active.answer=result.answer;active.modelFailed=!result.answer;
+  }catch{active.modelFailed=true;if(!active.data)active.error='共享记录已变化或暂不可读，请重新读取。';}
+  finally{active.generating=false;if(active===activeBrief)paintChat();}
+}
+function recheckBriefOnOpen(){
+  if(!activeBrief||activeBrief.reading||Date.now()-(activeBrief.checkedAt||0)<8000)return;
+  activeBrief.data=null;activeBrief.answer=null;
+  readBrief(activeBrief);
+}
+function startBrief(entry,ref){
+  if(!refObject(ref))return;
+  contextRef=ref;
+  activeBrief={entry,ref,url:briefEndpoint(ref)};
+  readBrief(activeBrief,true);
+}
+function briefClick(button){
+  if(button.hasAttribute('data-brief-turn')){
+    const entry=privateHistory().find(e=>e.briefId===Number(button.dataset.briefTurn));
+    const ref=entry?.refs[Number(button.dataset.briefChoice)];
+    if(ref)startBrief(entry,ref);
+  }else if(activeBrief){
+    if(button.hasAttribute('data-brief-retry'))readBrief(activeBrief,true);
+    if(button.hasAttribute('data-brief-generate'))generateBrief(activeBrief);
+  }
+}
+if(window.WAVEACROSS_GOVERNED_MAP){
+  setInterval(()=>{if(activeBrief&&!byId('conversation-panel').hidden)readBrief(activeBrief);},8000);
+  document.addEventListener('visibilitychange',()=>{
+    if(!activeBrief)return;
+    if(document.hidden){
+      const {entry,ref,url}=activeBrief;
+      activeBrief={entry,ref,url};paintChat();
+    }else readBrief(activeBrief);
+  });
+}

@@ -1,0 +1,60 @@
+/* Scoped shared tokens for the upstream controls and message component. */
+@scope (.pico) {
+:scope[data-theme="light"] {
+  --pico-font-family: "Segoe UI Variable", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --pico-font-size: 16px;
+  --pico-primary: var(--wa-primary,#0d3d38);
+  --pico-primary-background: var(--wa-primary,#0d3d38);
+  --pico-primary-border: var(--pico-primary-background);
+  --pico-primary-hover: var(--wa-focus,#007d79);
+  --pico-primary-hover-background: var(--wa-primary,#0d3d38);
+  --pico-primary-hover-border: var(--pico-primary-hover-background);
+  --pico-primary-focus: color-mix(in srgb,var(--wa-focus,#007d79) 30%,transparent);
+  --pico-border-radius: .55rem;
+  --pico-form-element-spacing-horizontal: .75rem;
+  --pico-form-element-spacing-vertical: .45rem;
+  --pico-typography-spacing-vertical: .65rem;
+  --pico-muted-color: var(--wa-muted,#5f6563);
+  --pico-muted-border-color: var(--wa-edge,#d7dcda);
+  --pico-form-element-border-color: var(--wa-edge,#d7dcda);
+  --pico-form-element-active-border-color: var(--wa-focus,#007d79);
+  --pico-form-element-focus-color: var(--pico-primary-focus);
+}
+}
+message-list > .flex {display: grid; gap: 1.1rem; min-width: 0;}
+vaadin-message {
+  --vaadin-message-padding: 0;
+  --vaadin-message-gap: .3rem;
+  --vaadin-message-name-color: var(--wa-muted,#5f6563);
+  --vaadin-message-name-font-size: .8125rem;
+  --vaadin-message-name-font-weight: 600;
+  --vaadin-message-text-color: var(--wa-ink,#1a211e);
+  --vaadin-message-font-size: .94rem;
+  --vaadin-message-line-height: 1.65;
+  min-width: 0; overflow-wrap: anywhere;
+}
+vaadin-message [slot="avatar"][hidden] {display: none !important}
+vaadin-message::part(content) {min-width: 0}
+vaadin-message::part(message) {white-space: normal}
+vaadin-message[data-chat-role="user"] {
+  --vaadin-message-content-background: var(--wa-wash,#f2f5f3);
+  --vaadin-message-content-border-radius: 1rem 1rem .35rem 1rem;
+  --vaadin-message-content-padding: .48rem .9rem;
+  justify-self: end; max-width: 87%;
+}
+/* Keep the sender available to assistive technology without a repeated self-label in every bubble. */
+vaadin-message[data-chat-role="user"]::part(header) {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+.wa-message-body {white-space: pre-wrap; min-width: 0}
+.wa-message-body [data-ai-markdown] {white-space: normal}
+.wa-message-body [data-ai-markdown] > :first-child {margin-top: 0}
+.wa-message-body [data-ai-markdown] > :last-child {margin-bottom: 0}
+.wa-message-body pre {white-space: pre-wrap; overflow-wrap: anywhere}
+.wa-message-body table {display: block; overflow-x: auto}
+.wa-message-actions {display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .65rem; margin-top: .35rem}
+.wa-compose {display:flex; flex-flow:row nowrap; align-items:flex-end; gap:6px; width:100%; min-width:0; max-height:none;
+  --vaadin-input-field-border-width:0px; --vaadin-input-field-padding:0px; --vaadin-focus-ring-width:0px;
+  --vaadin-input-field-background:transparent; border:0; box-shadow:none; outline:none; padding:0; background:transparent}
+.composer-prefix {display:flex; align-items:center; flex:0 0 auto; gap:3px}
+.wa-compose textarea {box-sizing:border-box; margin:0; font-family:inherit; resize:none; min-width:0; overflow-wrap:anywhere;}

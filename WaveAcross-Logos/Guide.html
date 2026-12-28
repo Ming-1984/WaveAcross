@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WaveAcross · 标志规范</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#111;background:#fff;font:15px/1.65 "Segoe UI",system-ui,"Microsoft YaHei",sans-serif}
+img{display:block;max-width:100%;height:auto}
+main{width:min(100%,1512px);margin:auto;padding:0 clamp(20px,4vw,64px)}
+header,footer,nav,.line,.units,.colors{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
+header{padding:26px 0 25px}header img{width:166px}nav a,footer{font-size:14px}
+a{color:inherit;text-underline-offset:4px;text-decoration-color:#bcbcbc}a:hover{text-decoration-color:currentColor}
+a[download]{text-decoration:none}a[download]:after{content:" ↓";margin-left:.4em}
+.hero,.uses,.manual{display:grid;grid-template-columns:1fr 1fr}
+.hero{border:1px solid #dedede}
+.hero>div{height:clamp(384px,37vw,535px);display:grid;place-items:center;position:relative}
+.hero>div:last-child{background:#000}
+.hero>div>img{width:57.5%;max-height:86%;object-fit:contain}
+.hero>div:last-child>img{width:67%;max-width:488px}
+h1,h2,p{margin:0}
+h1{font-weight:650;letter-spacing:-.03em;font-size:clamp(24px,2.1vw,34px)}
+.line{padding:26px 0 28px;border-bottom:1px solid #dedede}
+.line p,small,footer,.manual p{color:#666}
+.line p{font-size:16px}
+.uses{grid-template-columns:.9fr 1.1fr;border-bottom:1px solid #dedede}
+.uses>div{padding:30px 0 32px}
+.uses>div+div{border-left:1px solid #dedede;padding-left:4vw}
+.uses>div:first-child{padding-right:4vw}
+h2{font-size:16px;font-weight:600}
+small{font:600 12px/1.5 "Segoe UI",sans-serif;letter-spacing:.10em;text-transform:uppercase}
+h2 small{margin-left:16px}
+.units{flex-wrap:nowrap;height:124px;gap:8px;justify-content:space-between}
+.units>div{display:grid;grid-template-rows:68px auto;justify-items:center;align-items:end;gap:8px;font-size:13px;color:#626262}
+.lock{width:min(75%,356px);margin:0 auto}
+.manual{gap:0 9%}
+.manual>section{padding:40px 0;border-bottom:1px solid #dedede}
+.manual h2{font-size:21px}
+.manual p{margin:.65em 0 1.4em}
+.manual a{display:inline-block;margin:0 19px 4px 0;font-size:14px}
+.colors{justify-content:flex-start;gap:20px}
+.colors span{display:flex;align-items:center;gap:8px;font:14px ui-monospace,monospace}
+i{display:block;width:28px;height:28px;border:1px solid #ccc;border-radius:50%}
+.black{background:#000;border-color:black}
+footer{padding:34px 0 52px}
+@media(max-width:860px){.line{gap:8px}.hero>div{height:38vw}.hero>div>img{width:68%}.hero>div:last-child>img{width:80%}.uses{grid-template-columns:1fr 1fr}.uses>div+div{padding-left:3vw}.uses>div:first-child{padding-right:3vw}.manual{gap:0 5%}}
+@media(max-width:690px){.hero,.manual,.uses{grid-template-columns:1fr}.hero>div{height:76vw}.hero>div:last-child{height:38vw}.hero>div:last-child>img{width:72%}header{gap:15px}nav{font-size:13px;gap:14px}.uses>div+div{border:0;border-top:1px solid #dedede;padding-left:0}.uses>div:first-child{padding-right:0}.uses>div{padding:23px 0 15px}.manual>section{padding:26px 0}.line p{font-size:14px}.units{gap:4px}h2 small{margin-left:8px}header img{width:143px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <img src="svg/wordmark-black.svg" alt="WaveAcross">
+  <nav><a href="source/WaveAcross.svg" download>矢量母版</a><a href="WaveAcross.pdf">印刷图稿 ↗</a><a href="README.md">使用说明 ↗</a></nav>
+</header>
+<div class="hero">
+  <div><img src="svg/stacked-black.svg" alt="WaveAcross 标准图形与字标"></div>
+  <div><img src="svg/wordmark-white.svg" alt="WaveAcross 反白字标"></div>
+</div>
+<div class="line">
+  <h1>跨过距离，被对方回应。</h1>
+  <p>W 的两笔隔着一道斜缝，右侧接住左侧的起势，向上延伸。</p>
+</div>
+<section class="uses">
+  <div>
+    <h2>横向组合<small>Horizontal</small></h2>
+    <div class="units"><img class="lock" src="svg/horizontal-black.svg" alt="WaveAcross 横向组合"></div>
+  </div>
+  <div>
+    <h2>小尺寸与应用图标<small>Actual size</small></h2>
+    <div class="units">
+      <div><img src="icons/favicon-16.png" width="16" alt="16 像素">16 px</div>
+      <div><img src="icons/favicon-24.png" width="24" alt="24 像素">24 px</div>
+      <div><img src="icons/favicon-32.png" width="32" alt="32 像素">32 px</div>
+      <div><img src="icons/favicon-48.png" width="48" alt="48 像素">48 px</div>
+      <div><img src="icons/tile-60.png" width="60" alt="60 像素桌面图标">60 px</div>
+    </div>
+  </div>
+</section>
+<div class="manual">
+  <section>
+    <h2>独立图形</h2>
+    <p>用在头像、应用与浏览器标签。以方形画布边长的 20% 作为常规外部留白。16 到 24 像素用小尺寸版，保住 W 的斜缝。</p>
+    <a href="svg/symbol-black.svg" download>黑色 SVG</a><a href="svg/symbol-white.svg" download>反白 SVG</a><a href="svg/micro-black.svg" download>小尺寸 SVG</a>
+  </section>
+  <section>
+    <h2>标准字标</h2>
+    <p>地图与导航直接展示完整字标。图形和首字母共用轮廓，无需在名称前再放一枚 W。两侧留白至少为大写 A 高度的一半。</p>
+    <a href="svg/wordmark-black.svg" download>黑色 SVG</a><a href="svg/wordmark-white.svg" download>反白 SVG</a><a href="png/wordmark-black.png" download>透明 PNG</a>
+  </section>
+  <section>
+    <h2>单色用法</h2>
+    <p>浅底用黑，深底用白。保留两笔之间的透明间隔。请勿描边、加阴影、拉宽字形或填上中间的缺口。</p>
+    <div class="colors"><span><i class="black"></i>#000000</span><span><i></i>#FFFFFF</span></div>
+  </section>
+  <section>
+    <h2>组合与应用</h2>
+    <p>横排适合宽幅署名，上下组合适合封面。平台自行裁切圆角时使用方形底图。圆角图只用于展示。</p>
+    <a href="svg/horizontal-black.svg" download>横向组合</a><a href="svg/stacked-black.svg" download>上下组合</a><a href="icons/app-1024.png" download>应用底图</a><a href="icons/favicon.ico" download>ICO</a>
+  </section>
+</div>
+<footer><span>WaveAcross　/　标志规范　1.0</span><a href="source/OFL-Hanken-Grotesk.txt">Hanken Grotesk · SIL OFL 1.1</a></footer>
+</main>
+</body>
+</html>

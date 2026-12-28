@@ -1,0 +1,169 @@
+/* The atlas receives only the current user's organization directories. */
+const mapRegion = document.getElementById("governed-atlas");
+const groups = JSON.parse(mapRegion.dataset.groups);
+const selected = mapRegion.dataset.org;
+const allowed = new Set(groups.map(group => group.id));
+const atlas = document.getElementById("atlas");
+const notice = document.getElementById("atlas-status");
+let requested = new URL(location.href).searchParams.get("meeting");
+let disconnected = false;
+let findingPages = new Map();
+window.memberOrganizations = groups;
+window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";
+window.memberMapFindingsReady = groups.length === 0;
+window.memberMapMessages = [];
+window.memberMapFindings = [];
+
+// The host covers the download; the embedded map reports progress once its UI mounts.
+let openingTimer;
+let recoveryTimer;
+let waitingForFrame=false;
+function finishOpening(){
+    if (!waitingForFrame) return;
+    waitingForFrame=false;
+    clearTimeout(openingTimer);
+    clearTimeout(recoveryTimer);
+    atlas.removeAttribute("aria-busy");
+    showNotice("");
+}
+window.memberMapMounted = function(frame){
+    if (frame === atlas?.contentWindow) finishOpening();
+};
+function orgKey(scope) {
+    const key = scope?.startsWith("group:") ? scope.slice(6) : selected;
+    if (!allowed.has(key)) throw new Error("此组织不在当前地图范围内。");
+    return key;
+}
+function showNotice(message) {
+    notice.textContent = message;
+    notice.hidden = !message;
+}
+function disconnect(accessChanged = false) {
+    if (disconnected) return;
+    finishOpening();
+    disconnected = true;
+    allowed.clear();
+    findingPages.clear();
+    groups.length = 0;
+    mapRegion.removeAttribute("data-groups");
+    mapRegion.removeAttribute("data-org");
+    window.memberMapFindingsReady = false;
+    window.memberMapOrganization = "";
+    window.memberMapMessages = [];
+    window.memberMapFindings = [];
+    atlas?.remove();
+    const picker = document.getElementById("org-selector");
+    if (picker) {
+        picker.replaceChildren();
+        picker.disabled = true;
+    }
+    showNotice(accessChanged ? "组织范围或登录状态已变化。请重新打开组织地图。" : "暂时无法读取组织资料，请重试。");
+    const link = document.createElement("a");
+    link.href = accessChanged ? "/my/waveacross/map" : location.pathname + location.search;
+    link.textContent = accessChanged ? "重新进入" : "重试";
+    notice.append(" ", link);
+}
+async function get(org, resource, query, previous) {
+    const response = await fetch("/my/waveacross/map/" + org + "/" + resource + query, {
+        signal: AbortSignal.timeout(15000), credentials: "same-origin", cache: "no-store", redirect: "manual",
+        headers: previous?.tag ? {"If-None-Match": previous.tag} : {},
+    });
+    if (disconnected) throw new Error("地图会话已结束。");
+    if (response.status === 304 && previous?.tag) return previous;
+    if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
+        if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        throw new Error("组织资料暂不可读。");
+    }
+    const data = await response.json();
+    if (disconnected) throw new Error("地图会话已结束。");
+    if (resource === "findings") {
+        return {tag: response.headers.get("etag"), next: data.next,
+                items: data.items.map(item => ({...item, scope: "group:" + org}))};
+    }
+    return data;
+}
+window.memberMapRequest = async function(path, payload, scope) {
+    if (disconnected || payload) throw new Error("地图仅显示组织共享的内容。");
+    const org = orgKey(scope);
+    const url = new URL(path, location.origin);
+    if (url.origin !== location.origin || url.pathname !== "/api/meetings") throw new Error("此地图仅供查阅。");
+    try {
+        return await get(org, "meetings", url.search);
+    } catch (error) {
+        // Remove the old view when a session redirect or network failure prevents revalidation.
+        disconnect();
+        throw error;
+    }
+};
+window.memberMapReady = function(frame) {
+    if (!requested || frame !== atlas?.contentWindow) return;
+    const id = /^[1-9]\d*$/.test(requested) ? "org-meeting-" + requested : "";
+    requested = null;
+    if (id && frame.getMeeting(id)) frame.selectMeeting(id,true,true);
+    else showNotice("这场会议已撤下或不在当前地图范围内。");
+};
+window.openMemberTopic = function(topic, scope, version, meeting) {
+    const org = orgKey(scope);
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(topic)) return;
+    const params = new URLSearchParams();
+    if (Number.isSafeInteger(version) && version > 0) params.set("version", version);
+    if (Number.isSafeInteger(meeting) && meeting > 0) params.set("meeting", meeting);
+    location.assign("/my/waveacross/research/" + org + "/" + topic + (params.size ? "?" + params : ""));
+};
+window.showMemberRoom = function(scope) {
+    const org = scope?.startsWith("group:") ? orgKey(scope) : selected;
+    location.assign("/my/waveacross/research" + (org ? "?org=" + org : ""));
+};
+window.manageMemberGroups = () => location.assign("/my/waveacross");
+document.getElementById("org-selector")?.addEventListener("change", event => {
+    location.assign("/my/waveacross/map" + (event.target.value ? "?org=" + encodeURIComponent(event.target.value) : ""));
+});
+async function refreshContext() {
+    if (disconnected || document.hidden) return;
+    try {
+        const checked = new Map();
+        const results = await Promise.all(groups.map(async group => {
+            const pages = [];
+            let after = "";
+            do {
+                const key = group.id + "/" + after;
+                const query = after ? "?after=" + encodeURIComponent(after) : "";
+                const page = await get(group.id, "findings", query, findingPages.get(key));
+                checked.set(key, page);
+                pages.push(page);
+                if (page.next && page.next <= after) throw new Error("分页状态无效。");
+                after = page.next;
+            } while (after);
+            return pages;
+        }));
+        if (disconnected) return;
+        if (checked.size === findingPages.size && [...checked].every(([key,page]) => page === findingPages.get(key))) return;
+        findingPages = checked;
+        window.memberMapFindingsReady = true;
+        window.memberMapFindings = results.flat().flatMap(page => page.items);
+        atlas?.contentWindow?.memberContextChanged?.();
+    } catch { disconnect(); }
+}
+if (atlas) {
+    waitingForFrame=true;
+    atlas.setAttribute("aria-busy","true");
+    openingTimer=setTimeout(()=>showNotice("正在打开会议地图…"),600);
+    recoveryTimer=setTimeout(()=>{
+        showNotice("会议地图打开时间较长。");
+        const retry=document.createElement("a");
+        retry.href=location.href;
+        retry.textContent="重新打开";
+        notice.append(" ",retry);
+    },12000);
+    atlas.src = "/my/waveacross/atlas" + (selected ? "?org=" + selected : "") + "#map";
+    let refreshing = false;
+    const refresh = async () => {
+        if (refreshing) return;
+        refreshing = true;
+        try { await refreshContext(); } finally { refreshing = false; }
+    };
+    refresh();
+    setInterval(refresh, 15000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+}

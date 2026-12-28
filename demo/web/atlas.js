@@ -1,0 +1,184 @@
+const atlas=byId('atlas');
+const grat=d3.geoGraticule().step([30,30])();
+const point=id=>cities[id].slice(1);
+const lineGeom=(a,b)=>({type:'LineString',coordinates:[a,b]});
+let geometryKey='',baseGeometry='',project,geoPath,hitEntries=[],cameraAdjusted=false;
+let framedScope='',mapHasVisiblePlaces=false;
+const dp=x=>Math.round(x*10)/10;
+function sharedHub(m,ids){
+  if(m.hub&&ids.length===m.cities.length)return m.hub;
+  const pts=ids.map(point), center=d3.geoCentroid({type:'MultiPoint',coordinates:pts});
+  if(ids.length===2)center[1]=Math.min(76,center[1]+6);
+  return center;
+}
+function projectionFor(w,h){
+  if(state.proj==='globe')return d3.geoOrthographic().rotate(state.rot).translate([w/2,h/2]).scale(Math.min(w*.46,h*.455)*state.zoom).precision(.35);
+  const size=w<650?Math.min(w/2.45,h/2.4):Math.min(w/5.58,h/2.62);
+  return d3.geoNaturalEarth1().rotate([state.lon,0]).translate([w/2,h*.52+state.dy*h]).scale(size*state.zoom).precision(.3);
+}
+function pathTag(d,attrs){return d?'<path d="'+d+'" '+attrs+'/>':'';}
+function screenVisible(p,w,h){
+  if(state.proj==='globe'&&d3.geoDistance([-state.rot[0],-state.rot[1]],p)>Math.PI/2-.012)return false;
+  const [x,y]=project(p);return x>3&&x<w-3&&y>3&&y<h-3;
+}
+function hit(action,ids,title){const index=hitEntries.push({action,ids,title})-1;return 'class="hit" data-hit="'+index+'" tabindex="0" role="button" aria-label="'+esc(title)+'"';}
+function centerOnCoordinates(center,w,h){
+  if(state.proj==='globe'){state.rot=[-center[0],-center[1]];return;}
+  state.lon=-center[0];state.dy=0;
+  if(w&&h)state.dy=Math.max(-.55,Math.min(.55,(h/2-projectionFor(w,h)(center)[1])/h));
+}
+function frameVisibleRecords(records,w=atlas.clientWidth,h=atlas.clientHeight){
+  if(!records.length||!w||!h)return false;
+  const groups=geographicGroups(records);
+  if(!groups.length)return false;
+  const coords=groups.map(group=>point(group.id));
+  const centroid=d3.geoCentroid({type:'MultiPoint',coordinates:coords});
+  const center=centroid.every(Number.isFinite)?centroid:coords[0];
+  state.zoom=1;
+  centerOnCoordinates(center,w,h);
+  if(state.proj==='flat'&&coords.length>1){
+    const projection=projectionFor(w,h);
+    let extent=1;
+    for(const coord of coords){
+      const [x,y]=projection(coord);
+      extent=Math.max(extent,Math.abs(x-w/2)/(w*.42),Math.abs(y-h/2)/(h*.39));
+    }
+    state.zoom=Math.max(.75,1/extent);
+    centerOnCoordinates(center,w,h);
+  }
+  project=projectionFor(w,h);
+  // Widely separated locations may straddle the globe or fall beyond a phone's flat map.
+  if(!coords.some(coord=>screenVisible(coord,w,h)))centerOnCoordinates(coords[0],w,h);
+  return true;
+}
+function syncVisiblePlaces(){
+  const visible=hitEntries.some(entry=>entry.action==='city'||entry.action==='bucket');
+  if(mapHasVisiblePlaces===visible)return;
+  mapHasVisiblePlaces=visible;
+  if(!page()&&state.timeView==='days')renderMapContext();
+}
+function drawMap(){
+  const w=atlas.clientWidth,h=atlas.clientHeight;if(!w||!h)return;
+  const events=atlasItemsInRange(),scope=JSON.stringify([state.member,state.org]);
+  if(!cameraAdjusted&&framedScope!==scope&&!page()&&state.timeView==='days'&&frameVisibleRecords(events,w,h))framedScope=scope;
+  const globe=state.proj==='globe';
+  project=projectionFor(w,h);geoPath=d3.geoPath(project);
+  const key=[w,h,globe,state.zoom,state.lon,state.dy,...state.rot].join('/');
+  if(key!==geometryKey){
+    geometryKey=key;
+    let s='<defs><radialGradient id="sea" cx="41%" cy="34%" r="78%"><stop stop-color="var(--wa-surface)"/><stop offset="78%" stop-color="var(--wa-sea)"/><stop offset="100%" stop-color="var(--wa-edge)"/></radialGradient></defs>';
+    const sphere=geoPath({type:'Sphere'});
+    if(globe)s+=pathTag(sphere,'fill="url(#sea)" stroke="var(--wa-edge)" stroke-width="1.2"');
+    s+=pathTag(geoPath(grat),'fill="none" stroke="var(--wa-edge)" opacity=".72" stroke-width=".65"');
+    s+=pathTag(geoPath(baseMap.land),'fill="var(--wa-land)" stroke="var(--wa-line)" stroke-linejoin="round" stroke-width=".7"');
+    s+=pathTag(geoPath(baseMap.borders),'fill="none" stroke="var(--wa-surface)" stroke-width=".75"');
+    if(!globe&&w>700){
+      for(const [lat,label] of [[60,'60° N'],[30,'30° N'],[0,'0°'],[-30,'30° S'],[-60,'60° S']]){
+        const y=project([0,lat])[1];if(y<20||y>h-12)continue;
+        s+='<text x="13" y="'+dp(y)+'" class="coord">'+label+'</text>';
+      }
+    }
+    baseGeometry=s;
+  }
+  hitEntries=[];
+  if(events.length>denseThreshold||events.reduce((count,m)=>count+places(m).length,0)>(w<650?35:90)){denseSymbols(events,w,h);syncVisiblePlaces();return;}
+  const routes=new Map(), nodeEvents=new Map(),hubs=[];
+  for(const m of events){
+    const ids=places(m);
+    ids.forEach(id=>{if(!nodeEvents.has(id))nodeEvents.set(id,[]);nodeEvents.get(id).push(m);});
+    if(ids.length<2)continue;
+    if(ids.length>2||m.multi){
+      const pos=sharedHub(m,ids);hubs.push([m,pos]);
+      for(const id of ids)routes.set(m.id+'-'+id,{a:point(id),b:pos,ms:[m]});
+    }else{
+      const key=ids.slice().sort().join('/');
+      if(!routes.has(key))routes.set(key,{a:point(ids[0]),b:point(ids[1]),ms:[]});
+      routes.get(key).ms.push(m);
+    }
+  }
+  let routesSvg='', targets='', labels='';
+  for(const {a,b,ms} of routes.values()){
+    const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],style=lineStyle(m);
+    const d=geoPath(lineGeom(a,b));if(!d)continue;
+    const chosen=ms.some(v=>v.id===state.selected),opacity=!state.selected||chosen?1:.37;
+    const title=ms.length===1?m.title:ms.length+' 场会议共用此连线';
+    routesSvg+=pathTag(d,'fill="none" stroke="var(--wa-surface)" opacity=".8" stroke-width="'+(style.width+1.8)+'"')+pathTag(d,'fill="none" opacity="'+opacity+'" stroke="'+style.color+'" stroke-width="'+(style.width+(chosen?.6:0))+'" stroke-dasharray="'+(style.width>2.5?'5 6':'3 5')+'" stroke-linecap="round"');
+    targets+=pathTag(d,hit('route',ms.map(v=>v.id),title)+' fill="none" stroke="transparent" stroke-width="15" pointer-events="stroke"');
+  }
+  const pinned=new Set();
+  for(const [m,pos] of hubs){
+    if(!screenVisible(pos,w,h))continue;
+    const [x,y]=project(pos),c=lineStyle(m).color;
+    labels+='<g transform="translate('+dp(x)+' '+dp(y)+')" '+hit('route',[m.id],m.title)+'><circle r="15" fill="transparent"/><circle r="12" fill="#e1eee3" opacity=".9"/><path d="M0 -7 L7 0 0 7 -7 0Z" fill="white" stroke="'+c+'" stroke-width="2.3"/></g>';
+    if((phase(m)==='进行中'||(phase(m)==='已结束'&&state.t-m.end<90))&&!pinned.has('title')){
+      const width=Math.min(w-20,246,Math.max(135,m.title.length*14+28)),left=Math.min(w-width-8,Math.max(8,x+width+20<w?x+16:x-width-16)),top=Math.max(8,y-48);
+      labels+='<g data-map-caption '+hit('route',[m.id],m.title)+' transform="translate('+dp(left)+' '+dp(top)+')"><rect width="'+width+'" height="44" rx="7"/><circle cx="12" cy="12" r="2.5"/><text x="19" y="15" class="caption-meta">'+esc(phase(m))+' · '+places(m).length+' 城</text><text x="10" y="34" class="caption-title">'+esc(m.title)+'</text></g>';
+      pinned.add('title');
+    }
+  }
+  const occupied=[];
+  for(const [id,ms] of nodeEvents){
+    if(!screenVisible(point(id),w,h))continue;
+    const [x,y]=project(point(id)),name=cities[id][0], live=ms.some(m=>phase(m)==='进行中'),single=ms.some(m=>places(m).length===1);
+    const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],color=orgColor(m.org.find(inOrg)||'lab');
+    const fs=w<650?12:14, len=name.length*fs;
+    let align=id==='sf'||id==='london'?-1:1;
+    if(x+11+len>w-4)align=-1;
+    if(x-11-len<4)align=1;
+    const dx=x+align*11, x0=align<0?dx-len:dx;
+    let yy=y-9;
+    if(occupied.some(([a,b])=>Math.abs(a-x0)<len+8&&Math.abs(b-yy)<17))yy=y+20;
+    occupied.push([x0,yy]);
+    labels+='<g '+hit('city',[id],name+' · '+ms.length+' 条活动')+'><circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="14" fill="transparent"/>'+
+      (live||single?'<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="'+(live?8:7)+'" fill="none" stroke="'+color+'" opacity=".42"/>':'')+
+      '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-muted)" stroke-width="1.1"/><text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+name+'</text></g>';
+  }
+  paintAtlasLayers(routesSvg+targets+labels);
+  syncVisiblePlaces();
+}
+function focusLocation(m){
+  const ids=places(m);if(!ids.length)return;
+  const c=ids.length>1?d3.geoCentroid({type:'MultiPoint',coordinates:ids.map(point)}):point(ids[0]);
+  centerOnCoordinates(c.every(Number.isFinite)?c:point(ids[0]),atlas.clientWidth,atlas.clientHeight);
+}
+function resetView(){cameraAdjusted=false;state.zoom=1;state.rot=[-44,-19];state.lon=atlas.clientWidth<650?-47:0;state.dy=0;drawMap();}
+function zoomBy(mult){cameraAdjusted=true;state.zoom=Math.max(.75,Math.min(3.8,state.zoom*mult));drawMap();}
+function activateHit(elem){
+  const item=hitEntries[Number(elem.dataset.hit)];if(!item)return;
+  if(item.action==='bucket'){openBucket(item.ids[0]);return;}
+  const index=atlasIndexForScope();
+  if(item.action==='city'){const city=item.ids[0];openAtlasList(cities[city][0],atlasItemsInRange().filter(m=>places(m).includes(city)));return;}
+  const rows=item.ids.map(id=>index.byKey.get(id)).filter(Boolean);
+  if(rows.length===1)openAtlasItem(rows[0].id,rows[0].entryType);else openAtlasList('这条连线上的讨论',rows);
+}
+let gesture=null,ignoreClick=false;
+const pointers=new Map();
+const pointerGap=()=>{const a=[...pointers.values()];return a.length<2?0:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);};
+atlas.addEventListener('pointerdown',e=>{
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);byId('tip').hidden=true;
+  if(pointers.size===1){gesture={x:e.clientX,y:e.clientY,rot:[...state.rot],lon:state.lon,dy:state.dy,drag:false};ignoreClick=false;}
+  if(pointers.size===2&&gesture){gesture.pinch=pointerGap();gesture.zoom=state.zoom;gesture.drag=true;}
+});
+atlas.addEventListener('pointermove',e=>{
+  if(!gesture||!pointers.has(e.pointerId)){
+    const el=e.target.closest('[data-hit]'),tip=byId('tip');
+    if(el&&e.pointerType==='mouse'&&!gesture){tip.textContent=hitEntries[el.dataset.hit]?.title||'';tip.hidden=false;tip.style.left=Math.max(8,Math.min(atlas.clientWidth-tip.offsetWidth-8,e.offsetX+12))+'px';tip.style.top=Math.max(5,e.clientY-38)+'px';}else tip.hidden=true;
+    return;
+  }
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+  if(gesture.pinch&&pointers.size===2){cameraAdjusted=true;state.zoom=Math.max(.75,Math.min(3.8,gesture.zoom*pointerGap()/Math.max(1,gesture.pinch)));drawMap();return;}
+  if(Math.hypot(dx,dy)<5&&!gesture.drag)return;
+  gesture.drag=true;cameraAdjusted=true;atlas.setPointerCapture(e.pointerId);atlas.classList.add('drag');
+  const factor=55/project.scale();
+  if(state.proj==='globe'){state.rot=[gesture.rot[0]+dx*factor,Math.max(-80,Math.min(80,gesture.rot[1]-dy*factor))];}
+  else{state.lon=gesture.lon+dx*factor;state.dy=Math.max(-.55,Math.min(.55,gesture.dy+dy/atlas.clientHeight));}
+  drawMap();
+});
+function endGesture(e){pointers.delete(e.pointerId);if(gesture?.drag)ignoreClick=true;if(pointers.size===0||gesture?.pinch){gesture=null;pointers.clear();atlas.classList.remove('drag');}}
+atlas.addEventListener('pointerup',endGesture);atlas.addEventListener('pointercancel',endGesture);
+window.addEventListener('pointerup',e=>{if(pointers.has(e.pointerId))endGesture(e);});
+atlas.addEventListener('pointerleave',()=>{byId('tip').hidden=true;});
+atlas.addEventListener('click',e=>{if(ignoreClick){ignoreClick=false;return;}const el=e.target.closest('[data-hit]');if(el)activateHit(el);else closePanel();});
+atlas.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.closest('[data-hit]')){e.preventDefault();activateHit(e.target.closest('[data-hit]'));}});
+atlas.addEventListener('wheel',e=>{e.preventDefault();zoomBy(e.deltaY<0?1.1:1/1.1);},{passive:false});
+

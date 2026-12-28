@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+  <template id="research_entry" inherit_id="waveacross_governance.portal_governance">
+    <xpath expr="//t[@t-call='portal.portal_layout']" position="attributes">
+      <attribute name="t-call">waveacross_workspace.member_layout</attribute>
+    </xpath>
+    <xpath expr="//details[summary='申请创建组织']" position="attributes">
+      <attribute name="id">create-organization</attribute>
+      <attribute name="t-att-open">'open' if request.params.get('apply') == '1' else None</attribute>
+    </xpath>
+  </template>
+  <template id="shared_meetings" name="共享会议">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">共享会议</t>
+      <div class="container wa-desk">
+        <h1>共享会议</h1>
+        <nav t-if="len(organizations) &gt; 1" class="wa-desk-orgs" aria-label="会议所属组织">
+          <a t-foreach="organizations" t-as="group" t-attf-href="/my/waveacross/meetings?org={{group.external_key}}" t-att-aria-current="'true' if group == organization else None" t-out="group.name"/>
+        </nav>
+        <p t-elif="organization" class="text-muted" t-out="organization.name"/>
+        <p t-if="not organization">加入组织后可以查看共享会议。<a href="/my/waveacross">查看组织邀请</a></p>
+        <p t-elif="unavailable" role="status">暂时无法读取会议。<a href="">重新读取</a></p>
+        <p t-elif="not bound">这个组织还没有连接会议资料。</p>
+        <p t-elif="not rows">当前页没有可查看的共享会议。</p>
+        <a t-foreach="rows" t-as="meeting" class="wa-desk-row" t-att-href="meeting['href']">
+          <strong t-out="meeting['title']"/><span t-out="meeting['when']"/>
+        </a>
+        <a t-if="next_url" t-att-href="next_url">下一页</a>
+      </div>
+    </t>
+  </template>
+  <template id="workspace" name="我的工作区">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">我的工作区</t>
+      <div class="container wa-desk">
+        <h1>工作台</h1>
+        <div class="wa-desk-feed">
+          <div>
+            <section class="wa-desk-section" t-if="invitations">
+              <h2>待我处理</h2>
+              <a t-foreach="invitations" t-as="invite" class="wa-desk-row" t-attf-href="/my/waveacross?invitation={{invite.id}}{{('&amp;org=' + organization.external_key) if organization else ''}}">
+                <strong t-out="invite.organization_id.name"/>
+                <span t-out="'认领邀请' if invite.state == 'invited' else '签收规则'"/>
+              </a>
+            </section>
+            <nav t-if="len(organizations) &gt; 1" aria-label="工作区组织" class="wa-desk-orgs">
+              <a t-foreach="organizations" t-as="group" t-attf-href="/my/waveacross/workspace?org={{group.external_key}}"
+                 t-att-aria-current="'true' if group == organization else None" t-out="group.name"/>
+            </nav>
+            <section t-if="ongoing" class="wa-desk-section">
+              <h2>我的验证</h2>
+              <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
+                <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
+                <span t-out="{'claimed':'继续验证','returned':'补充报告','pending':'查看复核进度'}[item['state']]"/>
+              </a>
+            </section>
+            <section t-if="organization" class="wa-desk-section">
+              <div class="wa-desk-heading"><h2>研究议题</h2>
+                <a t-attf-href="/my/waveacross/research?org={{organization.external_key}}">全部议题</a>
+              </div>
+              <p t-if="len(organizations) == 1" class="text-muted" t-out="organization.name"/>
+              <p t-if="entries is None" role="status">暂时无法读取研究库。<a href="">重试</a></p>
+              <p t-elif="not entries['bound']" class="text-muted">这个组织还没有连接研究库。</p>
+              <p t-elif="not entries['items']" class="text-muted">这个组织还没有已发布的议题。</p>
+              <a t-foreach="entries['items'][:5] if entries else []" t-as="card" class="wa-desk-topic" t-att-href="card['href']">
+                <strong t-out="card['title']"/><small>v<t t-out="card['version']"/></small>
+                <span t-if="card['next']">下一次验证 · <t t-out="card['next']"/></span>
+              </a>
+            </section>
+          </div>
+          <section t-if="not organization and not invitations" class="wa-desk-section">
+            <h2>还没有加入组织</h2>
+            <p class="text-muted">收到邀请后，可在「组织与邀请」中认领。</p>
+            <a href="/my/waveacross?apply=1#create-organization">申请创建组织</a>
+          </section>
+        </div>
+      </div>
+    </t>
+  </template>
+  <template id="research" name="WaveAcross 组织研究">
+    <t t-call="waveacross_workspace.member_layout">
+      <div class="container py-4">
+        <h1 class="mt-3 mb-4">组织研究</h1>
+        <p t-if="not organizations" class="text-muted">取得正式成员权限后，可以在这里查看组织已发布的判断。</p>
+        <t t-else="">
+          <nav t-if="len(organizations) &gt; 1" aria-label="切换组织" class="nav nav-pills mb-4 gap-2">
+            <a t-foreach="organizations" t-as="group" t-attf-class="nav-link #{'active' if group == organization else ''}"
+               t-att-href="'/my/waveacross/research?org=' + group.external_key" t-out="group.name"/>
+          </nav>
+          <h2 class="h4" t-out="organization.name"/>
+          <details class="my-3" id="agent-access" t-att-open="'open' if open_agent else None">
+            <summary>个人 Agent 授权</summary>
+             <p t-if="agent_key" class="my-2" role="status">已授权<span t-if="agent_key.expiration_date"> · 至 <t t-out="local_time(agent_key.expiration_date)"/></span><span t-if="legacy_key"> · 仅可读取判断列表</span></p>
+            <p t-else="" class="my-2" role="status">当前没有有效授权。</p>
+            <p class="my-2">允许个人 Agent 读取本组织发布的判断、版本及获准共享的来源摘录。授权有效期为 24 小时，更换后旧密钥失效。</p>
+            <form action="/my/waveacross/agent" method="post" class="d-flex flex-wrap gap-2">
+              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+              <input type="hidden" name="org" t-att-value="organization.external_key"/>
+              <button name="action" value="issue" class="btn btn-sm btn-outline-primary" t-out="'更换授权' if agent_key else '生成授权'"/>
+              <button t-if="agent_key" name="action" value="revoke" class="btn btn-sm btn-outline-secondary">撤销授权</button>
+            </form>
+          </details>
+          <div t-if="unavailable" class="alert alert-warning">
+            暂时无法读取研究库。<a href="" class="alert-link">重新读取</a>
+          </div>
+           <p t-elif="not entries['bound']" class="text-muted">研究库尚未连接。请组织负责人在工作台用本组织标识启用治理。</p>
+           <p t-elif="not entries['items']" class="text-muted">研究库已连接，当前没有已发布的判断。</p>
+          <article t-foreach="entries['items']" t-as="card" class="py-3 border-bottom">
+            <small class="text-muted">v<t t-out="card['version']"/></small>
+             <h3 class="h5"><a t-att-href="card['href']" t-out="card['title']"/></h3>
+            <p t-out="card['finding']"/>
+            <dl class="row mb-0 small">
+              <dt class="col-sm-2">适用条件</dt><dd class="col-sm-10" t-out="card['conditions']"/>
+              <dt class="col-sm-2">下一次验证</dt><dd class="col-sm-10" t-out="card['next']"/>
+            </dl>
+          </article>
+          <a t-if="entries['next']" t-att-href="'/my/waveacross/research?org=' + organization.external_key + '&amp;after=' + entries['next']"
+             class="btn btn-outline-primary mt-3">下一页</a>
+        </t>
+      </div>
+    </t>
+  </template>
+  <template id="agent_key" name="WaveAcross 个人 Agent 授权">
+    <t t-call="waveacross_workspace.member_layout">
+      <div class="container py-4"><h1 class="h3">个人 Agent 授权</h1>
+        <p>为「<t t-out="organization.name"/>」生成的只读密钥仅显示这一次，请保存到个人客户端的凭据设置。</p>
+        <dl><dt>成员关系 ID</dt><dd><code t-out="membership"/></dd>
+          <dt>授权密钥</dt><dd><code dir="ltr" class="text-break" t-out="key"/></dd></dl>
+        <a t-att-href="'/my/waveacross/research?org=' + organization.external_key + '&amp;connect=agent#agent-access'">返回组织研究</a>
+      </div>
+    </t>
+  </template>
+  <template id="topic" name="已发布研究">
+    <t t-call="waveacross_workspace.member_layout">
+      <article class="container py-4" style="max-width:52rem">
+        <a t-if="source_meeting" t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;meeting={{source_meeting}}">← 返回会议预览</a>
+        <a t-else="" t-att-href="'/my/waveacross/research?org=' + organization.external_key">← <t t-out="organization.name"/>的研究</a>
+        <p class="text-muted mt-4 mb-1">已发布 · v<t t-out="data['version']"/> · <time t-att-datetime="data['at']" t-out="local_time(data['at'])"/></p>
+        <h1 t-out="data['title']"/><p class="lead" t-out="data['finding']"/>
+        <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
+        <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
+        <section class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
+          <p t-if="not data['evidence']" class="text-muted">此版本没有随判断发布的摘录。</p>
+          <figure t-foreach="data['evidence']" t-as="e" class="border-start ps-3 my-3">
+            <figcaption t-if="e.get('share_status') == 'withheld'" class="text-muted">本版已撤下这段共享摘录</figcaption>
+            <t t-else=""><blockquote class="mb-1" t-out="e.get('excerpt', '')"/>
+            <figcaption><strong t-out="e.get('name','')"/> · <t t-out="e.get('locator','')"/>
+              <small class="d-block text-muted" t-out="status_names.get(e.get('source_status'), '未附来源状态')"/></figcaption>
+            </t>
+          </figure>
+        </section>
+        <t t-set="meeting_query" t-value="('&amp;meeting=' + source_meeting) if source_meeting else ''"/>
+        <details class="my-3"><summary>发布版本</summary><ul class="mt-2">
+          <li t-foreach="data['versions']" t-as="v"><a t-att-href="'?version=%s' % v['version'] + meeting_query">v<t t-out="v['version']"/></a> · <time t-att-datetime="v['at']" t-out="local_time(v['at'])"/> <t t-out="v['change']"/></li>
+        </ul><a t-if="data['next_before']" t-att-href="'?version=%s&amp;before=%s' % (data['version'],data['next_before']) + meeting_query">更早的版本</a></details>
+        <section class="my-4" id="verification"><h2 class="h4">验证跟进</h2>
+          <div t-if="flash" t-att-class="'alert alert-' + flash[0]" role="status" t-out="flash[1]"/>
+          <article t-foreach="reports" t-as="r" class="border-bottom py-2">
+            <p class="mb-1"><strong t-out="r['author']"/> · <t t-out="{'claimed':'正在验证','released':'已交回','pending':'待复核','accepted':'已复核','returned':'待补充','withdrawn':'已撤回'}[r['state']]"/></p>
+            <p t-if="r['report']" class="mb-1" t-out="r['report']"/><small t-if="r['locator']" t-out="r['locator']"/><p t-if="r['note']">复核 · <t t-out="r['reviewer']"/> · <t t-out="local_time(r['updated'])"/><br/><t t-out="r['note']"/></p>
+            <form t-if="r['reviewable'] or (r['mine'] and r['state'] in ('claimed','pending','returned'))" method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+              <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
+              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/><input type="hidden" name="record_id" t-att-value="r['id']"/>
+              <t t-if="r['reviewable']"><label class="d-block">复核依据<input name="note" required="required" maxlength="260" class="form-control"/></label>
+                <button name="action" value="accept" class="btn btn-sm btn-primary mt-2">确认并向组织共享</button>
+                <button name="action" value="return" class="btn btn-sm btn-outline-secondary mt-2">退回补充</button></t>
+              <button t-elif="r['state'] == 'claimed'" name="action" value="release" class="btn btn-sm btn-outline-secondary">交回认领</button>
+              <button t-else="" name="action" value="withdraw" class="btn btn-sm btn-outline-secondary">撤回我的报告</button>
+            </form>
+          </article>
+          <form t-if="can_claim" method="post" class="mt-2" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+              <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
+            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/>
+            <label t-if="other_work" class="d-block mb-2"><input type="checkbox" name="independent" value="yes" required="required"/> 已有成员跟进，我要独立复测</label>
+            <button name="action" value="claim" class="btn btn-outline-primary">认领本版验证</button>
+          </form>
+          <details t-if="can_submit" class="my-3"><summary>提交本版验证</summary>
+            <form method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+              <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
+              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/>
+              <label class="d-block mt-2">观察到的结果<textarea name="report" required="required" maxlength="1500" class="form-control"/></label>
+              <label class="d-block mt-2">出处定位<input name="locator" required="required" maxlength="260" class="form-control"/></label>
+              <p class="small text-muted mt-2">提交后由获准的组织审核人核对；复核通过后，结果和出处会向本组织正式成员共享。</p>
+              <button name="action" value="submit" class="btn btn-primary">提交验证报告</button>
+            </form></details>
+        </section>
+      </article>
+    </t>
+  </template>
+  <template id="map" name="组织地图">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">会议地图</t>
+      <link rel="stylesheet" href="/waveacross_workspace/static/src/map.css?v=3"/>
+      <section id="governed-atlas" t-att-data-csrf="request.csrf_token()" aria-label="会议地图" t-att-data-groups="groups" t-att-data-org="org_key">
+        <label class="atlas-scope" t-if="len(all_orgs) &gt; 1">组织范围 <select id="org-selector">
+          <option value="">全部正式组织</option>
+          <option t-foreach="all_orgs" t-as="g" t-att-value="g.external_key" t-att-selected="g.external_key == org_key or None" t-out="g.name"/>
+        </select></label>
+      <div id="atlas-status" role="status" hidden="hidden"/>
+      <iframe id="atlas" title="组织会议地图与时间线"/>
+      <script src="/waveacross_workspace/static/src/map.js?v=6"></script>
+      </section>
+    </t>
+  </template>
+</odoo>

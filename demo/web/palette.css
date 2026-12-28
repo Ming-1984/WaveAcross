@@ -1,0 +1,22 @@
+/* Interface tones from Radix Sage/Teal; counts from ColorBrewer Greens. */
+:root {
+  color-scheme:light;
+  --wa-paper:#fbfdfc;
+  --wa-surface:#fff;
+  --wa-wash:#f2f5f3;
+  --wa-sea:#f7f9f8;
+  --wa-land:#e6e9e8;
+  --wa-edge:#d7dcda;
+  --wa-line:#abb5b0;
+  --wa-ink:#1a211e;
+  --wa-muted:#5f6563;
+  --wa-primary:#0d3d38;
+  --wa-focus:#007d79;
+  --wa-selection:#ccf3ea;
+  --wa-subtle:#e0f8f3;
+  --wa-alert:#865400;
+  --wa-count-one:#bae4b3;
+  --wa-count-two:#74c476;
+  --wa-count-three:#31a354;
+  --wa-count-four:#006d2c;
+}

@@ -1,0 +1,107 @@
+<odoo>
+    <template id="action_receipt">
+        <div id="wa-action-result" t-att-class="'alert alert-' + flash[0]" role="status" t-out="flash[1]"/>
+    </template>
+    <template id="portal_governance" name="组织与邀请">
+        <t t-call="portal.portal_layout">
+            <div class="container py-4" id="wa_governance">
+                <div class="d-flex align-items-baseline justify-content-between gap-3 flex-wrap mb-3">
+                    <h1>组织与邀请</h1><a t-if="internal" t-att-href="backend_url">治理后台</a>
+                </div>
+                <t t-if="flash and not receipt_located" t-call="waveacross_governance.action_receipt"/>
+                <t t-set="org_query" t-value="('&amp;org=' + org_key) if org_key else ''"/>
+                <section id="memberships" class="mb-4">
+                    <h2>成员与待办</h2>
+                    <p t-if="not memberships" class="text-muted">尚无邀请或成员记录。组织发出的定向邀请会出现在此处。</p>
+                    <article t-foreach="memberships" t-as="m" t-attf-id="membership-{{m['id']}}" class="border rounded p-3 mb-2">
+                        <t t-if="receipt_located and flash[2] == 'membership' and flash[3] == m['id']" t-call="waveacross_governance.action_receipt"/>
+                        <h3 class="h5"><t t-out="m['organization']"/> · <t t-out="m['who']"/></h3>
+                        <p class="mb-1"><strong t-out="m['state']"/><span t-if="m['paused']"> · 组织已暂停访问</span></p>
+                        <p t-if="m['deadline']" class="small">邀请截至 <t t-out="m['deadline']"/> UTC</p>
+                        <p t-if="m['review_after']" class="small">可复核时间 <t t-out="m['review_after']"/> UTC</p>
+                        <p t-if="m['scope']" class="small">限定项目 · <t t-out="m['scope']"/>，有效至 <t t-out="m['until']"/> UTC</p>
+                        <p t-if="m['notice']" class="small">处理说明 · <t t-out="m['notice']"/></p>
+                        <p t-if="m['handover']" class="small text-muted">退出前，请联系平台审核人移交你在本组织的治理职责。</p>
+                        <small t-if="m['signed']">已签收 <t t-out="m['signed']"/></small>
+                        <div t-foreach="m['actions']" t-as="act" class="my-2">
+                            <form method="post" action="/my/waveacross/action" class="d-flex align-items-start gap-2 flex-wrap">
+                                <input t-if="org_key" type="hidden" name="org" t-att-value="org_key"/><input type="hidden" name="mpage" t-att-value="mpage"/><input type="hidden" name="opage" t-att-value="opage"/>
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <input type="hidden" name="form" value="membership"/><input type="hidden" name="record_id" t-att-value="m['id']"/>
+                                <input type="hidden" name="action" t-att-value="act[0]"/>
+                                <label t-if="act[0] == 'accept'" class="w-100">
+                                    <input type="checkbox" name="policy" required="required" t-att-value="policy"/>
+                                    我已阅读并同意成员规则 <t t-out="policy"/>。<t t-out="policy_text"/>
+                                </label>
+                                <label t-if="act[0] in ('revoke','reject','promote')">处理依据<span t-if="act[0] in ('reject','revoke')">（受邀者可见）</span>
+                                    <input name="reason" class="form-control" required="required" maxlength="1200"/>
+                                </label>
+                                <label t-if="act[0] == 'leave'" class="small"><input type="checkbox" required="required"/> 确认退出这个组织或放弃这次申请</label>
+                                <button type="submit" class="btn btn-sm btn-outline-primary" t-out="act[1]"/>
+                            </form>
+                        </div>
+                    </article>
+                    <nav aria-label="成员记录分页" class="d-flex gap-3">
+                        <a t-if="mpage > 1" t-att-href="'?mpage=%s&amp;opage=%s%s#memberships' % (mpage-1, opage, org_query)">上一页</a>
+                        <a t-if="more_members" t-att-href="'?mpage=%s&amp;opage=%s%s#memberships' % (mpage+1, opage, org_query)">下一页</a>
+                    </nav>
+                </section>
+                <details t-foreach="invitation_forms" t-as="invite" class="border rounded p-3 mb-3">
+                    <summary t-out="'邀请内部成员' if invite[0] == 'internal' else '邀请外部合作伙伴'"/>
+                    <form method="post" action="/my/waveacross/action" class="mt-3">
+                        <input t-if="org_key" type="hidden" name="org" t-att-value="org_key"/><input type="hidden" name="mpage" t-att-value="mpage"/><input type="hidden" name="opage" t-att-value="opage"/>
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="form" value="nominate"/>
+                        <label class="d-block mb-2">组织<select required="required" name="record_id" class="form-select"><option t-foreach="invite[1]" t-as="org" t-att-value="org.id" t-out="org.name"/></select></label>
+                        <label class="d-block mb-2">受邀人的 WaveAcross 登录名<input name="login" required="required" class="form-control"/></label>
+                        <p class="small text-muted">使用对方注册时的邮箱或用户名。</p>
+                        <input type="hidden" name="kind" t-att-value="invite[0]"/>
+                        <label t-if="invite[0] == 'external'" class="d-block mb-2">外部合作的项目范围<input required="required" name="scope" maxlength="240" class="form-control"/></label>
+                        <label t-if="invite[0] == 'external'" class="d-block mb-3">外部合作的截止日期<input required="required" name="until" type="date" class="form-control"/></label>
+                        <button class="btn btn-primary">发出定向邀请</button>
+                    </form>
+                </details>
+                <section t-if="organizations or opage &gt; 1" id="organizations" class="mb-3">
+                    <h2>组织申请与审核</h2>
+                    <article t-foreach="organizations" t-as="org" class="border rounded p-3 mb-2">
+                        <t t-if="receipt_located and flash[2] == 'organization' and flash[3] == org['id']" t-call="waveacross_governance.action_receipt"/>
+                        <h3 class="h5"><t t-out="org['name']"/> · <t t-out="org['state']"/></h3>
+                        <p t-out="org['proof']"/><p t-if="org['business']">业务审核人 · <t t-out="org['business']"/></p><p t-if="org['note']">最近审核说明 · <t t-out="org['note']"/></p>
+                        <details t-foreach="org['actions']" t-as="act" class="border-top py-2">
+                            <summary t-out="act[1]"/>
+                            <form method="post" action="/my/waveacross/action" class="mt-2">
+                            <input t-if="org_key" type="hidden" name="org" t-att-value="org_key"/><input type="hidden" name="mpage" t-att-value="mpage"/><input type="hidden" name="opage" t-att-value="opage"/>
+                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="form" value="organization"/><input type="hidden" name="record_id" t-att-value="org['id']"/>
+                            <input type="hidden" name="action" t-att-value="act[0]"/>
+                            <label class="d-block">审核理由或补充材料<textarea name="reason" class="form-control" required="required" maxlength="2400"/></label>
+                            <label t-if="act[0] in ('approve','delegate')" class="d-block">业务审核人的 Odoo 登录名
+                                <input name="business_login" class="form-control" t-att-required="act[0] == 'delegate' or None"/><small t-if="act[0] == 'approve'">留空时由负责人审核其他人。如负责人也要加入研究空间，须指定另一人独立审核其准入。</small>
+                            </label>
+                            <label t-if="act[0] == 'handover'" class="d-block">接任者的 Odoo 登录名<input name="owner_login" class="form-control" required="required"/><small>接任者需已通过该组织正式成员复核。</small></label>
+                            <label t-if="act[0] == 'replace_security'" class="d-block">新安全审核人的 Odoo 登录名<input name="security_login" class="form-control" required="required"/></label>
+                            <button type="submit" class="btn btn-sm btn-outline-primary mt-2 me-2" t-out="act[1]"/>
+                        </form>
+                        </details>
+                    </article>
+                    <nav aria-label="组织申请分页" class="d-flex gap-3">
+                        <a t-if="opage > 1" t-att-href="'?opage=%s&amp;mpage=%s%s#organizations' % (opage-1, mpage, org_query)">上一页</a>
+                        <a t-if="more_orgs" t-att-href="'?opage=%s&amp;mpage=%s%s#organizations' % (opage+1, mpage, org_query)">下一页</a>
+                    </nav>
+                </section>
+                <details class="border rounded p-3"><summary>申请创建组织</summary>
+                    <form method="post" action="/my/waveacross/action" class="mt-3">
+                        <input t-if="org_key" type="hidden" name="org" t-att-value="org_key"/><input type="hidden" name="mpage" t-att-value="mpage"/><input type="hidden" name="opage" t-att-value="opage"/>
+                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="form" value="apply"/>
+                        <label class="d-block mb-2">组织名称<input name="name" required="required" maxlength="120" class="form-control"/></label>
+                        <label class="d-block mb-3">组织主页、授权说明或可核验的推荐<textarea name="proof" required="required" maxlength="2400" class="form-control"/></label>
+                        <button class="btn btn-primary">提交审核</button>
+                    </form>
+                </details>
+            </div>
+        </t>
+    </template>
+    <template id="governance_home" inherit_id="portal.portal_my_home" name="WaveAcross 组织入口">
+        <xpath expr="//div[hasclass('o_portal_docs')]" position="inside">
+            <div class="col-12 py-2"><a class="btn btn-outline-primary" href="/my/waveacross">组织与邀请</a></div>
+        </xpath>
+    </template>
+</odoo>

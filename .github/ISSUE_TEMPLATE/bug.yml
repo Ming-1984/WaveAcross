@@ -1,0 +1,14 @@
+name: Problem report
+description: Report unexpected behavior using synthetic data
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps, expected result, and actual result
+      description: Include the entry point and organization role. Use fictional accounts and meeting material.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Commit, OS, and browser

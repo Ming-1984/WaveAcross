@@ -1,0 +1,21 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 20.0\n"
+"Language: zh_CN\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#. module: waveacross_governance
+#: model_terms:ir.ui.view,arch_db:waveacross_governance.member_login
+msgid "Email or username"
+msgstr "邮箱或用户名"
+
+#. module: waveacross_governance
+#: model_terms:ir.ui.view,arch_db:waveacross_governance.passkey_label
+msgid "Sign in with a passkey"
+msgstr "使用通行密钥登录"
+
+#. module: waveacross_governance
+#: model_terms:ir.ui.view,arch_db:waveacross_governance.register_link
+msgid "Create an account"
+msgstr "注册账号"

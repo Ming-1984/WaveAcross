@@ -1,0 +1,52 @@
+<odoo>
+    <template id="login_layout" inherit_id="web.login_layout">
+        <xpath expr="//t[@t-set='head']" position="inside">
+            <link rel="stylesheet" href="/waveacross_governance/static/src/login.css"/>
+        </xpath>
+        <xpath expr="//t[@t-call='web.frontend_layout']" position="attributes">
+            <attribute name="body_classname.f">wa-auth</attribute>
+        </xpath>
+        <xpath expr="//div[hasclass('container')]" position="attributes">
+            <attribute name="class">wa-auth-layout</attribute>
+        </xpath>
+        <xpath expr="//div[@t-attf-class and @style]" position="attributes">
+            <attribute name="style"/>
+            <attribute name="t-attf-class">wa-auth-panel o_database_list {{login_card_classes}}</attribute>
+        </xpath>
+        <xpath expr="//div[@t-if='not disable_footer']" position="attributes">
+            <attribute name="t-if">not disable_footer and not disable_database_manager</attribute>
+        </xpath>
+        <xpath expr="//a[starts-with(@href, 'https://www.odoo.com?utm_source=db')]" position="replace"/>
+        <xpath expr="//a[@href='/web/database/manager']" position="attributes">
+            <attribute name="class"/>
+        </xpath>
+        <xpath expr="//div[img]" position="attributes">
+            <attribute name="class">wa-auth-brand</attribute>
+        </xpath>
+        <xpath expr="//div[img]/img" position="attributes">
+            <attribute name="style"/>
+            <attribute name="t-att-alt">res_company.name</attribute>
+        </xpath>
+    </template>
+
+    <template id="member_login" inherit_id="web.login">
+        <xpath expr="//h1" position="attributes"><attribute name="class">wa-auth-heading</attribute></xpath>
+        <xpath expr="//label[@for='login']" position="replace">
+            <label for="login" class="form-label">Email or username</label>
+        </xpath>
+        <xpath expr="//input[@id='login']" position="attributes"><attribute name="placeholder"/></xpath>
+    </template>
+
+    <template id="register_link" inherit_id="auth_signup.login">
+        <xpath expr="//a[@t-if='signup_enabled']" position="replace">
+            <a t-if="signup_enabled" class="btn btn-outline-secondary mt-2"
+               t-attf-href="/web/signup?{{ keep_query(redirect=redirect or '/waveacross/home') }}">Create an account</a>
+        </xpath>
+    </template>
+
+    <template id="passkey_label" inherit_id="auth_passkey.auth_passkey_login_oauth">
+        <xpath expr="//t[@t-set='passkey_body']" position="replace">
+            <t t-set="passkey_body">Sign in with a passkey</t>
+        </xpath>
+    </template>
+</odoo>

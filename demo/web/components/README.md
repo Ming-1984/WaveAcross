@@ -1,0 +1,21 @@
+# 离线组件
+
+地图对话及工作区表单在同一 HTML 文件内加载依赖。修改页面后从仓库根目录运行 `python demo/web/build.py --sync-brand` 和 `python demo/web/build.py --check` 即可。使用已生成的组件无需安装 Node。
+
+## 更新组件包
+
+在本目录安装锁文件中的依赖并重新生成 `../vendor/chat-ui.js`、`../vendor/pico.css` 和第三方声明，再从仓库根目录运行上述 Python 构建。
+
+```powershell
+npm ci --ignore-scripts
+node bundle.mjs
+```
+
+* `pi/message-renderer-registry.js` 和 `pi/MessageList.js` 是已发布的 `@earendil-works/pi-web-ui@0.75.3` 中 `dist/components/` 下的原文件。更新时从明确版本的 npm 发布包提取对应文件，并核对仓库许可证。两份文件的 SHA-256 按上述顺序分别为 `e7461e5e44d04686956f93c7b69924febf46d66d8a8e717aa807167fa3e7da5f` 和 `e3c997e90dc2ed421cf70671422414abbfdace0164acaef41703141b4ad3a634`。[固定版本的源码](https://github.com/earendil-works/pi/tree/v0.75.3/packages/web-ui/src/components)
+* `chat.js` 把产品已转义的对话记录交给 Pi 的消息注册表，用 Vaadin 的消息组件呈现每条消息。Markdown 输入以纯文本进入解析器，链接、图片和内嵌 HTML 均留作文本。可操作的引用由业务层单独提供。复用相同消息节点以便刷新时保留焦点和文字选区。
+* 地图输入区挂载 `@vaadin/message-input@25.4.1`，以其 textarea 和 button 槽承载原生表单控件。异步查询后草稿按当前接收范围恢复，中文输入法选词和手机换行保留。[Vaadin Message Input](https://vaadin.com/docs/latest/components/message-input)
+* 地图输入区复用 agegr/pi-web v0.26.0 的原版 `composer-textarea.ts` 和 `markdown-list-continuation.ts`。前者控制输入区高度和光标滚动，后者处理换行时的列表续写，包括中文编号。MIT 许可随离线产物分发。[输入框源码](https://github.com/agegr/pi-web/blob/953695b11ab5c0b2d9a63eaf6378156ba10b3879/lib/composer-textarea.ts) · [列表续写源码](https://github.com/agegr/pi-web/blob/953695b11ab5c0b2d9a63eaf6378156ba10b3879/lib/markdown-list-continuation.ts)
+* “个人模型与 Agent”使用 Vaadin Password Field 25.4.1 输入凭据，使用 Pico 与原生 dialog、select 和 checkbox 选择模型、测试和授权。来源列表用 Pico 与 details/summary 展示渠道、同步状态和配置。可访问的组织、材料和收件状态来自 WaveAcross。[Password Field](https://vaadin.com/docs/latest/components/password-field) · [Pico Dialog](https://picocss.com/docs/modal) · [Pico Accordion](https://picocss.com/docs/accordion)
+* 完整的 Pi Web 在用户自己运行的服务中打开。工作区的“Agent 与 MCP”可为已导出的快照生成上游能导入的连接配置。使用自己的 Harness 回答当前组织问题是另一条入口，需要部署者为成员登记模型桥，并由成员授权发送命中的摘录。[上游 Pi Web](https://github.com/agegr/pi-web) · [WaveAcross MCP 与个人客户端](../../mcp/README.md)
+* 构建使用 Vaadin 包内自带的停用开发统计模块。Pico 使用 jade conditional 发布文件；Python 构建在 `.pico` 范围内应用其根样式与控件样式，保护旧版地图和时间线的布局。Pico 2.1.1 为上游最终发行版。[Pico 版本状态](https://picocss.com/docs/maintenance)
+* 使用 Playwright Core 和本机 Chrome 执行 `node demo/qa/chat-components.cjs` 与 `node demo/qa/entry.cjs`，覆盖真实的组件挂载、引用返回、桌面与小屏和无外部请求。设置 `WA_COMPONENT_SHOTS` 可以导出桌面与手机截图。

@@ -1,0 +1,116 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+from answers import answer_room
+from room import Room
+
+CARD = {"topic":"t1","version":1,"title":"复测条件","finding":"同一输入时一致","conditions":"相同输入","next":"复测另一台设备"}
+
+class SharedAnswers(unittest.TestCase):
+    def setUp(self):
+        self.room=MagicMock()
+        self.room.findings.return_value=[CARD]
+
+    def test_empty_and_ranked_search(self):
+        self.assertFalse(answer_room(self.room,"海洋天气")["refs"])
+        self.assertEqual(answer_room(self.room,"复测条件")["refs"],[CARD])
+
+    def test_model_rechecks_source_withdrawal_even_when_topic_version_stays_the_same(self):
+        source = dict(name="测量记录", locator="第 3 行", excerpt="原始观察", source_status="observed")
+        visible = dict(CARD, evidence=[source])
+        withdrawn = dict(CARD, evidence=[dict(source, source_status="withdrawn")])
+        connection = MagicMock()
+        self.room.findings.return_value = [withdrawn]
+        first = answer_room(self.room, "原始观察", connection=connection)
+        self.assertIn("撤回", first["answer"])
+        self.assertEqual(first["refs"][0]["evidence"][0]["source_status"], "withdrawn")
+        connection.answer.assert_not_called()
+        self.room.findings.side_effect = [[visible], [visible], [withdrawn]]
+        raced = answer_room(self.room, "原始观察", connection=connection)
+        self.assertEqual((raced["mode"], raced["refs"]), ("search", []))
+        connection.answer.assert_called_once()
+
+    @patch("answers.local_model")
+    def test_natural_ticket_query_uses_shared_evidence_and_exact_identifiers(self, model):
+        excerpt={"name":"实验摘录","locator":"第 8 行","excerpt":"工单 QX47"}
+        other={"name":"检查","locator":"第 9 行","excerpt":"工单 QX471"}
+        card=dict(CARD,title="白屏复查",finding="低温条件复现两次",conditions="低于八度",next="复核供电",evidence=[other,excerpt])
+        self.room.findings.return_value=[card]
+        for q in ("QX47","QX47 这张工单在低温条件下实际复现了几次？","我们的 QX47 工单最后查出什么原因了？"):
+            result=answer_room(self.room,q)
+            self.assertEqual([r["topic"] for r in result["refs"]],[card["topic"]])
+            self.assertEqual(result["refs"][0]["evidence"],[excerpt])
+            self.assertEqual(result["refs"][0]["evidence_indexes"],[1])
+        self.assertEqual(answer_room(self.room,"白屏复查这次我们要核对哪些问题？")["refs"][0]["topic"],"t1")
+        for q in ("白屏复查工单 QX470 呢？","对比 QX47 和 QX117，两个工单怎么样了？"):
+            result=answer_room(self.room,q,"local-model")
+            self.assertEqual(result["refs"],[])
+            self.assertTrue(result["map_query"])
+        model.assert_not_called()
+
+    @patch("answers.local_model")
+    def test_named_subject_is_not_an_overview(self,model):
+        unrelated=dict(CARD,next="下一步复测另一台设备")
+        self.room.findings.return_value=[unrelated]
+        for question in ["下一步火山喷发怎么预测", "请列出火山喷发最近有哪些进展？"]:
+            self.assertEqual(answer_room(self.room,question,"local-model")["refs"],[])
+        model.assert_not_called()
+        self.assertEqual(answer_room(self.room,"请列出最近的议题进展？")["refs"],[unrelated])
+        self.assertEqual(answer_room(self.room,"复测条件的下一步是什么？")["refs"],[unrelated])
+
+    @patch("answers.http.client.HTTPConnection")
+    def test_model_receives_shared_record_and_returns_valid_citation(self, connect):
+        response=connect.return_value.getresponse.return_value
+        response.status=200
+        response.read.return_value=json.dumps({"message":{"content":json.dumps(
+            {"answer":"相同输入时一致。","citations":[1]})}}).encode()
+        result=answer_room(self.room,"复测条件","local-model")
+        self.assertEqual(result["mode"],"model")
+        self.assertEqual(result["refs"],[CARD])
+        connect.assert_called_with("127.0.0.1",11434,timeout=35)
+        posted=json.loads(connect.return_value.request.call_args.args[2])
+        self.assertEqual(posted["model"],"local-model")
+        response.read.return_value=b'{"message":{"content":"{\\"answer\\":\\"unknown\\",\\"citations\\":[99]}"}}'
+        self.assertEqual(answer_room(self.room,"复测条件","local-model")["mode"],"search")
+
+    @patch("answers.local_model")
+    def test_revoked_while_model_runs(self, model):
+        self.room.findings.side_effect=[[CARD],[]]
+        model.return_value={"mode":"model","answer":"answer","refs":[CARD]}
+        self.assertFalse(answer_room(self.room,"复测条件","local-model")["refs"])
+
+    def test_shared_excerpts_scope_versions_and_followups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/"qa.sqlite"
+            west,east=Room(path,"west"),Room(path,"east")
+            public={"name":"现场记录","locator":"6 月 13 日 · B-03","excerpt":"错误码 RUBY731。"}
+            other={"name":"基线","locator":"A-02","excerpt":"风机常温正常。"}
+            card=dict(CARD,title="风机记录",conditions="室内温度稳定",evidence=[public,other])
+            west.save_finding(card)
+            east.save_finding(dict(card,evidence=[other]))
+            west.save_finding(dict(CARD,topic="telescope",title="天文望远镜",conditions="室内温度恒定"))
+            for query in ("RUBY731","Ｂ－０３","错误码 RUBY731 的原句"):
+                result=answer_room(west,query)
+                self.assertEqual(result["refs"][0]["evidence"],[public])
+                self.assertFalse(answer_room(east,query)["refs"])
+            self.assertEqual(answer_room(west,"风机常温正常")["refs"][0]["evidence"],[other])
+            context=[{"topic":CARD["topic"],"version":1}]
+            follow=answer_room(west,"那是在哪一天？",context=context)
+            self.assertIn(public,follow["refs"][0]["evidence"])
+            focused=answer_room(west,"那是在哪一天？",context=[{**context[0],"evidence_indexes":[0]}])
+            self.assertEqual(focused["refs"][0]["evidence"],[public])
+            self.assertIn("6 月 13 日",focused["answer"])
+            undated=answer_room(west,"那是在哪一天？",context=[{**context[0],"evidence_indexes":[1]}])
+            self.assertIn("没有标明发生日期",undated["answer"])
+            for query in ("RUBY73","RUBY7310","月球车在室内的温度？"):
+                self.assertFalse(answer_room(west,query,context=context)["refs"])
+            with self.assertRaises(ValueError):
+                answer_room(west,"它的原句是什么？",context=[{**context[0],"excerpt":"伪造文字"}])
+            west.save_finding(dict(card,version=2,evidence=[other]))
+            self.assertFalse(answer_room(west,"RUBY731")["refs"])
+            self.assertFalse(answer_room(west,"它的原句是什么？",context=context)["refs"])
+            west.save_finding({"topic":CARD["topic"],"version":2,"withdraw":True})
+            self.assertFalse(answer_room(west,"A-02")["refs"])
+

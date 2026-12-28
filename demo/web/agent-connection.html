@@ -1,0 +1,21 @@
+<dialog id="agent-connection" class="pico" data-theme="light" aria-labelledby="agent-connection-title">
+  <article>
+    <header><h2 id="agent-connection-title">个人模型与 Agent</h2><button type="button" class="agent-close" rel="prev" aria-label="关闭个人模型设置"></button></header>
+    <form id="agent-connect-form" autocomplete="off">
+      <p id="agent-scope"></p>
+      <label class="agent-field">回答方式<select name="provider" required></select></label>
+      <div id="agent-credentials" hidden>
+        <label id="agent-route" class="agent-field" hidden>已授权的 Harness<select name="harness"></select></label>
+        <label id="agent-local-port" class="agent-field" hidden>本机 Harness 端口<input name="port" type="number" min="1024" max="65535" inputmode="numeric" placeholder="例如 8844"><small>连接本机已启动的兼容服务。首次连接会发送一条测试句，可能计费。</small></label>
+        <vaadin-password-field name="key" label="个人 API 密钥" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="4096" error-message="请输入个人密钥或访问令牌。" helper-text="密钥只在本页暂存，经组织服务转交给所选服务商。"></vaadin-password-field>
+        <div id="agent-catalog"><button type="button" class="secondary outline" id="agent-load-models">读取可用模型</button>
+          <label class="agent-field" hidden>选择回答模型<select name="catalog"></select></label></div>
+        <details id="agent-model-override"><summary>手动指定模型</summary><label class="agent-field">模型 ID<input name="model" type="text" maxlength="160" spellcheck="false" autocapitalize="off"></label></details>
+      </div>
+      <p id="agent-connect-status" role="status" aria-live="polite"></p>
+      <label id="agent-share" class="agent-consent" hidden><input name="consent" type="checkbox"><span id="agent-destination"></span></label>
+      <details class="agent-help"><summary>测试连接</summary><div class="agent-test-row"><button type="button" class="secondary outline" id="agent-test">测试连接</button><small>发送测试句，可能产生模型费用。</small></div></details>
+      <footer><button id="agent-disconnect" type="button" class="secondary outline" hidden>断开连接</button><button type="submit">应用到本次会话</button></footer>
+    </form>
+  </article>
+</dialog>

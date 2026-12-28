@@ -1,0 +1,107 @@
+"""Contract tests using vendor-shaped responses and a temporary organization."""
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from official_sources import VendorCLI, SCOPES, auth_url
+from room import Room
+
+
+class FixtureCLI(VendorCLI):
+    body = "低温复测需再采样"
+    def run(self, provider, path, args, observe=None):
+        if observe:
+            if provider=="feishu" and args[0]=="auth" and args[1]=="login":
+                assert args==["auth","login","--scope",SCOPES,"--json"]
+            observe("authorize url: https://meeting.tencent.com/authorize")
+            return {}
+        if args[:2]==["record","search"]:
+            return {"records":[{"record_file_id":"file-123","subject":"研究例会","record_start_time":"1735000000"}]}
+        if args[:2]==["record","content"]:
+            return {"meeting_minute":{"minute":self.body}}
+        assert args[:2]==["api","GET"] and args[3:5]==["--as","user"]
+        if args[2].endswith("/chats"):
+            return {"items":[{"chat_id":"oc_research","name":"研究群","chat_mode":"group"}]}
+        params=json.loads(args[-1])
+        row={"message_id":"om_1","chat_id":"oc_research","create_time":"1735000000000","msg_type":"text",
+             "body":{"content":json.dumps({"text":self.body})}}
+        if "start_time" in params:
+            assert params["container_id"]=="oc_research"
+            if not params.get("page_token"):
+                return {"items":[row],"has_more":True,"page_token":"p2"}
+            row={**row,"message_id":"om_2"}
+        return {"items":[row]}
+
+
+class OfficialSources(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.room=Room(Path(temp.name)/"test.db","alpha")
+        self.cli=FixtureCLI(self.room,Path(temp.name)/"tools")
+        self.actor=self.room.issue("person","测试成员")[0]
+
+    def connect(self,provider):
+        key=("alpha",self.actor,provider)
+        exe=self.cli.executable(provider)
+        exe.parent.mkdir(parents=True,exist_ok=True)
+        exe.touch()
+        self.cli.action(key,{"action":"connect"},lambda: True)
+        for _ in range(100):
+            if not self.cli.status(key).get("busy"):break
+            time.sleep(.01)
+        self.assertTrue(self.cli.status(key)["linked"])
+        return key
+
+    def act(self,key,action,**fields):
+        return self.cli.action(key,{"action":action,**fields},lambda:True)
+
+    def test_tencent_preview_and_share(self):
+        key=self.connect("tencent")
+        row=self.act(key,"list")["items"][0]
+        first=self.act(key,"preview",id=row["id"])
+        self.assertEqual(self.cli.inbox("alpha",{})["items"],[])
+        for _ in range(2):self.act(key,"share",ticket=first["ticket"])
+        inbox=self.cli.inbox("alpha",{})["items"]
+        self.assertEqual(len(inbox),1)
+        self.assertTrue(inbox[0]["at"].startswith("2024"))
+        self.assertEqual(self.cli.inbox("beta",{})["items"],[])
+        self.cli.body="已更正"
+        with self.assertRaises(ValueError):self.act(key,"share",ticket=first["ticket"])
+        second=self.act(key,"preview",id=row["id"])
+        self.room.revoke(self.actor)
+        with self.assertRaises(PermissionError):self.act(key,"share",ticket=second["ticket"])
+
+    def test_feishu_scope_automatic_paging_and_resume(self):
+        key=self.connect("feishu")
+        with self.assertRaises(ValueError):self.act(key,"list",parent="oc_other")
+        group=self.act(key,"list")["items"][0]
+        self.act(key,"list",parent=group["id"])
+        with self.assertRaises(ValueError):self.act(key,"watch",parent="oc_other")
+        self.act(key,"watch",parent=group["id"])
+        self.assertEqual(self.cli.status(key)["watches"][0]["label"],"研究群")
+        with self.room.db() as db:db.execute("UPDATE official_watch SET since=since-120")
+        self.cli.collect(*key[:2],group["id"])
+        with self.room.db() as db:self.assertEqual(db.execute("SELECT cursor FROM official_watch").fetchone()[0],"p2")
+        self.cli=FixtureCLI(self.room,self.cli.tools)
+        self.cli.collect(*key[:2],group["id"])
+        self.assertEqual(len(self.cli.inbox("alpha",{})["items"]),2)
+        self.act(key,"unwatch",parent=group["id"])
+        self.assertEqual(self.cli.status(key)["watches"],[])
+        self.act(key,"disconnect")
+        self.assertFalse(self.cli.status(key)["linked"])
+
+    def test_isolation_and_domains(self):
+        key=self.connect("tencent")
+        other=("alpha",self.room.issue("person","第二位")[0],"tencent")
+        self.assertNotEqual(self.cli.connection(key)[0],self.cli.connection(other)[0])
+        with self.assertRaises(ValueError):self.act(other,"list")
+        self.assertEqual(auth_url("https://open.feishu.cn.example.org/login","feishu"),"")
+        self.assertTrue(auth_url("https://accounts.feishu.cn/login","feishu"))
+        with patch.dict("os.environ",{"LARKSUITE_CLI_APP_SECRET":"test"}):
+            self.assertNotIn("LARKSUITE_CLI_APP_SECRET",self.cli.environment(self.cli.connection(key)[0]))
+
+if __name__=="__main__":unittest.main()
