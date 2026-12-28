@@ -211,6 +211,16 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
     unchanged = session.get(map_findings_a, headers=previous_a)
     assert unchanged.status_code == 304 and not unchanged.content
     assert peer_session.get(map_findings_b, headers=previous_b).status_code == 404
+    reminder_form = {"version": "2", "action": "hour", "csrf_token": csrf(current), "response": "json"}
+    assert session.post(detail_url + "/followup", data={**reminder_form, "version": "1"}).status_code == 409
+    assert session.post(detail_url + "/followup", data=reminder_form).json()["saved"]
+    personal = session.get(map_findings_a, headers=previous_a)
+    assert personal.status_code == 200 and any(i.get("followup") for i in personal.json()["items"])
+    assert "followup" not in peer_session.get(map_findings_a).text
+    assert "followup" not in session.get(map_findings_b).text
+    assert "我的提醒" in session.get(workspace, params={"org": a[0]}).text
+    assert session.post(detail_url + "/followup", data={**reminder_form, "action": "clear"}).json()["saved"]
+    assert session.get(map_findings_a, headers=previous_a).status_code == 304
     map_data = session.get(portal + "/map/" + a[0] + "/meetings").json()
     meetings_page=session.get(portal+"/meetings",params={"org":a[0]})
     assert meetings_page.ok and map_data["items"][0]["card"]["title"] in meetings_page.text
@@ -270,6 +280,10 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
                 member_frame.locator("#messages").get_by_text("AI 摘要",exact=True).wait_for(timeout=55000)
             if screenshots:
                 browser_page.screenshot(path=str(screenshots/"390-议题变化小结.png"))
+            member_frame.locator("#messages").get_by_role("button", name="明天在站内提醒我").click()
+            member_frame.locator('#quick-actions [data-question="我的提醒"]').click()
+            member_frame.locator("#messages").get_by_role("button",name="取消提醒").last.click()
+            member_frame.locator("#messages").get_by_text("当前范围内没有个人提醒。", exact=True).wait_for()
             browser_page.unroute("**/my/waveacross/atlas*")
             brief_meeting.click()
             member_frame.get_by_role("button", name="查看议题与共享证据").wait_for(timeout=25000)
@@ -298,7 +312,11 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
                 screenshots.mkdir(parents=True, exist_ok=True)
                 frame.get_by_role("button",name="查看议题与共享证据").wait_for()
                 browser_page.screenshot(path=str(screenshots/"390-正式成员会议预览.png"))
+            frame.get_by_role("button",name="明天在站内提醒我").click(timeout=25000)
+            frame.get_by_role("button",name="取消提醒").wait_for()
             frame.get_by_role("button",name="查看议题与共享证据").click(timeout=25000)
+            browser_page.locator("#followup").get_by_role("button",name="取消提醒").click()
+            browser_page.locator("#followup").get_by_text("站内提醒我").wait_for()
             browser_page.get_by_text("获准摘录：低温出现一次失败。").wait_for()
             assert browser_page.url.startswith(detail_url)
             meeting_return = browser_page.get_by_role("link", name="返回会议预览")

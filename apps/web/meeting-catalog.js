@@ -137,13 +137,16 @@ function catalogLink(id){
 }
 function catalogPreview(m){
   const item=catalogCards.get(m.catalogId);
+  const card=governedMap&&m.catalogTopic&&memberFindings().find(f=>f.scope===m.org[0]&&f.topic===m.catalogTopic);
+  const summary=card?'<section class="meeting-finding"><h2>议题进展 · v'+esc(card.version)+'</h2><p>'+
+    esc(card.finding)+'</p>'+(card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+followupButton(card)+'</section>':'';
   const url=httpsLink(m.joinUrl),links=[
     m.catalogTopic?button('catalog-topic',m.catalogTopic,'查看议题与共享证据',true):'',
     url?'<a class="secondary" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">打开会议邀请 ↗</a>':''];
   links.push(catalogLink(m.catalogId));
   if(item?.key)links.push(button('catalog-withdraw',m.id,'撤下我的卡片'));
   return panelFrame('组织会议',title(m.title)+'<div class="meta">'+esc(orgs[m.org[0]])+' · 成员共享</div><div class="preview-when">'+
-    previewMeetingTimes(m)+'<small>'+esc(locationLabel(m))+'</small></div>'+actions(...links));
+    previewMeetingTimes(m)+'<small>'+esc(locationLabel(m))+'</small></div>'+summary+actions(...links));
 }
 async function catalogAction(action,id,b){
   if(action==='catalog-topic'){
@@ -213,6 +216,13 @@ function startMeetingCatalog(){
 }
 function refreshMapPanels(){
   update();
+  if(governedMap){
+    const count=memberReminderCount(),trigger=byId('expand-chat');
+    trigger.toggleAttribute('data-due',count>0);
+    trigger.title=count?'有 '+count+' 个议题待跟进':'展开对话';
+    if(count)trigger.setAttribute('aria-description',trigger.title);
+    else trigger.removeAttribute('aria-description');
+  }
   if(!byId('conversation-panel').hidden)paintChat();
   if(!byId('discovery').hidden)showDiscovery();
 }
@@ -222,7 +232,7 @@ function memberContextChanged(){
   invalidateAtlas();
   if(!memberMapHostVisible())return;
   refreshMapPanels();
-  if(page()?.type==='activity')renderPanel();
+  if(page()?.type==='activity'||(governedMap&&page()?.type==='preview'))renderPanel();
 }
 async function issueMemberAccess(type,data,button){
   const box=byId('member-credential');if(!box||button.disabled)return;

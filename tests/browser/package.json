@@ -2,7 +2,7 @@
   "name": "waveacross-browser-tests",
   "private": true,
   "scripts": {
-    "test": "node entry.cjs && node governed-map.cjs && node chat-components.cjs && node connection-navigation.cjs && node design-review.cjs",
+    "test": "node entry.cjs && node activity.cjs && node governed-map.cjs && node chat-components.cjs && node connection-navigation.cjs && node design-review.cjs",
     "test:calendar": "node calendar-meta.cjs && node calendar-import-result.cjs && node calendar-camera-recovery.cjs && node dayline.cjs",
     "test:connections": "node --test source-api.test.cjs && node source-connectors.cjs && node source-lifecycle.cjs && node official-sources.cjs && node personal-connection.cjs",
     "test:sources": "node source-authorization.cjs && node source-journal.cjs && node automatic-receipt.cjs"

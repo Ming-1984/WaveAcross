@@ -151,6 +151,10 @@ blockquote{white-space:pre-wrap;overflow-wrap:anywhere}.panelbody h1:focus{outli
 
 #menu.menu-btn{width:auto;height:33px;border-radius:20px;padding:0 12px;gap:3px;display:inline-flex;align-items:center;font-size:12px;white-space:nowrap}
 #menu svg{width:13px;height:13px}
+.meeting-finding{margin-block:16px;padding-block:14px;border-block:1px solid var(--wa-edge);line-height:1.55}
+.meeting-finding h2{font-size:14px;margin:0 0 6px;color:var(--wa-muted)}
+.meeting-finding p{margin:6px 0;overflow-wrap:anywhere;white-space:pre-line}
+.meeting-finding [data-followup]{color:var(--wa-primary);padding:6px 0;font-size:14px;font-weight:600}
 a.row,a.primary,a.secondary,.textlink,.docbar a,.breadcrumb a{color:inherit;text-decoration:none}
 a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:hover{color:var(--accent)}
 #app.work-mode{background:var(--wa-paper)}
@@ -195,6 +199,8 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 #composer #utterance { flex: 1; min-width: 0; border: 0; border-radius: 5px; padding: 8px 5px; font-size: 14px; min-height: 38px; align-self: center; background: transparent; }
 #composer #send-chat, #expand-chat, #fold-chat { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; flex: none; padding: 0; cursor: pointer; }
 #expand-chat, #fold-chat { align-self: center; color: #2b5945; background: #eaf2e7; }
+#expand-chat[data-due] { position:relative; }
+#expand-chat[data-due]::after { content:""; position:absolute; top:3px; right:3px; border-radius:50%; width:9px; height:9px; background:#9e3c16; border:1px solid white; }
 #fold-chat { background: #f2f6f0; }
 #expand-chat svg, #fold-chat svg, #send-chat svg { width: 18px; height: 18px; }
 #composer #send-chat { color: #fff; background: #1f5944; align-self: center; }
@@ -308,6 +314,22 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 .panelbody blockquote{background:var(--wa-subtle);color:#304637}
 #emptytime:disabled{opacity:1;color:#526b60}
 
+/* Only brief motion on new activity. Shape and accessible labels persist without animation. */
+#atlas [data-activity] { color: #087259; }
+#atlas [data-activity=chat] { color: #285ab1; }
+#atlas [data-activity=evidence] { color: #81531d; }
+#atlas [data-activity=scheduled] { color: #52636a; }
+#atlas [data-activity=due] { color: #9e3c16; }
+#atlas [data-activity] circle { fill: currentColor; stroke: var(--wa-surface); stroke-width: 1.5; }
+#atlas [data-activity] path { fill: none; stroke: white; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.25; }
+#atlas [data-activity] .activity-wave { fill: none; stroke: currentColor; opacity: .46; transform-box: fill-box; transform-origin: center; }
+#atlas .activity-flow { stroke: var(--wa-primary); }
+@media (prefers-reduced-motion: no-preference) {
+  #atlas:not(.drag) .activity-wave { animation: wa-wave 2s ease-out 2; }
+  #atlas:not(.drag) .activity-flow { animation: wa-flow 2s linear 2; }
+}
+@keyframes wa-wave { to { transform: scale(1.8); opacity: 0; } }
+@keyframes wa-flow { to { stroke-dashoffset: -88; } }
 /* Keep navigation, map tools, conversation and time in distinct positions. */
 #app:not(.work-mode) {
   --atlas-edge: clamp(18px, 3.1vw, 52px);
@@ -5861,7 +5883,18 @@ function allowed(m){return inScope(m.org)&&(!m.importedArtifact||providerReady('
 function visibilityMinute(){return state.timeView==='days'?NOW:Math.min(state.t,NOW);}
 function known(m){return m.pub<=visibilityMinute();}
 function visibleMeetings(){return atlasItemsInRange().filter(m=>!m.entryType);}
-function phase(m,t=state.t){if(m.instantDiscussion)return '已发起';if(m.invitationOnly)return '已收录邀请';if(m.entryType)return '已收录';if(m.recordingOnly)return '已发现云录制';if(m.importedArtifact)return '会后材料已到';if(t<m.start)return '即将开始';if(m.scheduledOnly||m.start>NOW)return '待确认';if(t>=m.end&&m.end<=NOW)return '已结束';if(t>NOW)return '待确认';return '进行中';}
+function phase(m,t=state.t){
+  if(m.instantDiscussion)return '已发起';
+  if(m.invitationOnly)return '已收录邀请';
+  if(m.entryType)return '已收录';
+  if(m.recordingOnly)return '已发现云录制';
+  if(m.importedArtifact||m.catalogKind==='material')return '会后材料已到';
+  if(t<m.start)return '即将开始';
+  if(m.scheduledOnly||m.start>NOW)return '待确认';
+  if(t>=m.end&&m.end<=NOW)return '已结束';
+  if(t>NOW)return '待确认';
+  return '进行中';
+}
 function newId(prefix){const words=crypto.getRandomValues(new Uint32Array(3));return prefix+'-'+Array.from(words,w=>w.toString(36)).join('-');}
 function places(m){return state.t<m.start||m.start>NOW?m.planned||[]:m.cities;}
 function signal(m){return state.t>=m.start+5&&m.start<=NOW?m.level:null;}
@@ -6232,6 +6265,51 @@ function claimTask(k){
 
 </script>
 <script>
+// Display at the map clock. Never infer attendance from an invitation or a calendar slot.
+const activityKey = {
+  due:       ['待跟进', 'M-3 1H3L2 0V-1A2 2 0 0 0-2-1V0ZM-.5 3H.5'],
+  live:      ['进行中', 'M-3 0H-2L-1-3 1 3 2 0H3'],
+  chat:      ['新讨论', 'M-3-2.5H3V1.5H0L-2.5 3V1.5H-3Z'],
+  evidence:  ['新材料', 'M-2.5-3H2.5V3H-2.5ZM-1-1H1M-1 1H0'],
+  scheduled: ['日程 · 待确认', 'M0-3A3 3 0 1 0 .01-3M0-1.5V0L1.5 1']
+};
+const activityPriority=['','scheduled','evidence','chat','live','due'];
+function hasDueTopic(row){
+  return row.catalogTopic&&window.WAVEACROSS_GOVERNED_MAP&&state.timeView==='days'&&
+    parent.memberDueTopics?.has(row.org[0]+'/'+row.catalogTopic);
+}
+function activityRank(row){
+  const t=state.timeView==='days'?NOW:Math.min(state.t,NOW);
+  if(row.pub>t)return 0;
+  if(hasDueTopic(row))return 5;
+  if(row.invitationOnly||row.allDay)return 0;
+  if(row.entryType||row.instantDiscussion||row.importedArtifact||row.catalogKind==='material'){
+    const age=t-Math.max(row.start,row.pub);
+    if(age<0||age>=60)return 0;
+    return row.instantDiscussion||['room-note','receipt','archive-info'].includes(row.entryType)?3:2;
+  }
+  if(t<row.start||t>=row.end)return 0;
+  return row.scheduledOnly?1:4;
+}
+function activityState(rank){
+  const kind=activityPriority[rank];
+  if(!kind)return '';
+  return ' · '+(state.timeView==='replay'?'回放 · ':'')+activityKey[kind][0];
+}
+function activityBadge(rank,x,y,radius,pulse){
+  if(!rank)return '';
+  const kind=activityPriority[rank];
+  const ring=pulse&&rank>=3&&rank<5?'<circle class="activity-wave" r="'+(radius+2)+'"/>':'';
+  const offset=radius>9?dp(radius*.81):0;
+  return '<g transform="translate('+dp(x)+' '+dp(y)+')" aria-hidden="true" pointer-events="none" data-activity="'+kind+'">'+ring+
+    '<g transform="translate('+offset+' '+offset+') scale('+(offset?1:1.3)+')"><circle r="7.5"/><path d="'+activityKey[kind][1]+'"/></g></g>';
+}
+function routeMotion(rank){
+  return rank===3||rank===4?'class="activity-flow" ':'';
+}
+
+</script>
+<script>
 const atlas=byId('atlas');
 const grat=d3.geoGraticule().step([30,30])();
 const point=id=>cities[id].slice(1);
@@ -6335,8 +6413,9 @@ function drawMap(){
     const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],style=lineStyle(m);
     const d=geoPath(lineGeom(a,b));if(!d)continue;
     const chosen=ms.some(v=>v.id===state.selected),opacity=!state.selected||chosen?1:.37;
-    const title=ms.length===1?m.title:ms.length+' 场会议共用此连线';
-    routesSvg+=pathTag(d,'fill="none" stroke="var(--wa-surface)" opacity=".8" stroke-width="'+(style.width+1.8)+'"')+pathTag(d,'fill="none" opacity="'+opacity+'" stroke="'+style.color+'" stroke-width="'+(style.width+(chosen?.6:0))+'" stroke-dasharray="'+(style.width>2.5?'5 6':'3 5')+'" stroke-linecap="round"');
+    const rank=Math.max(...(chosen?[m]:ms).map(activityRank));
+    const title=(ms.length===1?m.title:ms.length+' 条活动共用此连线')+activityState(rank);
+    routesSvg+=pathTag(d,'fill="none" stroke="var(--wa-surface)" opacity=".8" stroke-width="'+(style.width+1.8)+'"')+pathTag(d,routeMotion(rank)+'fill="none" opacity="'+opacity+'" stroke="'+style.color+'" stroke-width="'+(style.width+(chosen?.6:0))+'" stroke-dasharray="'+(style.width>2.5?'5 6':'3 5')+'" stroke-linecap="round"');
     targets+=pathTag(d,hit('route',ms.map(v=>v.id),title)+' fill="none" stroke="transparent" stroke-width="15" pointer-events="stroke"');
   }
   const pinned=new Set();
@@ -6346,15 +6425,15 @@ function drawMap(){
     labels+='<g transform="translate('+dp(x)+' '+dp(y)+')" '+hit('route',[m.id],m.title)+'><circle r="15" fill="transparent"/><circle r="12" fill="#e1eee3" opacity=".9"/><path d="M0 -7 L7 0 0 7 -7 0Z" fill="white" stroke="'+c+'" stroke-width="2.3"/></g>';
     if((phase(m)==='进行中'||(phase(m)==='已结束'&&state.t-m.end<90))&&!pinned.has('title')){
       const width=Math.min(w-20,246,Math.max(135,m.title.length*14+28)),left=Math.min(w-width-8,Math.max(8,x+width+20<w?x+16:x-width-16)),top=Math.max(8,y-48);
-      labels+='<g data-map-caption '+hit('route',[m.id],m.title)+' transform="translate('+dp(left)+' '+dp(top)+')"><rect width="'+width+'" height="44" rx="7"/><circle cx="12" cy="12" r="2.5"/><text x="19" y="15" class="caption-meta">'+esc(phase(m))+' · '+places(m).length+' 城</text><text x="10" y="34" class="caption-title">'+esc(m.title)+'</text></g>';
+      labels+='<g data-map-caption '+hit('route',[m.id],m.title)+' transform="translate('+dp(left)+' '+dp(top)+')"><rect width="'+width+'" height="44" rx="7"/><circle cx="12" cy="12" r="2.5"/><text x="19" y="15" class="caption-meta">'+esc(phase(m))+' · '+places(m).length+' 城</text><text x="10" y="34" class="caption-title">'+esc(m.title.length>15?m.title.slice(0,14)+'…':m.title)+'</text></g>';
       pinned.add('title');
     }
   }
-  const occupied=[];
+  const occupied=[];let pulses=0;
   for(const [id,ms] of nodeEvents){
     if(!screenVisible(point(id),w,h))continue;
-    const [x,y]=project(point(id)),name=cities[id][0], live=ms.some(m=>phase(m)==='进行中'),single=ms.some(m=>places(m).length===1);
-    const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],color=orgColor(m.org.find(inOrg)||'lab');
+    const [x,y]=project(point(id)),name=cities[id][0],rank=Math.max(...ms.map(activityRank)),single=ms.some(m=>places(m).length===1);
+    const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],color=owner().orgs.length===1?'var(--wa-primary)':orgColor(visibleRecordOrgs(m)[0]||'lab');
     const fs=w<650?12:14, len=name.length*fs;
     let align=id==='sf'||id==='london'?-1:1;
     if(x+11+len>w-4)align=-1;
@@ -6363,9 +6442,10 @@ function drawMap(){
     let yy=y-9;
     if(occupied.some(([a,b])=>Math.abs(a-x0)<len+8&&Math.abs(b-yy)<17))yy=y+20;
     occupied.push([x0,yy]);
-    labels+='<g '+hit('city',[id],name+' · '+ms.length+' 条活动')+'><circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="14" fill="transparent"/>'+
-      (live||single?'<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="'+(live?8:7)+'" fill="none" stroke="'+color+'" opacity=".42"/>':'')+
-      '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-muted)" stroke-width="1.1"/><text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+name+'</text></g>';
+    labels+='<g '+hit('city',[id],name+' · '+ms.length+' 条活动'+activityState(rank))+'><circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="14" fill="transparent"/>'+
+      (rank ? activityBadge(rank,x,y,9,rank>=3&&pulses++<6) :
+        (single?'<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="7" fill="none" stroke="'+color+'" opacity=".42"/>':'')+
+        '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-surface)" stroke-width="1.3"/>')+'<text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+name+'</text></g>';
   }
   paintAtlasLayers(routesSvg+targets+labels);
   syncVisiblePlaces();
@@ -6381,7 +6461,10 @@ function activateHit(elem){
   const item=hitEntries[Number(elem.dataset.hit)];if(!item)return;
   if(item.action==='bucket'){openBucket(item.ids[0]);return;}
   const index=atlasIndexForScope();
-  if(item.action==='city'){const city=item.ids[0];openAtlasList(cities[city][0],atlasItemsInRange().filter(m=>places(m).includes(city)));return;}
+  if(item.action==='city'){
+    const city=item.ids[0],rows=atlasItemsInRange().filter(m=>places(m).includes(city));
+    openAtlasList(cities[city][0],rows.sort((a,b)=>activityRank(b)-activityRank(a)||b.start-a.start));return;
+  }
   const rows=item.ids.map(id=>index.byKey.get(id)).filter(Boolean);
   if(rows.length===1)openAtlasItem(rows[0].id,rows[0].entryType);else openAtlasList('这条连线上的讨论',rows);
 }
@@ -8809,6 +8892,8 @@ function briefMarkup(entry){
     if(latest.conditions)html+='<p>适用条件 · '+esc(latest.conditions)+'</p>';
     if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
     html+=briefVersion(ref,latest);
+    const current=refObject(ref);
+    if(current?.version===latest.version)html+=followupButton(current);
     const dateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone:data.timezone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
     html+='<details class="brief-history"><summary>版本与出处 · '+records.length+'</summary>';
     for(const r of [...records].reverse()){
@@ -8881,7 +8966,29 @@ function briefClick(button){
     if(button.hasAttribute('data-brief-generate'))generateBrief(activeBrief);
   }
 }
+function memberReminderCount(){
+  return memberFindings().filter(item=>item.followup?.ready).length;
+}
+function followupButton(item){
+  if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
+  const due=item.followup;
+  const date=due?new Date(due.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  return '<button type="button" class="conv-link" data-followup="'+esc(item.topic)+'" data-scope="'+esc(item.scope)+
+    '" data-version="'+esc(item.version)+'" data-remind="'+(due?'clear':'day')+'">'+
+    (due?esc((due.ready?'待跟进':'个人提醒')+' · '+date+' · 取消提醒'):'明天在站内提醒我')+'</button>';
+}
 if(window.WAVEACROSS_GOVERNED_MAP){
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('button[data-followup]');
+    if(!button||button.disabled)return;
+    const {scope,followup,version,remind}=button.dataset;
+    button.disabled=true;
+    try{
+      await parent.setMemberFollowup(scope,followup,Number(version),remind);
+      toast(remind==='clear'?'已取消个人提醒':'已设为明天提醒，可在「工作台」查看');
+    }catch{toast('未确认保存结果，请重新查看「我的提醒」。');}
+    finally{button.disabled=false;}
+  });
   setInterval(()=>{if(activeBrief&&!byId('conversation-panel').hidden)readBrief(activeBrief);},8000);
   document.addEventListener('visibilitychange',()=>{
     if(!activeBrief)return;
@@ -8911,7 +9018,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   function objectAnswer(ref,question){
     const item=refObject(ref);
     if(!item)return markdownText('此内容在当前范围不可用。');
-    if(ref.type==='member-finding')return markdownText(item.finding)+memberFindingButton(item);
+    if(ref.type==='member-finding')return markdownText(item.finding)+memberFindingButton(item)+followupButton(item);
     if(memberAtlas&&ref.type==='archive-source'){
       return '<button type="button" class="conv-link" data-open-message="'+esc(item.sourceId)+'">'+esc(item.title)+' <span aria-hidden="true">›</span></button><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
     }
@@ -8954,6 +9061,8 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function interpret(question){
     if(memberAtlas){
+      if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
+        return {list:question.startsWith('提醒我')?'schedule':'reminders'};
       const brief=briefIntent(question);if(brief)return brief;
       if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{readOnly:true}:{route:'create'};
       if(question==='查看会议')return {list:'meetings'};
@@ -8993,6 +9102,15 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     nearbyCache={index,at:state.t,now:NOW,rows};return rows;
   }
   function responseFor(entry){
+    if(entry.list==='reminders'||entry.list==='schedule'){
+      if(!window.WAVEACROSS_GOVERNED_MAP)return '';
+      const rows=memberFindings().filter(item=>entry.list==='schedule'||item.followup)
+        .sort((a,b)=>(a.followup?.at||'~').localeCompare(b.followup?.at||'~'));
+      if(!rows.length)return entry.list==='schedule'?'当前没有可跟进的议题。':'当前范围内没有个人提醒。';
+      const shown=entry.shown||6;
+      return rows.slice(0,shown).map(item=>memberFindingButton(item)+followupButton(item)).join('')+
+        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">更多议题</button>':'');
+    }
     if(entry.briefId)return briefMarkup(entry);
     if(entry.readOnly)return markdownText('这里可以查询已共享的会议和研究判断。');
     if(entry.matches){
@@ -9143,6 +9261,11 @@ const paintChat=(()=>{
     let shortcuts='';
     if(recipient.value==='private'){
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
+      if(window.WAVEACROSS_GOVERNED_MAP){
+        const due=memberReminderCount();
+        if(due||memberFindings().some(item=>item.followup))
+          shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
+      }
     }
     if(byId('quick-actions').innerHTML!==shortcuts)byId('quick-actions').innerHTML=shortcuts;
   }
@@ -9411,6 +9534,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&roomVisit
 byId('convo').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.matches('[data-brief-turn],[data-brief-retry],[data-brief-generate]')){briefClick(b);return;}
+  if(b.hasAttribute('data-more-reminders')){
+    const entry=privateHistory()[Number(b.dataset.moreReminders)];
+    if(entry){entry.shown=(entry.shown||6)+6;paintChat();}
+    return;
+  }
   if(b.dataset.chatConnection){
     if(b.dataset.chatConnection==='agents'&&deliveryScope()&&!window.WAVEACROSS_GOVERNED_MAP){
       WaveAgentConnection.open(b);return;
@@ -9954,7 +10082,7 @@ function bucketIndex(nodes,items){
 }
 function bucketRecords(indices,index,rows){
   const weights=new Float64Array(index.orgNames.length);
-  let count=0;
+  let count=0,rank=0;
   // Reuse one marker per record across buckets and frames. Rebuilding a string-ID
   // Set for every moving hotspot makes large multi-city meetings expensive to pan.
   if(index.generation===0xffffffff){index.seen.fill(0);index.generation=0;}
@@ -9963,13 +10091,14 @@ function bucketRecords(indices,index,rows){
     if(index.seen[n]===generation)continue;
     index.seen[n]=generation;count++;
     if(rows)rows.push(index.items[n]);
+    else if(rank<5)rank=Math.max(rank,index.ranks[n]);
     const membership=index.memberships[n];
     if(typeof membership==='number')weights[membership]++;
     else if(membership)for(const org of membership)weights[org]+=1/membership.length;
   }
   const orgs=new Map();
   weights.forEach((weight,i)=>{if(weight)orgs.set(index.orgNames[i],weight);});
-  return {count,orgs};
+  return {count,orgs,rank};
 }
 function denseSymbols(items,w,h){
   const nodes=geographicGroups(items);
@@ -9986,16 +10115,29 @@ function denseSymbols(items,w,h){
   // A pan often moves a symbol without changing which geographic cells it contains.
   // Keep just the last frame for this permission-filtered, time-specific set of nodes.
   const index=bucketIndex(nodes,items);
-  const previous=windowMemo.bucketCache?.nodes===nodes?windowMemo.bucketCache.summaries:null;
+  const minute=state.timeView==='days'?NOW:Math.min(state.t,NOW);
+  const changed=index.minute!==minute||index.mode!==state.timeView;
+  const previous=windowMemo.bucketCache?.nodes===nodes&&!changed?windowMemo.bucketCache.summaries:null;
+  if(changed){
+    index.minute=minute;
+    index.mode=state.timeView;
+    index.routes=[];
+    index.ranks=new Uint8Array(items.length);
+    for(let i=0;i<items.length;i++){
+      const rank=index.ranks[i]=activityRank(items[i]);
+      if((rank===3||rank===4)&&index.routes.length<12&&places(items[i]).length>1)
+        index.routes.push(items[i]);
+    }
+  }
   const summaries=new Map();windowMemo.bucketCache={nodes,summaries};
   activeBuckets=groups;hitEntries=[];
-  let symbols='';const captions=[];
+  let symbols='',pulses=0;const captions=[];
   for(const [i,c] of groups.entries()){
     const key=c.indices.join(','),summary=previous?.get(key)||bucketRecords(c.indices,index);
     summaries.set(key,summary);c.orgs=summary.orgs;c.count=summary.count;
-    const r=Math.min(step*.40,8+Math.log2(c.count+1)*1.08),circle=2*Math.PI*r;
+    const r=Math.min(step*.34,8+Math.log2(c.count+1)*.88),circle=2*Math.PI*r;
     const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=d3.sum(ranked,entry=>entry[1]);
-    const label=cities[c.places[0].id][0]+(c.placeCount>1?' 等 '+c.placeCount+' 处地点':'')+' · '+c.count+' 条活动记录';
+    const label=cities[c.places[0].id][0]+(c.placeCount>1?' 等 '+c.placeCount+' 处地点':'')+' · '+c.count+' 条活动记录'+activityState(summary.rank);
     symbols+='<g transform="translate('+dp(c.x)+' '+dp(c.y)+')" '+hit('bucket',[i],label)+'><title>'+esc(label)+'</title><circle r="'+(r+2)+'" fill="var(--wa-surface)" stroke="var(--wa-muted)" stroke-width=".9"/><circle r="'+r+'" fill="var(--wa-paper)" stroke="var(--wa-line)" stroke-width="3"/>';
     let offset=0;
     for(const [org,count] of ranked.slice(0,3)){
@@ -10011,14 +10153,31 @@ function denseSymbols(items,w,h){
         captions.push({x,y,length,name});
       }
     }
-    symbols+='<text class="cluster-count" dy=".34em">'+compactCount(c.count)+'</text></g>';
+    const badge=summary.rank>1?activityBadge(summary.rank,0,0,r+2,summary.rank>=3&&pulses++<6):'';
+    symbols+='<text class="cluster-count" dy=".34em">'+compactCount(c.count)+'</text>'+badge+'</g>';
   }
   const selected=atlasIndexForScope().byKey.get(state.selected);
   symbols+=captions.map(c=>'<text class="cluster-name" text-anchor="middle" x="'+dp(c.x)+'" y="'+dp(c.y)+'">'+esc(c.name)+'</text>').join('');
-  if(selected){symbols='<g opacity=".38">'+symbols+'</g>';
+  if(!selected){
+    // Show a bounded set of real multi-city links. Never connect cluster centroids.
+    let paths='';
+    const shown=new Set();
+    for(const row of index.routes){
+      const ids=places(row).filter(id=>cities[id]);
+      const key=[...ids].sort().join('/');
+      if(ids.length<2||ids.length>6||shown.has(key)||!ids.some(id=>screenVisible(point(id),w,h)))continue;
+      const hub=ids.length>2?sharedHub(row,ids):point(ids[1]);
+      for(const id of ids.length>2?ids:ids.slice(0,1)){
+        paths+=pathTag(geoPath(lineGeom(point(id),hub)),'class="activity-flow" fill="none" opacity=".68" stroke-width="1.8" stroke-dasharray="4 7" pointer-events="none"');
+      }
+      shown.add(key);
+      if(shown.size>=(w<650?2:4))break;
+    }
+    symbols=paths+symbols;
+  }else{symbols='<g opacity=".38">'+symbols+'</g>';
     const stroke=lineStyle(selected);const ids=places(selected).filter(id=>cities[id]),hub=ids.length>2?sharedHub(selected,ids):null;
     const arcs=hub?ids.map(id=>[point(id),hub]):ids.length===2?[[point(ids[0]),point(ids[1])]]:[];
-    for(const [a,b] of arcs){const d=geoPath(lineGeom(a,b));if(d)symbols+=pathTag(d,'fill="none" stroke="'+stroke.color+'" stroke-width="'+(stroke.width+1)+'" stroke-dasharray="5 4" pointer-events="none"');}
+    for(const [a,b] of arcs){const d=geoPath(lineGeom(a,b));if(d)symbols+=pathTag(d,routeMotion(activityRank(selected))+'fill="none" stroke="'+stroke.color+'" stroke-width="'+(stroke.width+1)+'" stroke-dasharray="5 4" pointer-events="none"');}
     for(const id of ids)if(screenVisible(point(id),w,h)){const [x,y]=project(point(id));symbols+='<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="6" fill="var(--wa-primary)" stroke="white" stroke-width="2"/>';}
     if(hub&&screenVisible(hub,w,h)){const [x,y]=project(hub);symbols+='<path transform="translate('+dp(x)+' '+dp(y)+')" d="M0 -7L7 0 0 7 -7 0Z" fill="white" stroke="var(--wa-primary)" stroke-width="2"/>';}
   }
@@ -10029,7 +10188,7 @@ function openBucket(index){
   const name=bucket.places.slice(0,2).map(n=>cities[n.id][0]).join('、')+(bucket.placeCount>2?'等 '+bucket.placeCount+' 处':'');
   const rows=[];
   bucketRecords(bucket.indices,windowMemo.bucketIndex,rows);
-  openAtlasList(name,rows.sort((a,b)=>b.start-a.start));
+  openAtlasList(name,rows.sort((a,b)=>activityRank(b)-activityRank(a)||b.start-a.start));
 }
 function histogram(items,a,b,width){
   const n=Math.max(20,Math.min(84,Math.floor(width/10)));
@@ -11132,13 +11291,16 @@ function catalogLink(id){
 }
 function catalogPreview(m){
   const item=catalogCards.get(m.catalogId);
+  const card=governedMap&&m.catalogTopic&&memberFindings().find(f=>f.scope===m.org[0]&&f.topic===m.catalogTopic);
+  const summary=card?'<section class="meeting-finding"><h2>议题进展 · v'+esc(card.version)+'</h2><p>'+
+    esc(card.finding)+'</p>'+(card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+followupButton(card)+'</section>':'';
   const url=httpsLink(m.joinUrl),links=[
     m.catalogTopic?button('catalog-topic',m.catalogTopic,'查看议题与共享证据',true):'',
     url?'<a class="secondary" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">打开会议邀请 ↗</a>':''];
   links.push(catalogLink(m.catalogId));
   if(item?.key)links.push(button('catalog-withdraw',m.id,'撤下我的卡片'));
   return panelFrame('组织会议',title(m.title)+'<div class="meta">'+esc(orgs[m.org[0]])+' · 成员共享</div><div class="preview-when">'+
-    previewMeetingTimes(m)+'<small>'+esc(locationLabel(m))+'</small></div>'+actions(...links));
+    previewMeetingTimes(m)+'<small>'+esc(locationLabel(m))+'</small></div>'+summary+actions(...links));
 }
 async function catalogAction(action,id,b){
   if(action==='catalog-topic'){
@@ -11208,6 +11370,13 @@ function startMeetingCatalog(){
 }
 function refreshMapPanels(){
   update();
+  if(governedMap){
+    const count=memberReminderCount(),trigger=byId('expand-chat');
+    trigger.toggleAttribute('data-due',count>0);
+    trigger.title=count?'有 '+count+' 个议题待跟进':'展开对话';
+    if(count)trigger.setAttribute('aria-description',trigger.title);
+    else trigger.removeAttribute('aria-description');
+  }
   if(!byId('conversation-panel').hidden)paintChat();
   if(!byId('discovery').hidden)showDiscovery();
 }
@@ -11217,7 +11386,7 @@ function memberContextChanged(){
   invalidateAtlas();
   if(!memberMapHostVisible())return;
   refreshMapPanels();
-  if(page()?.type==='activity')renderPanel();
+  if(page()?.type==='activity'||(governedMap&&page()?.type==='preview'))renderPanel();
 }
 async function issueMemberAccess(type,data,button){
   const box=byId('member-credential');if(!box||button.disabled)return;

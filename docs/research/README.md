@@ -1,5 +1,7 @@
 # WaveAcross 的开源仓库设计依据
 
+[地图上的交流与跟进](activity.md)记录了地图交互、来源接入与个人提醒的实现依据和验证范围。
+
 [目录与自动化入口，1,000 个项目](structure.md) · [README 与产品展示：1,000 个仓库](readme-design.md) · [项目首页](../../README.zh-CN.md)
 
 ## 仓库维护与贡献流程

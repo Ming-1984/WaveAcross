@@ -106,15 +106,27 @@ class ResearchWorkspace(http.Controller):
         ], order="id desc", limit=5)
         entries = None
         ongoing = []
+        reminders = []
         if selected:
             try:
                 entries = cards(selected, "")
             except ServiceUnavailable:
                 pass
         if entries and entries["bound"]:
+            member = self._member(selected.external_key)
+            current = {c["topic"]: c for c in entries["items"]}
+            for reminder in request.env["waveacross.followup"]._mine(member, limit=6):
+                try:
+                    item = current.get(reminder.topic) or detail(selected, reminder.topic, "0")
+                except NotFound:
+                    continue
+                except ServiceUnavailable:
+                    break
+                reminders.append({**reminder._display(), "href": item["href"] + "#followup",
+                                  "title": item["title"], "when": local_time(reminder.due)})
             current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
             recent = request.env["waveacross.verification"].sudo().search([
-                ("membership_id", "=", self._member(selected.external_key).id),
+                ("membership_id", "=", member.id),
                 ("state", "in", ("claimed", "returned", "pending")),
             ], order="write_date desc, id desc", limit=5)
             for report in recent:
@@ -130,7 +142,7 @@ class ResearchWorkspace(http.Controller):
                                 "href": topic_url(selected, report.topic, report.version) + "#verification"})
         return request.render("waveacross_workspace.workspace", {
             "organizations": available, "organization": selected, "invitations": invitations,
-            "entries": entries, "ongoing": ongoing,
+            "entries": entries, "ongoing": ongoing, "reminders": reminders,
         }, headers=PRIVATE)
 
     @http.route("/my/waveacross/research", type="http", auth="user", methods=["GET"], website=True, sitemap=False)
@@ -171,6 +183,8 @@ class ResearchWorkspace(http.Controller):
         meeting = meeting_id(kw.get("meeting"))
         return request.render("waveacross_workspace.topic", {
             "source_meeting": meeting,
+            "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
+            "current": current,
             "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
             "local_time": local_time,
             "can_claim": current and mine in (None, "released", "withdrawn"),
@@ -178,6 +192,22 @@ class ResearchWorkspace(http.Controller):
             "can_submit": current and mine in ("claimed", "returned"),
             "flash": request.session.pop("waveacross_verification_notice", None),
         }, headers=PRIVATE)
+
+    @http.route("/my/waveacross/research/<string:org>/<string:topic>/followup", type="http", auth="user",
+                methods=["POST"], csrf=True, sitemap=False)
+    def followup(self, org, topic, version, action, meeting="", **kw):
+        member = self._member(org)
+        data = detail(member.organization_id, topic, version)
+        if data["version"] != data["current_version"]:
+            return request.make_response("议题已更新，请打开最新版。", headers=PRIVATE, status=409)
+        try:
+            request.env["waveacross.followup"]._set(member, topic, action)
+        except UserError as exc:
+            raise BadRequest() from exc
+        if kw.get("response") == "json":
+            return request.make_json_response({"saved": True}, headers=PRIVATE)
+        context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
+        return request.redirect(data["href"] + context + "#followup", code=303)
 
     @http.route("/my/waveacross/research/<string:org>/<string:topic>/verify", type="http", auth="user",
                 methods=["POST"], csrf=True, website=True, sitemap=False)
@@ -299,6 +329,9 @@ class ResearchWorkspace(http.Controller):
             data = published(member.organization_id, "meetings", {"after": after or "0", "limit": limit})
         elif resource == "findings":
             data = cards(member.organization_id, after)
+            visible = {item["topic"]: item for item in data["items"]}
+            for row in request.env["waveacross.followup"]._mine(member, visible):
+                visible[row.topic]["followup"] = row._display()
         else:
             raise NotFound()
         response = request.make_json_response(data, headers=PRIVATE)

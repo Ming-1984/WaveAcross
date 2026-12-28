@@ -101,8 +101,9 @@ function drawMap(){
     const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],style=lineStyle(m);
     const d=geoPath(lineGeom(a,b));if(!d)continue;
     const chosen=ms.some(v=>v.id===state.selected),opacity=!state.selected||chosen?1:.37;
-    const title=ms.length===1?m.title:ms.length+' 场会议共用此连线';
-    routesSvg+=pathTag(d,'fill="none" stroke="var(--wa-surface)" opacity=".8" stroke-width="'+(style.width+1.8)+'"')+pathTag(d,'fill="none" opacity="'+opacity+'" stroke="'+style.color+'" stroke-width="'+(style.width+(chosen?.6:0))+'" stroke-dasharray="'+(style.width>2.5?'5 6':'3 5')+'" stroke-linecap="round"');
+    const rank=Math.max(...(chosen?[m]:ms).map(activityRank));
+    const title=(ms.length===1?m.title:ms.length+' 条活动共用此连线')+activityState(rank);
+    routesSvg+=pathTag(d,'fill="none" stroke="var(--wa-surface)" opacity=".8" stroke-width="'+(style.width+1.8)+'"')+pathTag(d,routeMotion(rank)+'fill="none" opacity="'+opacity+'" stroke="'+style.color+'" stroke-width="'+(style.width+(chosen?.6:0))+'" stroke-dasharray="'+(style.width>2.5?'5 6':'3 5')+'" stroke-linecap="round"');
     targets+=pathTag(d,hit('route',ms.map(v=>v.id),title)+' fill="none" stroke="transparent" stroke-width="15" pointer-events="stroke"');
   }
   const pinned=new Set();
@@ -112,15 +113,15 @@ function drawMap(){
     labels+='<g transform="translate('+dp(x)+' '+dp(y)+')" '+hit('route',[m.id],m.title)+'><circle r="15" fill="transparent"/><circle r="12" fill="#e1eee3" opacity=".9"/><path d="M0 -7 L7 0 0 7 -7 0Z" fill="white" stroke="'+c+'" stroke-width="2.3"/></g>';
     if((phase(m)==='进行中'||(phase(m)==='已结束'&&state.t-m.end<90))&&!pinned.has('title')){
       const width=Math.min(w-20,246,Math.max(135,m.title.length*14+28)),left=Math.min(w-width-8,Math.max(8,x+width+20<w?x+16:x-width-16)),top=Math.max(8,y-48);
-      labels+='<g data-map-caption '+hit('route',[m.id],m.title)+' transform="translate('+dp(left)+' '+dp(top)+')"><rect width="'+width+'" height="44" rx="7"/><circle cx="12" cy="12" r="2.5"/><text x="19" y="15" class="caption-meta">'+esc(phase(m))+' · '+places(m).length+' 城</text><text x="10" y="34" class="caption-title">'+esc(m.title)+'</text></g>';
+      labels+='<g data-map-caption '+hit('route',[m.id],m.title)+' transform="translate('+dp(left)+' '+dp(top)+')"><rect width="'+width+'" height="44" rx="7"/><circle cx="12" cy="12" r="2.5"/><text x="19" y="15" class="caption-meta">'+esc(phase(m))+' · '+places(m).length+' 城</text><text x="10" y="34" class="caption-title">'+esc(m.title.length>15?m.title.slice(0,14)+'…':m.title)+'</text></g>';
       pinned.add('title');
     }
   }
-  const occupied=[];
+  const occupied=[];let pulses=0;
   for(const [id,ms] of nodeEvents){
     if(!screenVisible(point(id),w,h))continue;
-    const [x,y]=project(point(id)),name=cities[id][0], live=ms.some(m=>phase(m)==='进行中'),single=ms.some(m=>places(m).length===1);
-    const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],color=orgColor(m.org.find(inOrg)||'lab');
+    const [x,y]=project(point(id)),name=cities[id][0],rank=Math.max(...ms.map(activityRank)),single=ms.some(m=>places(m).length===1);
+    const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],color=owner().orgs.length===1?'var(--wa-primary)':orgColor(visibleRecordOrgs(m)[0]||'lab');
     const fs=w<650?12:14, len=name.length*fs;
     let align=id==='sf'||id==='london'?-1:1;
     if(x+11+len>w-4)align=-1;
@@ -129,9 +130,10 @@ function drawMap(){
     let yy=y-9;
     if(occupied.some(([a,b])=>Math.abs(a-x0)<len+8&&Math.abs(b-yy)<17))yy=y+20;
     occupied.push([x0,yy]);
-    labels+='<g '+hit('city',[id],name+' · '+ms.length+' 条活动')+'><circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="14" fill="transparent"/>'+
-      (live||single?'<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="'+(live?8:7)+'" fill="none" stroke="'+color+'" opacity=".42"/>':'')+
-      '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-muted)" stroke-width="1.1"/><text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+name+'</text></g>';
+    labels+='<g '+hit('city',[id],name+' · '+ms.length+' 条活动'+activityState(rank))+'><circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="14" fill="transparent"/>'+
+      (rank ? activityBadge(rank,x,y,9,rank>=3&&pulses++<6) :
+        (single?'<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="7" fill="none" stroke="'+color+'" opacity=".42"/>':'')+
+        '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-surface)" stroke-width="1.3"/>')+'<text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+name+'</text></g>';
   }
   paintAtlasLayers(routesSvg+targets+labels);
   syncVisiblePlaces();
@@ -147,7 +149,10 @@ function activateHit(elem){
   const item=hitEntries[Number(elem.dataset.hit)];if(!item)return;
   if(item.action==='bucket'){openBucket(item.ids[0]);return;}
   const index=atlasIndexForScope();
-  if(item.action==='city'){const city=item.ids[0];openAtlasList(cities[city][0],atlasItemsInRange().filter(m=>places(m).includes(city)));return;}
+  if(item.action==='city'){
+    const city=item.ids[0],rows=atlasItemsInRange().filter(m=>places(m).includes(city));
+    openAtlasList(cities[city][0],rows.sort((a,b)=>activityRank(b)-activityRank(a)||b.start-a.start));return;
+  }
   const rows=item.ids.map(id=>index.byKey.get(id)).filter(Boolean);
   if(rows.length===1)openAtlasItem(rows[0].id,rows[0].entryType);else openAtlasList('这条连线上的讨论',rows);
 }

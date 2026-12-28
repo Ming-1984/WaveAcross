@@ -13,6 +13,7 @@ window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组
 window.memberMapFindingsReady = groups.length === 0;
 window.memberMapMessages = [];
 window.memberMapFindings = [];
+window.memberDueTopics = new Set();
 
 // The host covers the download; the embedded map reports progress once its UI mounts.
 let openingTimer;
@@ -51,6 +52,7 @@ function disconnect(accessChanged = false) {
     window.memberMapOrganization = "";
     window.memberMapMessages = [];
     window.memberMapFindings = [];
+    window.memberDueTopics.clear();
     atlas?.remove();
     const picker = document.getElementById("org-selector");
     if (picker) {
@@ -118,8 +120,10 @@ window.manageMemberGroups = () => location.assign("/my/waveacross");
 document.getElementById("org-selector")?.addEventListener("change", event => {
     location.assign("/my/waveacross/map" + (event.target.value ? "?org=" + encodeURIComponent(event.target.value) : ""));
 });
+let refreshRevision = 0;
 async function refreshContext() {
     if (disconnected || document.hidden) return;
+    const revision = ++refreshRevision;
     try {
         const checked = new Map();
         const results = await Promise.all(groups.map(async group => {
@@ -136,14 +140,29 @@ async function refreshContext() {
             } while (after);
             return pages;
         }));
-        if (disconnected) return;
+        if (disconnected || revision !== refreshRevision) return;
         if (checked.size === findingPages.size && [...checked].every(([key,page]) => page === findingPages.get(key))) return;
         findingPages = checked;
         window.memberMapFindingsReady = true;
         window.memberMapFindings = results.flat().flatMap(page => page.items);
+        window.memberDueTopics = new Set(window.memberMapFindings.filter(item => item.followup?.ready)
+            .map(item => item.scope + '/' + item.topic));
         atlas?.contentWindow?.memberContextChanged?.();
     } catch { disconnect(); }
 }
+window.setMemberFollowup = async function(scope, topic, version, action) {
+    const org = orgKey(scope);
+    if (disconnected || !window.memberMapFindings.some(item =>
+        item.scope === scope && item.topic === topic && item.version === version)) {
+        throw new Error("议题已变化，请重新打开。");
+    }
+    const body = new URLSearchParams({csrf_token: mapRegion.dataset.csrf, version, action, response: 'json'});
+    const response = await fetch('/my/waveacross/research/'+org+'/'+encodeURIComponent(topic)+'/followup',
+        {method:'POST', body, redirect:'error', mode:'same-origin', signal:AbortSignal.timeout(12000)});
+    if (response.status === 404) { disconnect(true); throw new Error("议题不可用。"); }
+    if (!response.ok || !(await response.json()).saved) throw new Error("请刷新后检查提醒。");
+    await refreshContext();
+};
 if (atlas) {
     waitingForFrame=true;
     atlas.setAttribute("aria-busy","true");
