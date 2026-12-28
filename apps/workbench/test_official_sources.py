@@ -6,8 +6,20 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from official_sources import VendorCLI, SCOPES, auth_url
+from install_official_tools import check_version
+from official_sources import VendorCLI, SCOPES, TOOLS, auth_url
 from room import Room
+
+
+class InstallerTests(unittest.TestCase):
+    def test_version_output_must_match_executable_and_exact_release(self):
+        for provider, (name, version) in TOOLS.items():
+            tag = "v" + version if provider == "tencent" else version
+            check_version(provider, f"{name} version {tag}\n")
+            with self.assertRaises(RuntimeError):
+                check_version(provider, f"{name} version {tag}0")
+            with self.assertRaises(RuntimeError):
+                check_version(provider, f"another-tool version {tag}")
 
 
 class FixtureCLI(VendorCLI):
