@@ -37,7 +37,3 @@ WaveAcross 目前用于本地试点。我们希望它能取代微信群，成为
 [贡献指南](CONTRIBUTING.md) · [构建状态](https://github.com/Ming-1984/WaveAcross/actions/workflows/test.yml) · [私密报告安全问题](SECURITY.md)
 
 WaveAcross 自有代码采用 [MIT 许可](LICENSE)。Odoo 插件及第三方组件各有其许可条款。[许可与署名说明](THIRD_PARTY.md)
-
-## 贡献者
-
-- <jwai@lifergroup.com>
