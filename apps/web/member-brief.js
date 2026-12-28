@@ -134,8 +134,12 @@ function briefClick(button){
     if(button.hasAttribute('data-brief-generate'))generateBrief(activeBrief);
   }
 }
+function memberReminders(){
+  const calls=(parent.memberCallReminders||[]).filter(item=>inScope([item.scope]));
+  return memberFindings().filter(item=>item.followup).concat(calls);
+}
 function memberReminderCount(){
-  return memberFindings().filter(item=>item.followup?.ready).length;
+  return memberReminders().filter(item=>item.followup.ready).length;
 }
 function followupButton(item){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';

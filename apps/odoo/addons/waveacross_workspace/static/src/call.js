@@ -4,6 +4,8 @@
   const path = root.dataset.path;
   const frame = root.querySelector('iframe');
   const status = root.querySelector('#wa-presence');
+  const recorded = root.classList.contains('wa-record-page');
+  const pending = root.querySelector('#recap[data-pending]');
   let busy = false, located = false, connected = false, failures = 0;
   root.querySelector('header form')?.addEventListener('submit', event => {
     if (!confirm('结束所有人的通话？')) event.preventDefault();
@@ -33,6 +35,10 @@
       if (!response.ok) throw Error();
       const state = await response.json();
       failures = 0;
+      if (recorded) {
+        if (pending && !state.pending) location.reload();
+        return;
+      }
       if (state.ended || (connected && !state.joined)) {
         frame?.remove();
         location.replace(path);
@@ -44,6 +50,7 @@
         shareArea();
       }
     } catch {
+      if (recorded) return;
       status.textContent = '正在重连';
       if (++failures >= 3) {
         frame?.remove();
@@ -51,7 +58,10 @@
       }
     } finally { busy = false; }
   }
-  window.addEventListener('pageshow', event => { if (event.persisted) location.replace(path); });
-  document.addEventListener('visibilitychange', check);
-  setInterval(check, frame ? 3500 : 10000);
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  document.addEventListener('visibilitychange', () => {
+    if (recorded && document.hidden) return;
+    check();
+  });
+  if (!recorded || pending) setInterval(check, frame || pending ? 3500 : 10000);
 })();

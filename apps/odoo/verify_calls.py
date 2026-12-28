@@ -1,5 +1,8 @@
 """Two browser contexts, real Odoo Discuss/WebRTC and simulated cameras, mics and cities."""
 
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import monotonic
 
 CAMERA_ON = 'button[title="打开相机"],button[title="Turn camera on"]'
@@ -9,15 +12,22 @@ INTERRUPTION = "摄像头中断，点相机重试"
 
 def verify_calls(driver, base, prefix, password, org, other, screenshots):
     options = ["--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"]
-    first = driver.chromium.launch(channel="chrome", args=options)
-    try:
-        second = driver.chromium.launch(channel="chrome", args=options)
-        try:
+    with TemporaryDirectory() as directory:
+        if sys.platform == "win32":
+            # Chrome on Windows can lose its default virtual camera. Use a moving
+            # test bar through the native capture path. Keep permission checks intact.
+            video = Path(directory) / "camera.y4m"
+            with video.open("wb") as stream:
+                stream.write(b"YUV4MPEG2 W640 H360 F20:1 Ip A1:1 C420jpeg\n")
+                for offset in range(0, 600, 15):
+                    line = bytes([64]) * offset + bytes([168]) * 55 + bytes([64]) * (585 - offset)
+                    stream.write(b"FRAME\n" + line * 360 + bytes([128]) * (640 * 180))
+            options.append(f"--use-file-for-fake-video-capture={video}")
+        with (
+            driver.chromium.launch(channel="chrome", args=options) as first,
+            driver.chromium.launch(channel="chrome", args=options) as second,
+        ):
             _exercise(first, second, base, prefix, password, org, other, screenshots)
-        finally:
-            second.close()
-    finally:
-        first.close()
 
 
 def _exercise(first, second, base, prefix, password, org, other, screenshots):
@@ -138,6 +148,23 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
         assert page.request.get(base + native).status == 404
     observer.evaluate("()=>refreshContext()")
     observer.wait_for_function("window.memberMapCalls?.some(c=>c.ended && !c.count)")
+    host.locator("#recap:not([data-pending]) .wa-quote").first.click()
+    expect(host.locator(".wa-chat-line:target")).to_contain_text("低温样机需要复测")
+    host.locator('#followup button[value="day"]').click()
+    expect(host.locator('#followup button[value="clear"]')).to_be_visible()
+    assert not peer.request.get(f"{path}/map/{org}/findings").json()["callReminders"]
+    assert not host.request.get(f"{path}/map/{other}/findings").json()["callReminders"]
+    observer.evaluate("()=>refreshContext()")
+    observer.wait_for_function("window.memberCallReminders?.length===1")
+    assistant = observer.frame_locator("#atlas")
+    assistant.locator("#utterance").fill("我的提醒")
+    assistant.locator("#send-chat").click()
+    room_id = url.rsplit("/", 1)[1]
+    assistant.locator(f'a[href*="/calls/{room_id}#followup"]').first.click()
+    observer.locator('#followup button[value="clear"]').click()
+    expect(observer.locator('#followup button[value="day"]')).to_be_visible()
+    assert not host.request.get(f"{path}/map/{org}/findings").json()["callReminders"]
+    print("Meeting quote, private reminder, assistant navigation and cancellation passed.")
     print(
         "Odoo Discuss passed with two simulated devices, two mapped cities, text, access checks and room closure."
     )

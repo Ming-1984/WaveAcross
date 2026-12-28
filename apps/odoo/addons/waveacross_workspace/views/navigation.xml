@@ -1,7 +1,7 @@
 <odoo>
   <template id="site_navigation" inherit_id="portal.frontend_layout">
     <xpath expr="//head" position="inside">
-      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=8"/>
+      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=9"/>
     </xpath>
     <xpath expr="//header/nav" position="before">
       <t t-set="wa_path" t-value="request.httprequest.path"/>
@@ -33,7 +33,7 @@
            t-att-data-tools="request.env['ir.http']._waveacross_tools_url()"
            t-att-data-org="org_key or (organization.external_key if organization else '')"
            
-           t-att-data-active="'menu' if wa_path.endswith('/workspace') else 'sharedMeetings' if wa_path.endswith('/meetings') else 'sources' if wa_path.endswith('/sources') else 'organization' if wa_path == '/my/waveacross' else 'research'">
+           t-att-data-active="'menu' if wa_path.endswith('/workspace') else 'sharedMeetings' if wa_path.endswith('/meetings') or '/calls/' in wa_path else 'sources' if wa_path.endswith('/sources') else 'organization' if wa_path == '/my/waveacross' else 'research'">
         <link rel="stylesheet" href="/waveacross_workspace/static/src/workspace-sidebar.css?v=3"/>
         <div class="work-main">
           <div class="workbar">

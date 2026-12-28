@@ -44,7 +44,11 @@ def main():
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
     parser.add_argument("--telegram-bot", action="store_true", help="Provision a dedicated Telegram bot via a hidden prompt")
     parser.add_argument("--summary-model", help="Enable the private Ollama service and provision this local model for member briefs")
+    parser.add_argument("--call-recaps", action=argparse.BooleanOptionalAction, default=None,
+                        help="Allow the private summary model to select excerpts from new Discuss meetings")
     args = parser.parse_args()
+    if args.call_recaps is not None and not args.summary_model:
+        parser.error("Specify --summary-model when changing meeting recaps")
     if args.summary_model and (args.stop or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}",args.summary_model)):
         parser.error("Use a local Ollama model name when starting the workspace")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project) or not 1 <= args.port <= 65535:
@@ -97,6 +101,8 @@ def main():
             subprocess.run(ollama + ["pull", args.summary_model], env=env, check=True)
         shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
         configure = f"env['ir.config_parameter'].sudo().set_str('waveacross.summary_model',{args.summary_model!r})\nenv.cr.commit()\n"
+        if args.call_recaps is not None:
+            configure = f"env['ir.config_parameter'].sudo().set_bool('waveacross.call_recaps',{args.call_recaps!r})\n" + configure
         subprocess.run(command + ["exec","-T","odoo","sh","-ec",shell],input=configure,text=True,env=env,check=True)
         model_setting.touch()
     if not args.stop:

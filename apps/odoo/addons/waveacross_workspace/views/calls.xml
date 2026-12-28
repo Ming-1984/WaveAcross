@@ -10,14 +10,14 @@
           <label class="d-block">会议主题
             <input class="form-control mt-1" name="title" maxlength="100" placeholder="即时会议"/>
           </label>
-          <p class="small text-muted my-2">「<t t-out="organization.name"/>」正式成员可加入，会议聊天对他们可见。入会后仅分享获准的大致区域。</p>
+          <p class="small text-muted my-2">「<t t-out="organization.name"/>」正式成员可加入，会议聊天对他们可见。入会后仅分享获准的大致区域。<t t-if="recaps_enabled">会后由本地 AI 从聊天中摘选要点。</t></p>
           <button class="btn btn-primary" type="submit">打开入会预览</button>
         </form>
       </details>
       <a t-else="" class="btn btn-primary" t-attf-href="/my/waveacross/calls/{{hosting.id}}?enter=1">返回我主持的会议</a>
       <a t-foreach="calls" t-as="call" class="wa-desk-row" t-attf-href="/my/waveacross/calls/{{call.id}}">
         <strong t-out="call.name"/>
-        <span t-if="call.ended_at">已结束 · <t t-out="local_time(call.create_date)"/></span>
+        <span t-if="call.ended_at">会后记录 · <t t-out="local_time(call.create_date)"/></span>
         <span t-elif="call._participants()"><t t-out="len(call._participants())"/> 人在线 · 加入</span>
         <span t-else="">等待入会</span>
       </a>
@@ -25,44 +25,71 @@
     </section>
   </template>
   <template id="call_room" name="组织会议">
-    <t t-call="portal.frontend_layout">
+    <t t-call="{{'waveacross_workspace.member_layout' if room.ended_at else 'portal.frontend_layout'}}" no_footer="True">
       <t t-set="no_header" t-value="True"/>
-      <t t-set="no_footer" t-value="True"/>
       <t t-set="additional_title" t-value="room.name"/>
-      <section id="wa-call" t-att-class="'wa-member wa-call-screen' if inside else 'wa-member container wa-desk'"
+      <section id="wa-call" t-att-class="'wa-member wa-call-screen' if inside else 'container wa-record-page' if room.ended_at else 'wa-member container wa-desk'"
                t-attf-data-path="/my/waveacross/calls/{{room.id}}" t-att-data-csrf="request.csrf_token()">
-        <header class="wa-call-bar">
+        <header t-if="not room.ended_at" class="wa-call-bar">
           <a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}">共享会议</a>
           <strong t-if="inside" t-out="room.name"/>
-          <span t-if="not room.ended_at" id="wa-presence" role="status" t-out="str(count) + ' 人在线' if count else '等待入会'"/>
+          <span id="wa-presence" role="status" t-out="str(count) + ' 人在线' if count else '等待入会'"/>
           <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}">地图</a>
-          <form t-if="not room.ended_at and can_close" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
+          <form t-if="can_close" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
             <button type="submit" class="btn btn-sm btn-outline-danger" name="action" value="end">结束会议</button>
           </form>
         </header>
         <iframe t-if="inside" id="wa-discuss" title="音视频会议" allow="microphone 'self'; camera 'self'; display-capture 'self'; fullscreen 'self'"
                 t-attf-src="/discuss/channel/{{room.channel_id.id}}"/>
-        <article t-else="" class="mt-5">
-          <div class="text-muted"><t t-out="organization.name"/> · <t t-out="room.host_id.user_id.name"/> 主持</div>
+        <article t-else="" class="wa-record">
+          <div class="text-muted"><t t-if="room.ended_at"><a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}">共享会议</a> / </t><t t-out="organization.name"/> · <t t-out="room.host_id.user_id.name"/> 主持</div>
           <h1 class="mt-3" t-out="room.name"/>
-          <p>发起于 <t t-out="local_time(room.create_date)"/><t t-if="room.ended_at"> · 结束于 <t t-out="local_time(room.ended_at)"/></t></p>
+          <p class="text-muted small" t-out="meeting_time"/>
           <t t-if="room.ended_at">
-            <h2 class="h5 mt-4">会议聊天</h2>
+            <t t-if="not before">
+              <section t-if="card" id="recap" class="wa-recap" t-att-data-pending="'1' if card.get('pending') else None">
+                <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+                  <h2 class="mb-0" t-out="'会后要点' if card.get('ai') else '最近发言'"/>
+                  <small t-if="card.get('ai')" class="text-muted">AI 选自<t t-if="older">最近 30 条</t>会议聊天</small>
+                  <small t-elif="card.get('pending')" role="status">正在整理要点…</small>
+                  <form t-elif="card.get('retry')" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
+                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                    <button class="btn btn-sm btn-link p-0" name="action" value="recap">重新整理</button>
+                  </form>
+                </div>
+                <t t-foreach="card['points'] + ([card['follow']] if card.get('follow') else [])" t-as="quote">
+                  <strong t-if="quote == card.get('follow')" class="d-block mt-3">跟进线索</strong>
+                  <a class="wa-quote mt-1" t-attf-href="#message-{{quote['id']}}">
+                    <span><t t-out="quote['text'][:240]"/><t t-if="len(quote['text']) &gt; 240">…</t></span>
+                    <small>原文 ↓</small>
+                  </a>
+                </t>
+              </section>
+              <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-3"
+                    t-attf-action="/my/waveacross/calls/{{room.id}}/action">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <t t-call="waveacross_workspace.reminder_controls"/>
+              </form>
+            </t>
+            <h2 class="h5 mt-4" id="messages">会议聊天</h2>
+            <nav t-if="before or older" class="d-flex gap-3 mb-2" aria-label="会议聊天翻页">
+              <a t-if="older" t-attf-href="?before={{older}}#messages">更早的消息</a>
+              <a t-if="before" t-attf-href="/my/waveacross/calls/{{room.id}}">回到最新</a>
+            </nav>
             <p t-if="not notes" class="text-muted">没有可展示的文字记录。</p>
-            <small t-if="len(notes) == 30">最近 30 条</small>
-            <div t-foreach="notes" t-as="entry" class="mt-3">
-              <small class="text-muted" t-out="entry[0]"/>
-              <p class="wa-message-copy" t-out="entry[1]"/>
+            <div t-foreach="notes" t-as="entry" class="wa-chat-line" t-attf-id="message-{{entry['id']}}">
+              <small class="text-muted" t-out="local_time(entry['at'])"/>
+              <p class="wa-message-copy mb-0" t-out="entry['text']"/>
             </div>
           </t>
           <form t-else="" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
-            <p class="text-muted">会议聊天对本组织正式成员可见。入会后仅分享获准的大致区域。</p>
+            <p class="text-muted">会议聊天对本组织正式成员可见。入会后仅分享获准的大致区域。<t t-if="recaps_enabled">会后由本地 AI 从聊天中摘选要点。</t></p>
             <button class="btn btn-primary" name="action" value="join">加入会议</button>
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
           </form>
         </article>
-        <script t-if="not room.ended_at" src="/waveacross_workspace/static/src/call.js"/>
+        <script src="/waveacross_workspace/static/src/call.js?v=2"/>
       </section>
     </t>
   </template>

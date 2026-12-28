@@ -18,7 +18,7 @@ function catalogOverlayRows(localRows){
     const start=readInstant(call.at),stop=readInstant(call.ended);
     if(start==null||!Number.isSafeInteger(call.id))continue;
     const spots=[...new Set(call.areas.map(([x,y])=>coordinatePlace((x-1800)/10,(y-900)/10)).filter(Boolean))];
-    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,
+    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,recaps:call.recaps,
       title:call.title,start,end:Math.max(start+1,call.ended?stop:NOW+1),pub:start,
       org:[call.scope],cities:spots,planned:spots,multi:spots.length>2,level:null,platform:'站内会议',
       timeSource:'发起时间',blurb:''});
@@ -146,10 +146,10 @@ function catalogLink(id){
 }
 function catalogPreview(m){
   if(m.callId){
-    const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会议记录</a>':
-      '<p>组织正式成员可查看会议聊天和获准的大致区域。</p>'+button('catalog-call',m.id,'打开入会预览',true);
+    const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>':
+      '<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+button('catalog-call',m.id,'打开入会预览',true);
     return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
-      esc(phase(m))+'</div><div class="preview-when">'+esc(m.closed?eventTimeRange(m):eventClock(m))+
+      esc(phase(m))+(hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(m.closed?eventTimeRange(m):eventClock(m))+
       '<small>'+esc(locationLabel(m))+'</small></div>'+actions(link));
   }
   const item=catalogCards.get(m.catalogId);
@@ -240,7 +240,7 @@ function refreshMapPanels(){
   if(governedMap){
     const count=memberReminderCount(),trigger=byId('expand-chat');
     trigger.toggleAttribute('data-due',count>0);
-    trigger.title=count?'有 '+count+' 个议题待跟进':'展开对话';
+    trigger.title=count?'有 '+count+' 项待跟进':'展开对话';
     if(count)trigger.setAttribute('aria-description',trigger.title);
     else trigger.removeAttribute('aria-description');
   }
