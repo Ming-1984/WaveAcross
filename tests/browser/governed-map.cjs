@@ -195,12 +195,19 @@ async function test(){
     await map.getByRole('button',{name:'查看议题与共享证据'}).click();
     await page.waitForURL(origin+base+'/research/beta/common-topic?meeting=73');
     await page.getByRole('heading',{name:data.beta.title}).waitFor();
-    await page.goBack();await map.locator('#map-query').waitFor();
+    await page.goBack();
+    // The input mounts before either organization's initial reads finish.
+    // Wait for both meeting pages and both findings before measuring a new navigation.
+    await map.locator('#day-records').getByText(/2 场/).waitFor();
+    await page.waitForFunction(()=>window.memberMapFindings?.length===2);
     const beforeSwitch=reads.length;
     await page.locator('#org-selector').selectOption('alpha');
     await page.waitForURL(origin+base+'/map?org=alpha');
     await map.locator('#day-records').getByText(/1 场/).waitFor();
-    assert.ok(reads.slice(beforeSwitch).every(r=>r.org==='alpha'));
+    await page.waitForFunction(()=>window.memberMapFindings?.length===1);
+    const selectedReads=reads.slice(beforeSwitch);
+    assert.ok(selectedReads.some(r=>r.kind==='findings') && selectedReads.some(r=>r.kind==='meetings'));
+    assert.ok(selectedReads.every(r=>r.org==='alpha'),JSON.stringify(selectedReads));
     await map.locator('#map-query').fill('会议');
     await map.getByText(data.alpha.name,{exact:true}).waitFor();
     assert.equal(await map.getByText(data.beta.name,{exact:true}).count(),0);
