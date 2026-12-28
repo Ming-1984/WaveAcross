@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 *.secret
+telegram.bot
+feishu.apps
 *.pem
 *.p12
 *.key

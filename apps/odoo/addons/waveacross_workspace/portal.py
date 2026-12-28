@@ -421,8 +421,8 @@ class ResearchWorkspace(http.Controller):
                 ("source_id", "in", sources.ids), ("withdrawn", "=", False),
                 ("id", ">", int(after or "0")), ("id", "<=", int(until))], order="id", limit=101)
             data = {"revision": sources._map_revision(), "next": batch[99].id if len(batch) > 100 else None,
-                    "items": [{"id": row.id, "name": row.source_id.name, "body": row.body,
-                               "at": row.sent_at.isoformat() + "Z", "platform": "Telegram",
+                    "items": [{"id": row.id, "name": row.source_id._group_name(), "body": row.body,
+                               "at": row.sent_at.isoformat() + "Z", "platform": row.source_id._platform(),
                                "revision": row.revision.isoformat() + "Z"} for row in batch[:100]]}
         elif resource == "findings":
             data = cards(member.organization_id, after)

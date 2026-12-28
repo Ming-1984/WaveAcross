@@ -1,0 +1,196 @@
+"""Native permissions, QWeb, cursor and revision checks with Feishu API fixtures."""
+from datetime import timedelta
+import json
+from unittest.mock import Mock, patch
+
+from lxml import html
+from odoo import fields
+from odoo.exceptions import AccessError, UserError
+from odoo.tests import HttpCase, tagged
+from odoo.tests.common import new_test_user
+
+from .. import feishu
+from .test_verification import TrustedMembers
+
+
+class FeishuFixture:
+    def setUp(self):
+        super().setUp()
+        self.org = self.org.sudo()  # Same recordset returned by source_portal.organizations().
+        self.model = self.env["waveacross.source"].with_user(self.owner)
+        self.app = {"id": "cli_test", "binding": "test-binding", "secret": "qa-feishu-secret"}
+        self.apps = {self.org.external_key: self.app}
+        self.patch(feishu, "APPS", Mock(read_text=lambda **kw: json.dumps(self.apps)))
+        self.patch(feishu.readers, "api", self.request_api)
+        self.pages = {}
+        self.old = {}
+        self.calls = []
+        self.chats = [{"chat_id": "oc_first001", "name": "同名群"}, {"chat_id": "oc_second002", "name": "同名群"}]
+
+    def request_api(self, host, path, *, params=None, headers=None, body=None):
+        self.assertEqual(host, "open.feishu.cn")
+        self.calls.append((path, params))
+        if path.endswith("/tenant_access_token/internal"):
+            self.assertEqual(body, {"app_id": self.app["id"], "app_secret": self.app["secret"]})
+            return {"tenant_access_token": "qa-access-only"}
+        self.assertEqual(headers, {"Authorization": "Bearer qa-access-only"})
+        if path.endswith("/chats"):
+            return {"data": {"items": self.chats, "has_more": False}}
+        if path.endswith("/messages"):
+            self.assertEqual(params["container_id_type"], "chat")
+            data = self.pages.get(params.get("page_token"), {"items": []})
+        else:
+            data = self.old[path.rsplit("/", 1)[1]]
+        if isinstance(data, Exception):
+            raise data
+        return {"data": data}
+
+
+class TestFeishu(FeishuFixture, TrustedMembers):
+    def setUp(self):
+        super().setUp()
+        self.now = fields.Datetime.now()
+        self.start = self.now - timedelta(minutes=3)
+        with patch.object(fields.Datetime, "now", return_value=self.start):
+            picker = self.model._feishu_groups(self.org)
+            self.choice = picker["groups"][1]["key"]
+            self.model._feishu_groups(self.org, choice=self.choice)
+        self.row = self.model._current(self.org).ensure_one()
+        self.messages = self.env["waveacross.source.message"]
+
+    def event(self, mid="om_a", text="原文", **overrides):
+        created = (feishu.epoch(self.start) + 1) * 1000
+        return {"chat_id": self.row.channel, "message_id": mid, "msg_type": "text",
+                "create_time": str(created), "update_time": str(created), "sender": {"sender_type": "user"},
+                "body": {"content": json.dumps({"text": text})}, **overrides}
+
+    def messages_for_group(self):
+        return self.messages.search([("source_id", "=", self.row.id)], order="id")
+
+    def test_scope_selection_rotation_and_disconnect(self):
+        self.assertEqual(self.row.channel, "oc_second002")
+        self.assertFalse(self.row.matching_allowed)
+        with self.assertRaises(AccessError):
+            self.model.with_user(self.first)._feishu_groups(self.org)
+        with self.assertRaises(UserError):
+            self.model._feishu_groups(self.org, choice=self.choice)
+        self.chats[1]["name"] = "已改名"
+        with self.assertRaises(UserError):
+            self.model._feishu_groups(self.org, choice=self.choice)
+        self.app["binding"] = "new binding"
+        self.assertFalse(self.model._visible(self.org))
+        self.model._poll_feishu()
+        self.assertEqual(self.row.state, "stopped")
+        self.assertFalse(self.messages_for_group())
+
+    def test_page_failure_replay_edit_and_recall(self):
+        event = self.event()
+        rich = self.event("om_b", msg_type="post", body={"content": json.dumps(
+            {"content": [[{"tag": "text", "text": "富文本"}, {"tag": "img"}]]})})
+        self.pages[None] = {"has_more": True, "page_token": "next", "items": [
+            event, event, self.event("om_c", chat_id="oc_first001"), self.event("om_d", create_time="1"),
+            self.event("om_e", sender={"sender_type": "app"}), self.event("om_f", msg_type="audio"),
+        ]}
+        self.model._poll_feishu()
+        saved = self.row.sync_cursor
+        self.assertEqual(saved["page"], "next")
+        first = self.messages_for_group().ensure_one()
+        self.assertEqual(first.body, "原文")
+        self.assertIn("飞书", self.row._citation(first.id)["room"])
+        self.pages["next"] = TimeoutError()
+        self.model._poll_feishu()
+        self.assertEqual(self.row.sync_cursor, saved)
+        self.assertFalse(self.model._visible(self.org))
+        edit = self.event(text="修订", update_time=str(int(event["update_time"]) + 1))
+        self.pages["next"] = {"items": [edit, event, rich]}
+        self.model._poll_feishu()
+        self.assertEqual(self.calls[-1][1]["end_time"], saved["end"])
+        self.assertEqual(self.messages_for_group().mapped("body"), ["修订", "富文本"])
+        self.assertEqual(self.model._visible(self.org), self.row)
+        self.assertEqual(self.row.sync_cursor, {"through": saved["end"]})
+        quote = self.row._citation(first.id)
+        model = self.env["waveacross.verification"].with_user(self.first)
+        model._decide(self.members[self.first.id], "trial", 2, "cite", {
+            "source": self.row.id, "message": first.id, "revision": quote["revision"], "kind": "challenge",
+        })
+        report = model.sudo().search([("source_message_id", "=", first.id)]).ensure_one()
+        generation = self.row._map_revision()
+        self.pages[None] = {"items": [{**event, "deleted": True}, event]}
+        self.model._poll_feishu()
+        self.assertTrue(first.withdrawn)
+        self.assertFalse(first.body or self.row._citation(first.id))
+        self.assertEqual(report.state, "withdrawn")
+        self.assertNotEqual(generation, self.row._map_revision())
+
+    def test_one_failed_group_does_not_block_another(self):
+        other = self.model._feishu_groups(self.org)["groups"][0]["key"]
+        with patch.object(fields.Datetime, "now", return_value=self.start):
+            self.model._feishu_groups(self.org, choice=other)
+        failed = (self.model._current(self.org) - self.row).ensure_one()
+        original = feishu.readers.feishu_messages
+
+        def read(token, chat, *args):
+            if chat == failed.channel:
+                raise TimeoutError()
+            return original(token, chat, *args)
+
+        self.pages[None] = {"items": [self.event()]}
+        with patch.object(feishu.readers, "feishu_messages", read):
+            self.model._poll_feishu()
+        self.assertTrue(failed.problem)
+        self.assertFalse(failed.sync_cursor)
+        self.assertEqual(self.model._visible(self.org), self.row)
+        self.assertEqual(self.messages_for_group().ensure_one().body, "原文")
+
+    def test_old_recheck_and_channel_loss(self):
+        self.pages[None] = {"items": [self.event()]}
+        self.model._poll_feishu()
+        first = self.messages_for_group().ensure_one()
+        self.pages.clear()
+        self.old["om_a"] = {"items": [self.event(text="隔天更新", update_time=str(feishu.epoch(self.now) * 1000))]}
+        with patch.object(fields.Datetime, "now", return_value=self.now + timedelta(days=1)):
+            self.model._poll_feishu()
+            self.model._poll_feishu()
+            self.assertEqual(first.body, "隔天更新")
+            self.old["om_a"] = feishu.readers.SourceError("deleted", 400, 230110)
+            self.model._poll_feishu()
+            self.assertTrue(first.withdrawn)
+            self.pages[None] = feishu.readers.SourceError("bot removed", 400, 230002)
+            self.model._poll_feishu()
+        self.assertEqual(self.row.state, "stopped")
+        self.assertFalse(self.model._visible(self.org))
+
+
+@tagged("post_install", "-at_install")
+class TestFeishuPortal(FeishuFixture, HttpCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.owner = new_test_user(cls.env, login="qa-fs", password="qa-local-only", groups="base.group_portal")
+        reviewer = new_test_user(cls.env, login="qa-fs-review", groups="waveacross_governance.group_platform_reviewer")
+        cls.org = cls.env["waveacross.organization"].with_user(cls.owner).create({"name": "QA", "proof": "test"})
+        cls.org.with_user(reviewer)._transition("approve", "test")
+        cls.org = cls.org.sudo()
+
+    def test_owner_chooses_without_reading_or_receiving_credentials(self):
+        self.authenticate(self.owner.login, "qa-local-only")
+        path = "/my/waveacross/sources"
+        org = self.org.external_key
+        page = self.url_open(path + "?org=" + org)
+        self.assertIn("连接飞书群", page.text)
+        self.assertFalse(self.calls)
+        token = html.fromstring(page.content).xpath('//input[@name="csrf_token"]/@value')[0]
+        data = {"org": org, "csrf_token": token}
+        picker = self.url_open(path, data=data)
+        for sensitive in (self.app["secret"], self.app["id"], "qa-access-only", "oc_first001"):
+            self.assertNotIn(sensitive, picker.text)
+        choices = html.fromstring(picker.content).xpath('//select[@name="choice"]/option[@value!=""]')
+        self.assertEqual(len(choices), 2)
+        self.assertNotEqual(choices[0].text_content(), choices[1].text_content())
+        response = self.url_open(path + "/change", data={
+            **data, "action": "connect_feishu", "choice": choices[0].get("value"),
+        })
+        self.assertIn("已连接的群", response.text)
+        self.assertNotIn("共享消息", response.text)
+        self.assertEqual(self.model._current(self.org).channel, "oc_first001")
+        self.assertEqual(self.url_open(f"/my/waveacross/map/{org}/messages").status_code, 404)

@@ -32,8 +32,8 @@ class SourcePortal(http.Controller):
             raise NotFound()
         return citation_form(origin, member, message_id, after, kw.get("revision"))
 
-    @http.route("/my/waveacross/sources", type="http", auth="user", website=True, methods=["GET"], sitemap=False)
-    def sources(self, org="", before="0", **kw):
+    @http.route("/my/waveacross/sources", type="http", auth="user", website=True, methods=["GET", "POST"], csrf=True, sitemap=False)
+    def sources(self, org="", before="0", cursor="", **kw):
         visible, managed, groups = organizations()
         selected = groups.filtered(lambda row: row.external_key == org) if org else groups[:1]
         if org and not selected:
@@ -43,6 +43,14 @@ class SourcePortal(http.Controller):
         model = request.env["waveacross.source"]
         owner = bool(selected and selected in managed)
         sources = model._current(selected) if owner else model.browse()
+        picker = None
+        if request.httprequest.method == "POST":
+            if not owner:
+                raise NotFound()
+            try:
+                picker = model._feishu_groups(selected, cursor)
+            except UserError as exc:
+                request.session["wa_source_notice"] = str(exc)
         messages = request.env["waveacross.source.message"]
         can_read = bool(selected and selected in visible)
         if can_read:
@@ -54,6 +62,7 @@ class SourcePortal(http.Controller):
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
             "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
             "can_read": can_read, "owner": owner, "configured": bool(configured_token()),
+            "feishu_enabled": bool(owner and model._feishu_app(selected)), "picker": picker,
             "pending": sources.filtered(lambda row: row.state in ("waiting", "ready"))[:1],
             "active": sources.filtered(lambda row: row.state == "active"),
             "messages": messages[:30], "more": len(messages) > 30, "local_time": local_time,
@@ -80,7 +89,11 @@ class SourcePortal(http.Controller):
         model = request.env["waveacross.source"]
         try:
             with request.env.cr.savepoint():
-                if action == "begin":
+                if action == "connect_feishu":
+                    if not kw.get("choice"):
+                        raise BadRequest()
+                    model._feishu_groups(selected, kw.get("cursor", ""), kw["choice"])
+                elif action == "begin":
                     model._begin(selected)
                 else:
                     record = model._current(selected).filtered(lambda row: str(row.id) == source)

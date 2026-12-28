@@ -26,13 +26,14 @@ services:
     ports: ["127.0.0.1:${WA_ODOO_PORT:-18875}:8069"]
     volumes:
       - ./addons:/mnt/extra-addons:ro
+      - ../workbench/source_readers.py:/opt/waveacross/python/source_readers.py:ro
       - ../workbench/answers.py:/opt/waveacross/python/answers.py:ro
       - ../workbench/model_connection.py:/opt/waveacross/python/model_connection.py:ro
       - ./start_odoo.py:/opt/waveacross/start_odoo.py:ro
       - ../../assets/brand/png/wordmark-black.png:/opt/waveacross/wordmark.png:ro
       - ../web/index.html:/opt/waveacross/atlas.html:ro
       - filestore:/var/lib/odoo
-    secrets: [database, master, administrator, publication_service, telegram_bot]
+    secrets: [database, master, administrator, publication_service, telegram_bot, feishu_apps]
     networks: [database, publications, web]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8069/web/login', timeout=8).close()"]
@@ -74,6 +75,7 @@ volumes:
   filestore: {}
   summary_models: {}
 secrets:
+  feishu_apps: {file: "${WA_STATE_DIR:?}/feishu.apps"}
   telegram_bot: {file: "${WA_STATE_DIR:?}/telegram.bot"}
   pg_admin: {file: "${WA_STATE_DIR:?}/pg_admin.secret"}
   database: {file: "${WA_STATE_DIR:?}/database.secret"}

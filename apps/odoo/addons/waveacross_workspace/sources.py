@@ -26,9 +26,9 @@ class Source(models.Model):
 
     organization_id = fields.Many2one("waveacross.organization", required=True, ondelete="restrict", index=True)
     operator_id = fields.Many2one("res.users", required=True, ondelete="restrict")
-    provider = fields.Selection([("telegram", "Telegram")], required=True, default="telegram")
+    provider = fields.Selection([("telegram", "Telegram"), ("feishu", "飞书")], required=True, default="telegram")
     account = fields.Char(required=True)
-    username = fields.Char(required=True)
+    username = fields.Char()
     nonce = fields.Char()
     expires = fields.Datetime()
     channel = fields.Char()
@@ -48,6 +48,12 @@ class Source(models.Model):
     _one_setup = models.UniqueIndex(
         "(organization_id, provider) WHERE state IN ('waiting','ready')", "请先完成或取消正在进行的连接。")
 
+    def _group_name(self):
+        return f"{self.name} · …{self.channel[-6:]}" if self.provider == "feishu" else self.name
+
+    def _platform(self):
+        return "飞书" if self.provider == "feishu" else "Telegram"
+
     @api.model
     def _require_owner(self, org):
         if not self.env.user.active or org.state != "approved" or org.owner_id != self.env.user:
@@ -65,7 +71,7 @@ class Source(models.Model):
         org._lock()
         self._require_owner(org)
         now = fields.Datetime.now()
-        for old in self._current(org).filtered(lambda row: row.state != "active"):
+        for old in self._current(org).filtered(lambda row: row.provider == "telegram" and row.state != "active"):
             if old.expires > now:
                 raise UserError("请先完成或取消正在进行的连接。")
             old._stop("选群已超时")
@@ -79,7 +85,7 @@ class Source(models.Model):
         org = self.organization_id
         self._require_owner(org)
         client = Telegram()
-        if self.state != "ready" or self.account != client.bot or self.operator_id != self.env.user:
+        if self.provider != "telegram" or self.state != "ready" or self.account != client.bot or self.operator_id != self.env.user:
             raise UserError("请重新选择 Telegram 群。")
         if not client.authorized(self.channel, self.approved_by):
             raise UserError("需要由群管理员选择群组。")
@@ -93,18 +99,21 @@ class Source(models.Model):
 
     def _stop(self, reason):
         for row in self.filtered(lambda item: item.state != "stopped"):
-            row.write({"state": "stopped", "nonce": False, "expires": False, "problem": False})
+            row.write({"state": "stopped", "sync_cursor": False, "matching_allowed": False, "nonce": False, "expires": False, "problem": False})
             self.env["waveacross.verification"]._withdraw_source([("source_message_id.source_id", "=", row.id)])
-            row.organization_id._log(self.env.user, "断开 Telegram", note=reason + " · " + (row.name or "选群"))
+            row.organization_id._log(self.env.user, "断开 " + row._platform(), note=reason + " · " + (row.name or "选群"))
 
     @api.model
     def _visible(self, org):
         # The caller must have checked the reader's current membership.
         if org.state != "approved" or not org.owner_id.active:
             return self.sudo().browse()
-        account = configured_token().partition(":")[0]
-        return self._current(org).filtered(lambda row: row.state == "active" and
-                                           row.operator_id == org.owner_id and row.account == account)
+        rows = self._current(org).filtered(lambda r: r.state == "active" and r.operator_id == org.owner_id)
+        accounts = {"telegram": configured_token().partition(":")[0]}
+        if "feishu" in rows.mapped("provider"):
+            accounts["feishu"] = self._feishu_app(org).get("binding")
+        return rows.filtered(lambda r: r.account == accounts.get(r.provider) and
+                             (r.provider != "feishu" or not r.problem))
 
     def _matching_enabled(self):
         self.ensure_one()
@@ -124,8 +133,8 @@ class Source(models.Model):
         note = {"id": item.id, "at": item.sent_at.isoformat() + "Z", "text": item.body}
         return {
             **note,
-            "room": f"Telegram · {self.name}",
-            "revision": quote_revision(["telegram", self.id, item.edit_number, item.revision.isoformat(), note]),
+            "room": f"{self._platform()} · {self._group_name()}",
+            "revision": quote_revision([self.provider, self.id, item.edit_number, item.revision.isoformat(), note]),
             "href": f"/my/waveacross/sources?org={org.external_key}&before={item.id + 1}#message-{item.id}",
         }
 
@@ -273,6 +282,16 @@ class SourceMessage(models.Model):
         self.env["waveacross.verification"]._withdraw_source([("source_message_id", "=", self.id)])
 
     @api.model
+    def _append(self, row, external_id, body, sent_at, revision, **extra):
+        # Both provider jobs share one ascending map cursor per organization.
+        # Serialize ID allocation so a slower transaction cannot publish a lower ID later.
+        row.organization_id._lock()
+        item = self.create({"source_id": row.id, "external_id": external_id, "body": body,
+                            "sent_at": sent_at, "revision": revision, **extra})
+        row.last_message = item.id
+        return item
+
+    @api.model
     def _receive(self, row, message, text, edited):
         sent = datetime.fromtimestamp(message["date"], timezone.utc).replace(tzinfo=None)
         if sent <= row.since or not message.get("message_id"):
@@ -289,6 +308,4 @@ class SourceMessage(models.Model):
                     (revision == existing.revision and existing.body != text)):
                 existing._revise(text, revision)
         elif not edited:
-            item = self.create({"source_id": row.id, "external_id": external_id, "body": text,
-                                "sent_at": sent, "revision": revision})
-            row.last_message = item.id
+            self._append(row, external_id, text, sent, revision)

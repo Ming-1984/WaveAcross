@@ -8,4 +8,12 @@
     <field name="interval_number">1</field>
     <field name="interval_type">minutes</field>
   </record>
+  <record id="cron_feishu" model="ir.cron">
+    <field name="name">WaveAcross · 飞书群消息</field>
+    <field name="model_id" ref="model_waveacross_source"/>
+    <field name="state">code</field>
+    <field name="code">model._poll_feishu()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
 </odoo>

@@ -4,7 +4,6 @@ import http.client
 import sqlite3
 from threading import Lock
 import time
-from urllib.parse import quote
 
 import source_readers as readers
 from source_connections import ConnectionProblem
@@ -85,11 +84,9 @@ class Feed:
 
     def single_message(self, mid, unavailable):
         try:
-            data = readers.api("open.feishu.cn", "/open-apis/im/v1/messages/"+quote(mid, safe=""),
-                       headers={"Authorization":"Bearer "+self.token["token"]})["data"]
-            for message in data["items"]:
-                if message.get("message_id") == mid and message.get("chat_id") == self.conf["OM_FEISHU_CHAT_ID"]:
-                    return readers.feishu_event(message, Counter(), Counter(), unavailable)
+            message = readers.feishu_message(self.token["token"], self.conf["OM_FEISHU_CHAT_ID"], mid)
+            if message:
+                return readers.feishu_event(message, Counter(), Counter(), unavailable)
             unavailable[mid] = "missing"
         except SourceError as exc:
             unavailable[mid] = "denied" if exc.denied("feishu") or exc.provider_code == 230050 else "retry"
