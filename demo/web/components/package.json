@@ -1,5 +1,6 @@
 {
   "name": "waveacross-offline-components",
+  "description": "Offline map conversation controls, cited replies and source forms for WaveAcross.",
   "version": "1.0.0",
   "private": true,
   "vaadin": {

@@ -1,5 +1,6 @@
 {
     "name": "WaveAcross Research Workspace",
+    "summary": "Discover shared meetings on a map and follow cited research across conversations",
     "author": "WaveAcross",
     "version": "20.0.2.0.22",
     "license": "LGPL-3",

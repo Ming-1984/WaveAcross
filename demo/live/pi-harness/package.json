@@ -1,5 +1,6 @@
 {
   "name": "waveacross-personal-pi-bridge",
+  "description": "Connect a personal Pi agent to authorized research excerpts in WaveAcross.",
   "version": "0.1.0",
   "private": true,
   "type": "module",

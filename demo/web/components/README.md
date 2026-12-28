@@ -1,4 +1,6 @@
-# 离线组件
+# 会议地图的离线界面组件
+
+成员在地图上提问、阅读回答并点回出处。这里维护承载这些交互的输入框、消息渲染与表单组件。 [项目首页](../../../README.zh-CN.md)
 
 地图对话及工作区表单在同一 HTML 文件内加载依赖。修改页面后从仓库根目录运行 `python demo/web/build.py --sync-brand` 和 `python demo/web/build.py --check` 即可。使用已生成的组件无需安装 Node。
 

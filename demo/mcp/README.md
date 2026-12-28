@@ -1,4 +1,6 @@
-# 在个人 Agent 中使用 WaveAcross
+# 让个人 Agent 查询 WaveAcross
+
+例如，研究成员问「低温试验的结论变了吗？」。个人 Agent 可以按议题读取已发布版本，再取回支持该版本的共享摘录。 [项目首页](../../README.zh-CN.md)
 
 提供按授权范围选择的标准 stdio 服务。个人知识服务读取成员导出的文件。正式组织使用 [odoo_server.py](odoo_server.py) 实时读取已发布判断。
 
