@@ -51,3 +51,7 @@ python demo/odoo/launch.py
 [贡献指南](CONTRIBUTING.md) · [构建状态](https://github.com/Ming-1984/WaveAcross/actions/workflows/test.yml) · [私密报告安全问题](SECURITY.md) · [千个仓库的展示研究](docs/research/readme-design.md)。
 
 WaveAcross 自有代码采用 [MIT 许可](LICENSE)。两个 Odoo 插件和第三方组件的条款见[许可与署名说明](THIRD_PARTY.md)。
+
+## 贡献者
+
+- <jwai@lifergroup.com>

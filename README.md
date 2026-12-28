@@ -53,3 +53,7 @@ Open **[WaveAcross on localhost](http://127.0.0.1:18875/)**. The first run downl
 Original WaveAcross software is [MIT licensed](LICENSE), with separate terms for the Odoo addons and bundled components. [Attribution and licenses](THIRD_PARTY.md).
 
 The [README design study](docs/research/readme-design.md) documents the 1,000 open-source repositories sampled for this presentation.
+
+## Contributors
+
+- <jwai@lifergroup.com>
