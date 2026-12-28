@@ -1,0 +1,42 @@
+name: Odoo
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/odoo.yml
+      - apps/odoo/**
+      - apps/workbench/**
+      - apps/web/index.html
+      - apps/mcp/**
+      - assets/brand/png/wordmark-black.png
+      - tests/integration/requirements.txt
+permissions:
+  contents: read
+jobs:
+  portal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      WA_SUBNET_PREFIX: 10.239.201
+      PROJECT: waveacross-governance-qa-layout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r tests/integration/requirements.txt
+      - name: Start a fresh portal on the disposable runner
+        run: |
+          python apps/odoo/launch.py --project "$PROJECT" --state-dir "$RUNNER_TEMP/portal" --port 18979
+      - name: Run native addon tests
+        run: |
+          docker exec "$PROJECT-odoo-1" sh -ec '
+            exec odoo -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross \
+              -u waveacross_governance,waveacross_workspace \
+              --test-tags /waveacross_governance,/waveacross_workspace --http-port=8079 --stop-after-init'
+      - name: Verify two organizations through HTTP, Chrome and MCP
+        run: |
+          python apps/odoo/verify_portal.py --container "$PROJECT-odoo-1" --port 18979 \
+            --source-db "$RUNNER_TEMP/portal/source/rooms.sqlite3" --browser-check --mcp-python "$(command -v python)"
