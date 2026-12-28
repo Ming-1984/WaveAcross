@@ -1,4 +1,23 @@
 <odoo>
+  <template id="recording_watch">
+    <form method="post" t-attf-action="/my/waveacross/sources/{{source.provider}}"
+          class="wa-source-row align-items-center">
+      <t t-call="waveacross_workspace.source_action"/>
+      <input type="hidden" name="binding_id" t-att-value="source.id"/>
+      <div>
+        <strong t-out="'新转写提醒' if source.provider == 'meet' else '新纪要提醒'"/>
+        <small t-if="not source.watch_since and source.provider == 'meet'">仅检查今后开始的会议，转写就绪时通知你。</small>
+        <small t-elif="not source.watch_since">只检查开启后的录制，分享前由你确认。</small>
+        <small t-elif="source.problem" t-out="source.problem"/>
+        <small t-elif="source.recent_cursor">正在检查近期会议</small>
+        <small t-elif="source.sync_cursor">正在检查历史会议</small>
+        <small t-elif="source.checked_at">上次完整检查 · <t t-out="local_time(source.checked_at)"/></small>
+        <small t-else="">已开启 · 提醒会出现在工作台</small>
+      </div>
+      <button t-if="source.watch_since" class="btn btn-sm btn-outline-primary" name="action" value="unwatch">关闭提醒</button>
+      <button t-else="" class="btn btn-sm btn-outline-primary" name="action" value="watch">开启提醒</button>
+    </form>
+  </template>
   <template id="recording" name="会议纪要">
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title">会议纪要</t>

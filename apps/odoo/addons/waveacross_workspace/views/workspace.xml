@@ -60,22 +60,29 @@
             </nav>
             <section t-if="new_recordings" id="new-recordings" class="wa-desk-section wa-sources">
               <h2>新纪要 · 仅自己可见</h2>
-              <form method="post" action="/my/waveacross/sources/tencent">
+              <form t-foreach="new_recordings" t-as="alert" class="wa-source-row align-items-center"
+                    method="post" t-attf-action="/my/waveacross/sources/{{alert.source_id.provider}}">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                 <input type="hidden" name="org" t-att-value="organization.external_key"/>
                 <input type="hidden" name="action" value="alert"/>
-                <div t-foreach="new_recordings[:5]" t-as="alert" class="wa-source-row align-items-center">
-                  <div><strong t-out="alert.title"/><small>腾讯会议 · <t t-out="local_time(alert.recorded_at)"/></small></div>
-                  <button type="submit" class="btn btn-sm btn-outline-primary" name="choice" t-att-value="alert.id">预览纪要</button>
+                <div>
+                  <strong t-out="alert.title"/>
+                  <small><t t-if="alert.source_id.provider != 'meet'"><t t-out="alert.source_id._platform()"/> · </t><t t-out="local_time(alert.recorded_at)"/></small>
                 </div>
+                <button type="submit" class="btn btn-sm btn-outline-primary flex-shrink-0" name="choice" t-att-value="alert.id"
+                        t-out="'查看转写' if alert.source_id.provider == 'meet' else '预览纪要'"/>
               </form>
-              <small t-if="len(new_recordings) &gt; 5">另有 <t t-out="len(new_recordings)-5"/> 条未读</small>
-              <form class="d-flex align-items-center justify-content-between" method="post" action="/my/waveacross/sources/tencent">
+              <nav t-if="inbox_total &gt; 5" aria-label="新纪要翻页" class="d-flex align-items-center gap-3 py-2">
+                <small><t t-out="inbox_total"/> 条未读</small>
+                <a t-if="inbox_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page - 1}}#new-recordings">上一页</a>
+                <a t-if="inbox_page * 5 &lt; inbox_total" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page + 1}}#new-recordings">下一页</a>
+              </nav>
+              <form class="d-flex align-items-center justify-content-between" method="post" action="/my/waveacross/recordings/read">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                 <input type="hidden" name="org" t-att-value="organization.external_key"/>
-                <input type="hidden" name="through" t-att-value="max(new_recordings.ids)"/>
-                <a class="small" t-attf-href="/my/waveacross/sources/tencent?org={{organization.external_key}}">录制与提醒设置</a>
-                <button class="btn btn-link btn-sm" name="action" value="read">全部标为已读</button>
+                <input type="hidden" name="shown" t-att-value="','.join(str(i) for i in new_recordings.ids)"/>
+                <a class="small" t-attf-href="/my/waveacross/sources?org={{organization.external_key}}">管理连接</a>
+                <button class="btn btn-link btn-sm" t-out="'本页标为已读' if inbox_total &gt; 5 else '全部标为已读'"/>
               </form>
             </section>
             <section t-if="reminders" class="wa-desk-section" id="my-reminders">
