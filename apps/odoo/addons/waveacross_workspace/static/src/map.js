@@ -11,6 +11,7 @@ let findingPages = new Map();
 window.memberOrganizations = groups;
 window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";
 window.memberMapFindingsReady = groups.length === 0;
+window.memberMapCalls = [];
 window.memberMapMessages = [];
 window.memberMapFindings = [];
 window.memberDueTopics = new Set();
@@ -50,6 +51,7 @@ function disconnect(accessChanged = false) {
     mapRegion.removeAttribute("data-org");
     window.memberMapFindingsReady = false;
     window.memberMapOrganization = "";
+    window.memberMapCalls = [];
     window.memberMapMessages = [];
     window.memberMapFindings = [];
     window.memberDueTopics.clear();
@@ -80,6 +82,8 @@ async function get(org, resource, query, previous) {
     if (disconnected) throw new Error("地图会话已结束。");
     if (resource === "findings") {
         return {tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
+                closedCalls: data.closedCalls || 0,
+                calls: (data.calls || []).map(row => ({...row, scope:'group:' + org})),
                 items: data.items.map(item => ({...item, scope: "group:" + org}))};
     }
     return data;
@@ -112,6 +116,23 @@ window.openMemberTopic = function(topic, scope, version, meeting) {
     if (Number.isSafeInteger(meeting) && meeting > 0) params.set("meeting", meeting);
     location.assign("/my/waveacross/research/" + org + "/" + topic + (params.size ? "?" + params : ""));
 };
+window.joinOrganizationCall = function(id, scope) {
+    if (disconnected || !window.memberMapCalls.some(c => c.id === id && c.scope === scope && !c.ended)) return;
+    orgKey(scope);
+    const form = document.createElement('form');
+    form.action = '/my/waveacross/calls/' + id + '/action';
+    form.method = 'post';
+    for (const [name,value] of Object.entries({csrf_token:mapRegion.dataset.csrf,action:'join'})) {
+        const field = document.createElement('input');
+        field.type = 'hidden';
+        field.name = name;
+        field.value = value;
+        form.append(field);
+    }
+    document.body.append(form);
+    form.submit();
+    form.remove();
+};
 window.showMemberRoom = function(scope) {
     const org = scope?.startsWith("group:") ? orgKey(scope) : selected;
     location.assign("/my/waveacross/research" + (org ? "?org=" + org : ""));
@@ -136,6 +157,20 @@ async function sharedMessages(org, revision, previous) {
     } while (after);
     return rows;
 }
+// Closed rooms are immutable. Poll only their count and the short list of live rooms.
+async function pastCalls(org, count, previous) {
+    if (!count) return [];
+    if (previous?.closedCalls === count && previous.history) return previous.history;
+    const rows = [];
+    let before = 0;
+    do {
+        const page = await get(org, 'calls', '?after=' + before);
+        for (const row of page.items) rows.push({...row, scope:'group:' + org});
+        if (page.next && before && page.next >= before) throw new Error("通话分页状态无效。");
+        before = page.next;
+    } while (before);
+    return rows;
+}
 let refreshRevision = 0;
 async function refreshContext() {
     if (disconnected || document.hidden) return;
@@ -150,6 +185,11 @@ async function refreshContext() {
                 const query = after ? "?after=" + encodeURIComponent(after) : "";
                 const previous = findingPages.get(key);
                 const page = await get(group.id, "findings", query, previous);
+                if (!after && !page.history) {
+                    const rows = await pastCalls(group.id, page.closedCalls, previous);
+                    if (rows.length === page.closedCalls) page.history = rows;
+                    else page.tag = null; // A room closed mid-read. Revalidate the list on the next tick.
+                }
                 if (!after && !page.messages) {
                     const received = previous?.messages && previous.messageRevision === page.messageRevision ? previous.messages :
                         await sharedMessages(group.id, page.messageRevision, previous);
@@ -169,6 +209,7 @@ async function refreshContext() {
         findingPages = checked;
         window.memberMapFindingsReady = true;
         window.memberMapFindings = results.flat().flatMap(page => page.items);
+        window.memberMapCalls = results.flatMap(([first]) => first.calls.concat(first.history || []));
         window.memberMapMessages = results.flatMap(pages => pages[0].messages || []);
         window.memberDueTopics = new Set(window.memberMapFindings.filter(item => item.followup?.ready)
             .map(item => item.scope + '/' + item.topic));

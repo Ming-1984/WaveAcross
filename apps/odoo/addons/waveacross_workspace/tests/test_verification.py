@@ -9,7 +9,7 @@ from odoo.tests.common import new_test_user
 from odoo.addons.waveacross_governance.models.governance import POLICY_VERSION
 
 
-class TestMemberVerification(TransactionCase):
+class TrustedMembers(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -33,6 +33,8 @@ class TestMemberVerification(TransactionCase):
             cls.members[actor.id] = m
         cls.org.with_user(cls.reviewer)._transition("delegate", "Peer review", cls.second.login)
 
+
+class TestMemberVerification(TrustedMembers):
     def decide(self, actor, action, **data):
         self.env["waveacross.verification"].with_user(actor)._decide(self.members[actor.id], "trial", 2, action, data)
 

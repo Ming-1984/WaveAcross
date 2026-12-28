@@ -19,7 +19,7 @@ panel.addEventListener('click',e=>{
     }
     case 'issue-invite':issueMemberAccess('invite',{},b);return;
     case 'member-message':if(memberAtlas)parent.openMemberMessage(id);return;
-    case 'catalog-publish':case 'catalog-withdraw':case 'catalog-topic':catalogAction(a,id,b);return;
+    case 'catalog-publish':case 'catalog-withdraw':case 'catalog-topic':case 'catalog-call':catalogAction(a,id,b);return;
     case 'room-topic':startTopicConversation(id,b.dataset.title||'当前议题',Number(b.dataset.version)||null);return;
     case 'confirm-share':case 'confirm-unshare':updateShared(a,id,b);return;
     case 'share-finding':prepareRoomShare(id);return;
@@ -101,6 +101,7 @@ function refreshClock(){
   if(minute===NOW)return;
   const following=state.t===NOW&&state.day===TODAY&&!state.playing;
   NOW=minute;TODAY=dayOf(minute);
+  if(governedMap&&parent.memberMapCalls?.some(call=>!call.ended))invalidateAtlas();
   if(following){state.t=NOW;state.day=TODAY;}
   if(!page())update();
   else if(page().type==='preview'){renderPanel();update();}

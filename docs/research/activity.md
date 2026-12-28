@@ -25,7 +25,7 @@
 | [企业微信](https://developer.work.weixin.qq.com/document/path/91361)和普通微信 | 当前支持[获准的企业内部群存档](../../apps/workbench/企业微信接入.md)。普通微信群未验证可读取全部历史的官方接口，保留授权摘录导入。 |
 | [Telegram](https://core.telegram.org/bots/faq)和 [Slack](https://docs.slack.dev/apis/events-api/) | [Telegram 选群与轮询](../../apps/odoo/README.md#连接-telegram-群)已在 Odoo 隔离库验证。Bot API 返回为测试样本，真实收件待验证。Slack 的事件投递需要处理重复和重试。 |
 | [Zoom](https://developers.zoom.us/docs/api/webhooks/)、[Meet](https://developers.google.com/workspace/meet/api/guides/overview)和 [Teams](https://learn.microsoft.com/en-us/graph/teams-changenotifications-callrecording-and-calltranscript) | 先走授权、订阅、补收、去重及撤销测试。会议结束时未必已有转录。分别记录会议结束、材料生成和读取结果。 |
-| 站内音视频 | 评估 [LiveKit](https://docs.livekit.io/transport/encryption/) 的加密媒体与密钥分发。端到端加密的媒体需要由获准解密的参与端提供转录。不可假定录制服务或模型能直接读取音视频。 |
+| 站内音视频 | 已在[站内会议](../../apps/odoo/README.md#站内音视频)中复用 Odoo Discuss 的设备预览、WebRTC、聊天和在线状态。若需要独立媒体层，对照 [LiveKit](https://docs.livekit.io/transport/encryption/) 的加密媒体与密钥分发。端到端加密的媒体需要由获准解密的参与端提供转录。不可假定录制服务或模型能直接读取音视频。 |
 
 ## 验收
 

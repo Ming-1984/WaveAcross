@@ -59,7 +59,7 @@ function atlasIndexForScope(){
   atlasIndex={key,store,rows,byKey,keywords:new WeakMap(),searchBodies:new WeakMap()};
   return atlasIndex;
 }
-function sourceDated(m){return Boolean(m.entryType||m.calendarOrg||m.archiveOrg||m.catalogId||m.importedArtifact);}
+function sourceDated(m){return Boolean(m.entryType||m.calendarOrg||m.archiveOrg||m.callId||m.catalogId||m.importedArtifact);}
 function atlasItemsInRange(){
   const index=atlasIndexForScope(),[a,b]=range(),key=a+'/'+b;
   if(windowMemo?.index!==index||windowMemo.key!==key){

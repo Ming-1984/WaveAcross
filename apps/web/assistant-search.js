@@ -61,7 +61,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
       if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
         return {list:question.startsWith('提醒我')?'schedule':'reminders'};
       const brief=briefIntent(question);if(brief)return brief;
-      if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{readOnly:true}:{route:'create'};
+      if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
       if(question==='查看会议')return {list:'meetings'};
       const matches=matchObjects(question);
       if(matches.length)return matches.length===1?{ref:matches[0]}:{matches};
@@ -109,7 +109,11 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
         (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">更多议题</button>':'');
     }
     if(entry.briefId)return briefMarkup(entry);
-    if(entry.readOnly)return markdownText('这里可以查询已共享的会议和研究判断。');
+    if(entry.newCall){
+      const scope=parent.memberOrganizations?.length===1?parent.memberOrganizations[0].id:'';
+      return '<a class="conv-link" target="_parent" href="/my/waveacross/meetings?new=1'+
+        (scope?'&amp;org='+encodeURIComponent(scope):'')+'">'+(scope?'发起站内会议':'选择组织并发起会议')+' ›</a>';
+    }
     if(entry.matches){
       const choices=entry.matches.map(ref=>{
         const obj=refObject(ref);if(!obj)return '';

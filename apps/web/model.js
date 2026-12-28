@@ -127,6 +127,7 @@ function visibilityMinute(){return state.timeView==='days'?NOW:Math.min(state.t,
 function known(m){return m.pub<=visibilityMinute();}
 function visibleMeetings(){return atlasItemsInRange().filter(m=>!m.entryType);}
 function phase(m,t=state.t){
+  if(m.callId&&state.timeView==='days')return m.closed?'已结束':m.online?m.online+' 人在线':'等待入会';
   if(m.instantDiscussion)return '已发起';
   if(m.invitationOnly)return '已收录邀请';
   if(m.entryType)return '已收录';

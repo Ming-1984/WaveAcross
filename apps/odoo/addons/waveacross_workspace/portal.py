@@ -229,7 +229,7 @@ class ResearchWorkspace(http.Controller):
         return request.redirect(data["href"] + context + "#verification", code=303)
 
     @http.route("/my/waveacross/meetings", type="http", auth="user", methods=["GET"], sitemap=False)
-    def shared_meetings(self, org=None, after="0", **kw):
+    def shared_meetings(self, org=None, after="0", before="0", **kw):
         organizations = request.env["waveacross.membership"]._readable_organizations().sorted("name")
         selected = organizations.filtered(lambda item: item.external_key == org) if org else organizations[:1]
         if org and not selected:
@@ -252,7 +252,14 @@ class ResearchWorkspace(http.Controller):
                     next_url = "/my/waveacross/meetings?" + urlencode({"org": key, "after": batch["after"]})
             except ServiceUnavailable:
                 unavailable = True
+        model = request.env["waveacross.call"].sudo()
+        active = model._active_for(selected) if selected else model
+        if not re.fullmatch(r"[0-9]{1,10}", before) or int(before) >= 2**31:
+            raise BadRequest()
+        history, older = model._history(selected, int(before), 30) if selected and after == "0" else (model, None)
         return request.render("waveacross_workspace.shared_meetings", {
+            "hosting": active.filtered(lambda row: row.host_id.user_id.id == request.env.uid),
+            "calls": active | history, "older": older, "local_time": local_time,
             "organizations": organizations, "organization": selected, "rows": rows, "next_url": next_url,
             "unavailable": unavailable, "bound": bound,
         }, headers=PRIVATE)
@@ -327,6 +334,11 @@ class ResearchWorkspace(http.Controller):
         member = self._member(org)
         if resource == "meetings":
             data = published(member.organization_id, "meetings", {"after": after or "0", "limit": limit})
+        elif resource == "calls":
+            if not re.fullmatch(r"[0-9]{1,10}", after or "0") or int(after or "0") >= 2**31:
+                raise BadRequest()
+            history, cursor = request.env["waveacross.call"]._history(member.organization_id, int(after or "0"), 200)
+            data = {"items": [room._snapshot() for room in history], "next": cursor}
         elif resource == "messages":
             if not re.fullmatch(r"[0-9]{1,10}", after or "0") or int(after or "0") >= 2**31:
                 raise BadRequest()
@@ -344,6 +356,10 @@ class ResearchWorkspace(http.Controller):
         elif resource == "findings":
             data = cards(member.organization_id, after)
             if not after:
+                model = request.env["waveacross.call"].sudo()
+                data["calls"] = [room._snapshot() for room in model._active_for(member.organization_id)]
+                data["closedCalls"] = model.search_count([
+                    ("organization_id", "=", member.organization_id.id), ("ended_at", "!=", False)])
                 data["messageRevision"] = request.env["waveacross.source"]._visible(member.organization_id)._map_revision()
             visible = {item["topic"]: item for item in data["items"]}
             for row in request.env["waveacross.followup"]._mine(member, visible):

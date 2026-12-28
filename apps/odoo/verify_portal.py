@@ -424,6 +424,8 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             if screenshots:
                 browser_page.screenshot(path=str(screenshots/"390-正式成员验证报告.png"),full_page=True)
             browser.close()
+            from verify_calls import verify_calls
+            verify_calls(driver, base, prefix, password, a[0], b[0], screenshots)
     else:
         session.post(detail_url+"/verify", data={"csrf_token":csrf(current),"version":"2","action":"claim"}).raise_for_status()
         session.post(detail_url+"/verify", data={"csrf_token":csrf(current),"version":"2","action":"submit",
