@@ -23,7 +23,7 @@ const data={
 const jsonType='application/json';
 const htmlType='text/html; charset=utf-8';
 async function test(){
-  let messageRevision="",signedIn=true,delayFinding=false,lateResponse;
+  let includeCall=false,messageRevision="",signedIn=true,delayFinding=false,lateResponse;
   const activeOrgs=new Set(orgs.map(org=>org.id));
   const bound=new Set(activeOrgs);
   let startWaiting;
@@ -90,7 +90,12 @@ async function test(){
       return send(200,jsonType,JSON.stringify({items,revision,next:null}));
     }
     const personal=org==='alpha' ?{followup:{at:new Date(0).toISOString(),ready:true}}:{};
-    const body=JSON.stringify({messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
+    const meeting=includeCall && org==='alpha' ? {
+      calls:[{id:71,title:'会后回访',areas:[[580,1280]],count:0,
+        at:new Date(Date.now()-120000).toISOString(),ended:new Date(Date.now()-60000).toISOString()}],
+      callReminders:{71:{title:'会后回访',...personal.followup}}
+    }:{};
+    const body=JSON.stringify({...meeting,messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -139,6 +144,20 @@ async function test(){
       if(original!==window.memberMapFindings)throw Error('An unchanged publication repainted the map');});
     await unchanged;
     assert.deepEqual(reads.filter(r=>r.org==='beta'&&r.kind==='meetings').slice(0,2).map(r=>r.after),[0,50]);
+    includeCall=true;
+    await page.evaluate(()=>refreshContext());
+    await page.waitForFunction(()=>window.memberCallReminders.length===1);
+    await map.locator('#atlas [data-activity=due]').nth(1).waitFor({state:'attached'});
+    await map.locator('#utterance').fill('我的提醒');
+    await map.locator('#send-chat').click();
+    const reminder=map.locator('a[href$="/calls/71#followup"]').first();
+    await reminder.waitFor();
+    assert.match(await reminder.innerText(),/会后回访/);
+    includeCall=false;
+    await page.evaluate(()=>refreshContext());
+    await reminder.waitFor({state:'detached'});
+    assert.equal(await map.locator('#atlas [data-activity=due]').count(),1);
+    await map.locator('#fold-chat').click();
     bound.delete('alpha');
     await map.locator('#day-records').getByText(/1 场/).waitFor();
     await map.locator('#map-query').fill('会议');
