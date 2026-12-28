@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-from answers import answer_room
+from answers import answer_room, related_topic
 from room import Room
 
 CARD = {"topic":"t1","version":1,"title":"复测条件","finding":"同一输入时一致","conditions":"相同输入","next":"复测另一台设备"}
@@ -12,6 +12,20 @@ class SharedAnswers(unittest.TestCase):
     def setUp(self):
         self.room=MagicMock()
         self.room.findings.return_value=[CARD]
+
+    @patch("answers._ollama")
+    def test_local_topic_match_abstains_and_sends_only_visible_fields(self, model):
+        cards = [dict(CARD, title="会议", evidence="hidden"), dict(CARD, title="复测")]
+        model.return_value = {"embeddings": [[1, 0], [0, 1], [1, 0]]}
+        self.assertEqual(related_topic("复测结果", cards), 1)
+        self.assertEqual(model.call_args.args[:2], ("summary", "/api/embed"))
+        self.assertNotIn("hidden", str(model.call_args))
+        for scores in ([0.4, 0.35], [0.8, 0.79]):
+            model.return_value = {"embeddings": [[1], [scores[0]], [scores[1]]]}
+            self.assertIsNone(related_topic("复测结果", cards))
+        model.return_value = {"embeddings": [[1]]}
+        with self.assertRaises(ValueError):
+            related_topic("复测结果", cards)
 
     def test_empty_and_ranked_search(self):
         self.assertFalse(answer_room(self.room,"海洋天气")["refs"])

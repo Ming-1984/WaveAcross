@@ -105,7 +105,7 @@ class ResearchWorkspace(http.Controller):
             ("invitation_deadline", ">", fields.Datetime.now()),
         ], order="id desc", limit=5)
         entries = None
-        ongoing = []
+        ongoing, reviews = [], []
         reminders = []
         if selected:
             try:
@@ -128,24 +128,30 @@ class ResearchWorkspace(http.Controller):
                                   "title": item["title"], "when": local_time(reminder.due)})
         if entries and entries["bound"]:
             current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
-            recent = request.env["waveacross.verification"].sudo().search([
+            verification = request.env["waveacross.verification"]
+            recent = verification.sudo().search([
                 ("membership_id", "=", member.id),
                 ("state", "in", ("claimed", "returned", "pending")),
             ], order="write_date desc, id desc", limit=5)
-            for report in recent:
+            pending = verification._to_review(member)
+            for report in recent | pending:
                 card = current_cards.get((report.topic, report.version))
                 if card is None:
                     try:
                         card = detail(selected, report.topic, report.version, "0")
+                        current_cards[(report.topic, report.version)] = card
                     except NotFound:
                         continue
                     except ServiceUnavailable:
                         break
-                ongoing.append({"title": card["title"], "version": report.version, "state": report.state,
-                                "href": topic_url(selected, report.topic, report.version) + "#verification"})
+                reviewing = report in pending
+                anchor = f"#report-{report.id}" if reviewing or report.call_id else "#verification"
+                group = reviews if reviewing else ongoing
+                group.append({"citation": bool(report.call_id), "title": card["title"], "version": report.version,
+                              "state": report.state, "href": topic_url(selected, report.topic, report.version) + anchor})
         return request.render("waveacross_workspace.workspace", {
             "organizations": available, "organization": selected, "invitations": invitations,
-            "entries": entries, "ongoing": ongoing, "reminders": reminders,
+            "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders,
         }, headers=PRIVATE)
 
     @http.route("/my/waveacross/research", type="http", auth="user", methods=["GET"], website=True, sitemap=False)
@@ -181,7 +187,7 @@ class ResearchWorkspace(http.Controller):
         member = self._member(org)
         data = detail(member.organization_id, topic, version, before)
         reports = request.env["waveacross.verification"]._for_version(member, topic, data["version"])
-        mine = next((r["state"] for r in reports if r["mine"]), None)
+        mine = next((r["state"] for r in reports if r["mine"] and not r["citation"]), None)
         current = data["version"] == data["current_version"]
         meeting = meeting_id(kw.get("meeting"))
         return request.render("waveacross_workspace.topic", {
@@ -191,7 +197,7 @@ class ResearchWorkspace(http.Controller):
             "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
             "local_time": local_time,
             "can_claim": current and mine in (None, "released", "withdrawn"),
-            "other_work": any(not r["mine"] and r["state"] in ("claimed", "pending", "returned") for r in reports),
+            "other_work": any(not r["citation"] and not r["mine"] and r["state"] in ("claimed", "pending", "returned") for r in reports),
             "can_submit": current and mine in ("claimed", "returned"),
             "flash": request.session.pop("waveacross_verification_notice", None),
         }, headers=PRIVATE)
@@ -219,10 +225,10 @@ class ResearchWorkspace(http.Controller):
         data = detail(member.organization_id, topic, version)
         try:
             with request.env.cr.savepoint():
-                if action in ("claim", "submit") and data["version"] != data["current_version"]:
+                if action in ("claim", "submit", "cite") and data["version"] != data["current_version"]:
                     raise UserError("判断已有新版，请在最新版本上提交验证。")
                 request.env["waveacross.verification"]._decide(member, topic, data["version"], action, values)
-            notice = ("success", "验证记录已更新。")
+            notice = ("success", "已关联会议发言，请查看复核状态。" if action == "cite" else "验证记录已更新。")
         except UserError as exc:
             notice = ("warning", str(exc))
         except (TypeError, ValueError):

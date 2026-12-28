@@ -93,11 +93,17 @@ class CallRecap(models.Model):
             return settings.get_str("waveacross.summary_model")
         return None
 
-    def _chat(self, before=0):
+    def _matching_enabled(self):
         self.ensure_one()
-        if not self.ended_at:
-            return [], None
-        domain = SHARE_DOMAIN & Domain(
+        return bool(
+            self.recap_allowed
+            and self._recap_model()
+            and self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching")
+        )
+
+    def _comment_domain(self):
+        self.ensure_one()
+        return SHARE_DOMAIN & Domain(
             [
                 ("model", "=", "discuss.channel"),
                 ("res_id", "=", self.channel_id.id),
@@ -106,14 +112,41 @@ class CallRecap(models.Model):
                 ("body", "!=", False),
             ]
         )
+
+    @staticmethod
+    def _comment_text(row):
+        return {"id": row.id, "at": row.date.isoformat() + "Z", "text": html2plaintext(row.body).strip()}
+
+    def _citation(self, message_id):
+        """Caller has checked membership. Resolve exactly one currently shareable message."""
+        if not self.ended_at or not 0 < message_id < 2**31:
+            return None
+        row = self.env["mail.message"].sudo().search(self._comment_domain() & Domain("id", "=", message_id))
+        if not row:
+            return None
+        note = self._comment_text(row)
+        if not note["text"]:
+            return None
+        return {
+            **note,
+            "room": self.name,
+            "revision": revision([self.id, note]),
+            "href": f"/my/waveacross/calls/{self.id}?before={message_id + 1}#message-{message_id}",
+        }
+
+    def _chat(self, before=0):
+        self.ensure_one()
+        if not self.ended_at:
+            return [], None
+        domain = self._comment_domain()
         if before:
             domain &= Domain("id", "<", before)
         rows = self.env["mail.message"].sudo().search(domain, limit=PAGE + 1, order="id desc")
         notes = []
         for row in reversed(rows[:PAGE]):
-            text = html2plaintext(row.body).strip()
-            if text:
-                notes.append({"id": row.id, "at": row.date.isoformat() + "Z", "text": text})
+            note = self._comment_text(row)
+            if note["text"]:
+                notes.append(note)
         return notes, rows[PAGE - 1].id if len(rows) > PAGE else None
 
     def _queue_recap(self):

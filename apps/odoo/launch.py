@@ -46,8 +46,10 @@ def main():
     parser.add_argument("--summary-model", help="Enable the private Ollama service and provision this local model for member briefs")
     parser.add_argument("--call-recaps", action=argparse.BooleanOptionalAction, default=None,
                         help="Allow the private summary model to select excerpts from new Discuss meetings")
+    parser.add_argument("--topic-matching", action=argparse.BooleanOptionalAction, default=None,
+                        help="Install local BGE-M3 for member-initiated matching of meeting quotes to published topics")
     args = parser.parse_args()
-    if args.call_recaps is not None and not args.summary_model:
+    if (args.call_recaps is not None or args.topic_matching is not None) and not args.summary_model:
         parser.error("Specify --summary-model when changing meeting recaps")
     if args.summary_model and (args.stop or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}",args.summary_model)):
         parser.error("Use a local Ollama model name when starting the workspace")
@@ -96,13 +98,16 @@ def main():
     subprocess.run(command + profile + action, env=env, check=True)
     if args.summary_model:
         ollama = command + ["exec", "-T", "summary", "ollama"]
-        available = subprocess.run(ollama + ["show", args.summary_model], env=env, capture_output=True)
-        if available.returncode:
-            subprocess.run(ollama + ["pull", args.summary_model], env=env, check=True)
+        for model in [args.summary_model] + (["bge-m3"] if args.topic_matching else []):
+            available = subprocess.run(ollama + ["show", model], env=env, capture_output=True)
+            if available.returncode:
+                subprocess.run(ollama + ["pull", model], env=env, check=True)
         shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
         configure = f"env['ir.config_parameter'].sudo().set_str('waveacross.summary_model',{args.summary_model!r})\nenv.cr.commit()\n"
         if args.call_recaps is not None:
             configure = f"env['ir.config_parameter'].sudo().set_bool('waveacross.call_recaps',{args.call_recaps!r})\n" + configure
+        if args.topic_matching is not None:
+            configure = f"env['ir.config_parameter'].sudo().set_bool('waveacross.topic_matching',{args.topic_matching!r})\n" + configure
         subprocess.run(command + ["exec","-T","odoo","sh","-ec",shell],input=configure,text=True,env=env,check=True)
         model_setting.touch()
     if not args.stop:
