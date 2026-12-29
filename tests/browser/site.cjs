@@ -143,6 +143,9 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
         await page.locator('#answer:focus').waitFor();
         assert.deepEqual(await page.locator('.marks time').allTextContents(),['03:00','10:30','15:00']);
         await page.locator('.answer summary').focus();
+        // A delayed hashchange must not take focus back from a disclosure.
+        await page.evaluate(()=>window.dispatchEvent(new HashChangeEvent('hashchange')));
+        assert.ok(await page.locator('.answer summary:focus').count());
         await page.keyboard.press('Enter');
         const older=page.locator('.answer a[href="#chile"]');
         await shot(lang+width+'-sources');

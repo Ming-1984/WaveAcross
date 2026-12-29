@@ -28,7 +28,7 @@ function showStage() {
   if (!story) return;
   const section = article || story.querySelector('.records');
   // A keyboard user can already have moved on before hashchange fires.
-  if (section.contains(document.activeElement) && document.activeElement.matches('a')) return;
+  if (section.contains(document.activeElement) && document.activeElement.matches('a,summary,button')) return;
   const heading = section.querySelector('h2');
   (target.matches('.source,.answer') ? target : heading).focus({preventScroll: true});
 }
