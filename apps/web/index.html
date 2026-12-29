@@ -10707,11 +10707,27 @@ function bucketRecords(indices,index,rows){
   return {count,orgs,rank};
 }
 function denseSymbols(items,w,h){
+  // Keep aggregate targets clear of the map overlays. Group at the final
+  // screen positions so moving targets inward cannot stack them.
+  const frame=atlas.getBoundingClientRect();
+  const header=byId('atlas-head').getBoundingClientRect();
+  const compose=byId('composer').getBoundingClientRect();
+  const controls=byId('map-controls').getBoundingClientRect();
+  const top=header.height?header.bottom-frame.top:0;
+  const bottom=compose.height?compose.top-frame.top:h;
+  const controlsBelow=controls.top-frame.top>(top+bottom)/2;
+  const overlaps=(x,margin)=>controls.height&&x+margin>controls.left-frame.left&&x-margin<controls.right-frame.left;
+  const lowerEdge=(x,margin)=>controlsBelow&&overlaps(x,margin)?Math.min(bottom,controls.top-frame.top):bottom;
   const nodes=geographicGroups(items);
   const step=Math.max(w<650?54:58,Math.sqrt(w*h/170)),grid=new Map(),groups=[];
+  const radius=count=>Math.min(step*.34,8+Math.log2(count+1)*.88);
+  const inset=Math.ceil(radius(items.length))+4;
   for(const [index,node] of nodes.entries()){
     const coord=point(node.id);if(!screenVisible(coord,w,h))continue;
-    const projected=project(coord),x=Math.max(22,Math.min(w-22,projected[0])),y=Math.max(22,Math.min(h-22,projected[1])),gx=Math.floor(x/step),gy=Math.floor(y/step);let cluster=null;
+    const projected=project(coord),x=Math.max(inset,Math.min(w-inset,projected[0]));
+    const upper=!controlsBelow&&overlaps(x,inset)?Math.max(top,controls.bottom-frame.top):top;
+    const y=Math.max(upper+inset,Math.min(lowerEdge(x,inset)-inset,projected[1]));
+    const gx=Math.floor(x/step),gy=Math.floor(y/step);let cluster=null;
     for(let dx=-1;dx<=1&&!cluster;dx++)for(let dy=-1;dy<=1&&!cluster;dy++){
       for(const near of grid.get((gx+dx)+','+(gy+dy))||[])if(Math.hypot(near.x-x,near.y-y)<step){cluster=near;break;}
     }
@@ -10741,7 +10757,7 @@ function denseSymbols(items,w,h){
   for(const [i,c] of groups.entries()){
     const key=c.indices.join(','),summary=previous?.get(key)||bucketRecords(c.indices,index);
     summaries.set(key,summary);c.orgs=summary.orgs;c.count=summary.count;
-    const r=Math.min(step*.34,8+Math.log2(c.count+1)*.88),circle=2*Math.PI*r;
+    const r=radius(c.count),circle=2*Math.PI*r;
     const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=d3.sum(ranked,entry=>entry[1]);
     const label=cities[c.places[0].id][0]+(c.placeCount>1?' 等 '+c.placeCount+' 处地点':'')+' · '+c.count+' 条活动记录'+activityState(summary.rank);
     symbols+='<g transform="translate('+dp(c.x)+' '+dp(c.y)+')" '+hit('bucket',[i],label)+'><title>'+esc(label)+'</title><circle r="'+(r+2)+'" fill="var(--wa-surface)" stroke="var(--wa-muted)" stroke-width=".9"/><circle r="'+r+'" fill="var(--wa-paper)" stroke="var(--wa-line)" stroke-width="3"/>';
@@ -10753,7 +10769,7 @@ function denseSymbols(items,w,h){
     if(captions.length<(w<650?3:7)){
       const name=cities[c.places[0].id][0],length=Array.from(name).length*11;
       const x=c.x,y=c.y+r+14;
-      if(length<110&&x-length/2>12&&x+length/2<w-12&&y<h-12&&
+      if(length<110&&x-length/2>12&&x+length/2<w-12&&y<lowerEdge(x,length/2)-12&&
         !groups.some(g=>g!==c&&Math.abs(g.x-x)<length/2+20&&Math.abs(g.y-y)<24)&&
         !captions.some(g=>Math.abs(g.x-x)<(length+g.length)/2+5&&Math.abs(g.y-y)<15)){
         captions.push({x,y,length,name});
