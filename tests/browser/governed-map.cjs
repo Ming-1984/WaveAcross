@@ -734,6 +734,7 @@ async function verifyPi(newPage,origin){
     await pi.setViewportSize({width,height:760});
     await answers.waitFor();
     assert.ok(await transcript.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    assert.ok(await transcript.evaluate(el=>el.getBoundingClientRect().top>=0));
   }
   for(const [names,reason,expected] of [[[E],'length',[E]],[[F,'unknown'],'tool_calls',[E,F]]]){
     // A failed batch may refresh the previous citations but never publish a partial answer.

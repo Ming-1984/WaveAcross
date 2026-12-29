@@ -7,3 +7,7 @@
 .governed-atlas .pi-source{display:inline-block;padding-block:5px;color:var(--wa-primary);text-underline-offset:3px;font-size:.85rem}
 .governed-atlas .wa-message-body .topic-events{display:block;margin-top:6px}
 .governed-atlas .pi-more summary{padding-block:8px;color:var(--wa-primary);cursor:pointer;font-size:.88rem}
+@media (max-width:619px) and (min-height:700px) {
+  .governed-atlas #convo #conversation-panel:has(.pi-more){max-height:64dvh}
+  .governed-atlas #conversation-panel #messages:has(.pi-more){max-height:55dvh}
+}
