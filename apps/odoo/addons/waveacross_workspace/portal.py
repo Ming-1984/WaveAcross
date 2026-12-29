@@ -122,8 +122,12 @@ def matching_enabled(env):
     return env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching")
 
 
-def topic_contacts(model, member, topic, version, page=1, meeting=""):
+def topic_contacts(model, member, topic, version, page=1, meeting="", *, citations=()):
     mine, pairs, offers = model._for_topic(member, topic, version)
+    # Keep a single invitation action beside the evidence that prompted it.
+    matched = model._contributors(member, citations, offers=offers)
+    suggested = {offer.id for offer in matched.values()}
+    offers = offers.filtered(lambda r: r.id not in suggested)
     params = {"version": version, "people": 1}
     if meeting:
         params["meeting"] = meeting
@@ -135,6 +139,7 @@ def topic_contacts(model, member, topic, version, page=1, meeting=""):
     visible = (pairs + offers)[start:start + size]
     return {
         "name": member_name(member), "mine": mine.id, "pager": pages, "total": len(offers),
+        "contributors": {ref: {"id": o.id, "name": member_name(o.member_id)} for ref, o in matched.items()},
         "offers": [{"id": r.id, "name": member_name(r.member_id)} for r in visible if not r.recipient_id],
         "requests": [{"id": r.id, "name": member_name(r._other(member)), "state": r.state,
                       "incoming": r.recipient_id == member, "room": r.call_id.id,
@@ -168,12 +173,15 @@ def challenge_links(member, entries):
     current = current_topics(org, entries, citations)
     eligible = citations.filtered(lambda r: current.get(r.topic, {}).get("version") == r.version)
     links = {}
-    for row, _, quote in eligible._current_origins(org):
+    live = list(eligible._current_origins(org))
+    suggestions = request.env["waveacross.contact"]._contributors(member, [r for r, _, _ in live])
+    for row, _, quote in live:
         key = (row.topic, row.version)
         if key not in links:
             text = " ".join(quote["text"].split())
             links[key] = {
                 "title": current[row.topic]["title"], "version": row.version, "count": 0,
+                "can_discuss": row.id in suggestions,
                 "href": topic_url(org, row.topic, row.version) + f"#report-{row.id}",
                 "origin": quote["room"], "excerpt": text[:72] + ("…" if len(text) > 72 else ""),
             }
@@ -438,17 +446,22 @@ class ResearchWorkspace(http.Controller):
         meeting = meeting_id(kw.get("meeting"))
         ledger = request.env["waveacross.publication"]
         can_publish = ledger._can_manage(member)
+        unread = {}
+        if current:
+            live = {r["id"] for r in reports if r["quote"]}
+            citations = request.env["waveacross.challenge"]._mine(member, [topic]).citation_id
+            unread = {r.id: r for r in citations if r.id in live}
         return request.render("waveacross_workspace.topic", {
             "edition_stamp": ledger._stamp(data) if can_publish else None,
             "source_meeting": meeting,
             "can_publish": can_publish,
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
             "saved_draft": request.session.pop("waveacross_saved_draft", None),
-            "unread_challenges": set(request.env["waveacross.challenge"]._mine(member, [topic]).citation_id.ids) if current else set(),
+            "unread_challenges": unread.keys(),
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
             "current": current,
             "contacts": topic_contacts(request.env["waveacross.contact"], member, topic, data["version"],
-                                       page, meeting) if current else None,
+                                       page, meeting, citations=unread.values()) if current else None,
             "contact_notice": request.session.pop("waveacross_contact_notice", None),
             "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
             "local_time": local_time,
@@ -512,6 +525,10 @@ class ResearchWorkspace(http.Controller):
                     return request.redirect(data["href"] + context + f"#report-{ref}", code=303)
                 if action in ("claim", "submit", "cite", "read_challenge") and data["version"] != data["current_version"]:
                     raise UserError("判断已有新版，请在最新版本上提交验证。")
+                if action == "invite_contributor":
+                    request.env["waveacross.contact"]._respond(
+                        member, data, "invite", int(values.get("offer", 0)), challenge=values)
+                    return request.redirect(data["href"] + "#contacts", code=303)
                 request.env["waveacross.verification"]._decide(member, topic, data["version"], action, values)
             if action == "read_challenge":
                 return request.redirect(data["href"] + f"#report-{int(values['record_id'])}", code=303)
@@ -704,8 +721,8 @@ class ResearchWorkspace(http.Controller):
             if data["items"]:
                 model = request.env["waveacross.call"]
                 model._agenda_links(member.organization_id, data["items"])
-                request.env["waveacross.verification"]._map_origins(member, data["items"])
-                request.env["waveacross.contact"]._summaries(member, data["items"], include_calls=True)
+                offers = request.env["waveacross.contact"]._summaries(member, data["items"], include_calls=True)
+                request.env["waveacross.verification"]._map_origins(member, data["items"], offers=offers)
             visible = {item["topic"]: item for item in data["items"]}
             for row in request.env["waveacross.followup"]._mine(member, visible):
                 visible[row.topic]["followup"] = row._display()

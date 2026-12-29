@@ -100,6 +100,7 @@
                 <small><t t-out="item['count']"/> 条新反例</small>
                 <q t-out="item['excerpt']"/>
                 <span><t t-out="item['origin']"/> · 已复核</span>
+                <span t-if="item['can_discuss']" class="text-primary">提交人愿意交流 · 一起核对 ›</span>
               </a>
               <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
@@ -348,6 +349,12 @@
               <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/><input type="hidden" name="record_id" t-att-value="r['id']"/>
               <t t-if="unread">
                 <input type="hidden" name="revision" t-att-value="r['quote']['revision']"/>
+                <t t-set="person" t-value="contacts['contributors'].get(r['id'])"/>
+                <t t-if="person">
+                  <p class="mb-2 small text-break"><strong t-out="person['name']"/> 提交了这条反例，愿意讨论本版议题。邀请会显示你的姓名和议题，不附原文。</p>
+                  <input type="hidden" name="offer" t-att-value="person['id']"/>
+                  <button name="action" value="invite_contributor" class="btn btn-sm btn-primary">邀请一起核对</button>
+                </t>
                 <button name="action" value="read_challenge" class="btn btn-sm btn-outline-secondary">标为已读</button>
               </t>
               <t t-elif="r['reviewable']"><label class="d-block">复核依据<textarea name="note" rows="2" required="required" maxlength="260" class="form-control mt-1"/></label>
