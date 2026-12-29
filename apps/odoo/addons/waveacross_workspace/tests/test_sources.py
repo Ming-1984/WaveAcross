@@ -451,7 +451,8 @@ class TestSourceEvidence(SourceEvidenceFixture):
         def read(version=2):
             return map_agent.tool_result(member, {"topic": "trial", "version": version})["excerpts"]
         self.assertFalse(read())
-        self._approve(self.values)
+        citation = self._approve(self.values)
+        self.assertEqual([e["report"] for e in read()], [citation.id])
         self.assertEqual([e["text"] for e in read()], ["Original"])
         self.assertFalse(read(1))
         self.row.state = "stopped"
@@ -909,6 +910,8 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         with patch("answers.related_topic", return_value=None):
             self.assertIsNone(map_agent.resolve("最近有哪几条地铁", rows, True))
         self.assertEqual(map_agent.resolve("电池寿命的结论", rows, False), rows[2])
+        self.assertEqual(map_agent.named_topics("Explain the trial", [{"title": "AI"}, {"title": "Trial"}]),
+                         [{"title": "Trial"}])
         with patch("answers.related_topic", return_value=1):
             self.assertEqual(map_agent.resolve("怎么付费", rows, True), rows[1])
 
@@ -920,7 +923,8 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         doc = html.fromstring(self.url_open("/my/waveacross/map?org=" + org).content)
         token = doc.get_element_by_id("governed-atlas").get("data-csrf")
         row = dict(topic="trial", version=2, title="Trial", finding="Result A", conditions="Test")
-        self.patch(map_agent, "candidates", lambda *args: [dict(row)])
+        other = dict(topic="next", version=1, title="研究 B", finding="Result B", conditions="Lab")
+        self.patch(map_agent, "candidates", lambda *args: [dict(row), dict(other)])
         self.patch(map_agent, "detail", lambda *args: dict(row))
 
         def ask(action, scope=org, **data):
@@ -931,6 +935,15 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         self.assertEqual(selected.status_code, 200)
         self.assertNotIn("Result A", selected.text)
         key = selected.json()["key"]
+        with patch("answers.related_topic", side_effect=AssertionError("unexpected model lookup")):
+            self.assertEqual(ask("resolve", key=key, question="依据呢？").json(), {"key": key})
+            self.assertEqual(ask("resolve", key=key, question="继续问 trial").json(), {"key": key})
+            switched = ask("resolve", key=key, question="改看研究 Ｂ，依据呢？")
+            self.assertTrue(switched.json()["key"].startswith("next."))
+            self.assertNotIn("Result B", switched.text)
+            multiple = ask("resolve", key=key, question="Trial 和研究 B 的判断分别是什么？")
+            self.assertEqual(multiple.json(), {"key": None, "choices": [
+                {"topic": "trial", "version": 2}, {"topic": "next", "version": 1}]})
         row.update(next="Bring a sample", private="unpublished", evidence=[
             dict(excerpt="Visible", name="Log", locator="L1", private="private"),
             dict(excerpt="Hidden", source_status="denied"), dict(excerpt="Old", share_status="withheld")])
@@ -958,6 +971,7 @@ class TestChannelConsent(TelegramFixture, HttpCase):
                 self.assertNotIn(hidden, body)
         self.assertEqual(ask("read", scope="other", key=key).status_code, 404)
         row.update(version=3, finding="Result B")
+        self.assertEqual(ask("resolve", key=key, question="Trial 的依据").status_code, 409)
         self.assertEqual(ask("read", tool="read_finding", key=key).status_code, 409)
 
         self.assertEqual(ask("stream", key=key, prompts='["Next?"]').status_code, 409)

@@ -49,13 +49,7 @@ window.WaveMemberPi = (() => {
     next.status = '资料已变化或暂时无法核对，请重新查询。';
     paintChat();
   }
-  async function connect(s,pending) {
-    const {key,tools} = await parent.askMemberPi(s.scope,'resolve',{question:pending.question},s.controller.signal);
-    if (session !== s || pending !== s.pending) return;
-    if (!key) {
-      clear();
-      return sendQuestion(pending.question,true);
-    }
+  async function connect(s,pending,{key,tools}) {
     const {researchAgent} = await import('/waveacross_workspace/static/lib/pi-session.js?v=4');
     if (session !== s || pending !== s.pending) return;
     s.key = key;
@@ -87,15 +81,39 @@ window.WaveMemberPi = (() => {
   async function ask(question) {
     if (session?.pending || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
-    const s = session || start();
+    // A stopped first prompt has no completed context to follow up on.
+    if (session?.choices || (session?.agent && !session.record && session.first!==question)) clear();
+    let s = session || start();
     const pending = s.pending = {question,reads:new Map()};
     s.failed = s.unmatched = null;
     s.status = s.record ? '正在接续议题…' : '正在查找相关判断…';
     if (utterance.value.trim() === question) utterance.value = draftsByAudience.private = '';
     paintChat(true);
     try {
-      if (!s.agent) await connect(s,pending);
-      else await s.agent.waitForIdle();
+      if (!s.agent || s.record) {
+        const result = await parent.askMemberPi(s.scope,'resolve',{question,key:s.key || ''},s.controller.signal);
+        if (session!==s || s.pending!==pending) return;
+        if (!result.key && !result.choices?.length) {
+          clear();
+          return sendQuestion(question,true);
+        }
+        if (s.key && s.key!==result.key) {
+          // A new subject starts a clean Pi history, including on retries.
+          s = start();
+          s.pending = pending;
+          paintChat(true);
+        }
+        if (result.choices?.length) {
+          s.choices = result.choices;
+          s.unmatched = question;
+          return;
+        }
+        if (!s.agent) {
+          s.first = question;
+          await connect(s,pending,result);
+        }
+      }
+      if (s.agent) await s.agent.waitForIdle();
       if (session !== s || s.pending !== pending) return;
       await s.agent.prompt(question);
       if (session !== s || s.pending !== pending) return;
@@ -116,7 +134,6 @@ window.WaveMemberPi = (() => {
       // of which HTTP response arrived last.
       const record = await (pending.reads.get('read_evidence') || pending.reads.get('read_finding'));
       if (session!==s || s.pending!==pending) return;
-      s.first ||= question;
       s.record = record;
       s.status = '';
       const history = s.agent.state.messages;
@@ -162,19 +179,37 @@ window.WaveMemberPi = (() => {
       if (session===s) paintChat();
     }
   }
+  function pinnedFinding() {
+    const row = session?.record;
+    return row && memberFindings().find(f=>f.scope===session.scope && f.topic===row.topic && f.version===row.version);
+  }
   function messages(bubble) {
     const s = session, row = s.record, rows = [];
+    if (s.choices) {
+      const matches = memberFindings().filter(f=>f.scope===s.scope &&
+        s.choices.some(c=>c.topic===f.topic && c.version===f.version));
+      const links = matches.map(f=>memberFindingButton(f,f.title+' · v'+f.version,false)).join('');
+      return [bubble('user','我',s.unmatched),bubble('assistant','Pi',
+        links ? '找到多个议题。可分别查看，或指定一个议题继续问。' : '议题已变化，请重新查询。',links)];
+    }
     if (row) {
-      const finding = memberFindings().find(f=>f.scope===s.scope && f.topic===row.topic && f.version===row.version);
+      const finding = pinnedFinding();
       if (!finding) return [{role:'waveacross-status',text:'议题已更新，请开始新对话。'}];
       const quotes = row.excerpts.map(e=>'<blockquote class="reply-quote">'+esc(e.text)+
         '<small><a class="pi-source" target="_parent" href="'+esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a></small></blockquote>');
       const sources = (row.sources || []).map(item=>'<blockquote class="reply-quote">'+esc(item.excerpt)+
         '<small>'+esc([item.name,item.locator].filter(Boolean).join(' · '))+'</small></blockquote>');
       function citations([first,...more]) {
-        if (!first) return '当前版本没有可查阅的复核引文。';
+        if (!first) return '<small class="pi-empty">当前版本没有可查阅的复核引文。</small>';
         return first+(more.length
           ? '<details class="pi-more"><summary>另有 '+more.length+' 条出处</summary>'+more.join('')+'</details>' : '');
+      }
+      // An invitation is available only from a live, personally visible
+      // report. The same meeting can contain several unrelated observations.
+      let review = '';
+      for (const [refs,label] of [[finding.challenges,'核对反例'],[finding.comparisons,'核对条件']]) {
+        const ref = refs?.find(r=>row.excerpts.some(e=>e.report===r.report));
+        if (ref) { review = challengeLink(finding,ref,label); break; }
       }
       const history = s.agent.state.messages.slice(0,s.completed);
       const batch = new Set();
@@ -201,7 +236,7 @@ window.WaveMemberPi = (() => {
             ? (findingRead ? 'Pi · 判断与出处' : 'Pi · 已核对出处')
             : 'Pi · 暂无可查出处';
         }
-        rows.push(bubble('assistant',label,summary+references,latest?memberFindingButton(finding)+followupButton(finding):''));
+        rows.push(bubble('assistant',label,summary+references,latest?review+memberFindingButton(finding)+followupButton(finding):''));
       }
     }
     const question = s.pending?.question || s.failed || s.unmatched;
@@ -213,5 +248,5 @@ window.WaveMemberPi = (() => {
   document.addEventListener('visibilitychange',()=>{ if(document.hidden && session){clear();paintChat();} });
   window.addEventListener('pagehide',clear);
   return {sync,clear,ask,messages,recheck,retry:()=>session?.failed && ask(session.failed),
-    get available(){return !!scope();},get active(){return !!session;},get busy(){return !!session?.pending;}};
+    get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!session?.pending;}};
 })();

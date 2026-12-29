@@ -448,6 +448,9 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
         answer = atlas.locator("#messages")
         expect(answer).to_contain_text("低温样机需要复测", timeout=12000)
         expect(answer).to_contain_text(item["finding"])
+        review_link = answer.get_by_role("link", name="核对反例 · 提交人愿意交流", exact=False)
+        expect(review_link).to_be_visible()
+        assert review_link.get_attribute("href").endswith(anchor)
         expect(answer.locator(".reply-quote a")).to_have_attribute("href", re.compile("/calls/"))
         for width in (1280, 320, 390):
             analyst.set_viewport_size({"width": width, "height": 844})
@@ -467,6 +470,9 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
             "userName", "Pi · 已核对出处", timeout=12000)
         expect(answer).to_contain_text("请核对出处和原文")
         expect(answer).to_contain_text(item["finding"])
+        review_link = answer.get_by_role("link", name="核对反例 · 提交人愿意交流", exact=False)
+        expect(review_link).to_be_visible()
+        assert review_link.get_attribute("href").endswith(anchor)
         expect(answer.locator(".reply-quote a")).to_have_attribute("href", re.compile("/calls/"))
         for width in (1280, 320, 390):
             analyst.set_viewport_size({"width": width, "height": 844})

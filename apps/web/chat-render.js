@@ -85,7 +85,7 @@ const paintChat=(()=>{
     byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?(pi?.available?'本地模型和检索 · 仅自己可见':'共享资料检索 · 仅自己可见'):'本机检索 · 仅自己可见';
     let messages;
     if(pi?.active){
-      byId('conversation-title').textContent=orgs[queryScope];
+      byId('conversation-title').textContent=[orgs[queryScope],pi.topicTitle].filter(Boolean).join(' · ');
       byId('conversation-description').textContent='本地模型 · 仅自己可见';
       messages=pi.messages(bubble);
     }else if(recipient.value==='shelf'){
