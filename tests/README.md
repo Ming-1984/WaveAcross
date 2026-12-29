@@ -90,6 +90,12 @@ The verifier writes test accounts, invitations and research material. It checks 
 
 The portal browser check sets seven reminders in one organization and follows both page links at 320, 390 and 1280 CSS pixels. It checks that the other organization has no reminders, withdraws all six topics on the first page and cancels the final reminder before reopening the old page. The publication reader tests cover titles beyond the first research page, current versions, withdrawals and cross-organization filtering.
 
+### Member app
+
+[Installation checks](../apps/odoo/verify_install.py) verify that the public manifest, icons and launch paths contain no organization selection. Every shortcut requires login. The browser suite uses a temporary regular Chrome profile to check installability. It injects a dismissal event and a standalone display-mode query to test Odoo’s menu without installing an OS shortcut. These two interactions are simulated.
+
+For device acceptance, serve the portal over HTTPS. Install from an organization-specific view, quit, reopen from the home screen and check that the unfiltered map opens. Sign out and repeat with an application shortcut. Verify that login precedes access and that revoked organizations stay absent. Repeat in iPhone Safari and Android Chrome.
+
 ### Topic invitations
 
 With `--browser-check`, [two Chrome sessions](../apps/odoo/verify_contacts.py) open a topic, find a volunteer from the map, exchange an invitation, start and close a Discuss room and return from the record. The test also checks an older publication, a second organization and 320/390 px layouts. [Model tests](../apps/odoo/addons/waveacross_workspace/tests/test_contacts.py) cover third-party visibility, reciprocal invites, withdrawal, revocation and reuse of the same room.

@@ -3,6 +3,11 @@
 .wa-site-nav {display:flex;align-items:center;gap:clamp(1rem,4vw,3rem);min-height:58px;padding:0 clamp(16px,4vw,56px);background:#fbfcfa;border-bottom:1px solid #dbe3dd;color:#162821}
 .wa-brand img {display:block;width:118px;height:28px;object-fit:contain;object-position:left}
 .wa-mobile-account {display:none}
+@media (pointer:coarse), (max-width:700px) {
+  .wa-account :is(a.dropdown-item,button.dropdown-item,#o_logout) {
+    min-height:44px;display:flex;align-items:center;gap:.5rem
+  }
+}
 .wa-account {margin-left:auto;min-width:0}
 .wa-account .nav-link {color:inherit;max-width:13rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #wrapwrap .wa-workspace-entry {display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:6px 16px;margin-left:clamp(-2rem,-2vw,-.5rem);background:#175b49;color:white;border-radius:8px;text-decoration:none;white-space:nowrap;font-weight:600}

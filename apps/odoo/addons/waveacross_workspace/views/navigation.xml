@@ -1,7 +1,18 @@
 <odoo>
   <template id="site_navigation" inherit_id="portal.frontend_layout">
     <xpath expr="//head" position="inside">
-      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=14"/>
+      <t t-if="request.session.uid and (request.httprequest.path == '/my/waveacross' or request.httprequest.path.startswith('/my/waveacross/'))">
+        <link id="wa-app-manifest" rel="manifest" href="/waveacross_workspace/static/app/manifest.webmanifest"/>
+        <!-- Chrome can offer installation before Odoo's lazy frontend bundle starts. -->
+        <script>
+          window.addEventListener("beforeinstallprompt", (event) => {
+            document.getElementById("wa-app-manifest").installPrompt = event;
+          }, { once: true });
+        </script>
+        <link rel="apple-touch-icon" sizes="180x180" href="/waveacross_workspace/static/app/app-180.png"/>
+        <meta name="theme-color" content="#fbfcfa"/>
+      </t>
+      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=15"/>
     </xpath>
     <xpath expr="//header/nav" position="before">
       <t t-set="wa_path" t-value="request.httprequest.path"/>
@@ -23,6 +34,11 @@
       </t>
     </xpath>
     <xpath expr="//header/nav" position="attributes"><attribute name="t-if">not wa_site</attribute></xpath>
+  </template>
+  <template id="member_install" inherit_id="portal.user_dropdown">
+    <xpath expr="//div[@id='o_logout_divider']" position="before">
+      <owl-component t-if="request.session.uid and (request.httprequest.path == '/my/waveacross' or request.httprequest.path.startswith('/my/waveacross/'))" name="waveacross_workspace.InstallMemberApp"/>
+    </xpath>
   </template>
   <template id="member_layout">
     <t t-call="web.frontend_layout" no_footer="True">

@@ -1,4 +1,4 @@
-"""Bundle the offline workspace. --sync-brand refreshes the other standalone pages."""
+"""Bundle the offline workspace. --sync-brand refreshes standalone pages and member app icons."""
 import argparse
 import base64
 from pathlib import Path
@@ -97,7 +97,7 @@ def workspace(fragments):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sync-brand", action="store_true", help="Refresh brand slots in supplemental pages")
+    parser.add_argument("--sync-brand", action="store_true", help="Refresh page branding and member app icons")
     parser.add_argument("--check", action="store_true", help="Verify the bundle and all brand slots without writing")
     args = parser.parse_args()
     fragments = brand_fragments()
@@ -110,12 +110,20 @@ def main():
             if rel in ("tests/browser/legacy/entry.html","apps/workbench/unlock.html", "tests/browser/legacy/standalone-member.html"):
                 slots = {**fragments, "palette":"<style>"+inline_styles(["palette.css"])+"</style>"}
             outputs[file] = standalone(file.read_text(encoding="utf-8"), slots)
+        # The Odoo add-on can serve these files directly without a public media route.
+        app = project / "apps/odoo/addons/waveacross_workspace/static/app"
+        for size in (180, 192, 512):
+            icon = f"app-{size}.png"
+            outputs[app / icon] = (brand / "icons" / icon).read_bytes()
     stale = []
     for file, content in outputs.items():
-        if file.exists() and file.read_text(encoding="utf-8") == content:
+        binary = isinstance(content, bytes)
+        if file.exists() and (file.read_bytes() if binary else file.read_text(encoding="utf-8")) == content:
             continue
         if args.check:
             stale.append(str(file.relative_to(project)))
+        elif binary:
+            file.write_bytes(content)
         else:
             file.write_text(content, encoding="utf-8")
     if stale:
