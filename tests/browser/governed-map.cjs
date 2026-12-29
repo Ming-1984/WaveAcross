@@ -20,7 +20,10 @@ for(const marker of ['agent-credentials','function restoreCalendars(','function 
 }
 assert.ok(atlas.includes('const governedMap='),'Rebuild the atlas before testing its Odoo adapter.');
 const orgs=[{id:'alpha',name:'器件社区'},{id:'beta',name:'创业社区'}];
-const at=Math.floor((Date.now()-Date.UTC(2020,0,1))/60000)+480;
+// The fixture expects meetings five minutes ago to be on today's map.
+// Use the same noon in UTC+8 in both the server and every browser frame.
+const now=Date.UTC(2026,5,14,4);
+const at=Math.floor((now-Date.UTC(2020,0,1))/60000)+480;
 const data={
   alpha:{id:41,name:'器件复核会议',city:'berlin',title:'器件测量范围'},
   beta:{id:73,name:'创业者复盘会议',city:'shenzhen',title:'创业研究范围'}
@@ -137,7 +140,7 @@ async function test(){
     }
     if(kind==='changes'){
       if(url.searchParams.get('previous')==='初稿:43'&&revision==='修订:43'){
-        const stamp=new Date(Date.now()-90000).toISOString();
+        const stamp=new Date(now-90000).toISOString();
         return send(200,jsonType,JSON.stringify({revision,items:[
           {id:42,edit:1,platform:'Telegram',name:'柏林小组',body:'QZ研究 修订\n地点：柏林',at:stamp,revision:stamp}
         ]}));
@@ -146,7 +149,7 @@ async function test(){
     }
     if(kind==='messages'){
       assert.equal(limit,1000);
-      const stamp=new Date(Date.now()-90000).toISOString();
+      const stamp=new Date(now-90000).toISOString();
       const items=revision&&!revision.startsWith('recording:')?[42,43].filter(id=>id>after&&id<=Number(url.searchParams.get('until'))).map(id=>({
         id,edit:0,platform:'Telegram',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
         at:stamp,revision:stamp
@@ -160,7 +163,7 @@ async function test(){
     const personal=org==='alpha' ?{followup:{at:new Date(0).toISOString(),when:"1970-01-01 08:00+08:00",ready:true}}:{};
     const meeting=includeCall && org==='alpha' ? {
       calls:[{id:71,title:'会后回访',areas:[[580,1280]],count:0,
-        at:new Date(Date.now()-120000).toISOString(),ended:new Date(Date.now()-60000).toISOString()}],
+        at:new Date(now-120000).toISOString(),ended:new Date(now-60000).toISOString()}],
       callReminders:callReminded?{71:{title:'会后回访',...personal.followup}}:{}
     }:{};
     const recordingReminders=revision==='recording:44'&&reminded?{44:{title:'低温启动复测',...personal.followup}}:{};
@@ -183,6 +186,7 @@ async function test(){
   const capture=(page,name)=>output?page.screenshot({path:path.join(output,name+'.png')}):Promise.resolve();
   async function newPage(width){
     const p=await browser.newPage({viewport:{width,height:width<600?844:900},locale:'zh-CN',hasTouch:width<600,isMobile:width<600});
+    await p.clock.setFixedTime(now);
     p.setDefaultTimeout(9000);p.on('pageerror',e=>errors.push(e.message));return p;
   }
   try{
@@ -557,8 +561,8 @@ async function test(){
     // The first six replies must stay put while the next page is in flight.
     const scroll=await newPage(390);
     const calls=Array.from({length:12},(_,i)=>({
-      id:100-i,title:'讨论 '+i,areas:[],count:0,at:new Date(Date.now()-(i+2)*60000).toISOString(),
-      ended:new Date(Date.now()-(i+1)*60000).toISOString()
+      id:100-i,title:'讨论 '+i,areas:[],count:0,at:new Date(now-(i+2)*60000).toISOString(),
+      ended:new Date(now-(i+1)*60000).toISOString()
     }));
     await scroll.route('**/map/alpha/findings',route=>route.fulfill({json:{calls,items:[]}}));
     let release;

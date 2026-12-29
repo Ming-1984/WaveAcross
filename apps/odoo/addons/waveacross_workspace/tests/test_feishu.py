@@ -143,6 +143,23 @@ class TestFeishu(FeishuFixture, TrustedMembers):
             self.assertFalse(measurement.compare("fixture", "Prototype A stopped at 25°C", card, monotonic() - 1))
             chat.assert_not_called()
 
+    def test_clipped_measurements_never_reach_the_comparison_model(self):
+        from time import monotonic
+
+        card = {"finding": "设备持续运行", "conditions": "5°C"}
+        observation = '{"kind":"measured","condition":"5°C","result":"停机"}'
+        for value in ("25", "-5", "−5", "− 5", "0.5", "0,5", "1e-5", "２5"):
+            with self.subTest(value=value), patch("answers.structured_local_chat", return_value=observation) as chat:
+                self.assertFalse(measurement.compare("fixture", f"设备在{value}°C停机", card, monotonic() + 10))
+                chat.assert_called_once()
+        for text, part in (("At 5°C, ran 7.5 h", "7"), ("At 5°C, ran 17 h", "7 h")):
+            with patch("answers.structured_local_chat", return_value=observation.replace("停机", part)) as chat:
+                self.assertFalse(measurement.compare("fixture", text, card, monotonic() + 10))
+                chat.assert_called_once()
+        text = "At −5.5°C, ran 7.5 h."
+        self.assertTrue(measurement.whole_numbers(
+            text, measurement._span(text, "−5.5°C"), measurement._span(text, "7.5 h")))
+
     def test_model_agreement_does_not_classify_evidence(self):
         from time import monotonic
 
@@ -202,6 +219,15 @@ class TestFeishu(FeishuFixture, TrustedMembers):
             self.messages._match_incoming()
         local.assert_called_once()
         self.assertFalse(self.messages._suggestions(self.org)[item.id]["comparison"])
+        item._revise("25°C启动失败", self.now)
+        with patch("answers.related_topic", return_value=0), patch(
+            "answers.structured_local_chat", return_value='{"kind":"measured","condition":"25°C","result":"失败"}'
+        ):
+            self.messages._match_incoming()
+        self.assertTrue(item.match_comparison)
+        item.match_comparison = dict(item.match_comparison, condition=[1, 4], hint="challenge")
+        self.assertFalse(self.messages._suggestions(self.org)[item.id]["comparison"])
+        self.assertEqual(item.match_comparison["hint"], "challenge")
         item._revise("室温复测通过", self.now)
         with patch("answers.related_topic", return_value=0), patch(
             "answers.structured_local_chat", side_effect=TimeoutError
