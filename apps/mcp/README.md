@@ -2,6 +2,8 @@
 
 WaveAcross 提供两个 stdio MCP 服务。[组织服务](odoo_server.py)在每次查询时检查当前成员权限，读取已发布的议题和共享摘录。[快照服务](server.py)读取用户导出的本地文件。 [项目首页](../../README.zh-CN.md)
 
+服务端需要 Python 3.11 或更高版本。升级后在 MCP 客户端实际使用的 Python 环境运行 `python -m pip install -r apps/mcp/requirements.txt`，再重启服务。两个入口使用 [MCP Python SDK 2.4.1](https://pypi.org/project/mcp/2.4.1/) 的 `MCPServer`，沿用现有工具名、stdio 参数和资源地址。
+
 ## 查询组织资料
 
 正式成员在「组织研究 → 个人 Agent 授权」生成有效期为 24 小时的凭据。在 MCP 客户端中选择已安装下列依赖的 Python，将 `apps/mcp/odoo_server.py` 的绝对路径作为参数，并设置 `OM_ODOO_MEMBERSHIP` 和 `OM_ODOO_AGENT_TOKEN`。默认端口为 18875，可通过 `OM_ODOO_PORT` 修改。成员退组、撤销或轮换凭据后，旧凭据即失效。撤下议题后，组织服务停止提供其所有版本。[部署与验收](../odoo/README.md)

@@ -4,10 +4,10 @@ import json
 import os
 import re
 from urllib.parse import urlencode
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-server = FastMCP("WaveAcross Room")
+server = MCPServer("WaveAcross Room")
 
 
 class RoomRequestError(ValueError):
@@ -32,7 +32,7 @@ def call(method, path, data=None):
         client.close()
 
 
-@server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+@server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def read_room(after: int | None = None) -> dict[str, object]:
     """Read shared messages. context_version is the edition cited when posting, context_current_version
     is today's edition. A null version on a linked legacy message means its edition was not recorded."""
@@ -41,13 +41,13 @@ def read_room(after: int | None = None) -> dict[str, object]:
     return call("GET","/api/room"+(f"?after={after}" if after is not None else ""))
 
 
-@server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+@server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def list_shared_findings() -> dict[str, object]:
     """Read current explicitly shared topic summaries, conditions, versions and next steps in the authorized room."""
     return call("GET","/api/findings")
 
 
-@server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+@server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def list_shared_meetings(after: int = 0) -> dict[str, object]:
     """Read one page of this organization's shared meeting cards. Start at 0. When more is true,
     continue with the response's after cursor. A null card withdraws the previously shared item."""
@@ -56,7 +56,7 @@ def list_shared_meetings(after: int = 0) -> dict[str, object]:
     return call("GET","/api/meetings?"+urlencode({"after":after}))
 
 
-@server.tool(annotations=ToolAnnotations(readOnlyHint=True))
+@server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def get_shared_finding(topic: str) -> dict[str, object]:
     """Read authorized editions with excerpts and verification history in chronological order.
     Use a message's context_version to locate the edition it cited. A legacy entry is a snapshot only."""
@@ -70,14 +70,14 @@ def write_followup(topic, version, action, expected_at, **fields):
     return call("POST","/api/followup",data)
 
 
-@server.tool(annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=False,idempotentHint=True))
+@server.tool(annotations=ToolAnnotations(read_only_hint=False,destructive_hint=False,idempotent_hint=True))
 def claim_followup(topic: str, version: int, expected_at: str = "") -> dict[str, object]:
     """With the user's confirmation, claim the specified current shared verification as this Agent.
     Pass the task.at from get_shared_finding, or an empty string when the task has no timestamp."""
     return write_followup(topic,version,"claim",expected_at)
 
 
-@server.tool(annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=False,idempotentHint=True))
+@server.tool(annotations=ToolAnnotations(read_only_hint=False,destructive_hint=False,idempotent_hint=True))
 def submit_followup(topic: str, version: int, expected_at: str, report: str, locator: str) -> dict[str, object]:
     """Submit this grant's verification report and source locator to a human reviewer.
     Confirm the shared text with the user. Read task.at after claiming. Retry with the same arguments."""
@@ -86,7 +86,7 @@ def submit_followup(topic: str, version: int, expected_at: str, report: str, loc
     return write_followup(topic,version,"submit",expected_at,report=report.strip(),locator=locator.strip())
 
 
-@server.tool(annotations=ToolAnnotations(readOnlyHint=False,destructiveHint=False,idempotentHint=True))
+@server.tool(annotations=ToolAnnotations(read_only_hint=False,destructive_hint=False,idempotent_hint=True))
 def post_room_message(body: str, request_id: str, reply_to: int | None = None, context_topic: str | None = None,
                       context_version: int | None = None) -> dict[str, object]:
     """Post to this organization's room. Confirm the recipient and text before sending. Reuse request_id for a retry.

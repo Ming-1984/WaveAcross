@@ -28,24 +28,31 @@ async def main():
         params = StdioServerParameters(command=sys.executable, args=[str(server), str(path)])
         async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as session:
             await session.initialize()
+            tools = {tool.name: tool for tool in (await session.list_tools()).tools}
+            assert set(tools) == {"list_meetings", "get_topic", "get_evidence", "search_topics", "list_changes"}
+            assert all(tool.annotations.read_only_hint for tool in tools.values())
+            card_uri = tools["get_topic"].meta["ui"]["resourceUri"]
+            assert card_uri == "ui://openminutes/topic.html"
+            card = await session.read_resource(card_uri)
+            assert card.contents[0].mime_type == "text/html;profile=mcp-app"
             first = await session.call_tool("list_meetings", {})
             info = json.loads((await session.read_resource("waveacross://snapshot/info")).contents[0].text)
-            assert first.structuredContent["snapshot"] == info
+            assert first.structured_content["snapshot"] == info
             assert info["generated_at"] == data["generated_at"] and info["scope_id"] == data["scope_id"]
-            assert len(first.content) == len(first.structuredContent["result"]) == 1000
-            assert first.structuredContent["has_more"] is False and first.structuredContent["next_cursor"] is None
-            assert json.loads(first.content[0].text) == first.structuredContent["result"][0]
-            for item in (await session.call_tool("search_topics", {"query": "试点议题"})).structuredContent["result"]:
-                topic = (await session.call_tool("get_topic", {"topic_id": item["id"]})).structuredContent
+            assert len(first.content) == len(first.structured_content["result"]) == 1000
+            assert first.structured_content["has_more"] is False and first.structured_content["next_cursor"] is None
+            assert json.loads(first.content[0].text) == first.structured_content["result"][0]
+            for item in (await session.call_tool("search_topics", {"query": "试点议题"})).structured_content["result"]:
+                topic = (await session.call_tool("get_topic", {"topic_id": item["id"]})).structured_content
                 assert topic["publication_status"] == item["publication_status"] == item["id"]
                 assert topic["finding"] == item["finding"] == ("研究已发布" if item["id"] == "published" else "")
                 assert "旧占位内容" not in str(topic)
-            assert not (await session.call_tool("search_topics", {"query": "旧占位内容"})).structuredContent["result"]
+            assert not (await session.call_tool("search_topics", {"query": "旧占位内容"})).structured_content["result"]
             ids, cursor, pages = [], "", 0
             while True:
                 response = await session.call_tool("list_meetings", {"cursor": cursor} if cursor else {"limit": 50})
-                assert not response.isError
-                page = response.structuredContent
+                assert not response.is_error
+                page = response.structured_content
                 assert json.loads(response.content[0].text) == page
                 assert page["snapshot"] == info and len(page["result"]) == 50
                 if not cursor:
@@ -59,18 +66,18 @@ async def main():
                 assert cursor and pages < 20
             assert ids == [r["id"] for r in rows] and len(set(ids)) == 1000 and pages == 20
             filtered = await session.call_tool("list_meetings", {"status": "进行中", "limit": 500})
-            assert len(filtered.structuredContent["result"]) == 200
-            assert all(r["status"] == "进行中" for r in filtered.structuredContent["result"])
-            wrong_filter = await session.call_tool("list_meetings", {"cursor": filtered.structuredContent["next_cursor"]})
-            assert wrong_filter.isError
+            assert len(filtered.structured_content["result"]) == 200
+            assert all(r["status"] == "进行中" for r in filtered.structured_content["result"])
+            wrong_filter = await session.call_tool("list_meetings", {"cursor": filtered.structured_content["next_cursor"]})
+            assert wrong_filter.is_error
             empty = await session.call_tool("list_meetings", {"status": "缺少的状态", "limit": 50})
-            assert empty.structuredContent["result"] == [] and empty.structuredContent["next_cursor"] is None
+            assert empty.structured_content["result"] == [] and empty.structured_content["next_cursor"] is None
             data.pop("generated_at")
             data.pop("scope_id")
             path.write_text(json.dumps(data), encoding="utf-8")
             stale = await session.call_tool("list_meetings", {"cursor": cursor})
-            assert stale.isError
-            old = (await session.call_tool("list_meetings", {"limit": 1})).structuredContent["snapshot"]
+            assert stale.is_error and "请从第一页重新读取" in stale.content[0].text
+            old = (await session.call_tool("list_meetings", {"limit": 1})).structured_content["snapshot"]
             assert old["scope"] == info["scope"] and old["scope_id"] is None and old["generated_at"] is None
             assert old["snapshot_id"] != info["snapshot_id"]
             print(f"Legacy no-argument read: 1000 rows. {len(ids)} unique meetings in {pages} pages; "

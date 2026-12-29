@@ -605,27 +605,27 @@ async def test():
             await session.initialize()
             assert {x.name for x in (await session.list_tools()).tools} == {'list_published_research','get_topic','get_evidence'}
             res=await session.call_tool('list_published_research',{})
-            assert not res.isError and res.structuredContent['items'][0]['title'] == '甲组实测'
+            assert not res.is_error and res.structured_content['items'][0]['title'] == '甲组实测'
             detail=await session.call_tool('get_topic',{'topic':'qa'})
             if sys.argv[2:] == ['revised']:
-                assert not detail.isError and detail.structuredContent['version']==3
-                assert detail.structuredContent['versions'][1]['version']==2
+                assert not detail.is_error and detail.structured_content['version']==3
+                assert detail.structured_content['versions'][1]['version']==2
                 latest=await session.call_tool('get_evidence',{'topic':'qa','version':3})
-                assert latest.structuredContent['evidence'][0]['excerpt']=='低温样机需要复测'
+                assert latest.structured_content['evidence'][0]['excerpt']=='低温样机需要复测'
                 return
-            assert not detail.isError and detail.structuredContent['version']==2 and detail.structuredContent['versions'][1]['version']==1
+            assert not detail.is_error and detail.structured_content['version']==2 and detail.structured_content['versions'][1]['version']==1
             evidence=await session.call_tool('get_evidence',{'topic':'qa','version':2})
-            assert not evidence.isError
-            first=evidence.structuredContent['evidence'][0]
+            assert not evidence.is_error
+            first=evidence.structured_content['evidence'][0]
             if sys.argv[2:] == ['denied']:
                 assert first == dict(source_status='denied', name='', locator='', excerpt='')
-                assert detail.structuredContent['evidence'][0] == first
-                assert evidence.structuredContent['evidence'][1]['source_status']=='observed'
+                assert detail.structured_content['evidence'][0] == first
+                assert evidence.structured_content['evidence'][1]['source_status']=='observed'
             elif len(sys.argv)>2:
                 assert first['share_status']=='withheld' and not first['excerpt'] and not first['locator']
             else:
                 assert first['locator']=='第 7 行' and first['source_status']=='observed'
-            assert len(evidence.structuredContent['evidence'])==2 and 'journal_seq' not in str(evidence.structuredContent)
+            assert len(evidence.structured_content['evidence'])==2 and 'journal_seq' not in str(evidence.structured_content)
 asyncio.run(test())
 """
         adapter = Path(__file__).resolve().parents[1] / "mcp" / "odoo_server.py"
