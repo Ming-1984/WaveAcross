@@ -109,6 +109,7 @@
 #verification article:target {scroll-margin-top:5rem;background:#fff8e9;box-shadow:0 0 0 8px #fff8e9}
 .wa-desk .wa-challenge {gap:8px 12px;overflow-wrap:anywhere}
 .wa-desk .wa-challenge small {color:#993f1d;white-space:nowrap}
+#challenge-inbox .wa-comparison {display:block;color:#315d97}
 .wa-desk .wa-challenge q {grid-column:1/-1;color:#192923;quotes:"「" "」"}
 .wa-kind {display:inline-block;padding:3px 9px;margin-right:6px;border-radius:6px;background:#e1f3eb;color:#165a48}
 #cite summary {font-size:1.05rem;cursor:pointer}

@@ -10,6 +10,11 @@ from psycopg2.errors import UniqueViolation
 CITATION_LABELS = {"challenge": "反例", "support": "支持证据", "context": "补充材料", "conditions": "条件不同"}
 
 
+# Reuse the per-task inbox and mute preference, but never promote a
+# difference in conditions to a counterexample on the map or in a draft.
+NOTICE_LISTS = {CITATION_LABELS["challenge"]: "challenges", CITATION_LABELS["conditions"]: "comparisons"}
+
+
 def revision(notes):
     return hashlib.sha256(json.dumps(notes, ensure_ascii=False).encode()).hexdigest()
 
@@ -17,7 +22,7 @@ def revision(notes):
 class Challenge(models.Model):
     """An unread reference, separate from the authorship and timestamp of each report."""
     _name = "waveacross.challenge"
-    _description = "验证中的新反例"
+    _description = "验证中的证据更新"
     _log_access = False
     _order = "id desc"
 
@@ -27,6 +32,16 @@ class Challenge(models.Model):
 
     @api.model
     def _on_accept(self, citation):
+        # Multiple members can cite one message. A second review of the
+        # same observation should not reopen a notice already dismissed.
+        if self.env["waveacross.verification"].sudo().search_count([
+            ("organization_id", "=", citation.organization_id.id), ("topic", "=", citation.topic),
+            ("version", "=", citation.version), ("state", "=", "accepted"),
+            ("report", "=", citation.report), ("source_revision", "=", citation.source_revision),
+            ("source_message_id", "=", citation.source_message_id.id), ("call_id", "=", citation.call_id.id),
+            ("message_number", "=", citation.message_number), ("id", "!=", citation.id),
+        ], limit=1):
+            return
         tasks = self.env["waveacross.verification"].sudo().search([
             ("organization_id", "=", citation.organization_id.id), ("topic", "=", citation.topic),
             ("version", "=", citation.version), ("source_revision", "=", False),
@@ -44,7 +59,7 @@ class Challenge(models.Model):
             ("task_id.membership_id", "=", member.id), ("task_id.mute_challenges", "=", False),
             ("task_id.state", "in", ("claimed", "pending", "returned")),
             ("citation_id.state", "=", "accepted"), ("citation_id.organization_id", "=", member.organization_id.id),
-            ("citation_id.report", "=", CITATION_LABELS["challenge"]), ("citation_id.source_revision", "!=", False),
+            ("citation_id.report", "in", list(NOTICE_LISTS)), ("citation_id.source_revision", "!=", False),
         ]
         if topics is not None:
             domain.append(("task_id.topic", "in", list(topics)))
@@ -58,8 +73,9 @@ class Challenge(models.Model):
         notice = self._mine(member, [topic]).filtered(lambda n: n.citation_id.id == ref)
         row = notice.citation_id
         if (not row or row.version != version or row.source_revision != values.get("revision")
+                or row.report != values.get("category", CITATION_LABELS["challenge"])
                 or not row._live_quote()):
-            raise UserError("反例已变化或已处理，请查看当前版本。")
+            raise UserError("证据已变化或已处理，请查看当前版本。")
         return notice
 
 
@@ -169,7 +185,7 @@ class Verification(models.Model):
                 if row.id in suggestions:
                     role = suggestions[row.id][1]
                     ref["canDiscuss" if role == "contributor" else "reviewerAvailable"] = True
-                item.setdefault("challenges", []).append(ref)
+                item.setdefault(NOTICE_LISTS[row.report], []).append(ref)
             key = (row.topic, row.call_id.id, row.source_message_id.id)
             if key not in seen:
                 item.setdefault("origins", []).append(target)
@@ -458,7 +474,7 @@ class Verification(models.Model):
                 challenges.sudo().search([("task_id", "=", record.claim_id.id)]).unlink()
                 org._log(actor, "复测通过并结束认领", record.membership_id,
                          f"{topic} v{version} · #{record.claim_id.id} → #{record.id}")
-            if record.source_revision and record.report == CITATION_LABELS["challenge"]:
+            if record.source_revision and record.report in NOTICE_LISTS:
                 challenges._on_accept(record)
             elif not record.source_revision:
                 challenges.sudo().search([("task_id", "=", record.id)]).unlink()

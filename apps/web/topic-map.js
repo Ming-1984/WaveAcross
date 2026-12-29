@@ -134,6 +134,8 @@ function eventTopicLinks(m){
   return cards.map(f=>{
     const ref=f.challenges?.find(r=>challengeMatches(r,m));
     if(ref)return challengeLink(f,ref,'新反例 · '+f.title+' · v'+f.version);
+    const comparison=f.comparisons?.find(r=>challengeMatches(r,m));
+    if(comparison)return challengeLink(f,comparison,'核对条件 · '+f.title+' · v'+f.version);
     const status=contactStatus(f);
     if(m.catalogId&&!status)return '';
     const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');

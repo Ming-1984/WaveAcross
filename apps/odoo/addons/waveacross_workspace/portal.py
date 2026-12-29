@@ -17,7 +17,7 @@ from odoo.addons.portal.controllers.portal import pager
 
 from .contacts import member_name
 from .measurement import highlights
-from .verification import CITATION_LABELS, FREE_CLAIM
+from .verification import CITATION_LABELS, FREE_CLAIM, NOTICE_LISTS
 
 
 PRIVATE = [("Cache-Control", "private, no-store")]
@@ -177,17 +177,20 @@ def challenge_links(member, entries):
     links = {}
     live = list(eligible._current_origins(org))
     suggestions = request.env["waveacross.contact"]._participants(member, [r for r, _, _ in live])
+    # One link per edition. Prefer counterexamples, then someone who can
+    # answer a question about the selected observation.
+    live.sort(key=lambda entry: (NOTICE_LISTS[entry[0].report] == "comparisons", entry[0].id not in suggestions))
     for row, _, quote in live:
         key = (row.topic, row.version)
         if key not in links:
             text = " ".join(quote["text"].split())
             links[key] = {
-                "title": current[row.topic]["title"], "version": row.version, "count": 0,
+                "title": current[row.topic]["title"], "version": row.version, "challenges": 0, "comparisons": 0,
                 "role": suggestions[row.id][1] if row.id in suggestions else None,
                 "href": topic_url(org, row.topic, row.version) + f"#report-{row.id}",
                 "origin": quote["room"], "excerpt": text[:72] + ("…" if len(text) > 72 else ""),
             }
-        links[key]["count"] += 1
+        links[key][NOTICE_LISTS[row.report]] += 1
     return links
 
 
@@ -503,6 +506,7 @@ class ResearchWorkspace(http.Controller):
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
             "saved_draft": request.session.pop("waveacross_saved_draft", None),
             "unread_challenges": unread.keys(),
+            "condition_label": CITATION_LABELS["conditions"],
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
             "current": current,
             "contacts": topic_contacts(request.env["waveacross.contact"], member, topic, data["version"],

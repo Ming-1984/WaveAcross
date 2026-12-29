@@ -144,7 +144,7 @@ class Contact(models.Model):
                 notice = self.env["waveacross.challenge"]._pending(member, topic, version, challenge)
                 matches = self._participants(member, notice.citation_id, offers=rows._available(member))
                 if matches.get(notice.citation_id.id) != (row, challenge.get("role", "contributor")):
-                    raise UserError("交流对象已变化，请重新核对反例。")
+                    raise UserError("交流对象已变化，请重新核对证据。")
             row = model.create(dict(values, state="pending", offer_id=row.id, recipient_id=row.member_id.id))
             if challenge is not None:
                 notice.unlink()

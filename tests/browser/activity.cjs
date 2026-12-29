@@ -103,6 +103,15 @@ async function verifyPlayback(page){
       assert.deepEqual(await states(),[]);
       assert.equal(await page.locator('#atlas .activity-flow').count(),0);
       await verifyPlayback(page);
+      // A due reminder must not hide reviewed evidence in the same cluster.
+      assert.deepEqual(await page.evaluate(()=>{
+        const index={orgNames:[],generation:0,seen:new Uint32Array(3),memberships:[],
+          cells:[[0,1],[1,2]],ranks:['due','comparison','challenge'].map(k=>activityPriority.indexOf(k))};
+        return [[0],[0,1],[1,0]].map(cells=>{
+          const {count,rank}=bucketRecords(cells,index);
+          return [count,activityPriority[rank]];
+        });
+      }),[[2,'comparison'],[3,'challenge'],[3,'challenge']]);
       assert.deepEqual(errors,[]);
       await page.close();
       console.log(width+'px activity, calendar uncertainty, replay, reduced motion and clustered expiry passed');

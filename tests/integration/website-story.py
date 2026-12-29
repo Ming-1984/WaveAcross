@@ -89,13 +89,25 @@ def run_case(env, sample, lang):
     assert addendum["scope"] and not addendum["saved"]
     assert {field for field, *_ in addendum["sections"]} == {"next", "change"}
     assert sample["compare"] in addendum["suggestion"]["change"]
-    assert not env["waveacross.challenge"].search_count([("citation_id", "=", extra.id)])
+    def alerts():
+        row = {"topic": topic, "version": 1}
+        offers = env["waveacross.contact"].with_user(reader)._summaries(c, [row])
+        checks.with_user(reader)._map_origins(c, [row], offers=offers)
+        return row
+
+    initial = alerts()
+    assert not initial.get("challenges")
+    assert initial["comparisons"] == [dict(report=extra.id, source=extra.source_message_id.id, edit=0)]
     assert env["waveacross.publication"]._edition(org, topic) == data
     contacts = env["waveacross.contact"]
     contacts.with_user(author)._respond(a, data, "open")
     offer = contacts.with_user(reader)._for_topic(c, topic, 1)[2].ensure_one()
     assert offer.member_id.user_id.name == sample["person"]
-    contacts.with_user(reader)._respond(c, data, "invite", offer.id)
+    assert alerts()["comparisons"][0]["canDiscuss"]
+    assert not contacts.with_user(author)._visible(a, inbox=True)
+    contacts.with_user(reader)._respond(c, data, "invite", offer.id, challenge=dict(
+        record_id=extra.id, revision=extra.source_revision, category=extra.report, role="contributor"))
+    assert not alerts().get("comparisons")
     invite = contacts.with_user(author)._visible(a, inbox=True).ensure_one()
     contacts.with_user(author)._respond(a, data, "accept", invite.id)
     assert invite.state == "accepted"
@@ -104,6 +116,7 @@ def run_case(env, sample, lang):
     reminders._set(c, topic, "day")
     assert abs((reminders._mine(c, [topic]).due - now).total_seconds() - 86400) < 5
     ref = cite(14, sample["line3"], "challenge")
+    assert alerts()["challenges"][0]["report"] == ref.id
     reports = reviews._for_version(b, topic, 1)
     draft = drafts._prepare(b, data, reports)[ref.id]
     edits = {key: text for key, _, _, text in draft["sections"]}

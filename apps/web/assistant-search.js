@@ -63,6 +63,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
   }
   // Existing navigation and consent shortcuts never need model inference.
   function memberShortcut(question){
+    if(governedMap&&question==='核对条件')return {list:'comparisons'};
     if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
       return {list:'challenges'};
     if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
@@ -114,13 +115,15 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
   }
   function responseFor(entry){
     if(entry.list==='contacts')return contactResponse(entry);
-    if(entry.list==='challenges'){
-      const rows=memberFindings().flatMap(f=>(f.challenges||[]).map(ref=>({f,ref})));
+    if(entry.list==='challenges'||entry.list==='comparisons'){
+      const comparison=entry.list==='comparisons';
+      const rows=memberFindings().flatMap(f=>(f[entry.list]||[]).map(ref=>({f,ref})));
       const shown=entry.shown||6;
-      if(!rows.length)return '当前范围内没有待查看的已复核反例。';
-      return '你参与验证的议题有新反例。'+rows.slice(0,shown).map(({f,ref})=>{
+      if(!rows.length)return comparison?'当前没有待核对的条件差异。':'当前范围内没有待查看的已复核反例。';
+      const lead=comparison?'新记录的测试条件不同，原判断仍保留。':'你参与验证的议题有新反例。';
+      return lead+rows.slice(0,shown).map(({f,ref})=>{
         const m=topicEvents(f).find(item=>challengeMatches(ref,item));
-        return challengeLink(f,ref,orgs[f.scope]+' · '+f.title+' · v'+f.version+' · 查看反例')+
+        return challengeLink(f,ref,orgs[f.scope]+' · '+f.title+' · v'+f.version+(comparison?' · 核对条件':' · 查看反例'))+
           (m?topicEventButton(f,m):'');
       }).join('')+(rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }
