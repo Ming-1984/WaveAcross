@@ -7671,6 +7671,27 @@ function calendarMinute(t,property){
   if(t.zone.tzid!=='floating'&&t.zone.tzid!=='local')return minuteOfDate(t.toUnixTime()*1000);
   return minuteOfDate(zone?zonedInstant(wall,zone):wall-8*3600000);
 }
+// RFC 5545 §§3.3.6, 3.8.5.3: DTEND fixes elapsed time for the series.
+// DURATION advances local dates first, then adds exact hours, minutes and seconds.
+function calendarEnd(ev,sp,start,ep){
+  if(ep){
+    const length=calendarMinute(ep.getFirstValue(),ep)-start;
+    return (_,at)=>at+length;
+  }
+  const duration=ev.component.getFirstPropertyValue('duration');
+  if(!duration)return (occurrence,at)=>at+(occurrence.isDate?DAY:1);
+  if(duration.isNegative)throw Error('事件结束必须晚于开始。');
+  const days=7*duration.weeks+duration.days;
+  const minutes=duration.hours*60+duration.minutes+duration.seconds/60;
+  return (occurrence,at)=>{
+    if(days){
+      const date=occurrence.clone();
+      date.adjust(days,0,0,0);
+      at=calendarMinute(date,sp);
+    }
+    return at+minutes;
+  };
+}
 function calendarMetadata(ev,inherited){
   const c=ev.component,parent=inherited?.component;
   const source=c.hasProperty('geo')||c.hasProperty('location')?c:parent||c;
@@ -7684,7 +7705,7 @@ function calendarMetadata(ev,inherited){
   const zone=start.getParameter('tzid');
   const timeSource=allDay?'日历日期':zone?'日历开始 · '+zone:ev.startDate.zone.tzid==='UTC'?'日历开始':'日历开始 · 按 UTC+8 解读';
   const sourceZone=allDay?'':zone||(ev.startDate.zone.tzid==='UTC'?'UTC':'');
-  return {...readVenue(where,geo?.[1],geo?.[0]),calendarLocation:String(where),calendarMetadataVersion:2,body,joinUrl,sourceUrl,timeSource,sourceZone,allDay};
+  return {...readVenue(where,geo?.[1],geo?.[0]),calendarLocation:String(where),calendarMetadataVersion:3,body,joinUrl,sourceUrl,timeSource,sourceZone,allDay};
 }
 function sameCalendarOccurrence(a,b){
   if(a.pub!==b.pub||a.sequence!==b.sequence||a.sourceStamp!==b.sourceStamp||a.title!==b.title||
@@ -7787,7 +7808,7 @@ function expandCalendar(org,merged,changed,save=true){
   const key=(uid,rid)=>JSON.stringify([org,String(uid),rid]);
   const prior=local.meetings.filter(m=>m.calendarOrg===org);
   const records=Object.values(merged).filter(v=>v.org===org);
-  if(!changed&&local.calendarExpanded?.[org]===TODAY&&prior.every(m=>m.calendarKey&&m.calendarMetadataVersion===2)&&records.every(r=>Number.isFinite(r.seenAt)))return {changed:0,count:prior.length};
+  if(!changed&&local.calendarExpanded?.[org]===TODAY&&prior.every(m=>m.calendarKey&&m.calendarMetadataVersion===3)&&records.every(r=>Number.isFinite(r.seenAt)))return {changed:0,count:prior.length};
   // Old files contain no receipt clock. Only claim availability from the first observation after migration.
   merged={...merged};
   for(const r of records){
@@ -7823,17 +7844,17 @@ function expandCalendar(org,merged,changed,save=true){
     if(ep&&ep.getFirstValue().isDate!==ev.startDate.isDate)throw Error('日程开始和结束的日期类型不一致。');
     const hasLength=!!ep||ev.component.hasProperty('duration');
     metadata.pointEvent=!hasLength&&!metadata.allDay;
-    const length=ep?calendarMinute(ep.getFirstValue(),ep)-start:hasLength?ev.duration.toSeconds()/60:metadata.allDay?DAY:1;
-    if(rec.rid!==null||!ev.isRecurring()){add(rec,start,start+length,rec.rid,title,metadata);continue;}
+    const endOf=calendarEnd(ev,sp,start,ep);
+    if(rec.rid!==null||!ev.isRecurring()){add(rec,start,endOf(ev.startDate,start),rec.rid,title,metadata);continue;}
     const it=ev.iterator();let done=false;
     for(let i=0;i<2000;i++){
       const occurrence=it.next();if(!occurrence){done=true;break;}
       const at=calendarMinute(occurrence,sp);if(at>=upper){done=true;break;}
       const slot=key(rec.uid,at);
       if(merged[slot])continue;
-      const inWindow=at+length>lower;
+      const end=endOf(occurrence,at),inWindow=end>lower;
       if(!inWindow&&!previousIds.has('ics-'+encodeURIComponent(slot)))continue;
-      add(rec,at,at+length,at,title,metadata);
+      add(rec,at,end,at,title,metadata);
       if(inWindow&&++expandedInWindow>600)throw Error('同一窗口最多展开 600 场重复日程，请缩短系列。');
     }
     if(!done)throw Error('系列过长，请导出靠近当前日期的实例。');

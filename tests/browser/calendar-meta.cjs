@@ -191,3 +191,32 @@ replayAt(restoredAt);assert.equal(run('getMeeting(travelId).title'),'微藻恢�
 run("state.timeView='days';archiveRows=[{id:'single-message',entryType:'archive-info',title:'隔离消息',org:['lab'],start:(TODAY+700)*DAY,end:(TODAY+700)*DAY+1,pub:NOW,cities:[],planned:[]}];invalidateAtlas()");
 assert.equal(run('nearestDiscussionDay(TODAY+701)'),run('TODAY+700'));
 console.log('Same-organization rename, reschedule, cancel, restore, stale/duplicate import, receipt-clock migration, bilingual search and message-only date passed.');
+
+// A local handoff at the same hour tomorrow can be 23 or 25 elapsed hours away.
+visit('2026-03-07T10:00:00Z');
+const intervalRows=title=>all().filter(r=>r.title===title).sort((a,b)=>a.start-b.start);
+const lengths=title=>intervalRows(title).map(r=>r.end-r.start);
+const span=(id,duration,date='20260307',zone='America/New_York',...extra)=>event(id,'SUMMARY:'+id,
+  'DTSTART;TZID='+zone+':'+date+'T090000','DURATION:'+duration,...extra);
+const daily='RRULE:FREQ=DAILY;COUNT=2';
+const seriesDay=span('spring-day','P1D',undefined,undefined,daily);
+sync(seriesDay,span('fall-day','P1D','20261031'),span('elapsed','PT24H'),
+  span('week','P1W'),span('mixed','P1DT2H'),span('half','P1D','20260404','Australia/Lord_Howe'),
+  event('explicit','SUMMARY:explicit','DTSTART;TZID=America/New_York:20260307T090000','DTEND;TZID=America/New_York:20260308T090000',daily));
+assert.deepEqual(lengths('spring-day'),[1380,1440]);
+assert.equal(intervalRows('spring-day')[0].end,at('2026-03-08T13:00:00Z'));
+assert.deepEqual(lengths('fall-day'),[1500]);
+assert.deepEqual(lengths('elapsed'),[1440]);
+assert.deepEqual(lengths('week'),[10020]);
+assert.deepEqual(lengths('mixed'),[1500]);
+assert.deepEqual(lengths('half'),[1470]);
+assert.deepEqual(lengths('explicit'),[1380,1380]);
+// Recompute a cached expansion without changing the receipt clock or inventing a revision.
+const saved=intervalRows('spring-day'),historySize=run('local.calendarHistory.length');
+run("Object.assign(local.meetings.find(m=>m.title==='spring-day'),{calendarMetadataVersion:2,end:0})");
+visit('2026-03-07T12:00:00Z');
+run('restoreCalendars()');
+assert.deepEqual(intervalRows('spring-day'),saved);
+assert.equal(run('local.calendarHistory.length'),historySize);
+assert.equal(sync(seriesDay).changed,0);
+console.log('Calendar day, week, elapsed hours, recurrence, half-hour DST and cache recovery passed.');
