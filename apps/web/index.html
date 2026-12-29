@@ -9014,21 +9014,33 @@ function memberReminders(){
 function memberReminderCount(){
   return memberReminders().filter(item=>item.followup.ready).length;
 }
-function recordingSummary(meeting,view="chat",link=""){
-  if(!meeting.card||!governedMap)return '';
-  const lines=meeting.body.split('\n'),scope=meeting.org[0];
-  const action=lines[meeting.card.follow]?.trim();
-  const points=view==='actions'?'':meeting.card.points.map(index=>{
-    const text=lines[index]?.trim()||'';
+function meetingSummary(meeting,view="chat",link=""){
+  if(!governedMap)return '';
+  const {callId,recordingId}=meeting,scope=meeting.org[0];
+  const card=callId?callCards.rows.get(callId):meeting.card;
+  if(!card&&!callId)return '';
+  const lines=callId?null:meeting.body.split('\n');
+  const action=callId?card?.action:lines[card.follow]?.trim();
+  const points=view==='actions'?'':(card?.points||[]).map(point=>{
+    const text=callId?point:lines[point]?.trim()||'';
     return '<p>'+esc(text.slice(0,120))+(text.length>120?'…':'')+'</p>';
   }).join('');
-  const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&r.recordingId===meeting.recordingId);
-  const button=followupButton({scope,recordingId:meeting.recordingId,version:meeting.edit,followup:reminder?.followup});
+  const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&
+    (callId?r.callId===callId:r.recordingId===recordingId));
+  const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup});
   const follow=action?'<p><strong>建议跟进</strong> · '+esc(action)+'</p>':'';
   if(view==='actions')return follow+button;
   if(view==='preview')return '<div class="recording-summary">'+follow+
     '<div class="recording-controls">'+button+link+'</div>'+points+'</div>';
   return '<section class="meeting-finding"><h2>AI 摘自共享纪要</h2>'+points+follow+button+'</section>';
+}
+function meetingSuggestions(limit=6){
+  const rows=recordingSuggestions().slice(0,limit+1);
+  for(const card of callCards.rows.values()){
+    const meeting=getMeeting('call-'+card.id);
+    if(card.action&&meeting?.closed&&meeting.org[0]===card.scope&&inScope(meeting.org))rows.push(meeting);
+  }
+  return rows.sort((a,b)=>b.start-a.start);
 }
 function recordingSuggestions(){
   if(!window.WAVEACROSS_GOVERNED_MAP)return [];
@@ -9044,7 +9056,7 @@ function followupButton(item){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
   const due=item.followup;
   const date=due?new Date(due.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-  const target=item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
+  const target=item.callId?' data-call-reminder="'+esc(item.callId)+'"':item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
   return '<button type="button" class="conv-link"'+target+' data-followup="'+esc(item.topic||'')+'" data-scope="'+esc(item.scope)+
     '" data-version="'+esc(item.version)+'" data-remind="'+(due?'clear':'day')+'">'+
     (due?esc((due.ready?'待跟进':'个人提醒')+' · '+date+' · 取消提醒'):'明天在站内提醒我')+'</button>';
@@ -9056,11 +9068,13 @@ if(window.WAVEACROSS_GOVERNED_MAP){
     const {scope,followup,version,remind}=button.dataset;
     button.disabled=true;
     try{
-      if(button.dataset.recordingReminder)
+      if(button.dataset.callReminder)
+        await parent.setCallFollowup(scope,Number(button.dataset.callReminder),version,remind);
+      else if(button.dataset.recordingReminder)
         await parent.setRecordingFollowup(scope,Number(button.dataset.recordingReminder),Number(version),remind);
       else await parent.setMemberFollowup(scope,followup,Number(version),remind);
       toast(remind==='clear'?'已取消个人提醒':'已设为明天提醒');
-    }catch{toast('未确认保存结果，请重新查看「我的提醒」。');}
+    }catch{if(button.dataset.callReminder)syncCallCards('invalidate');toast('未确认保存结果，请重新查看「我的提醒」。');}
     finally{button.disabled=false;}
   });
   setInterval(()=>{if(activeBrief&&!byId('conversation-panel').hidden)readBrief(activeBrief);},8000);
@@ -9071,6 +9085,52 @@ if(window.WAVEACROSS_GOVERNED_MAP){
       activeBrief={entry,ref,url};paintChat();
     }else readBrief(activeBrief);
   });
+}
+
+</script>
+<script>
+// Discuss text lives only in the active preview or private assistant, never in atlas history.
+let callCards={key:'',rows:new Map()};
+function syncCallCards(force=false){
+  if(!window.WAVEACROSS_GOVERNED_MAP||!parent.readCallCards)return;
+  const view=page(),preview=view?.type==='preview'?getMeeting(view.id):null;
+  const room=preview?.closed&&inScope(preview.org)?preview.callId:0;
+  const chat=!view&&!byId('conversation-panel').hidden&&recipient.value==='private';
+  const scopes=room?preview.org:chat?[...new Set((parent.memberMapCalls||[])
+    .filter(r=>r.ended&&inScope([r.scope])).map(r=>r.scope))]:[];
+  if(document.hidden||!scopes.length){
+    callCards={key:'',rows:new Map()};
+    return;
+  }
+  const count=room?0:Math.max(6,...privateHistory().filter(e=>e.list==='recording-actions').map(e=>e.shown||6));
+  const key=JSON.stringify([room,scopes,count]);
+  const previous=callCards;
+  if(key===previous.key&&(!force||previous.pending&&force!=='invalidate'))return;
+  const reuse=key===previous.key&&force!=='invalidate';
+  const current=callCards={key,pending:true,loading:!reuse,rows:reuse?previous.rows:new Map()};
+  function repaint(){
+    if(room)renderPanel();
+    else paintChat();
+  }
+  if(force==='invalidate')repaint();
+  Promise.all(scopes.map(scope=>parent.readCallCards(scope,room,count))).then(pages=>{
+    if(current!==callCards)return;
+    current.pending=current.loading=false;
+    const rows=pages.flat();
+    current.rows=new Map(rows.map(row=>[row.id,row]));
+    if(!reuse||previous.error||JSON.stringify([...previous.rows.values()])!==JSON.stringify(rows))repaint();
+  },()=>{
+    if(current!==callCards)return;
+    current.pending=current.loading=false;current.error=true;current.rows.clear();
+    repaint();
+  });
+}
+if(window.WAVEACROSS_GOVERNED_MAP){
+  document.addEventListener('visibilitychange',()=>{
+    if(page()?.type==='preview')renderPanel();
+    paintChat();
+  });
+  setInterval(()=>syncCallCards(true),15000);
 }
 
 </script>
@@ -9099,7 +9159,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     if(ref.type==='archive-source')return goButton('archive-source',item.title,item.id)+'<p>'+esc(eventClock(item))+'</p><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
     if(ref.type==='meeting'){
       const topic=item.topic&&canTopic(item.topic)?goButton('topic',datasets[item.topic].title,item.topic):'';
-      if(item.recordingId&&item.card)return goButton('preview',item.title,item.id)+recordingSummary(item);
+      if(item.recordingId&&item.card)return goButton('preview',item.title,item.id)+meetingSummary(item);
       return '<p>'+esc(locationLabel(item))+'</p><p class="chat-meeting-time">'+esc(eventClock(item))+'</p>'+goButton('preview',item.title,item.id)+topic;
     }
     if(ref.type==='receipt'||ref.type==='material'){
@@ -9180,10 +9240,11 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function responseFor(entry){
     if(entry.list==='recording-actions'){
-      const rows=recordingSuggestions(),shown=entry.shown||6;
-      if(!rows.length)return '当前范围内没有可查看的会后跟进建议。';
-      return 'AI 摘自共享纪要'+rows.slice(0,shown).map(m=>
-        goButton('preview',orgs[m.org[0]]+' · '+m.title,m.id)+recordingSummary(m,'actions')).join('')+
+      const shown=entry.shown||6,rows=meetingSuggestions(shown);
+      const warning=callCards.error?'站内会议暂时无法读取。':'';
+      if(!rows.length)return warning||(callCards.loading?'正在核对会议原文…':'当前范围内没有可查看的会后跟进建议。');
+      return 'AI 摘自会议记录'+rows.slice(0,shown).map(m=>
+        goButton('preview',orgs[m.org[0]]+' · '+m.platform+' · '+m.title,m.id)+meetingSummary(m,'actions')).join('')+warning+
         (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }
     if(entry.list==='reminders'||entry.list==='schedule'){
@@ -9304,7 +9365,7 @@ const paintChat=(()=>{
     return '本机还没有可查询的会议或研究资料。';
   }
   function paintChat(force=false){
-    syncConversationScope();composerState();
+    syncConversationScope();composerState();syncCallCards();
     const room=recipient.value==='room', scope=deliveryScope(), opened=!byId('conversation-panel').hidden;
     byId('expand-chat').setAttribute('aria-expanded',String(opened));
     byId('expand-chat').setAttribute('aria-label',opened?'收起对话':'展开对话');
@@ -9312,6 +9373,11 @@ const paintChat=(()=>{
     byId('chat-answer-method').hidden=room||!!window.WAVEACROSS_GOVERNED_MAP;
     byId('chat-connect-source').hidden=room||!scope||!(memberAtlas?parent.WaveOfficial:liveConfig?.personalSources);
     showIncoming();renderReplyContext();
+    if(window.WAVEACROSS_GOVERNED_MAP&&(!opened||document.hidden||page())){
+      if(lastTranscript){WaveChat.render(transcript,'');lastTranscript='';}
+      byId('quick-actions').replaceChildren();
+      return;
+    }
     if(!opened)return;
     const near=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<45;
     const queryScope=state.org==='all'&&owner().orgs.length===1?owner().orgs[0]:state.org;
@@ -9357,7 +9423,7 @@ const paintChat=(()=>{
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP){
         const due=memberReminderCount();
-        if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&recordingSuggestions().length)
+        if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&meetingSuggestions().length)
           shortcuts+='<button data-question="会后跟进">会后跟进</button>';
         if(due||memberReminders().length)
           shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
@@ -11434,7 +11500,7 @@ function catalogPreview(m){
     if(m.card){
       return panelFrame(heading+' · AI 摘选','<div class="recording-preview">'+title(m.title)+
         '<div class="recording-meta">'+esc(shownOrg(m)+' · '+m.platform)+'<br>'+esc(eventClock(m))+
-        '<br>'+esc(venue)+'</div>'+recordingSummary(m,'preview',link)+'</div>');
+        '<br>'+esc(venue)+'</div>'+meetingSummary(m,'preview',link)+'</div>');
     }
     const content='<p>'+esc(excerpt.slice(0,180)).replace(/\n/g,'<br>')+(excerpt.length>180?'…':'')+'</p>';
     return panelFrame(heading,title(m.title)+'<div class="meta">'+esc(shownOrg(m)+(isMeet?'':' · '+m.platform))+
@@ -11442,10 +11508,20 @@ function catalogPreview(m){
       '<small>'+esc(venue)+'</small></div>'+content+actions(link));
   }
   if(m.callId){
-    const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>':
-      '<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+button('catalog-call',m.id,'打开入会预览',true);
+    if(m.closed){
+      const card=callCards.rows.get(m.callId);
+      const anchor=card?.message?'#message-'+Number(card.message):'';
+      const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+anchor+'">'+
+        (anchor?'核对原文':'查看会后记录')+'</a>';
+      return panelFrame('站内会议'+(card?' · AI 摘选':''),
+        '<div class="recording-preview">'+title(m.title)+'<div class="recording-meta">'+
+        esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+
+        meetingSummary(m,'preview',link)+'</div>');
+    }
+    const link='<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+
+      button('catalog-call',m.id,'打开入会预览',true);
     return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
-      esc(phase(m))+(hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(m.closed?eventTimeRange(m):eventClock(m))+
+      esc(phase(m))+'</div><div class="preview-when">'+esc(eventClock(m))+
       '<small>'+esc(locationLabel(m))+'</small></div>'+actions(link));
   }
   const item=catalogCards.get(m.catalogId);
@@ -11607,6 +11683,7 @@ const page=()=>state.stack.at(-1);
 function toast(message){const n=byId('notice');n.textContent=message;n.hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.hidden=true,2400);}
 function renderPanel(focus=false){
   const v=page(),full=isDocument(v?.type);
+  if(window.WAVEACROSS_GOVERNED_MAP)paintChat();
   byId('app').classList.toggle('work-mode',full);
   byId('map-area').hidden=full;byId('rail').hidden=full;panel.hidden=!v;byId('convo').hidden=!!v;
   if(!v){panel.innerHTML='';document.title='WaveAcross · 会议地图';return;}

@@ -106,7 +106,17 @@ class CallPortal(http.Controller):
             if not room._card(room._chat()[0]).get("ai"):
                 room._queue_recap()
         elif room.ended_at and action in {"hour", "day", "week", "clear"}:
+            on_map = kw.get("response") == "json"
+            if on_map:
+                if kw.get("org") != room.organization_id.external_key:
+                    raise NotFound()
+                if action != "clear" and kw.get("version"):
+                    current = room._map_card(preview=True)
+                    if not current or current["version"] != kw["version"]:
+                        return request.make_json_response({"changed": True}, status=409, headers=PRIVATE)
             request.env["waveacross.followup"]._set(member, False, action, call=room)
+            if on_map:
+                return request.make_json_response({"saved": True}, headers=PRIVATE)
             path += "#followup"
         elif not room.ended_at:
             if action == "join":

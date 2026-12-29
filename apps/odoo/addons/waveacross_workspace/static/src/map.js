@@ -270,6 +270,25 @@ window.setMemberFollowup = async function(scope, topic, version, action) {
     }
     await saveReminder('/my/waveacross/research/'+org+'/'+encodeURIComponent(topic)+'/followup', {version, action});
 };
+window.readCallCards = async function(scope, room, count) {
+    const org = orgKey(scope);
+    const cards = [];
+    let before = 0;
+    do {
+        const query = room ? '?room=' + room : '?after=' + (before || '');
+        const page = await get(org, 'call-cards', query);
+        for (const item of page.items) cards.push({...item, scope});
+        if (page.next && (room || (before && page.next >= before))) throw new Error("会议分页状态无效。");
+        before = page.next;
+    } while (before && cards.length <= count);
+    return cards;
+};
+window.setCallFollowup = async function(scope, id, version, action) {
+    const org = orgKey(scope);
+    if (disconnected || !Number.isSafeInteger(id) || !window.memberMapCalls.some(row =>
+        row.ended && row.id === id && row.scope === scope)) throw new Error("会议已变化。");
+    await saveReminder('/my/waveacross/calls/'+id+'/action', {org, version, action});
+};
 window.setRecordingFollowup = async function(scope, id, edit, action) {
     const org = orgKey(scope);
     if (disconnected || !Number.isSafeInteger(id) || !window.memberMapMessages.some(row =>

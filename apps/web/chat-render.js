@@ -62,7 +62,7 @@ const paintChat=(()=>{
     return '本机还没有可查询的会议或研究资料。';
   }
   function paintChat(force=false){
-    syncConversationScope();composerState();
+    syncConversationScope();composerState();syncCallCards();
     const room=recipient.value==='room', scope=deliveryScope(), opened=!byId('conversation-panel').hidden;
     byId('expand-chat').setAttribute('aria-expanded',String(opened));
     byId('expand-chat').setAttribute('aria-label',opened?'收起对话':'展开对话');
@@ -70,6 +70,11 @@ const paintChat=(()=>{
     byId('chat-answer-method').hidden=room||!!window.WAVEACROSS_GOVERNED_MAP;
     byId('chat-connect-source').hidden=room||!scope||!(memberAtlas?parent.WaveOfficial:liveConfig?.personalSources);
     showIncoming();renderReplyContext();
+    if(window.WAVEACROSS_GOVERNED_MAP&&(!opened||document.hidden||page())){
+      if(lastTranscript){WaveChat.render(transcript,'');lastTranscript='';}
+      byId('quick-actions').replaceChildren();
+      return;
+    }
     if(!opened)return;
     const near=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<45;
     const queryScope=state.org==='all'&&owner().orgs.length===1?owner().orgs[0]:state.org;
@@ -115,7 +120,7 @@ const paintChat=(()=>{
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP){
         const due=memberReminderCount();
-        if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&recordingSuggestions().length)
+        if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&meetingSuggestions().length)
           shortcuts+='<button data-question="会后跟进">会后跟进</button>';
         if(due||memberReminders().length)
           shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';

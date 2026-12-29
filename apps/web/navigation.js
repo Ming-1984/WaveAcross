@@ -4,6 +4,7 @@ const page=()=>state.stack.at(-1);
 function toast(message){const n=byId('notice');n.textContent=message;n.hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.hidden=true,2400);}
 function renderPanel(focus=false){
   const v=page(),full=isDocument(v?.type);
+  if(window.WAVEACROSS_GOVERNED_MAP)paintChat();
   byId('app').classList.toggle('work-mode',full);
   byId('map-area').hidden=full;byId('rail').hidden=full;panel.hidden=!v;byId('convo').hidden=!!v;
   if(!v){panel.innerHTML='';document.title='WaveAcross · 会议地图';return;}

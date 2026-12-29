@@ -171,7 +171,7 @@ function catalogPreview(m){
     if(m.card){
       return panelFrame(heading+' · AI 摘选','<div class="recording-preview">'+title(m.title)+
         '<div class="recording-meta">'+esc(shownOrg(m)+' · '+m.platform)+'<br>'+esc(eventClock(m))+
-        '<br>'+esc(venue)+'</div>'+recordingSummary(m,'preview',link)+'</div>');
+        '<br>'+esc(venue)+'</div>'+meetingSummary(m,'preview',link)+'</div>');
     }
     const content='<p>'+esc(excerpt.slice(0,180)).replace(/\n/g,'<br>')+(excerpt.length>180?'…':'')+'</p>';
     return panelFrame(heading,title(m.title)+'<div class="meta">'+esc(shownOrg(m)+(isMeet?'':' · '+m.platform))+
@@ -179,10 +179,20 @@ function catalogPreview(m){
       '<small>'+esc(venue)+'</small></div>'+content+actions(link));
   }
   if(m.callId){
-    const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>':
-      '<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+button('catalog-call',m.id,'打开入会预览',true);
+    if(m.closed){
+      const card=callCards.rows.get(m.callId);
+      const anchor=card?.message?'#message-'+Number(card.message):'';
+      const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+anchor+'">'+
+        (anchor?'核对原文':'查看会后记录')+'</a>';
+      return panelFrame('站内会议'+(card?' · AI 摘选':''),
+        '<div class="recording-preview">'+title(m.title)+'<div class="recording-meta">'+
+        esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+
+        meetingSummary(m,'preview',link)+'</div>');
+    }
+    const link='<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+
+      button('catalog-call',m.id,'打开入会预览',true);
     return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
-      esc(phase(m))+(hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(m.closed?eventTimeRange(m):eventClock(m))+
+      esc(phase(m))+'</div><div class="preview-when">'+esc(eventClock(m))+
       '<small>'+esc(locationLabel(m))+'</small></div>'+actions(link));
   }
   const item=catalogCards.get(m.catalogId);

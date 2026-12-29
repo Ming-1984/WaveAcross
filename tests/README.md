@@ -96,6 +96,8 @@ To check a real installation, use a [dedicated internal app](../apps/odoo/README
 
 ### Shared meeting cards
 
+[Discuss tests](../apps/odoo/addons/waveacross_workspace/tests/test_calls.py) check edits, deletion, disabled recaps, a full page of expired references, repeat submissions, wrong-organization forms and manual reminders. The governed map fixture combines one Discuss action and one external summary, then changes the quote before the member confirms it. It checks the link to the original comment and removes both the action and supporting point after a conflict.
+
 The map pagination tests cover invalid limits, an empty page and a large Chinese transcript between two short records. To compare request counts, use an isolated Odoo database with 10,000 short, approved excerpts in one organization and none in another. Run the map at 390 and 1440 CSS pixels with the same records, alternating the messages query limit between 100 and 1,000. Count successful messages responses until all records arrive, ask for 会后跟进 and check that only the first six suggestions appear. Longer excerpts can require additional requests.
 
 The [recording tests](../apps/odoo/addons/waveacross_workspace/tests/test_recordings.py) cover consent, queued withdrawal, invalid model replies, reprocessing, changed excerpts, reminder scope and membership loss. The [governed map test](browser/governed-map.cjs) uses the bundled map and simulated HTTP. It cancels a reminder from the assistant, recreates it on the meeting preview and checks the old suggestion after withdrawal. The Odoo tests separately exercise the HTTP responses for a stale edit, another organization and a valid reminder.
