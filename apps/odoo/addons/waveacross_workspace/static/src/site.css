@@ -56,6 +56,7 @@
 .wa-sources form .btn {min-height:42px}
 .wa-member-shell {--wa-wash:#f2f5f3;--wa-muted:#5f6563;--wa-edge:#d7dcda;--wa-primary:#0d3d38;--wa-selection:#ccf3ea;--edge:var(--wa-edge);display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100dvh;background:#fbfdfc;font-family:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif}
 .wa-member-shell .work-main {min-width:0}
+.wa-member-shell:not(:has(#work-navigation)) > .work-main {grid-column:1/-1}
 .wa-member-shell .work-main>.container {max-width:64rem;padding-inline:clamp(18px,5vw,72px)}
 .wa-member-shell .workbar {display:flex;align-items:center;min-height:58px;padding:6px clamp(16px,3.4vw,52px);border-bottom:1px solid var(--edge);background:#fbfdfc}
 #wrapwrap .wa-member-shell .work-link {color:var(--wa-muted)}

@@ -397,6 +397,13 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
         with sync_playwright() as driver:
             browser = driver.chromium.launch(channel="chrome")
             verify_install_ui(browser, session, base, a[0], screenshots)
+            basic = browser.new_context(java_script_enabled=False, viewport={"width":1440, "height":900})
+            basic.add_cookies([{"name":"session_id","value":session.cookies["session_id"],"url":base}])
+            fallback = basic.new_page()
+            fallback.goto(workspace + "?org=" + a[0])
+            assert fallback.locator(".work-main").bounding_box()["width"] > 900
+            fallback.get_by_role("link", name="会议地图", exact=True).first.wait_for()
+            basic.close()
             context = browser.new_context(viewport={"width":390,"height":844})
             context.add_cookies([{"name":"session_id","value":session.cookies["session_id"],"url":base}])
             browser_page = context.new_page()
