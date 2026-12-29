@@ -109,8 +109,18 @@ class TestFeishu(FeishuFixture, TrustedMembers):
             "record_id": report.id, "revision": quote["revision"], "category": "条件不同", "note": "室温结果保留"})
         self.assertEqual(report.state, "accepted")
         self.assertFalse(self.env["waveacross.challenge"].search([("citation_id", "=", report.id)]))
-        self.assertEqual(self.env["waveacross.publication"]._edition(self.org, topic)["finding"], "三次均通过")
+        data = self.env["waveacross.publication"]._edition(self.org, topic)
+        self.assertEqual(data["finding"], "三次均通过")
+        member = self.members[self.second.id]
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+        reports = verification.with_user(self.second)._for_version(member, topic, 1)
+        proposal = drafts._prepare(member, data, reports)[report.id]
+        values = dict(proposal["suggestion"], expected=proposal["token"], record_id=report.id)
+        drafts._save(member, data, values)
+        values.update(expected=drafts._prepare(member, data, reports)[report.id]["token"], confirm_publish="yes")
         item._revise("新版", self.now)
+        with self.assertRaises(UserError):
+            drafts._publish(member, data, values)
         # The approval stays in the audit trail. Its superseded quote must disappear.
         self.assertEqual(report.state, "accepted")
         self.assertFalse(report._live_quote())

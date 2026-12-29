@@ -332,14 +332,20 @@
             <p t-if="not r['citation'] and r['report']" class="mb-1" t-out="r['report']"/><small t-if="r['locator']" t-out="r['locator']"/><p t-if="r['note']">复核 · <t t-out="r['reviewer']"/> · <t t-out="local_time(r['updated'])"/><br/><t t-out="r['note']"/></p>
             <t t-set="draft" t-value="drafts.get(r['id'])"/>
             <details t-if="draft" class="my-2" t-att-open="saved_draft == r['id'] or None">
-              <summary class="text-primary"><t t-out="'继续修订' if draft['saved'] else '起草修订'"/> · v<t t-out="data['version'] + 1"/></summary>
+              <summary class="text-primary"><t t-out="'继续修订' if draft['saved'] else ('补充测试条件' if draft['scope'] else '起草修订')"/> · v<t t-out="data['version'] + 1"/></summary>
               <form method="post" class="my-3" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                 <input type="hidden" name="version" t-att-value="data['version']"/>
                 <input type="hidden" name="meeting" t-att-value="source_meeting"/>
                 <input type="hidden" name="record_id" t-att-value="r['id']"/>
                 <input type="hidden" name="expected" t-att-value="draft['token']"/>
-                <p class="small text-muted" t-if="not draft['saved']">已用复核意见起草。请对照原判断，核对适用条件和验证计划。</p>
+                <div t-if="draft['scope']" class="border-start ps-3 mb-3 text-break">
+                  <small class="text-muted">保留 v<t t-out="data['version']"/> 的判断和适用条件</small>
+                  <p class="mb-1" t-out="data['finding']"/>
+                  <span class="small" t-out="data['conditions']"/>
+                  <div class="small text-muted mt-2" t-if="data['next']">原计划 · <t t-out="data['next']"/></div>
+                </div>
+                <p t-elif="not draft['saved']" class="small text-muted">已用复核意见起草。请对照原判断，核对适用条件和验证计划。</p>
                 <label class="d-block mb-2" t-foreach="draft['sections']" t-as="section">
                   <t t-out="section[1]"/>
                   <textarea class="form-control" required="required" t-att-name="section[0]" t-att-maxlength="section[2]" t-att-rows="3 if section[0] == 'finding' else 2" t-out="section[3]"/>
@@ -348,7 +354,7 @@
                 <span class="small text-muted ms-2" role="status"><t t-if="saved_draft == r['id']">已保存 · </t>仅复核人可见</span>
                 <details t-if="can_publish and draft['saved']" class="border-top mt-3 pt-2">
                   <summary>发布到组织</summary>
-                  <p class="small my-2">发布后，组织成员和获授权的 Agent 可查看新判断和反例摘录。原版本保留。</p>
+                  <p class="small my-2">组织成员和获授权的 Agent 可查看本版内容和引用。原版本保留。</p>
                   <label class="d-block mb-2"><input type="checkbox" name="confirm_publish" value="yes"/> 已核对保存的内容和出处</label>
                   <button name="action" value="publish_revision" class="btn btn-primary">确认发布 v<t t-out="data['version'] + 1"/></button>
                 </details>

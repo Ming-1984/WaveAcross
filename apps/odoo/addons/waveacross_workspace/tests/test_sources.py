@@ -173,7 +173,7 @@ class TestTelegram(TelegramFixture, TransactionCase):
         self.assertFalse(self.model._visible(self.org))
 
 
-class TestSourceEvidence(TrustedMembers):
+class SourceEvidenceFixture(TrustedMembers):
     def setUp(self):
         super().setUp()
         self.patch(sources, "configured_token", lambda: "81001:" + "x" * 28)
@@ -198,12 +198,80 @@ class TestSourceEvidence(TrustedMembers):
         member = self.trust(actor).sudo()
         return self.model.with_user(actor), member
 
-    def _approve(self, values):
+    def _approve(self, values, note="Reviewed"):
         self.decide(self.first, "cite", **values)
         citation = self.model.with_user(self.second)._to_review(self.members[self.second.id]).ensure_one()
         self.decide(self.second, "accept", record_id=citation.id, category=citation.report,
-                    revision=values["revision"], note="Reviewed")
+                    revision=values["revision"], note=note)
         return citation
+
+
+class TestSourceEvidence(SourceEvidenceFixture):
+    def test_reviewed_conditions_retain_prior_finding_without_copying_sources(self):
+        org = self.org.sudo()
+        ledger = self.env["waveacross.publication"]
+        reviewer = self.members[self.second.id]
+        author = self.members[self.first.id]
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+        reviews = self.model.with_user(self.second)
+        ledger._load_editions(org, [dict(
+            org=org.external_key, topic="trial", version=2, current=True,
+            published_at="2026-01-01T00:00:00+00:00", withdrawn=False, legacy_audit=False,
+            payload=dict(title="Test", finding="Started three times", conditions="22°C", next="Repeat"))])
+        messages = []
+        for version, temperature in ((2, "5°C"), (3, "9°C")):
+            text = temperature + " one failed start"
+            stamp = fields.Datetime.now()
+            item = self.env["waveacross.source.message"].create({
+                "source_id": self.row.id, "external_id": str(version), "sent_at": stamp, "revision": stamp, "body": text,
+            })
+            messages.append(item)
+            revision = self.row._citation(item.id)["revision"]
+            self.model.with_user(self.first)._decide(author, "trial", version, "cite", dict(
+                source=self.row.id, message=item.id, revision=revision, kind="conditions"))
+            record = reviews._to_review(reviewer).ensure_one()
+            data = ledger._edition(org, "trial")
+
+            def prepare():
+                return drafts._prepare(reviewer, data, reviews._for_version(reviewer, "trial", version))
+
+            self.assertFalse(prepare())
+            reviews._decide(reviewer, "trial", version, "accept", dict(
+                record_id=record.id, category=record.report, revision=revision, note=temperature + " only"))
+            self.assertFalse(self.env["waveacross.challenge"].search([("citation_id", "=", record.id)]))
+            draft = prepare()[record.id]
+            self.assertTrue(draft["scope"])
+            values = {key: value for key, _, _, value in draft["sections"]}
+            self.assertEqual(set(values), {"change", "next"})
+            self.assertIn(temperature, values["change"])
+            values.update(record_id=record.id, expected=draft["token"])
+            with self.assertRaises(UserError):
+                drafts._save(reviewer, data, dict(values, finding="Overturned"))
+            drafts._save(reviewer, data, values)
+            values["expected"] = prepare()[record.id]["token"]
+            with self.assertRaises(UserError):
+                drafts._publish(reviewer, data, values)
+            values["confirm_publish"] = "yes"
+            self.assertEqual(drafts._publish(reviewer, data, values), version + 1)
+            latest = ledger._edition(org, "trial")
+            self.assertEqual(latest["finding"], "Started three times")
+            self.assertEqual(latest["conditions"], "22°C")
+            self.assertIn(temperature, latest["change"])
+            self.assertEqual(latest["evidence"][0]["excerpt"], text)
+            self.assertIn(text, str(ledger._digest(org, "trial", "2026-01-01", "2099-01-01")))
+            self.assertIn(text, str(map_agent.tool_result(author, latest)))
+            head = ledger.search([("topic", "=", "trial"), ("organization_id", "=", org.id), ("current", "=", True)])
+            self.assertEqual(head.scope_base_id.version, 2)
+            self.assertNotIn("Started three times", str(head.payload))
+            self.assertNotIn(temperature, str(head.payload))
+        self.assertEqual([q["excerpt"] for q in latest["evidence"]], [m.body for m in reversed(messages)])
+        for msg in messages:
+            msg._revise("Correction", msg.revision)
+        after = ledger._edition(org, "trial")
+        self.assertNotIn("5°C", str(after))
+        self.assertNotIn("9°C", str(after))
+        self.assertEqual(after["finding"], "Started three times")
+        self.assertFalse(map_agent.tool_result(author, after)["excerpts"])
 
     def test_only_saved_revision_is_published_and_original_stays_live(self):
         record = self._approve(self.values)
@@ -570,6 +638,45 @@ class TestSourceEvidence(TrustedMembers):
         self.decide(self.first, "cite", **self.values)
         self.members[self.first.id].with_user(self.reviewer)._transition("revoke", reason="QA")
         self.assertEqual(self.model.search([("source_message_id", "=", self.item.id)]).state, "withdrawn")
+
+
+@tagged("post_install", "-at_install")
+class TestConditionPortal(SourceEvidenceFixture, HttpCase):
+    def test_scope_publication_from_review_form(self):
+        ledger = self.env["waveacross.publication"]
+        ledger.sudo().create(dict(
+            organization_id=self.org.id, topic="trial", version=2, current=True, withdrawn=False,
+            published_at="2026-06-12T00:00:00+00:00",
+            payload=dict(title="样机启动", finding="深圳样机连续三次启动成功。", conditions="22°C",
+                         next="补充柏林的低温测试记录。")))
+        self.item._revise("柏林记录：5°C 下三次启动有一次失败。", self.item.revision)
+        record = self._approve(dict(self.values, kind="conditions", revision=self.row._citation(self.item.id)["revision"]),
+                               note="柏林在 5°C 复测，原判断仅适用于 22°C。")
+        self.second.password = "qa-scope-only"
+        self.authenticate(self.second.login, "qa-scope-only")
+        path = f"/my/waveacross/research/{self.org.sudo().external_key}/trial"
+
+        def submit(page, action, **values):
+            form = page.xpath('//form[button[@value="save_revision"]]')[0]
+            data = dict(form.fields)
+            self.assertEqual(data["record_id"], str(record.id))
+            self.assertNotIn("finding", data)
+            self.assertNotIn("conditions", data)
+            return html.fromstring(self.url_open(path + "/verify", data=dict(data, action=action, **values)).content)
+
+        page = html.fromstring(self.url_open(path).content)
+        self.assertIn("补充测试条件", page.text_content())
+        self.assertIn("保留 v2", page.text_content())
+        self.assertIn("补充测试条件：柏林在 5°C 复测", page.text_content())
+        self.assertFalse(page.xpath('//button[@value="publish_revision"]'))
+        saved = submit(page, "save_revision", next="同一台样机回到 22°C 后再启动三次。")
+        self.assertIn("已保存", saved.text_content())
+        self.assertEqual(ledger._edition(self.org.sudo(), "trial")["version"], 2)
+        published = submit(saved, "publish_revision", confirm_publish="yes")
+        self.assertIn("已发布 v3", published.text_content())
+        self.assertIn("深圳样机连续三次启动成功", published.text_content())
+        self.assertIn("同一台样机回到 22°C", published.text_content())
+        self.assertIn("5°C 下三次启动有一次失败", published.text_content())
 
 
 @tagged("post_install", "-at_install")

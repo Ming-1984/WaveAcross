@@ -84,8 +84,13 @@ def run_case(env, sample, lang):
 
     checks.with_user(reader)._decide(c, topic, 1, "claim", {})
     drafts = env["waveacross.revision.draft"].with_user(reviewer)
-    cite(13, sample["line2"], "conditions")
-    assert not drafts._prepare(b, data, reviews._for_version(b, topic, 1))
+    extra = cite(13, sample["line2"], "conditions")
+    addendum = drafts._prepare(b, data, reviews._for_version(b, topic, 1))[extra.id]
+    assert addendum["scope"] and not addendum["saved"]
+    assert {field for field, *_ in addendum["sections"]} == {"next", "change"}
+    assert sample["compare"] in addendum["suggestion"]["change"]
+    assert not env["waveacross.challenge"].search_count([("citation_id", "=", extra.id)])
+    assert env["waveacross.publication"]._edition(org, topic) == data
     contacts = env["waveacross.contact"]
     contacts.with_user(author)._respond(a, data, "open")
     offer = contacts.with_user(reader)._for_topic(c, topic, 1)[2].ensure_one()

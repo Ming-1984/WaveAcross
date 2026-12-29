@@ -10,13 +10,16 @@ SECTIONS = (("finding", "修订后的判断", 1500), ("conditions", "适用条�
             ("next", "下一次验证", 300), ("change", "变更说明", 500))
 
 
-def reviewed_changes(note):
-    """The reviewer has confirmed a counterexample, not a replacement theory."""
+def reviewed_changes(note, *, scope=False):
+    """Resolve suggestions only while their reviewed source remains visible."""
+    if scope:
+        return {"change": "补充测试条件：" + note,
+                "next": "按原条件复测同一对象，记录两次测试的条件和结果。"}
     return {"finding": "原判断需限定适用范围。" + note, "change": "反例复核：" + note}
 
 
 class RevisionDraft(models.Model):
-    """Reviewers work against a specific approved challenge, never a mutable topic head."""
+    """Reviewers work against a specific approved citation, never a mutable topic head."""
     _name = "waveacross.revision.draft"
     _description = "Private research revision"
     _rec_name = "citation_id"
@@ -25,7 +28,7 @@ class RevisionDraft(models.Model):
     basis = fields.Char(required=True)
     generation = fields.Integer(required=True, default=1)
     edits = fields.Json(required=True)
-    _unique = models.Constraint("UNIQUE(citation_id)", "此反例已有草稿。")
+    _unique = models.Constraint("UNIQUE(citation_id)", "此引用已有草稿。")
 
     @api.model
     def _prepare(self, member, data, reports):
@@ -34,8 +37,9 @@ class RevisionDraft(models.Model):
         checks._check_current(member)
         if not checks._may_review(member) or data["version"] != data["current_version"]:
             return {}
+        kinds = {CITATION_LABELS[k] for k in ("challenge", "conditions")}
         eligible = [r for r in reports if r["state"] == "accepted" and not r["mine"]
-                    and r["quote"] and r["report"] == CITATION_LABELS["challenge"]]
+                    and r["quote"] and r["report"] in kinds]
         if not eligible:
             return {}
         drafts = {d.citation_id.id: d for d in self.sudo().search([
@@ -47,18 +51,21 @@ class RevisionDraft(models.Model):
         for report in eligible:
             ref = report["id"]
             draft = drafts.get(ref)
-            basis = revision([base, ref, report["quote"]["revision"], report["note"]])
+            scope = report["report"] == CITATION_LABELS["conditions"]
+            inputs = [base, ref, report["quote"]["revision"], report["note"]]
+            # Preserve existing challenge drafts and distinguish the new form.
+            basis = revision(inputs + ["conditions"] if scope else inputs)
             saved = bool(draft and draft.basis == basis)
-            suggestion = reviewed_changes(report["note"])
-            edits = dict(suggestion, conditions=data["conditions"], next=data["next"])
+            suggestion = reviewed_changes(report["note"], scope=scope)
+            edits = suggestion.copy() if scope else dict(suggestion, conditions=data["conditions"], next=data["next"])
             if saved:
                 # A null is an approved live review and an empty string inherits
                 # a source-bound field. Neither stores the original wording.
                 edits.update({k: v for k, v in draft.edits.items() if v})
             output[ref] = {
                 "saved": saved, "basis": basis, "token": revision([basis, draft.generation if draft else 0]),
-                "suggestion": suggestion,
-                "sections": [(key, label, size, edits[key]) for key, label, size in SECTIONS],
+                "suggestion": suggestion, "scope": scope,
+                "sections": [(key, label, size, edits[key]) for key, label, size in SECTIONS if key in edits],
             }
         return output
 
@@ -73,7 +80,9 @@ class RevisionDraft(models.Model):
         if not proposal or proposal["token"] != values.get("expected"):
             raise UserError("草稿、版本或引用已变化，请重新核对。")
         edits = {}
-        for key, label, size in SECTIONS:
+        if proposal["scope"] and ("finding" in values or "conditions" in values):
+            raise UserError("补充条件时保留原判断和适用条件。")
+        for key, label, size, _ in proposal["sections"]:
             text = values.get(key, "").strip()
             if not 0 < len(text) <= size:
                 raise UserError(f"请填写{label}，最多 {size} 字。")
@@ -83,11 +92,14 @@ class RevisionDraft(models.Model):
                               ("current", "=", True)], limit=1)
         if head and (head.withdrawn or head.version != data["version"]):
             raise UserError("判断已有新版，请在最新版本上修订。")
+        base = head.scope_base_id or head
         for key, text in edits.items():
             if proposal["suggestion"].get(key) == text:
                 edits[key] = None
-            elif head and key in ("conditions", "next") and head.payload.get(key) == "" and data[key] == text:
-                edits[key] = ""
+            elif key in ("conditions", "next"):
+                owner = base if key == "conditions" else head
+                if owner and owner.payload.get(key) == "" and data[key] == text:
+                    edits[key] = ""
         draft = self.sudo().search([("citation_id", "=", ref)])
         return ref, draft, proposal, edits
 
