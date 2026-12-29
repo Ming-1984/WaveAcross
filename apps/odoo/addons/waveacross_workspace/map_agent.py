@@ -9,7 +9,7 @@ from odoo import http
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from .portal import PRIVATE, TOPIC, ResearchWorkspace, detail, matching_enabled
+from .portal import PRIVATE, TOPIC, ResearchWorkspace, detail, matching_enabled, visible_evidence
 from .topic_search import candidates
 from .verification import revision
 
@@ -62,6 +62,10 @@ def tool_result(member, row, limit=3):
     excerpts = []
     for report, target, quote in reports._current_origins(member.organization_id):
         label = f"复测 · {report.report}" if report.claim_id else report.report
+        # A published revision adopts a report on the preceding edition.
+        # New submissions on the current edition are still supplementary.
+        if report.version + 1 < row["version"]:
+            label = f"早期记录 · v{report.version + 1} · {label}"
         excerpts.append({"report": report.id, "label": label, "text": quote["text"][:240], "room": quote["room"],
                          "href": quote["href"], **target})
         if len(excerpts) == limit:
@@ -70,7 +74,8 @@ def tool_result(member, row, limit=3):
         for _, source in ledger._meeting_sources(member.organization_id, versions):
             for quote in source["evidence"]:
                 if quote and not any(item["href"] == quote["href"] for item in excerpts):
-                    excerpts.append({"label": "首版依据", "text": quote["excerpt"], "room": quote["name"],
+                    label = "早期记录 · 首版依据" if row["version"] > 1 else "首版依据"
+                    excerpts.append({"label": label, "text": quote["excerpt"], "room": quote["name"],
                                      "href": quote["href"], **source["target"]})
                     if len(excerpts) == limit:
                         break
@@ -93,12 +98,12 @@ def current_finding(member, model, key, *, evidence=False):
     row = {k: published.get(k, "") for k in ("topic", "version", "title", "finding", "conditions", "next")}
     if reference(member, model, row) != key:
         return None
+    row["needs_review"] = published["needs_review"]
     if evidence:
         row["sources"] = [
             {field: (source.get(field) or "")[:240] for field in ("name", "locator", "excerpt")}
-            for source in published.get("evidence", []) if source.get("excerpt")
-            and not source.get("href")  # Live meeting links already appear in excerpts.
-            and source.get("share_status") != "withheld" and source.get("source_status") in (None, "observed")
+            for source in published.get("evidence", []) if visible_evidence(source)
+            and not source.get("href") and not source.get("from_version")
         ][:6]
     return row
 

@@ -258,6 +258,10 @@ window.WaveMemberPi = (() => {
             ? (findingRead ? 'Pi · 判断与出处' : 'Pi · 已核对出处')
             : 'Pi · 暂无可查出处';
         }
+        if (!reminderOnly && row.needs_review) {
+          label = 'Pi · 依据待复核';
+          summary += '<p class="pi-review">v'+esc(row.version)+' 的依据已不完整，请重新核对本版判断。</p>';
+        }
         if (reminderOnly) label = 'Pi · 我的提醒';
         let actions = '';
         if (latest) {

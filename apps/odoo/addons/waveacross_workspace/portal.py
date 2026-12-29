@@ -81,10 +81,20 @@ def topic_url(org, topic, version=None):
     return url + ("?" + urlencode({"version": version}) if version else "")
 
 
+def visible_evidence(source):
+    return (source.get("excerpt") and source.get("share_status") != "withheld"
+            and source.get("source_status") in (None, "observed"))
+
+
 def detail(org, topic, version, before="0"):
     if not TOPIC.fullmatch(topic):
         raise NotFound()
     data = published(org, "findings/" + topic, {"version": version, "before": before})
+    # Keep a reviewed judgment when its source changes. A prior edition's
+    # citations remain available for comparison, but cannot fill the gap.
+    sources = data.get("evidence", [])
+    current = [source for source in sources if not source.get("from_version")]
+    data["needs_review"] = bool(sources) and (not current or not all(map(visible_evidence, current)))
     data["href"] = topic_url(org, topic, data["version"])
     return data
 

@@ -986,7 +986,7 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         row = dict(topic="trial", version=2, title="Trial", finding="Result A", conditions="Test")
         other = dict(topic="next", version=1, title="研究 B", finding="Result B", conditions="Lab")
         self.patch(map_agent, "candidates", lambda *args: [dict(row), dict(other)])
-        self.patch(map_agent, "detail", lambda *args: dict(row))
+        self.patch(portal, "published", lambda *args: dict(row))
 
         def ask(action, scope=org, **data):
             return self.url_open(f"/my/waveacross/map/{scope}/pi/{action}", data={"csrf_token":token, **data})
@@ -1009,12 +1009,19 @@ class TestChannelConsent(TelegramFixture, HttpCase):
             dict(excerpt="Visible", name="Log", locator="L1", private="private"),
             dict(excerpt="Hidden", source_status="denied"), dict(excerpt="Old", share_status="withheld")])
         shown = ask("read", tool="read_evidence", key=key).json()
+        self.assertTrue(shown["needs_review"])
         self.assertEqual(shown["sources"], [dict(name="Log", locator="L1", excerpt="Visible")])
         self.assertNotIn("sources", ask("read", tool="read_finding", key=key).json())
         self.assertEqual(ask("read", tool="read_finding", include_sources="1", key=key).json(), shown)
         row["evidence"][0]["share_status"] = "withheld"
         self.assertEqual(ask("read", tool="read_finding", include_sources="1", key=key).json()["sources"], [])
         self.assertEqual(ask("read", tool="read_finding", key=key).json()["next"], "Bring a sample")
+        # History is not proof for this version, including after asking for a private reminder.
+        row["evidence"] = [dict(excerpt="Old plan", from_version=1, source_status="observed", href="/earlier")]
+        self.assertTrue(ask("read", tool="read_finding", key=key).json()["needs_review"])
+        self.assertTrue(ask("read", tool="read_reminder", include_sources="1", key=key).json()["needs_review"])
+        row["evidence"].append(dict(excerpt="Updated record", source_status="observed"))
+        self.assertFalse(ask("read", tool="read_evidence", key=key).json()["needs_review"])
         self.assertEqual(ask("read", tool="write", key=key).status_code, 400)
         self.assertIn("read_reminder", selected.json()["tools"])
         member = self.env["waveacross.membership"].search([
