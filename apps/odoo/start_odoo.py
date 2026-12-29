@@ -3,6 +3,7 @@ import ast
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 import psycopg2
@@ -16,8 +17,30 @@ def secret(name):
     return (Path("/run/secrets") / name).read_text().strip()
 
 
+def require_native(cur):
+    # Mirror portal.published and EditionReader._owns, including withdrawn editions.
+    # Paused organizations may be reactivated, so check the whole database.
+    cur.execute("""
+        SELECT count(*) FROM waveacross_organization o
+        WHERE o.native_meetings IS NOT TRUE OR (
+            o.native_editions IS NOT TRUE AND NOT EXISTS (
+                SELECT 1 FROM waveacross_publication p WHERE p.organization_id = o.id
+            )
+        )
+    """)
+    pending = cur.fetchone()[0]
+    if pending:
+        raise SystemExit(f"{pending} organization(s) still need the publications bridge. "
+                         "Start with --legacy-publications and the original source directory.")
+
+
 def main():
     password = secret("database")
+    if sys.argv[1:] == ["--check-native"]:
+        with psycopg2.connect(host="db", dbname=DB, user="odoo", password=password) as conn:
+            with conn.cursor() as cur:
+                require_native(cur)
+        return
     with tempfile.NamedTemporaryFile(mode="w", prefix="wa-", suffix=".conf", delete=False) as config:
         config.write("\n".join((
             "[options]", "db_host = db", "db_user = odoo", "db_password = " + password,
@@ -58,6 +81,8 @@ def main():
             actual = dict(cur.fetchall())
             if actual != versions:
                 raise RuntimeError(f"WaveAcross addon versions differ after setup: expected {versions}, installed {actual}")
+            if not Path("/run/secrets/publication_service").is_file():
+                require_native(cur)
             cur.execute("SELECT key,value FROM ir_config_parameter WHERE key IN ('waveacross.self_signup_initialized','waveacross.portal_initialized','web.base.url','web.base.url.freeze')")
             settings = dict(cur.fetchall())
             cur.execute("""

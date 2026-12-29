@@ -62,6 +62,27 @@ jobs:
           test "$after" = "$(container_id odoo)"
           test "$db" = "$(container_id db)"
           python apps/odoo/verify_restore.py --container "$native-odoo-1" --port 18981
+          # Exercise rollback and retirement with the same two QA organizations and database.
+          launch --legacy-publications
+          reader=$(container_id publications)
+          bridge_db="$RUNNER_TEMP/native/source/rooms.sqlite3"
+          sha256sum "$bridge_db" > "$RUNNER_TEMP/bridge.sha256"
+          sql() { docker exec "$native-db-1" psql -XAtq -v ON_ERROR_STOP=1 -U odoo -d waveacross -c "$1"; }
+          # A withdrawn ledger still owns editions, but it cannot replace a meeting directory.
+          sql "UPDATE waveacross_organization SET native_meetings=false WHERE id IN (SELECT organization_id FROM waveacross_publication)"
+          if launch --retire-publications >"$RUNNER_TEMP/check" 2>&1; then exit 1; fi
+          grep -F 'still need the publications bridge' "$RUNNER_TEMP/check"
+          sql "UPDATE waveacross_organization SET native_meetings=true, native_editions=false"
+          if launch --retire-publications >"$RUNNER_TEMP/check" 2>&1; then exit 1; fi
+          grep -F '1 organization(s) still need' "$RUNNER_TEMP/check"
+          test "$reader" = "$(container_id publications)"
+          sql "UPDATE waveacross_organization SET native_editions=true"
+          launch --retire-publications
+          launch
+          test "$db" = "$(container_id db)"
+          test -z "$(docker ps -aq --filter label=com.docker.compose.project=$native --filter label=com.docker.compose.service=publications)"
+          docker exec "$native-odoo-1" test ! -e /run/secrets/publication_service
+          sha256sum -c "$RUNNER_TEMP/bridge.sha256"
           launch --stop
       - name: Start the mixed-version migration fixture
         run: |
