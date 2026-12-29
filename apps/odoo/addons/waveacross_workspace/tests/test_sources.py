@@ -383,6 +383,9 @@ class TestSourceEvidence(SourceEvidenceFixture):
         with self.assertRaises(UserError):
             drafts._publish(reviewer, data, values)
         self.assertEqual(ledger._edition(org, "trial", 2)["finding"], "Old")
+        self.assertIsNone(ledger._previous_changes(org, ledger._edition(org, "trial", 2)))
+        self.assertEqual(ledger._previous_changes(org, ledger._edition(org, "trial")),
+                         [("判断", "Old", "New"), ("适用条件", "Indoor", "Cold"), ("下一次验证", "More", "Repeat")])
         self.assertNotIn("Original", str(ledger.search([("organization_id", "=", org.id)])._snapshot()))
         self.assertEqual(ledger._edition(org, "trial")["evidence"][0]["excerpt"], "Original")
         result = ledger._directory(org, {})["items"]
@@ -809,6 +812,11 @@ class TestConditionPortal(SourceEvidenceFixture, HttpCase):
         answer = self.url_open(accept.action, data=dict(accept.fields, action="accept", note="同条件失败，需修订"))
         self.assertIn("起草修订", answer.text)
         self.assertIn("同条件失败，需修订", answer.text)
+        opened, = html.fromstring(answer.content).xpath('//details[@open][.//button[@value="save_revision"]]')
+        self.assertIn("22°C", opened.text_content())
+        self.assertIn("三次启动成功", opened.text_content())
+        # A separate tab does not inherit the other tab's open draft.
+        self.assertFalse(html.fromstring(self.url_open(path).content).xpath('//details[@open][.//button[@value="save_revision"]]'))
 
     def test_scope_publication_from_review_form(self):
         ledger = self.env["waveacross.publication"]
@@ -846,6 +854,11 @@ class TestConditionPortal(SourceEvidenceFixture, HttpCase):
         self.assertIn("深圳样机连续三次启动成功", published.text_content())
         self.assertIn("同一台样机回到 22°C", published.text_content())
         self.assertIn("5°C 下三次启动有一次失败", published.text_content())
+        diff, = published.xpath('//details[@id="edition-changes"]')
+        self.assertIn("补充柏林的低温测试记录。", diff.text_content())
+        self.assertIn("同一台样机回到 22°C", diff.text_content())
+        self.assertNotIn("深圳样机连续三次启动成功", diff.text_content())
+        self.assertFalse(html.fromstring(self.url_open(path + "?version=2").content).xpath('//*[@id="edition-changes"]'))
         self.assertFalse(published.xpath('//button[@value="continue_claim"]'))
 
         # Follow the original verifier from the desk to the new test plan.

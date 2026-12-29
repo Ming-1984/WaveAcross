@@ -190,7 +190,15 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
         report.locator("[name=next]").fill("对照低温与室温下的启动记录")
         report.locator("[value=save_revision]").click()
         report.get_by_text("发布到组织", exact=True).click()
-        report.locator("[name=confirm_publish]").check()
+        confirm = report.locator("[name=confirm_publish]")
+        confirm.check()
+        report.locator("[name=conditions]").fill("临时修改")
+        expect(report.locator(".wa-unsaved")).to_be_visible()
+        expect(report.locator(".wa-publish")).to_be_hidden()
+        expect(confirm).not_to_be_checked()
+        report.locator("[name=conditions]").fill("室温")
+        report.get_by_text("发布到组织", exact=True).click()
+        confirm.check()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         expect(report.locator("[value=publish_revision]")).to_be_visible()
         if screenshots:
@@ -201,6 +209,10 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
         expect(page.locator("p.lead").first).to_have_text(update)
         expect(page.locator("#evidence")).to_contain_text("低温样机需要复测")
         expect(page.locator("#verification")).to_contain_text("已发布 v3")
+        changes = page.locator("#edition-changes")
+        changes.locator("summary").click()
+        expect(changes).to_contain_text("低温结果仍需复测")
+        expect(changes).to_contain_text(update)
         for width in (320, 390, 1280):
             page.set_viewport_size({"width": width, "height": 844})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -210,6 +222,7 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
         expect(page.locator(".wa-chat-line:target")).to_contain_text("低温样机需要复测")
         page.goto(url + "?version=2")
         expect(page.locator("p.lead").first).to_have_text("低温结果仍需复测")
+        assert update not in " ".join(page.locator("#edition-changes").all_text_contents())
         expect(page.locator("button[value=publish_revision]")).to_have_count(0)
 
         # Follow the independent verifier from the pre-handoff v2 claim.

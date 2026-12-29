@@ -99,6 +99,9 @@ class TestRecordings(TrustedMembers):
         self.assertTrue(latest["evidence"][-1]["href"].endswith("#line-3"))
         self.assertEqual(len(map_agent.tool_result(self.peer, latest, limit=4)["excerpts"]), 4)
         self.assertIn("Limit 1", latest["versions"][1]["change"])
+        comparison = ledger._previous_changes(org, latest)
+        self.assertIn("Limit 1", str(comparison))
+        self.assertIn("Limit 2", str(comparison))
         with self.assertRaises(UserError):
             reviewer._remove_shared(self.peer, topic, 3, "withhold",
                                     dict(slot=1, confirm="yes", expected=ledger._stamp(latest)))
@@ -107,6 +110,10 @@ class TestRecordings(TrustedMembers):
         self.assertNotIn("Exception 1", str(evidence()))
         second = ledger._edition(org, topic, 2)
         self.assertNotIn("Limit 1", str(second))
+        comparison = ledger._previous_changes(org, ledger._edition(org, topic))
+        self.assertNotIn("Limit 1", str(comparison))
+        self.assertIn("待重新核对", str(comparison))
+        self.assertIn("Limit 2", str(comparison))
         self.assertIn("待重新核对", second["finding"])
         self.assertNotIn("Limit 1", str(ledger._edition(org, topic)))
         self.assertIn("Exception 2", str(ledger._edition(org, topic)))

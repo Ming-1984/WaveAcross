@@ -504,7 +504,8 @@ class ResearchWorkspace(http.Controller):
             "source_meeting": meeting,
             "can_publish": can_publish,
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
-            "saved_draft": request.session.pop("waveacross_saved_draft", None),
+            "open_draft": kw.get("draft"),
+            "changes": ledger.sudo()._previous_changes(member.organization_id, data),
             "unread_challenges": unread.keys(),
             "condition_label": CITATION_LABELS["conditions"],
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
@@ -574,9 +575,7 @@ class ResearchWorkspace(http.Controller):
                     return request.redirect(topic_url(member.organization_id, topic, version) + context, code=303)
                 if action == "save_revision":
                     ref = request.env["waveacross.revision.draft"]._save(member, data, values)
-                    request.session["waveacross_saved_draft"] = ref
-                    context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
-                    return request.redirect(data["href"] + context + f"#report-{ref}", code=303)
+                    return self._open_revision(data, meeting, ref)
                 if action in ("claim", "submit", "cite", "read_challenge", "mute_challenges", "resume_challenges") and data["version"] != data["current_version"]:
                     raise UserError("判断已有新版，请在最新版本上提交验证。")
                 if action in ("invite_contributor", "invite_reviewer"):
@@ -589,6 +588,8 @@ class ResearchWorkspace(http.Controller):
                     checks._continue_claim(member, data, values)
                 else:
                     checks._decide(member, topic, data["version"], action, values)
+            if action == "accept" and values.get("category") in NOTICE_LISTS:
+                return self._open_revision(data, meeting, int(values["record_id"]))
             if action in ("read_challenge", "mute_challenges", "resume_challenges"):
                 return request.redirect(data["href"] + f"#report-{int(values['record_id'])}", code=303)
             notice = ("success", {"cite": "已提交复测结果，等待复核。" if values.get("claim") else "已提交引用，请查看复核状态。",
@@ -600,6 +601,12 @@ class ResearchWorkspace(http.Controller):
         request.session["waveacross_verification_notice"] = notice
         context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
         return request.redirect(data["href"] + context + "#verification", code=303)
+
+    @staticmethod
+    def _open_revision(data, meeting, ref):
+        context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
+        # The URL only expands an already-authorized draft. No per-session state shared by tabs.
+        return request.redirect(data["href"] + context + f"&draft={ref}#report-{ref}", code=303)
 
     @http.route("/my/waveacross/meetings", type="http", auth="user", methods=["GET"], sitemap=False)
     def shared_meetings(self, org=None, after="0", before="0", minutes_before="0", **kw):
