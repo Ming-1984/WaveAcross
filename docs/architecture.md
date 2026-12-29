@@ -9,6 +9,22 @@ WaveAcross runs on a single host. The [Compose project](../apps/odoo/compose.yam
 | [apps/odoo](../apps/odoo/README.md) · 127.0.0.1:18875 | Odoo 20 Community, membership, invitations, publication access and verification reports | PostgreSQL 17 and Odoo filestore volumes |
 | [apps/mcp](../apps/mcp/README.md) · stdio | Two read-only clients, one for live organization queries and one for a user-exported snapshot | The caller holds a scoped credential or a local file |
 
+## Map conversations
+
+The [map](../apps/web/chat-render.js) passes structured turns to Pi’s MessageList. Lit updates the changed parts of each Vaadin message. Questions and names are text. Markdown cannot add links, images or HTML. Only application code supplies citation and action controls. Closing a member conversation or changing organizations clears the rendered records. Test this with `node tests/browser/chat-components.cjs`.
+
+Three projects have different responsibilities here.
+
+* The [two pinned Pi UI modules](../apps/web/components/README.md) implement list rendering and role registration. [Upstream removed the Web UI package](https://github.com/earendil-works/pi/commit/b141e1fa2460868686ffd19c5d4ced743eee6c24). We maintain these copies under MIT and test them in the shipped page.
+* [Pi Web](https://github.com/agegr/pi-web#remote-access) is a separate coding client with access to its host. The map uses its text area and Markdown list helpers. Running its server would give a member a different set of tools from those authorized by Odoo.
+* The [Pi SDK bridge](../apps/workbench/pi-harness/session.mjs) runs in the optional local workbench. The signed-in map still uses [local search](../apps/web/assistant-search.js) over data returned by Odoo. A citation link or shortcut does not establish that a model or tool ran.
+
+### Conditions for removing the remaining adapters
+
+Use a single agent session for streaming, stop, retry, history, model choice and tool results. Keep local search for quick lookup and offline fallback. Before offering provider keys or a personal harness to portal members, verify each tool request against current organization membership and source access. Require confirmation for external delivery. On desktop and mobile, exercise a cited answer, the meeting link, a confirmed reminder, a change of organization and loss of access while a request is pending.
+
+Move versioned publications to Odoo before retiring the SQLite publication reader. Compare IDs, revisions, citations, snapshots and withdrawals before and after import. Rehearse backup and restore. An acknowledged counterexample must leave the published version intact until a reviewer approves a new draft.
+
 ## Installed member app
 
 The [web app manifest](../apps/odoo/addons/waveacross_workspace/static/app/manifest.webmanifest) launches the authenticated map without a tenant, meeting ID or invite. Odoo serves the public manifest and icons as static assets. The [account menu](../apps/odoo/addons/waveacross_workspace/static/src/install.js) uses Odoo’s PWA service and keeps the installation preference under the map launch path. The backend keeps its own manifest. No service worker caches member responses.

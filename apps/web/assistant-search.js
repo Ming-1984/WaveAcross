@@ -2,7 +2,8 @@ function searchTerms(q){
     const terms=(q.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]+/g)||[]).flatMap(s=>/[\u3400-\u9fff]/.test(s)&&s.length>2?[s,...Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2))]:[s]);
     return [...new Set(terms)].slice(0,24);
 }
-const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText}=(()=>{
+const {markdownText}=WaveChat;
+const {goButton,refObject,interpret,memberFindingButton,responseFor}=(()=>{
   function goButton(route,label,id=''){
     return '<button type="button" class="conv-link" data-go="'+esc(route)+'" data-id="'+esc(id)+'">'+esc(label)+' <span aria-hidden="true">›</span></button>';
   }
@@ -174,8 +175,5 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     }
     return markdownText('没有找到可以引用的记录。可以用议题名称、会议标题或材料里的关键词再问一次。');
   }
-  function markdownText(text){
-    return '<div data-ai-markdown>'+esc(text)+'</div>';
-  }
-  return {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText};
+  return {goButton,refObject,interpret,memberFindingButton,responseFor};
 })();
