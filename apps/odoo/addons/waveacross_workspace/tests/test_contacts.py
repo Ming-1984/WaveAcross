@@ -1,6 +1,7 @@
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import new_test_user
 
+from ..portal import topic_contacts
 from .test_verification import TrustedMembers
 
 
@@ -15,7 +16,7 @@ class TestTopicContacts(TrustedMembers):
         return self.model.with_user(member.user_id)._respond(member, dict(self.data, **changes), action, target)
 
     def view(self, member):
-        return self.model.with_user(member.user_id)._for_topic(member, "alpha", 2)
+        return topic_contacts(self.model.with_user(member.user_id), member, "alpha", 2)
 
     def invite(self):
         self.act(self.two, "open")
@@ -53,6 +54,23 @@ class TestTopicContacts(TrustedMembers):
         self.assertFalse(self.model.with_user(observer)._visible(third, call=room))
         with self.assertRaises(UserError):
             self.act(third, "close", link)
+
+    def test_offer_pages_keep_the_origin_and_limit_forms(self):
+        for index in range(9):
+            actor = new_test_user(self.env, login=f"wa-guest-{index}", groups="base.group_portal")
+            self.act(self.trust(actor).sudo(), "open")
+        model = self.model.with_user(self.first)
+        first = topic_contacts(model, self.one, "alpha", 2, meeting="77")
+        second = topic_contacts(model, self.one, "alpha", 2, page=2, meeting="77")
+        self.assertIn("meeting=77", first["pager"]["page_next"]["url"])
+        self.assertEqual(len(first["offers"]), 8)
+        self.assertEqual(len(second["offers"]), 1)
+        self.assertEqual(len({r["id"] for r in first["offers"] + second["offers"]}), 9)
+        self.act(self.one, "invite", second["offers"][0]["id"])
+        mixed = self.view(self.one)
+        self.assertEqual(len(mixed["requests"]), 1)
+        self.assertEqual(len(mixed["offers"]), 7)
+        self.assertEqual(mixed["total"], 8)
 
     def test_decline_cancel_and_repeated_request(self):
         self.act(self.one, "open")

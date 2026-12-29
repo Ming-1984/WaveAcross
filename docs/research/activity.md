@@ -41,6 +41,8 @@
 
 [地图查询](../../apps/web/assistant-search.js)优先显示待回应的邀请，其次是已接受的邀请和仍可邀请的议题。点进议题后才看到显示名。双方另行决定是否发起组织会议，界面在开会前注明组织可见范围。尚未开放跨组织私信。
 
+热门议题使用 [Odoo 门户分页](../../apps/odoo/addons/waveacross_workspace/portal.py)。邀请排在可交流成员之前，每页合计最多八项。按 [GOV.UK 的分页建议](https://design-system.service.gov.uk/components/pagination/)保留前后页链接。链接携带议题版本和来源会议，翻页后回到交流区。
+
 ## 验收
 
 [浏览器测试](../../tests/browser/activity.cjs)覆盖两种投影、回放、减少动态效果与密集状态过期。[组织环境](../../apps/odoo/verify_portal.py)从真实登录开始，分别走通摘要和会议预览的提醒操作。测试会议、群消息及模型返回值来自隔离样本。运行方法见[测试说明](../../tests/README.md)。

@@ -69,14 +69,9 @@ class Contact(models.Model):
         mine = rows.filtered(lambda r: r.state == "open" and r.member_id == member)
         pairs = rows.filtered("recipient_id")
         known = {r._other(member).id for r in pairs}
-        offers = [r for r in rows if r.state == "open" and r.member_id != member and r.member_id.id not in known]
-        return {
-            "name": member_name(member), "mine": mine.id,
-            "offers": [{"id": r.id, "name": member_name(r.member_id)} for r in offers],
-            "requests": [{"id": r.id, "name": member_name(r._other(member)), "state": r.state,
-                          "incoming": r.recipient_id == member, "room": r.call_id.id,
-                          "ended": bool(r.call_id.ended_at)} for r in pairs if r.state != "closed"],
-        }
+        offers = rows.filtered(lambda r: r.state == "open" and r.member_id != member and r.member_id.id not in known)
+        pairs = pairs.filtered(lambda r: r.state != "closed").sorted("write_date", reverse=True)
+        return mine, pairs, offers
 
     @api.model
     def _summaries(self, member, items):

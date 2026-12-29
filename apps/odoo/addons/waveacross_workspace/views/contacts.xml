@@ -48,8 +48,8 @@
         </div>
         <small t-if="row['state']=='accepted' and not row['ended']" class="text-muted">本组织正式成员都可加入会议、查看会议聊天。结束交流不会关闭会议。</small>
       </form>
-      <details t-if="contacts['offers']" t-att-open="'open' if len(contacts['offers']) &lt;= 3 or request.params.get('people') else None">
-        <summary class="small text-muted mb-1"><t t-out="len(contacts['offers'])"/> 人愿意交流</summary>
+      <details t-if="contacts['offers']" t-att-open="'open' if contacts['total'] &lt;= 3 or request.params.get('people') else None">
+        <summary class="small text-muted mb-1"><t t-out="contacts['total']"/> 人愿意交流</summary>
         <form t-foreach="contacts['offers']" t-as="offer" method="post" t-att-action="endpoint" class="border-top py-2">
           <t t-call="waveacross_workspace.contact_fields"/>
           <input type="hidden" name="target" t-att-value="offer['id']"/>
@@ -60,6 +60,12 @@
         </form>
         <small class="text-muted">对方将收到「<t t-out="contacts['name']"/>」发来的站内邀请。</small>
       </details>
+      <t t-set="pages" t-value="contacts['pager']"/>
+      <nav t-if="pages['page_count'] &gt; 1" class="d-flex gap-2 align-items-center justify-content-between mt-2" aria-label="一起讨论翻页">
+        <a t-if="pages['page']['num'] &gt; 1" class="btn btn-outline-secondary" t-att-href="pages['page_previous']['url'] + '#contacts'">上一页</a>
+        <small class="text-muted mx-auto">第 <t t-out="pages['page']['num']"/> / <t t-out="pages['page_count']"/> 页</small>
+        <a t-if="pages['page']['num'] &lt; pages['page_count']" class="btn btn-outline-secondary" t-att-href="pages['page_next']['url'] + '#contacts'">下一页</a>
+      </nav>
     </section>
   </template>
   <template id="contact_inbox">

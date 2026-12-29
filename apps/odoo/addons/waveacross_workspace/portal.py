@@ -12,6 +12,8 @@ from odoo.http import request
 from odoo.tools import api_key
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound, ServiceUnavailable
 
+from odoo.addons.portal.controllers.portal import pager
+
 from .contacts import member_name
 from .verification import CITATION_LABELS
 
@@ -91,6 +93,26 @@ def current_topics(org, entries, visible):
         else:
             current.update((c["topic"], c) for c in data["items"])
     return current
+
+
+def topic_contacts(model, member, topic, version, page=1, meeting=""):
+    mine, pairs, offers = model._for_topic(member, topic, version)
+    params = {"version": version, "people": 1}
+    if meeting:
+        params["meeting"] = meeting
+    size = 8
+    pages = pager(topic_url(member.organization_id, topic), len(pairs) + len(offers),
+                  page=page, step=size, url_args=params)
+    start = pages["offset"]
+    # Resolve names and render forms only for this page, including on mobile.
+    visible = (pairs + offers)[start:start + size]
+    return {
+        "name": member_name(member), "mine": mine.id, "pager": pages, "total": len(offers),
+        "offers": [{"id": r.id, "name": member_name(r.member_id)} for r in visible if not r.recipient_id],
+        "requests": [{"id": r.id, "name": member_name(r._other(member)), "state": r.state,
+                      "incoming": r.recipient_id == member, "room": r.call_id.id,
+                      "ended": bool(r.call_id.ended_at)} for r in visible if r.recipient_id],
+    }
 
 
 def contact_links(member, entries, page):
@@ -320,9 +342,10 @@ class ResearchWorkspace(http.Controller):
             "legacy_key": legacy_key, "local_time": local_time,
         }, status=503 if unavailable else 200, headers=PRIVATE)
 
-    @http.route("/my/waveacross/research/<string:org>/<string:topic>", type="http", auth="user",
-                methods=["GET"], website=True, sitemap=False)
-    def topic(self, org, topic, version="0", before="0", **kw):
+    @http.route(["/my/waveacross/research/<string:org>/<string:topic>",
+                 "/my/waveacross/research/<string:org>/<string:topic>/page/<int:page>"],
+                type="http", auth="user", methods=["GET"], website=True, sitemap=False)
+    def topic(self, org, topic, version="0", before="0", page=1, **kw):
         member = self._member(org)
         data = detail(member.organization_id, topic, version, before)
         reports = request.env["waveacross.verification"]._for_version(member, topic, data["version"])
@@ -333,7 +356,8 @@ class ResearchWorkspace(http.Controller):
             "source_meeting": meeting,
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
             "current": current,
-            "contacts": request.env["waveacross.contact"]._for_topic(member, topic, data["version"]) if current else None,
+            "contacts": topic_contacts(request.env["waveacross.contact"], member, topic, data["version"],
+                                       page, meeting) if current else None,
             "contact_notice": request.session.pop("waveacross_contact_notice", None),
             "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
             "local_time": local_time,
