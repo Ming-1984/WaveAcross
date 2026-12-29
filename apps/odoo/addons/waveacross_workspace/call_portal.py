@@ -65,7 +65,7 @@ class CallPortal(http.Controller):
             current = agenda._directory(room.organization_id, {"topics": agenda.topic})["items"]
             if current:
                 backlink = topic_url(room.organization_id, agenda.topic, agenda.version)
-        notes, older = room._chat(int(before))
+        notes, older = room._chat(int(before), history=True)
         card = room._card(notes) if not int(before) else {}
         reminder = request.env["waveacross.followup"]._mine(member, calls=room.ids) if room.ended_at else None
         start, end = local_time(room.create_date), local_time(room.ended_at)
