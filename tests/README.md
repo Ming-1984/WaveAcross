@@ -94,6 +94,12 @@ The [SDK check](../apps/odoo/slack_events/verify.py) uses loopback HTTP and WebS
 
 To check a real installation, use a [dedicated internal app](../apps/odoo/README.md#连接-slack-频道) and two consenting test channels. Connect one channel to organization A. Send distinct text to each. A member should find only the selected message in A and neither message in B. Edit it, submit the updated quote for review, then delete the original. Verify that the map and review both stop showing the text. With recovery enabled, stop only the Slack worker. Post a new message and reply, edit another and delete a previously quoted message. Restart the worker. Check the new text and edit against Slack. Record any reply restrictions. A missing quote must stay hidden without being marked deleted solely on the basis of a missing history row. Verify that nothing predating consent appears. Disable recovery and confirm live events still arrive. Remove the bot and check the next directory refresh.
 
+### Microsoft Teams
+
+Append `--teams` to the disposable portal launch command. The [addon tests](../apps/odoo/addons/waveacross_workspace/tests/test_teams.py) run the official MSAL client with local discovery and token responses. They cover scope selection, the account cache, calendar filtering, a recurring join link, pagination boundaries, throttling, private alerts, quote changes and consent expiry. CI checks the optional imports before the tests.
+
+For a [tenant check](../apps/odoo/README.md#连接-microsoft-teams), use an approved work or school test account and two occurrences of a scheduled meeting. Verify the default calendar returns the join link under basic read access. Check both speaker policies, transcript timestamps, a late transcript, an inaccessible meeting, a reschedule and a cancelled meeting. Verify automatic renewal, a rejected renewal and delayed provider revocation. Confirm that only the selected excerpts reach another member, then disconnect and reopen the old map link. Keep the callback query, meeting links and transcript body out of test artifacts.
+
 ### Zoom
 
 [Zoom tests](../apps/odoo/addons/waveacross_workspace/tests/test_zoom.py) use synthetic user grants and API replies. They cover callback state, public and confidential clients, token renewal and refusal, a late summary, repeated page tokens, meeting instance encoding, private excerpts and source changes.

@@ -8,7 +8,7 @@ from werkzeug.exceptions import BadRequest, NotFound
 
 from .portal import PRIVATE, ResearchWorkspace, citation_form, local_time
 from .telegram import Unavailable, configured_token
-from . import slack, zoom
+from . import slack, teams, zoom
 
 
 def organizations():
@@ -54,7 +54,12 @@ class SourcePortal(http.Controller):
                 request.session["wa_source_notice"] = str(exc)
         messages = request.env["waveacross.source.message"]
         can_read = bool(selected and selected in visible)
+        personal = set()
         if can_read:
+            personal = set(model.sudo().search([
+                ("organization_id", "=", selected.id), ("membership_id", "!=", False),
+                ("operator_id", "=", request.env.uid), ("state", "=", "active"),
+            ]).mapped("provider"))
             domain = messages._shared_domain(model._visible(selected))
             if int(before):
                 domain.append(("id", "<", int(before)))
@@ -68,14 +73,9 @@ class SourcePortal(http.Controller):
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
             "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
             "tencent": can_read and model._tencent_enabled(),
-            "zoom_enabled": can_read and (bool(zoom.config(request.env)) or model.sudo().search_count([
-                ("provider", "=", "zoom"), ("organization_id", "=", selected.id),
-                ("operator_id", "=", request.env.uid), ("state", "=", "active"),
-            ])),
-            "meet_enabled": can_read and (model._meet_enabled() or model.sudo().search_count([
-                ("provider", "=", "meet"), ("organization_id", "=", selected.id),
-                ("operator_id", "=", request.env.uid), ("state", "=", "active"),
-            ])),
+            "zoom_enabled": can_read and (bool(zoom.config(request.env)) or "zoom" in personal),
+            "teams_enabled": can_read and (bool(teams.config(request.env)) or "teams" in personal),
+            "meet_enabled": can_read and (model._meet_enabled() or "meet" in personal),
             "can_read": can_read, "owner": owner, "configured": bool(configured_token()),
             "feishu_enabled": bool(owner and model._feishu_app(selected)), "picker": picker,
             "pending": sources.filtered(lambda row: row.state in ("waiting", "ready"))[:1],

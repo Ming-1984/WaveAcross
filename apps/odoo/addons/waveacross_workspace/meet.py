@@ -199,8 +199,12 @@ class MeetSource(models.Model):
         access, _ = service._refresh_google_token(SERVICE, self.meet_refresh)
         return MeetReader(access)
 
+    def _meeting_reader(self):
+        self.ensure_one()
+        return {"meet": self._meet_reader, "teams": self._teams_reader, "zoom": self._zoom_reader}[self.provider]()
+
     def _meet_recordings(self, token, start, end, size):
-        page = self._meet_reader().conferences(token, window=(start, end), size=size)
+        page = self._meeting_reader().conferences(token, window=(start, end), size=size)
         # A conference in progress can still produce more transcript segments.
         for row in page["items"]:
             row["pending"] = not row["end"]
@@ -218,7 +222,7 @@ class MeetSource(models.Model):
             batch |= alerts.search(scheduled + [("meet_check_at", "<=", now)],
                                    order="meet_check_at,recorded_at desc,id", limit=5 - len(batch))
         if batch:
-            reader = self._meet_reader()
+            reader = self._meeting_reader()
             for alert in batch:
                 ready = reader.ready(alert.external_id)
                 age = now - alert.recorded_at
@@ -237,8 +241,23 @@ class MeetSource(models.Model):
         super()._stop(reason)
 
     def _read_recording(self, item):
-        if self.provider != "meet":
+        if self.provider == "meet":
+            return self._read_meet_entry(item)
+        if self.provider not in ("zoom", "teams"):
             return super()._read_recording(item)
+        row = {"id": item.external_id, "at": item.sent_at.isoformat() + "Z", "title": item.recording_title}
+        try:
+            reader = self._meeting_reader()
+            current = reader.transcript(row)
+            if self.provider == "teams" and item.recording_cities and item.recording_cities != reader.venues:
+                return ""
+        except FileNotFoundError:
+            return ""
+        ids = set(item.meet_entries or [])
+        selected = [note for note in current if note["id"] in ids]
+        return excerpt(selected) if len(selected) == len(ids) else ""
+
+    def _read_meet_entry(self, item):
         reader = self._meet_reader()
         notes = []
         for key in item.meet_entries or []:

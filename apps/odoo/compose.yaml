@@ -21,7 +21,7 @@ services:
       publications: {condition: service_started}
     entrypoint: ["python3", "-B", "/opt/waveacross/start_odoo.py"]
     environment:
-      PYTHONPATH: /opt/waveacross/python
+      PYTHONPATH: /opt/waveacross/python${WA_TEAMS_PATH:-}
       WA_SLACK_BINDINGS: "${WA_SLACK_BINDINGS:-}"
       WA_LOCAL_PORT: "${WA_ODOO_PORT:-18875}"
     ports: ["127.0.0.1:${WA_ODOO_PORT:-18875}:8069"]

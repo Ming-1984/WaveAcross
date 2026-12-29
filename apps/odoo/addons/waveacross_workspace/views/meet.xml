@@ -1,5 +1,5 @@
 <odoo>
-  <template id="meet" name="Google Meet">
+  <template id="meet" name="会议摘录">
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title" t-value="label"/>
       <main class="container py-4 wa-sources">
@@ -13,43 +13,50 @@
           <form t-elif="not source" method="post">
             <t t-call="waveacross_workspace.source_action"/>
             <p t-if="zoom">只读访问你主持的会议摘要。分享前，由你选择段落并确认组织。</p>
+            <p t-elif="teams">使用工作或学校账号，读取日历和 Teams 转写。只有你确认的摘录才会分享给组织。</p>
             <p t-else="">只读访问会议和转写。你选中的原话经确认后才会分享给组织。</p>
             <button name="action" value="connect" class="btn btn-primary"><t t-if="linked">在此组织使用已授权的 Zoom</t><t t-else="">连接 <t t-out="label"/></t></button>
           </form>
           <section t-elif="page">
             <h2 class="h5 mt-4">最近的会议</h2>
-            <p t-if="not page['items']">没有可查看的会议。</p>
+            <p t-if="not page['items']"><t t-if="teams">本页没有可查看的已结束 Teams 日程。</t><t t-else="">没有可查看的会议。</t></p>
             <form t-foreach="page['items']" t-as="row" class="wa-source-row align-items-center" method="post">
               <t t-call="waveacross_workspace.source_action"/>
               <input type="hidden" name="choice" t-att-value="revision(row)"/>
               <div>
-                <t t-if="zoom">
+                <t t-if="zoom or teams">
                   <strong class="text-break" t-out="row['title']"/>
                   <small t-out="local_time(row['at'])"/>
                 </t>
                 <strong t-else="" t-out="local_time(row['at'])"/>
-                <small t-if="not zoom and row['end']">时长 <t t-out="row['minutes']"/> 分钟</small>
+                <small t-if="not zoom and row['end']"><t t-if="teams">计划</t>时长 <t t-out="row['minutes']"/> 分钟</small>
               </div>
               <button t-if="row['end']" name="action" value="preview" class="btn btn-sm btn-outline-primary">查看<t t-out="kind"/></button>
               <small t-else="">进行中</small>
             </form>
             <form t-if="page['next']" method="post" class="my-3">
               <t t-call="waveacross_workspace.source_action"/>
-              <button name="action" value="next" class="btn btn-outline-primary">更早的会议</button>
+              <button name="action" value="next" class="btn btn-outline-primary"><t t-out="'下一页' if teams else '更早的会议'"/></button>
             </form>
           </section>
           <section t-elif="notes">
             <a t-attf-href="?org={{selected.external_key}}">‹ 最近的会议</a>
-            <t t-if="zoom">
+            <t t-if="zoom or teams">
               <h2 class="h5 mt-4 text-break" t-out="row['title']"/>
-              <p class="text-muted">Zoom AI 摘要 · <t t-out="local_time(row['at'])"/></p>
+              <p class="text-muted"><t t-out="'Zoom AI 摘要' if zoom else 'Teams 转写'"/> · <t t-out="local_time(row['at'])"/></p>
             </t>
             <h2 t-else="" class="h5 mt-4" t-out="local_time(row['at'])"/>
             <form method="post">
               <t t-call="waveacross_workspace.source_action"/>
               <input type="hidden" name="choice" t-att-value="choice"/>
               <p t-if="zoom" class="small text-muted">选择 1 至 3 段摘要，会议标题和时间会一同分享。</p>
+              <p t-elif="teams" class="small text-muted">选择 1 至 3 段原话，会议标题和日程时间会一同分享。</p>
               <p t-else="" class="small text-muted">选择 1 至 3 段原话，保留发言时间。</p>
+              <label t-if="teams and row.get('venues')" class="d-flex gap-2 align-items-start mb-3">
+                <input type="checkbox" name="with_venues" value="yes" class="form-check-input flex-shrink-0"
+                       t-att-checked="'checked' if include_venues else None"/>
+                <span class="text-break">同时分享日程地点 · <t t-out="'、'.join(row['venues'])"/></span>
+              </label>
               <div t-if="ai" class="mb-3">
                 <button name="action" value="suggest" class="btn btn-sm btn-outline-primary">本机 AI 摘选</button>
                 <small class="ms-2" t-out="'已勾选建议，请核对' if suggested else '读取最后 30 段'"/>

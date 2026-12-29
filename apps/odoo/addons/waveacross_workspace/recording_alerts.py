@@ -8,6 +8,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from . import tencent
+from .recordings import ConsentExpired, RateLimited
 
 WINDOW = timedelta(days=30)
 INTERVAL = timedelta(minutes=10)
@@ -62,7 +63,7 @@ class RecordingAlert(models.Model):
             ("source_id.organization_id.state", "=", "approved"),
             ("source_id.organization_id.owner_id.active", "=", True),
             ("source_id.operator_id", "=", self.env.uid),
-            ("source_id.provider", "in", ["tencent", "meet", "zoom"]),
+            ("source_id.provider", "in", ["tencent", "meet", "zoom", "teams"]),
             "|", ("source_id.provider", "!=", "zoom"), "&", ("source_id.zoom_grant_id", "!=", False),
             ("source_id.zoom_grant_id.revoked", "=", False),
             ("meet_pending", "=", False),
@@ -174,7 +175,7 @@ class RecordingWatch(models.Model):
         if self.provider == "zoom":
             size = state.get("size", 30)
             page = self._zoom_reader().conferences(state.get("page", ""), window=(start, end), size=size)
-        elif self.provider == "meet":
+        elif self.provider in ("meet", "teams"):
             size = state.get("size", 100)
             page = self._meet_recordings(state.get("page", ""), start, end, size)
         else:
@@ -208,7 +209,7 @@ class RecordingWatch(models.Model):
         if recent:
             # A narrow read cannot establish the absence of older recordings.
             follow = now + REVISIT if self.sync_cursor else False
-            if self.provider in ("meet", "zoom") and not self.sync_cursor and self.watch_due > now + INTERVAL:
+            if self.provider in ("meet", "zoom", "teams") and not self.sync_cursor and self.watch_due > now + INTERVAL:
                 follow = now + INTERVAL
             self.write(
                 {
@@ -232,10 +233,10 @@ class RecordingWatch(models.Model):
         if self.recent_cursor and datetime.fromisoformat(self.recent_cursor["end"]) <= end:
             self.recent_due = now if self.recent_cursor.get("again") else False
             self.recent_cursor = False
-        # Meet and Zoom use scheduled reads. Once a connection has more than six hours
+        # Poll scheduled sources between full sweeps. Once a connection has more than six hours
         # of history, poll recent conferences between hourly reconciliations.
         interval = INTERVAL
-        if self.provider in ("meet", "zoom") and not self.recent_cursor:
+        if self.provider in ("meet", "zoom", "teams") and not self.recent_cursor:
             if self.watch_since < now - RECENT:
                 interval = timedelta(hours=1)
             self.recent_due = now + INTERVAL if interval > INTERVAL else False
@@ -269,12 +270,12 @@ class RecordingWatch(models.Model):
                         "recorded_at": recorded_at(row),
                         "meeting_at": recorded_at({"at": row["at"]}) if self.provider == "zoom" else False,
                         "confirmed": end,
-                        "meet_pending": self.provider == "meet",
+                        "meet_pending": self.provider in ("meet", "teams"),
                     }
                     for row in batch.values()
                 ]
             )
-            if self.provider == "meet":
+            if self.provider in ("meet", "teams"):
                 # A frozen search can span several cron runs. Its end timestamp
                 # must never undo the current batch's one-minute cooldown.
                 now = fields.Datetime.now()
@@ -325,6 +326,15 @@ class RecordingWatch(models.Model):
         source.recent_due = now
         self.env.ref("waveacross_workspace.cron_recording_alerts")._trigger()
 
+    read_after = fields.Datetime(copy=False)
+
+    def _defer_reads(self, delay):
+        until = fields.Datetime.now() + delay
+        self.read_after = max(self.read_after or until, until)
+        for field in ("recent_due", "meet_due", "watch_due"):
+            if self[field] and self[field] < until:
+                self[field] = until
+
     def _retry_recordings(self, now, recent, checking=False):
         # A narrow read never clears an access failure. Resume the history
         # sweep after backoff and restart it if a token fails twice.
@@ -332,7 +342,7 @@ class RecordingWatch(models.Model):
         if state and not recent and not checking:
             state = {**state, "retry": True} if not state.get("retry") else False
         delay = REVISIT
-        if self.provider in ("meet", "zoom"):
+        if self.provider in ("meet", "zoom", "teams"):
             self.meet_failures = min(6, self.meet_failures + 1)
             delay = timedelta(minutes=2**self.meet_failures, seconds=uniform(0, 30))
             if self.meet_due:
@@ -350,7 +360,7 @@ class RecordingWatch(models.Model):
     @api.model
     def _poll_recordings(self):
         now = fields.Datetime.now()
-        domain = [("provider", "in", ["tencent", "meet", "zoom"]), ("state", "=", "active"), ("watch_since", "!=", False)]
+        domain = [("provider", "in", ["tencent", "meet", "zoom", "teams"]), ("state", "=", "active"), ("watch_since", "!=", False)]
         sources = self.sudo()
         # Check current membership on each callback. The scheduler starts the
         # next page in a new transaction, including for the same connection.
@@ -371,6 +381,11 @@ class RecordingWatch(models.Model):
                         source._scan_recordings(now, recent=due == "recent_due")
                     if source.meet_failures and not source.problem:
                         source.meet_failures = 0
+            except ConsentExpired:
+                source._stop("个人授权已失效")
+            except RateLimited as exc:
+                source._retry_recordings(now, due == "recent_due", due == "meet_due")
+                source._defer_reads(exc.delay)
             except (ValueError, OSError):
                 source._retry_recordings(now, due == "recent_due", due == "meet_due")
         if self.env.context.get("ir_cron_progress_id"):

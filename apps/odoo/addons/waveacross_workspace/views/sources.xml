@@ -26,6 +26,12 @@
             <span>打开 ›</span>
           </a>
           <div t-else="" class="wa-source-row align-items-center text-muted"><span>Zoom</span><small>站点尚未启用</small></div>
+          <a t-if="teams_enabled" class="wa-source-row align-items-center text-decoration-none"
+             t-attf-href="/my/waveacross/sources/teams?org={{selected.external_key}}">
+            <div><strong>Microsoft Teams</strong><small>日历会议与转写摘录</small></div>
+            <span>打开 ›</span>
+          </a>
+          <div t-else="" class="wa-source-row align-items-center text-muted"><span>Microsoft Teams</span><small>站点尚未启用</small></div>
           <a t-if="meet_enabled"
              class="wa-source-row align-items-center text-decoration-none" t-attf-href="/my/waveacross/sources/meet?org={{selected.external_key}}">
             <div><strong>Google Meet</strong><small>我的会议与转写摘录</small></div>
@@ -160,8 +166,8 @@
           </form>
         </section>
         <section t-if="can_read and not picker" class="my-4">
-          <h2 class="h5">共享消息<t t-if="tencent or meet_enabled or zoom_enabled">与纪要</t></h2>
-          <p t-if="not messages" class="text-muted">还没有共享的<t t-if="tencent or meet_enabled or zoom_enabled">纪要或</t>群消息。</p>
+          <h2 class="h5">共享消息<t t-if="tencent or meet_enabled or zoom_enabled or teams_enabled">与纪要</t></h2>
+          <p t-if="not messages" class="text-muted">还没有共享的<t t-if="tencent or meet_enabled or zoom_enabled or teams_enabled">纪要或</t>群消息。</p>
           <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
             <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}"><strong t-out="item.recording_title"/></a>
             <strong t-else="" t-out="item.source_id._group_name()"/>

@@ -10,11 +10,11 @@ from odoo.exceptions import RedirectWarning, UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from . import zoom
+from . import teams, zoom
 from .meet import CALLBACK, ROOT, SCOPE, SERVICE, MeetReader, excerpt
 from .portal import ResearchWorkspace, local_time
 from .recap import select_messages
-from .recordings import HEADERS, check_current
+from .recordings import HEADERS, ConsentExpired, RateLimited, check_current
 from .verification import revision
 
 
@@ -76,6 +76,26 @@ class MeetPortal(http.Controller):
             return back(member, "连接失败，请检查 Zoom 会议摘要权限和套餐。", root=zoom.ROOT)
         return back(member, root=zoom.ROOT)
 
+    @http.route(teams.CALLBACK, type="http", auth="user", methods=["GET"], sitemap=False)
+    def teams_callback(self, state="", code="", error="", **kw):
+        member, pending = self._pending("wa_teams_consent", state)
+        settings = teams.config(request.env)
+        model = request.env["waveacross.source"]
+        if (error or not code or not settings or settings[0] != pending["client"] or settings[2] != pending["uri"]
+                or model._personal_meetings(member, "teams")):
+            return back(member, "未完成 Teams 授权。", root=teams.ROOT)
+        try:
+            cache = teams.exchange(settings, pending["flow"], state, code)
+            check_current(member, None)
+            model._connect_teams(member, settings, cache)
+        except (ValueError, OSError, UserError):
+            return back(member, "连接失败，请检查工作或学校账号和 Teams 转写授权。", root=teams.ROOT)
+        return back(member, root=teams.ROOT)
+
+    @http.route(teams.ROOT, type="http", auth="user", website=True, methods=["GET", "POST"], csrf=True, sitemap=False)
+    def teams_meetings(self, org, action="", choice="", **kw):
+        return self._meetings("teams", org, action, choice, kw)
+
     @http.route(zoom.ROOT, type="http", auth="user", website=True, methods=["GET", "POST"], csrf=True, sitemap=False)
     def zoom_meetings(self, org, action="", choice="", **kw):
         return self._meetings("zoom", org, action, choice, kw)
@@ -86,10 +106,11 @@ class MeetPortal(http.Controller):
 
     def _meetings(self, provider, org, action, choice, kw):
         is_zoom = provider == "zoom"
-        root = zoom.ROOT if is_zoom else ROOT
-        label = "Zoom" if is_zoom else "Google Meet"
+        vendor = {"teams": teams, "zoom": zoom}.get(provider)
+        root = vendor.ROOT if vendor else ROOT
+        label = {"teams": "Microsoft Teams", "zoom": "Zoom", "meet": "Google Meet"}[provider]
         kind = "摘要" if is_zoom else "转写"
-        settings = zoom.config(request.env) if is_zoom else None
+        settings = vendor.config(request.env) if vendor else None
         member = ResearchWorkspace._trusted(request.env.uid, **{"organization_id.external_key": org})
         if not member or not member.organization_id.owner_id.active:
             raise NotFound()
@@ -97,9 +118,9 @@ class MeetPortal(http.Controller):
             raise BadRequest()
         model = request.env["waveacross.source"]
         source = model._personal_meetings(member, provider)
-        enabled = bool(settings) if is_zoom else model._meet_enabled()
-        grant = settings and request.env["waveacross.zoom.grant"]._current(settings[0])
-        reader = source._zoom_reader if is_zoom else source._meet_reader
+        enabled = bool(settings) if vendor else model._meet_enabled()
+        grant = is_zoom and settings and request.env["waveacross.zoom.grant"]._current(settings[0])
+        reader = source._meeting_reader
 
         def redirect(message=""):
             return back(member, message, root=root)
@@ -110,7 +131,7 @@ class MeetPortal(http.Controller):
             saved = {}
         values = {
             "selected": member.organization_id, "organization": member.organization_id,
-            "zoom": is_zoom, "linked": bool(grant), "label": label, "kind": kind,
+            "zoom": is_zoom, "teams": provider == "teams", "linked": bool(grant), "label": label, "kind": kind,
             "source": source, "enabled": enabled, "local_time": local_time,
             "page": None, "notes": None, "suggested": [], "ai": False,
             "notice": request.session.pop(root + "_notice", None),
@@ -132,7 +153,7 @@ class MeetPortal(http.Controller):
             return redirect()
         if action == "connect" and enabled and not source:
             nonce = secrets.token_urlsafe(32)
-            if is_zoom:
+            if vendor:
                 if grant:
                     try:
                         model._connect_zoom(member, settings)
@@ -140,8 +161,11 @@ class MeetPortal(http.Controller):
                         return redirect(str(exc))
                     return redirect()
                 pending = {"nonce": nonce, "until": time.time() + 600, "member": member.id, "uid": request.env.uid}
-                url = zoom.authorize(settings, pending)
-                request.session["wa_zoom_consent"] = pending
+                try:
+                    url = vendor.authorize(settings, pending)
+                except (OSError, ValueError):
+                    return redirect(f"暂时无法联系 {label}，请稍后重试。")
+                request.session[f"wa_{provider}_consent"] = pending
                 return request.redirect(url, local=False, code=303)
             google = request.env["google.service"]
             uri = model._meet_redirect()
@@ -170,7 +194,11 @@ class MeetPortal(http.Controller):
                         row = saved.get("row") if saved.get("digest") == choice else None
                     if not row:
                         return redirect("预览已失效，请重新选择会议。")
-                    notes = reader().transcript(row)
+                    client = reader()
+                    notes = client.transcript(row)
+                    if provider == "teams":
+                        row = dict(row, venues=client.venues)
+                        values["include_venues"] = action in ("preview", "alert") or kw.get("with_venues") == "yes"
                     check_current(member, source)
                     if not notes:
                         return redirect(f"没有可读取的{kind}。")
@@ -187,6 +215,8 @@ class MeetPortal(http.Controller):
                         quotes = [note for i, note in enumerate(notes) if str(i) in selected]
                         if not 1 <= len(quotes) <= 3 or len(selected) != len(quotes):
                             raise UserError("请选择 1 至 3 段内容。")
+                        if provider == "teams" and not values["include_venues"]:
+                            row = dict(row, venues=[])
                         item = source._share_minutes(member, row, excerpt(quotes))
                         item.meet_entries = [note["id"] for note in quotes]
                         request.session.pop(key, None)
@@ -200,6 +230,13 @@ class MeetPortal(http.Controller):
                         check_current(member, source)
                 else:
                     raise BadRequest()
+            except ConsentExpired:
+                source._stop("个人授权已失效")
+                request.session.pop(key, None)
+                return redirect("授权已失效，请重新连接。")
+            except RateLimited as exc:
+                source._defer_reads(exc.delay)
+                values["notice"] = f"{label} 暂时限制了读取频率，请稍后再试。"
             except UserError as exc:
                 values["notice"] = str(exc)
             except (ValueError, OSError):
