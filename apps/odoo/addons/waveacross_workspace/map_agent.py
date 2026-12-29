@@ -113,6 +113,7 @@ TOOLS = {
     "read_finding": "读取当前议题的研究结论、适用条件与下一步计划。",
     "read_evidence": "核对当前议题的原始来源、会议记录、反例和证据。",
     "read_reminder": "查看我为这个议题设置的个人提醒，或准备提醒我跟进。仅本人确认后生效。",
+    "read_contacts": "查看当前议题谁愿意一起讨论、合作或核对，以及我的交流邀请状态。只查询，不发邀请。",
 }
 
 
@@ -152,7 +153,7 @@ def provider_stream(model, row, prompts):
 class MapAgent(http.Controller):
     @http.route("/my/waveacross/map/<string:org>/pi/<string:action>", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)
-    def ask(self, org, action, question="", key="", prompts="", tool="", include_sources="", **kw):
+    def ask(self, org, action, question="", key="", prompts="", tool="", include_sources="", include_contacts="", **kw):
         def reply(data, status=200):
             return request.make_json_response(data, status=status, headers=PRIVATE)
 
@@ -210,11 +211,16 @@ class MapAgent(http.Controller):
             if not fresh:
                 return reply({"state": "changed"}, 409)
             if action == "read":
+                if tool == "read_contacts" or include_contacts == "1":
+                    # Only aggregate my live, edition-specific options. Names and
+                    # invitation actions stay on the authenticated topic page.
+                    fresh["contact"] = {}
+                    actor.env["waveacross.contact"]._summaries(actor, [fresh], personal=True)
                 if tool == "read_reminder":
                     reminder = actor.env["waveacross.followup"]._mine(actor, [fresh["topic"]])
                     fresh["followup"] = reminder._display() if reminder else None
-                    if not evidence:
-                        return reply({**fresh, "excerpts": []})
+                if not evidence and tool in ("read_contacts", "read_reminder"):
+                    return reply({**fresh, "excerpts": []})
                 return reply(tool_result(actor, fresh, 6 if evidence else 3))
         try:
             return provider_stream(model, fresh, prompts)

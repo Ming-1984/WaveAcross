@@ -632,7 +632,7 @@ async function verifyPi(newPage,origin){
   const input=frame.locator('#utterance');
   const key='trial.'+'a'.repeat(64),otherKey='battery.'+'b'.repeat(64);
   const other={topic:'battery',version:3,title:'续航复盘',finding:'室温八小时'};
-  let batch=null, available=true, holdRead, reminder=null, earlierOnly=false;
+  let contact={available:2}, batch=null, available=true, holdRead, reminder=null, earlierOnly=false;
   const writes=[];
   await pi.route('**/research/alpha/common-topic/followup',async route=>{
     const params=new URLSearchParams(route.request().postData());
@@ -658,7 +658,7 @@ async function verifyPi(newPage,origin){
     if(q==='器件测量范围与续航复盘')return route.fulfill({json:{key:null,choices:[
       {topic:'common-topic',version:2},{topic:'battery',version:3},{topic:'hidden',version:4}]}});
     const selected=q==='未命中'?null:q.includes(other.title)?otherKey:params.get('key')||key;
-    await route.fulfill({json:{key:selected,tools:{read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒'}}});
+    await route.fulfill({json:{key:selected,tools:{read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒',read_contacts:'交流意愿'}}});
   });
   await pi.route('**/map/alpha/pi/stream',async route=>{
     const body=new URLSearchParams(route.request().postData());
@@ -704,6 +704,7 @@ async function verifyPi(newPage,origin){
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
       next:'验证下一批样机',conditions:'使用同批电池',
       ...(body.get('tool')==='read_reminder'?{followup:reminder}:{}),
+      ...(body.get('tool')==='read_contacts'||body.get('include_contacts')==='1'?{contact}:{}),
       needs_review:earlierOnly,
       sources:evidence&&!withhold&&!earlierOnly?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
       excerpts:withhold?[]:earlierOnly?[{label:'早期记录 · 首版依据',room:'筹备会',href:base+'/calls/70',text:'最初计划'}]:[{report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
@@ -807,6 +808,31 @@ async function verifyPi(newPage,origin){
   assert.deepEqual(writes,['hour','clear']);
   await pi.setViewportSize({width:390,height:760});
   await method.click();
+  const C='read_contacts';
+  assert.deepEqual(await sendBatch('查会议原文',[E]),[E]);
+  assert.deepEqual(await sendBatch('谁愿意和我一起核对？',[C,C]),[C]);
+  assert.deepEqual(prompts.at(-1),['查会议原文','谁愿意和我一起核对？']);
+  const people=answers.last().locator('a[href$="#contacts"]');
+  assert.equal(await people.getAttribute('href'),base+'/research/alpha/common-topic?version=2&people=1#contacts');
+  assert.match(await people.innerText(),/2 人愿意交流/);
+  assert.equal(await answers.last().locator('[data-remind]').count(),0);
+  assert.deepEqual(await sendBatch('谁愿意交流？',[C]),[C]);
+  assert.equal(await answers.getByText(/2 人愿意交流/).count(),1);
+  assert.deepEqual(await sendBatch('Who can help? Show my reminders and sources.',[C,R,E]),[C,E,R]);
+  assert.equal(await controls.count(),3);
+  assert.equal(await answers.last().locator('.pi-more').count(),1);
+  const updateContacts=async(value,pattern)=>{
+    contact=value;
+    await pi.evaluate(()=>document.getElementById('governed-atlas').dispatchEvent(new Event('waveacross:refresh')));
+    await answers.last().getByText(pattern).waitFor({timeout:5000});
+    assert.equal(await controls.count(),3);
+    assert.equal(await answers.last().locator('.pi-more').count(),1);
+    assert.equal(await answers.getByText(/2 人愿意交流/).count(),0);
+  };
+  await updateContacts({incoming:1},/1 个邀请待回应/);
+  await updateContacts({},/本版暂无可邀请的成员/);
+  assert.deepEqual(writes,['hour','clear']);
+  await method.click();
   assert.deepEqual(await sendBatch('先看依据',[E]),[E]);
   assert.equal(await answers.count(),1);
   assert.match(await answers.innerText(),/已复核/);
@@ -908,5 +934,5 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
