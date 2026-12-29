@@ -205,6 +205,55 @@ class TestSourceEvidence(TrustedMembers):
                     revision=values["revision"], note="Reviewed")
         return citation
 
+    def test_revision_draft_tracks_live_basis_and_review_access(self):
+        record = self._approve(self.values)
+        data = dict(topic="trial", version=2, current_version=2, at="2026-01-01", evidence=[],
+                    finding="Initial", conditions="Indoor", next="Repeat")
+        reviewer = self.members[self.second.id]
+        author = self.members[self.first.id]
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+
+        def options(member=reviewer):
+            model = self.model.with_user(member.user_id)
+            return drafts.with_user(member.user_id)._prepare(member, data, model._for_version(member, "trial", 2))
+
+        initial = options()[record.id]
+        self.assertFalse(initial["saved"])
+        self.assertFalse(options(author))
+        with self.assertRaises(AccessError):
+            drafts.search_read([], ["edits"])
+        fields = dict(record_id=str(record.id), expected=initial["token"], finding="Proposed",
+                      conditions="Inside", next="Repeat", change="Challenge")
+        with self.assertRaises(UserError):
+            drafts.with_user(self.first)._save(author, data, fields)
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, dict(fields, change=" "))
+
+        drafts._save(reviewer, data, fields)
+        saved = options()[record.id]
+        self.assertTrue(saved["saved"])
+        self.assertEqual(saved["sections"][0][-1], "Proposed")
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, fields)
+        fields["expected"] = saved["token"]
+        data["current_version"] = 3
+        self.assertFalse(options())
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, fields)
+        data["current_version"] = 2
+        data["evidence"] = [{"share_status": "withheld"}]
+        self.assertFalse(options()[record.id]["saved"])
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, fields)
+        data["evidence"] = []
+        self.row.state = "stopped"
+        self.assertFalse(options())
+        self.row.state = "active"
+        self.item._revise("Edited", self.item.revision)
+        self.assertFalse(options())
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, fields)
+
     def test_pi_evidence_resolves_only_live_reviewed_sources(self):
         _, member = self._verifier()
         def read(version=2):
