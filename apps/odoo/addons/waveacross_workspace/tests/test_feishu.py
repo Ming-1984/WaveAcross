@@ -72,6 +72,53 @@ class TestFeishu(FeishuFixture, TrustedMembers):
                   "binding": self.app["binding"], "event": event}
         self.model.sudo()._push_feishu(**{**params, **values})
 
+    def test_imported_edition_uses_the_approved_live_revision(self):
+        event = self.event(text="开机记录：低温复测失败，待确认")
+        self.push(event)
+        message = self.messages_for_group().ensure_one()
+        parsed = feishu.readers.feishu_event(event, {}, {}, {})
+        org = self.org
+        ref = dict(provider="feishu", org=org.external_key, external_id=event["message_id"],
+                   sequence=1, state="observed", created=parsed["at"], version=parsed["version"],
+                   scope=feishu.readers.scope_key(org.external_key, "feishu", (self.app["id"], self.row.channel)))
+        original = dict(name="复测", locator="第 2 行", excerpt="低温复测失败")
+        item = dict(original, receipt=ref)
+        references = [item, dict(item, receipt=dict(ref, scope="different")),
+                      dict(item, receipt=dict(ref, version="old")), dict(item, receipt=dict(ref, state="denied")),
+                      dict(item, receipt=dict(ref, provider="tencent")), dict(item, excerpt="不在原文中")]
+        row = dict(org=org.external_key, topic="battery", version=1, current=True, withdrawn=False,
+                   published_at=parsed["at"], legacy_audit={}, payload={"evidence": references})
+        ledger = self.env["waveacross.publication"]
+        saved = ledger._load_editions(org, [row])
+        self.assertNotIn("低温复测失败", str(saved.payload))
+
+        def read():
+            return ledger._edition(org, "battery")["evidence"]
+
+        hidden = dict(name="", locator="", excerpt="", source_status="unknown")
+        self.assertEqual(read(), [dict(original, source_status="observed")] + [hidden] * 5)
+        self.assertNotIn("receipt", str(read()))
+        original_channel = self.row.channel
+        self.row.channel = "oc_different"
+        self.assertEqual(read()[0], hidden)
+        self.row.channel = original_channel
+        message.feishu_updated = str(int(event["update_time"]) + 1)
+        self.assertEqual(read()[0], hidden)
+        message.feishu_updated = event["update_time"]
+        self.row.problem = "暂时不可读"
+        self.assertEqual(read()[0], hidden)
+        self.row.problem = False
+        self.assertEqual(read()[0]["excerpt"], original["excerpt"])
+        self.row.state = "stopped"
+        self.assertEqual(read()[0], hidden)
+        self.row.state = "active"
+        message._revise("开机记录：低温复测失败，已经更新", message.revision)
+        self.assertEqual(read()[0], hidden)
+        message._revise(parsed["body"], message.revision)
+        self.assertEqual(read()[0], hidden)
+        message._revise(False, message.revision)
+        self.assertEqual(read()[0], hidden)
+
     def test_push_replay_catchup_and_recall(self):
         first = self.event()
         self.push(first)

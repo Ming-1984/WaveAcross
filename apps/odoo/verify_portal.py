@@ -592,7 +592,7 @@ asyncio.run(test())
     beta.save_finding(dict(card, topic="ledger"))
     beta.save_finding(dict(card, topic="ledger", version=2, change="再次复核", finding="已完成复测"))
     beta.save_finding(dict(topic="ledger", version=1, withhold_excerpt=0), reviewer="QA")
-    rehearse(port, source_path, container, deferred=a[0], eligible=b[0])
+    rehearse(port, source_path, container, linked_org=a[0], eligible=b[0])
     print("Verified Odoo login, two organizations, map and versioned source excerpts, member verification and independent review, scoped Agent keys, publication withdrawal and membership revocation.")
 
 

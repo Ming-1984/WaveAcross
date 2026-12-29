@@ -33,22 +33,41 @@ def editions(db, org):
     return rows
 
 
+def references(db, reader, rows):
+    """Bind each ordinal to its original receipt. Do not send unavailable text to Odoo."""
+    linked = [item for row in rows if row["payload"] for item in row["payload"].get("evidence", [])
+              if "journal_seq" in item]
+    states = reader._source_states(db, {item["journal_seq"] for item in linked})
+    for item in linked:
+        sequence = item.pop("journal_seq")
+        record = db.execute("""
+            SELECT s.org, s.provider, r.scope, r.source_id AS external_id, r.version, r.origin_at AS created
+            FROM source_receipt r JOIN source_scope s ON s.scope=r.scope
+            WHERE r.seq=? AND s.org=?""", (sequence, reader.org)).fetchone()
+        if not record or sequence not in states:
+            raise ValueError("Missing receipt or organization mismatch")
+        if states[sequence] != "observed":
+            item.clear()
+        item["receipt"] = dict(record, sequence=sequence, state=states[sequence])
+    return bool(linked)
+
+
 def snapshot(path):
     from publications import PublishedRoom
 
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
-        selected, blocked = [], {}
+        selected, referenced = [], set()
         for key, in db.execute("SELECT org FROM governed_rooms ORDER BY org"):
             rows = editions(db, key)
-            if any("journal_seq" in e for r in rows if r["payload"] for e in r["payload"].get("evidence", [])):
-                blocked[key] = len(rows)
-            elif rows:
+            if rows:
                 reader = PublishedRoom(path, key, initialize=False)
+                if references(db, reader, rows):
+                    referenced.add(key)
                 expected = [reader.publication("findings", r["topic"], {"version": r["version"]}) for r in rows]
                 selected.append((key, rows, expected))
-    return selected, blocked
+    return selected, referenced
 
 
 # Keep the data on stdin. Never interpolate user content into executable code or report it in logs.
@@ -57,7 +76,7 @@ import sys
 from odoo import SUPERUSER_ID, api
 pool = registry()
 batches = json.load(sys.stdin)
-counts = dict(organizations=0, versions=0, withdrawn=0)
+counts = dict(organizations=0, versions=0, withdrawn=0, pending=0, linked=0, hidden=0)
 with pool.cursor() as cr:
     try:
         env = api.Environment(cr, SUPERUSER_ID, {})
@@ -72,12 +91,32 @@ with pool.cursor() as cr:
             model.flush_model()
             model.invalidate_model()
             actual = model.search([("organization_id","=",org.id)], order="id")._snapshot()
-            if actual != rows:
-                raise ValueError("Round trip mismatch")
-            for row, previous in zip(rows, expected, strict=True):
+            pending = False
+            for row, saved, previous in zip(rows, actual, expected, strict=True):
                 visible = model._edition(org, row["topic"], row["version"])
+                if row["payload"]:
+                    old = row["payload"].get("evidence", [])
+                    new = saved["payload"].get("evidence", [])
+                    for i, (source, stored) in enumerate(zip(old, new, strict=True)):
+                        if "receipt" not in source:
+                            continue
+                        if source["receipt"] != stored.get("receipt") or "excerpt" in stored:
+                            raise ValueError("Receipt identity changed or duplicate quote stored")
+                        if not stored.get("message"):
+                            if set(stored) != {"receipt"}:
+                                raise ValueError("Unverified reference retained private fields")
+                            previous["evidence"][i] = dict(name="", locator="", excerpt="", source_status="unknown")
+                            counts["hidden"] += 1
+                            pending = True
+                        else:
+                            counts["linked"] += 1
+                        old[i] = {"receipt": source["receipt"]}
+                        new[i] = {"receipt": stored["receipt"]}
+                if saved != row:
+                    raise ValueError("Round trip mismatch")
                 if visible != previous or (visible is None) != row["withdrawn"]:
                     raise ValueError("Member detail differs")
+            counts["pending"] += int(pending)
             counts["organizations"] += 1
             counts["withdrawn"] += sum(row["withdrawn"] for row in actual)
             counts["versions"] += sum(not row["withdrawn"] for row in actual)
@@ -110,11 +149,11 @@ def check_qa(port, source_path, container):
     return project
 
 
-def rehearse(port, path, container, *, deferred=None, eligible=None):
+def rehearse(port, path, container, *, linked_org=None, eligible=None):
     check_qa(port, path, container)
-    selected, blocked = snapshot(path)
-    if deferred and deferred not in blocked:
-        raise ValueError("Journal-linked organization was not deferred")
+    selected, referenced = snapshot(path)
+    if linked_org and linked_org not in referenced:
+        raise ValueError("Expected a journal-linked organization")
     if eligible:
         check = next(rows for key, rows, _ in selected if key == eligible)
         if (not any(r["withdrawn"] for r in check) or
@@ -128,5 +167,6 @@ def rehearse(port, path, container, *, deferred=None, eligible=None):
                          input=json.dumps(selected).encode(), stdout=subprocess.PIPE, check=True)
     counts = json.loads(run.stdout)
     print(f"Edition rehearsal: {counts['organizations']} organizations, {counts['versions']} versions, "
-          f"{counts['withdrawn']} withdrawals matched PostgreSQL and member detail, then rolled back. "
-          f"Deferred {len(blocked)} organizations ({sum(blocked.values())} rows) with journal references.")
+          f"{counts['withdrawn']} withdrawals checked in PostgreSQL including masked detail, then rolled back. "
+          f"{counts['linked']} linked, {counts['hidden']} unresolved slots masked. "
+          f"{counts['pending']} organizations still require authorization before cutover.")

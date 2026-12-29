@@ -60,6 +60,12 @@ def iso(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).isoformat()
 
 
+def scope_key(org, provider, identity):
+    if not identity or not all(identity):
+        return ""
+    return sha256(json.dumps([org, provider, *identity], ensure_ascii=False).encode()).hexdigest()
+
+
 def receipt(provider, key, millis, text, **fields):
     version = sha256(json.dumps([text, fields], ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:20]
     return dict(id=key, version=version, provider=provider, origin="live", at=iso(int(millis)/1000),
@@ -179,6 +185,11 @@ def feishu_text(kind, content):
     return "\n".join(line for line in lines if line.strip()), omitted
 
 
+def feishu_receipt(mid, created, text, deleted=False):
+    return receipt("feishu", mid, created, text, name="研究群消息 · "+mid[-8:],
+                   locator="飞书原消息 · "+mid, deleted=deleted)
+
+
 def feishu_event(m, skipped, embedded, unavailable):
     mid, kind = m["message_id"], m.get("msg_type") or "unknown"
     deleted = bool(m.get("deleted"))
@@ -199,8 +210,7 @@ def feishu_event(m, skipped, embedded, unavailable):
             skipped[kind] += 1
             unavailable[mid] = "retry"
             return None
-    row = receipt("feishu", mid, m["create_time"], text, name="研究群消息 · "+mid[-8:],
-                  locator="飞书原消息 · "+mid, deleted=deleted)
+    row = feishu_receipt(mid, m["create_time"], text, deleted)
     # Keep old citations addressable during the first sync after an upgrade.
     revision = str(m.get("update_time") or "")
     if revision.isascii() and revision.isdecimal() and int(revision) > 0:
