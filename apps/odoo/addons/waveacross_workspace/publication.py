@@ -141,7 +141,7 @@ class Publication(models.Model):
         report = self.citation_id
         if report:
             quote = report._live_quote() if self._valid_link() else None
-            items.append(dict(name=quote["room"], locator=quote["at"], excerpt=quote["text"][:240],
+            items.append(dict(name=quote["room"], locator=quote["at"], href=quote["href"], excerpt=quote["text"][:240],
                               source_status="observed") if quote else
                          dict(name="", locator="", excerpt="", source_status="unknown"))
         return items

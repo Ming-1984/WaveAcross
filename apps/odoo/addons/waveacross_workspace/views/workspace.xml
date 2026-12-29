@@ -235,8 +235,14 @@
               <t t-out="status_names.get(e['source_status'], '来源状态待核验')"/>，已隐藏摘录
             </figcaption>
             <t t-else=""><blockquote class="mb-1" t-out="e.get('excerpt', '')"/>
-            <figcaption><strong t-out="e.get('name','')"/> · <t t-out="e.get('locator','')"/>
-              <small class="d-block text-muted" t-out="status_names.get(e.get('source_status'), '未附来源状态')"/></figcaption>
+            <figcaption>
+              <a t-if="e.get('href')" t-att-href="e['href']">
+                <strong t-out="e['name']"/> · <time t-att-datetime="e['locator']" t-out="local_time(e['locator'])"/> ↗
+              </a>
+              <t t-else=""><strong t-out="e.get('name','')"/> · <t t-out="e.get('locator','')"/>
+                <small class="d-block text-muted" t-out="status_names.get(e.get('source_status'), '未附来源状态')"/>
+              </t>
+            </figcaption>
             </t>
           </figure>
         </section>

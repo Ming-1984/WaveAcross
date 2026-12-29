@@ -182,8 +182,11 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
         report.get_by_text("发布到组织", exact=True).click()
         report.locator("[name=confirm_publish]").check()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(report.locator("[value=publish_revision]")).to_be_visible()
         if screenshots:
-            report.screenshot(path=str(screenshots / "390-确认发布.png"))
+            page.set_viewport_size({"width": 390, "height": 1050})
+            page.screenshot(path=str(screenshots / "390-确认发布.png"), full_page=True)
+            page.set_viewport_size({"width": 390, "height": 844})
         report.locator("[value=publish_revision]").click()
         expect(page.locator("p.lead").first).to_have_text(update)
         expect(page.locator("#evidence")).to_contain_text("低温样机需要复测")
@@ -193,11 +196,13 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             if screenshots:
                 page.screenshot(path=str(screenshots / f"{width}-修订已发布.png"), full_page=True)
+        page.locator("#evidence a").click()
+        expect(page.locator(".wa-chat-line:target")).to_contain_text("低温样机需要复测")
         page.goto(url + "?version=2")
         expect(page.locator("p.lead").first).to_have_text("低温结果仍需复测")
         expect(page.locator("button[value=publish_revision]")).to_have_count(0)
         browser.close()
-    print("Edition handoff: receipt check, frozen legacy writer, saved draft, approved v3 and retained v2 passed.")
+    print("Edition handoff: receipt check, frozen legacy writer, saved draft, approved v3, return to Discuss and retained v2 passed.")
 
 
 def verify(port, source_path, container, mcp_python, screenshots, browser_check=False):

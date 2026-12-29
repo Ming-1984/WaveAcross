@@ -244,7 +244,9 @@ class TestSourceEvidence(TrustedMembers):
         self.assertEqual(result[0]["origins"][0]["source"], self.item.id)
         self.assertEqual(map_agent.tool_result(author, result[0])["excerpts"][0]["text"], "Original")
         self.item._revise("Edited", self.item.revision)
-        self.assertFalse(ledger._edition(org, "trial")["evidence"][0]["excerpt"])
+        hidden = ledger._edition(org, "trial")["evidence"][0]
+        self.assertFalse(hidden["excerpt"])
+        self.assertNotIn("href", hidden)
         self.assertFalse(map_agent.tool_result(author, result[0])["excerpts"])
         self.assertNotIn("Original", str(ledger._digest(org, "trial", "2026-01-01", "2099-01-01")))
 
