@@ -1,4 +1,7 @@
 """Shared worker-local acceleration. Callers supply freshly authorized rows."""
+import re
+import unicodedata
+
 from odoo.tools.lru import LRU
 
 # BGE-M3 uses 1024 dimensions. At most 8 MiB of doubles per worker.
@@ -14,3 +17,31 @@ def rank(org, text, items, **options):
     from answers import related_topic
 
     return related_topic(text, items, cache=worker_cache(org), **options)
+
+
+def named_topics(question, rows):
+    def normalized(text):
+        return unicodedata.normalize("NFKC", text).strip().casefold()
+
+    text = normalized(question)
+
+    def mentioned(title):
+        # Avoid treating "AI" inside "explain" as a change of topic.
+        if not title or title not in text:
+            return False
+        if not title.isascii():
+            return True
+        return re.search(r"(?<![a-z0-9])" + re.escape(title) + r"(?![a-z0-9])", text)
+
+    return [row for row in rows if mentioned(normalized(row["title"]))]
+
+
+def rank_evidence(org, text, rows, deadline):
+    """Return a single semantic suggestion or explicit choices for the reader."""
+    named = named_topics(text, rows)
+    if len(named) > 1 or not rows:
+        return None, named
+    index = rank(org, text, rows, deadline=deadline)
+    if index is None or (named and rows[index] != named[0]):
+        return None, named
+    return index, []

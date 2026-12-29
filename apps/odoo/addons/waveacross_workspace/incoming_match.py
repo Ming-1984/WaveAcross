@@ -8,7 +8,7 @@ from odoo import Command, api, fields, models
 from odoo.exceptions import UserError
 
 from .measurement import compare, visible_comparison
-from .topic_ranking import rank
+from .topic_ranking import rank_evidence
 from .verification import revision
 
 
@@ -131,13 +131,9 @@ class IncomingMatch(models.Model):
         if not quote or self.recording_title:
             self._clear_match()
             return
-        # Never call the legacy publication service or rank just the first page.
-        editions = self.env["waveacross.publication"].sudo().search([
-            ("organization_id", "=", org.id), ("current", "=", True), ("withdrawn", "=", False),
-        ], order="topic")
-        choices = [(row, card) for row in editions if (card := row._match_card(for_ranking=True))]
         deadline = monotonic() + 35
-        index = rank(org, quote["text"], [card for _, card in choices], deadline=deadline) if choices else None
+        choices = self.env["waveacross.publication"]._match_choices(org)
+        index, _ = rank_evidence(org, quote["text"], [card for _, card in choices], deadline)
         if index is None:
             self._clear_match()
             return
@@ -199,6 +195,14 @@ class MatchEdition(models.Model):
             self._watched(member).filtered(lambda r: r.topic == topic and r.version == version).write(
                 {"watch_member_ids": [Command.unlink(member.id)]})
         member.user_id._bus_send("waveacross/map_changed", {})
+
+    @api.model
+    def _match_choices(self, org):
+        """All current, source-checked editions. An automatic job never enters the legacy reader."""
+        editions = self.sudo().search([
+            ("organization_id", "=", org.id), ("current", "=", True), ("withdrawn", "=", False),
+        ], order="topic")
+        return [(row, card) for row in editions if (card := row._match_card(for_ranking=True))]
 
     def _match_card(self, *, for_ranking=False):
         content, seed = self._content()

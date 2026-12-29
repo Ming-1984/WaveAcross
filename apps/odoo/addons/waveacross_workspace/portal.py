@@ -3,6 +3,7 @@ from http.client import HTTPConnection, HTTPException
 import json
 from pathlib import Path
 import re
+from time import monotonic
 from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
@@ -17,7 +18,7 @@ from odoo.addons.portal.controllers.portal import pager
 
 from .contacts import member_name
 from .measurement import highlights
-from .topic_ranking import rank
+from .topic_ranking import rank_evidence
 from .verification import CITATION_LABELS, FREE_CLAIM, NOTICE_LISTS
 
 
@@ -259,6 +260,29 @@ def reminder_links(member, entries, page):
     return items, page, len(rows) > size
 
 
+def candidates(org, deadline):
+    """Match across the complete directory or give no suggestion."""
+    result, after = [], ""
+    while True:
+        if monotonic() > deadline:
+            raise ServiceUnavailable()
+        page = cards(org, after)
+        for row in page["items"]:
+            result.append({k: row[k] for k in ("topic", "version", "title", "finding", "conditions")})
+        if not page["next"]:
+            return result
+        if page["next"] <= after:
+            raise ServiceUnavailable()
+        after = page["next"]
+
+
+def evidence_candidates(org, deadline):
+    ledger = org.env["waveacross.publication"]
+    if ledger.sudo()._owns(org):
+        return [card for _, card in ledger._match_choices(org)]
+    return candidates(org, deadline)
+
+
 def citation_form(origin, member, message_id, after, revision):
     """Render the same member-controlled preview and review form for both origins."""
     quote = origin._citation(message_id)
@@ -269,7 +293,8 @@ def citation_form(origin, member, message_id, after, revision):
         entries = cards(org, after)
     except ServiceUnavailable:
         entries = None
-    enabled = entries and len(entries["items"]) > 1 and origin._matching_enabled()
+    enabled = entries and (after or len(entries["items"]) > 1) and origin._matching_enabled()
+    mentioned = set()
     match, notice, hint = None, "", None
     if not after and entries and origin._name == "waveacross.call" and request.httprequest.method == "GET":
         discussion = discussion_card(origin, member, entries)
@@ -301,16 +326,14 @@ def citation_form(origin, member, message_id, after, revision):
     if request.httprequest.method == "POST" and entries and entries["items"]:
         if not enabled or revision != quote["revision"]:
             return request.redirect(request.httprequest.path, code=303)
+        deadline = monotonic() + 40
         try:
-            index = rank(org, quote["text"], entries["items"])
-            if index is not None:
-                match = entries["items"][index]
-            else:
-                notice = "本页没有明显匹配的议题。"
-        except (HTTPException, OSError, KeyError, ValueError, TypeError, OverflowError):
+            rows = evidence_candidates(org, deadline)
+            index, named = rank_evidence(org, quote["text"], rows, deadline)
+        except (HTTPException, OSError, KeyError, ValueError, TypeError, OverflowError, ServiceUnavailable):
+            rows, index, named = None, None, []
             notice = "本地匹配暂时不可用，可以手动选择。"
-        # The model can take several seconds. Re-read permissions and originals
-        # outside the initial request snapshot before showing any suggestion.
+        # Recheck even the off-page competitors before returning an answer.
         with request.env.registry.cursor() as cursor:
             fresh = request.env(cr=cursor)
             current = ResearchWorkspace._trusted(request.env.uid, env=fresh, organization_id=org.id)
@@ -321,10 +344,21 @@ def citation_form(origin, member, message_id, after, revision):
                 not live._matching_enabled()
                 or live._citation(message_id) != quote
                 or cards(current.organization_id, after) != entries
+                or (rows is not None and rows != evidence_candidates(current.organization_id, deadline))
             ):
                 return request.redirect(request.httprequest.path, code=303)
-        if match:
-            entries["items"].insert(0, entries["items"].pop(index))
+        if rows is not None:
+            # Keep pagination intact. Only prepend a match or the explicitly named options.
+            featured = [rows[index]] if index is not None else named[:5]
+            leading = [dict(card, href=topic_url(org, card["topic"], card["version"])) for card in featured]
+            keys = {card["topic"] for card in leading}
+            entries["items"] = leading + [c for c in entries["items"] if c["topic"] not in keys]
+            if index is not None:
+                match = leading[0]
+            else:
+                mentioned = keys
+                notice = ("原文提到多个议题，请选择要关联的议题。" if len(named) > 1
+                          else "没有明确匹配，请手动选择议题。")
     claims = {}
     if entries and entries["items"]:
         cards_by_topic = {c["topic"]: c["version"] for c in entries["items"]}
@@ -342,6 +376,7 @@ def citation_form(origin, member, message_id, after, revision):
             "labels": CITATION_LABELS,
             "claims": claims,
             "matching": enabled,
+            "mentioned": mentioned,
             "match": match,
             "hint": hint,
             "notice": notice,

@@ -1292,6 +1292,64 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         self.assertEqual(ask("read", tool="read_reminder", key=key).status_code, 404)
         self.assertEqual(ask("read", tool="read_contacts", key=key).status_code, 404)
 
+    def test_manual_matching_uses_all_pages_and_holds_ambiguous_messages(self):
+        self.trust_owner()
+        row = self.pair()
+        row._approve()
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        row._set_matching(True, True)
+        ledger = self.env["waveacross.publication"].sudo()
+        ledger.create([{
+            "organization_id": self.org.id, "current": True, "withdrawn": False, "topic": f"test{i:02d}",
+            "version": 1, "published_at": "2026-03-01T00:00:00Z",
+            "payload": {"title": f"Topic {i}", "finding": "QA", "conditions": "UTC", "next": "test"},
+        } for i in range(31)])
+        self.authenticate(self.owner.login, "qa-source-only")
+        self.push("Topic 30 now starts at 10:45")
+        self.model._poll_telegram()
+        item = self.messages.search(self.message_domain).ensure_one()
+        path = f"/my/waveacross/sources/cite/{item.id}"
+
+        def match(after=""):
+            doc = html.fromstring(self.url_open(path + after).content)
+            form, = doc.xpath('//form[.//button[contains(., "用本地 AI 匹配组织议题")]]')
+            data = {n.get("name"): n.get("value") for n in form.xpath(".//input")}
+            response = self.url_open(path + after, data=data)
+            self.assertEqual(response.status_code, 200)
+            return html.fromstring(response.content)
+
+        with patch("answers.related_topic", return_value=30) as model:
+            for after in ("", "?after=test29"):
+                result = match(after)
+                self.assertEqual(len(model.call_args.args[1]), 31)
+                self.assertEqual(result.xpath("//details[@open]/summary/strong/text()"), ["Topic 30"])
+                self.assertEqual(len(result.xpath("//summary/strong[text()='Topic 30']")), 1)
+                self.assertFalse(result.xpath("//select[@name='kind']/option[@selected]"))
+        with patch("answers.related_topic", return_value=0):
+            result = match()
+            self.assertNotIn("AI 推荐", result.text_content())
+            self.assertIn("原文提及", result.text_content())
+            self.messages._match_incoming()
+            item.invalidate_recordset()
+            self.assertFalse(item.suggested_edition_id)
+        item._revise("Topic 2 and TOPIC 30: check overlap", fields.Datetime.now())
+        with patch("answers.related_topic", side_effect=AssertionError("ambiguous evidence")):
+            self.messages._match_incoming()
+            self.assertFalse(item.suggested_edition_id)
+            result = match()
+            self.assertIn("原文提到多个议题", result.text_content())
+            self.assertEqual(result.xpath("//summary[span[contains(.,'原文提及')]]/strong/text()"),
+                             ["Topic 2", "Topic 30"])
+            self.assertFalse(result.xpath("//details[@open]"))
+        item._revise("Revised overlap", fields.Datetime.now())
+        rows = portal.evidence_candidates(self.org, float("inf"))
+        with patch("answers.related_topic", return_value=30), patch.object(
+            portal, "evidence_candidates", side_effect=[rows, rows[:-1]]
+        ):
+            result = match()
+            self.assertNotIn("AI 推荐", result.text_content())
+            self.assertNotIn("Topic 30", result.text_content())
+
     def test_automatic_suggestion_across_pages_and_stop(self):
         self.trust_owner()
         row = self.pair()
