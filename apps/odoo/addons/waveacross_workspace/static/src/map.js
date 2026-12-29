@@ -343,15 +343,43 @@ async function refreshContext() {
     } catch { disconnect(); }
 }
 if (mapRegion.dataset.pi === "1") {
-    window.askMemberPi = async function(scope, action, values, signal) {
+    // Progress frames carry counts only. A cut-off stream cannot select a topic.
+    async function readResolution(body, progress) {
+        const reader = body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        try {
+            while (true) {
+                const {done, value} = await reader.read();
+                if (done) throw new Error("议题查询未完成");
+                buffer += value;
+                const lines = buffer.split("\n");
+                buffer = lines.pop();
+                for (const line of lines) {
+                    const step = JSON.parse(line);
+                    if (Object.hasOwn(step, "key") || step.state === "timeout") return step;
+                    if (!(Number.isInteger(step.done) && Number.isInteger(step.total)
+                            && step.done > 0 && step.done < step.total)) throw new Error("无法核对议题");
+                    progress(step.done, step.total);
+                }
+            }
+        } finally {
+            reader.cancel().catch(() => {});
+        }
+    }
+    window.askMemberPi = async function(scope, action, values, signal, progress) {
         const org = orgKey(scope);
+        if (action === "resolve" && progress && window.TextDecoderStream) values = {...values, progress:"1"};
         const response = await fetch("/my/waveacross/map/" + org + "/pi/" + action, {
             method: "POST", body: new URLSearchParams({...values, csrf_token: mapRegion.dataset.csrf}),
             mode: "same-origin", redirect: "manual", cache: "no-store",
             signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
         });
         if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (!disconnected && action === "resolve" && response.status === 504) return {state:"timeout"};
         if (disconnected || !response.ok) throw new Error("资料或权限已变化，重新查询。");
+        if (action === "resolve" && response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
+            return readResolution(response.body, progress);
+        }
         if (action === "stream") {
             if (!response.headers.get("content-type")?.startsWith("text/event-stream")) throw new Error("模型未返回事件流。");
             return response;

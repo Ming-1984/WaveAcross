@@ -114,6 +114,8 @@ python apps/odoo/launch.py --topic-matching
 
 群消息自动匹配、手动关联、地图提问和找人交流共用本机的议题向量。每次先按组织权限读取候选，再按版本、内容和模型核对可复用的向量。每个 Odoo 进程最多保留 1,024 条，十分钟内可复用。首次查询、切换进程或模型更新后会重新计算。该缓存不保存提问、群消息原文或匹配结果。Ollama 需要提供 [模型版本](https://docs.ollama.com/api/tags) 和 [向量接口](https://docs.ollama.com/api/embed)。
 
+地图提问时，直接写出议题全名可跳过向量匹配。需要语义匹配且候选超过 30 个时，页面分批显示进度，匹配时限为 40 秒。反向代理应允许 `/my/waveacross/map/*/pi/resolve` 流式返回，避免缓冲进度。选择「停止」可取回问题。超时后可重试，已完成的计算在同一进程里仍能复用。
+
 ### 第三方账号登录
 
 Google 登录复用 Odoo 的 OAuth 模块。在 Google Cloud 登记 Web 应用，回调地址为门户源地址加 `/auth_oauth/signin`，在 Odoo 常规设置中填入 Client ID 并启用 Google。[Odoo Google 登录](https://www.odoo.com/documentation/20.0/applications/general/auth/google.html)

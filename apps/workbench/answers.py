@@ -110,7 +110,16 @@ def _embedding_revision(deadline):
     raise ValueError("匹配模型版本不可用")
 
 
-def _topic_scores(text, passages, deadline, *, cache=None, items=None):
+def _finish(steps):
+    """Synchronous callers need only the complete ranking."""
+    while True:
+        try:
+            next(steps)
+        except StopIteration as done:
+            return done.value
+
+
+def _score_pages(text, passages, deadline, *, cache=None, items=None):
     """Only reuse vectors for this request's live candidates. Never cache the query."""
     rows = [None] * len(passages)
     if cache is not None:
@@ -146,6 +155,10 @@ def _topic_scores(text, passages, deadline, *, cache=None, items=None):
             rows[i] = row
             if cache is not None:
                 vectors[keys[i]] = (monotonic() + 600, array("d", row))
+        remaining = len(missing) - start - len(indexes)
+        if remaining:
+            # No candidate, text or score leaves the ranker between pages.
+            yield len(rows) - remaining, len(rows)
     scores = [math.sumprod(query, row) for row in rows]
     if not all(math.isfinite(score) for score in scores):
         raise ValueError("匹配结果无效")
@@ -166,7 +179,7 @@ def _confirm_introduction(text, items, scores, index, deadline):
         if scores[index] - scores[closest[1]] < 0.09:
             return False
         titles = [items[i]["title"][:72] for i in closest]
-        top, *others = _topic_scores(text, titles, deadline)
+        top, *others = _finish(_score_pages(text, titles, deadline))
         return top >= 0.63 and top - max(others) >= 0.08
     source = norm(" ".join((row["title"], row["finding"], row["conditions"])))
     terms = set(re.findall(r"[a-z0-9_-]{2,}", norm(text)))
@@ -174,7 +187,11 @@ def _confirm_introduction(text, items, scores, index, deadline):
     return scores[index] >= 0.60 and sum(matches(term, source) for term in terms) >= 2
 
 
-def related_topic(text, items, *, introduction=False, deadline=None, cache=None):
+def related_topic(text, items, **options):
+    return _finish(topic_steps(text, items, **options))
+
+
+def topic_steps(text, items, *, introduction=False, deadline=None, cache=None):
     """Compare scores across pages. Never substitute a more available topic."""
     if not items or not text.strip():
         return None
@@ -193,7 +210,7 @@ def related_topic(text, items, *, introduction=False, deadline=None, cache=None)
             # Keep the existing worst-case passage size, including separators.
             parts.append(item["meeting_excerpt"][:48])
         passages.append(" · ".join(parts)[:302])
-    scores = _topic_scores(text, passages, deadline, cache=cache, items=items)
+    scores = yield from _score_pages(text, passages, deadline, cache=cache, items=items)
     minimum, gap = (0.50, 0.06) if introduction else (0.60, 0.04)
     best = max(scores)
     if best < minimum or sum(best - score < gap for score in scores) != 1:

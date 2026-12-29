@@ -96,8 +96,18 @@ window.WaveMemberPi = (() => {
     paintChat(true);
     try {
       if (!s.agent || s.record) {
-        const result = await parent.askMemberPi(s.scope,'resolve',{question,key:s.key || ''},s.controller.signal);
+        const result = await parent.askMemberPi(s.scope,'resolve',{question,key:s.key || ''},s.controller.signal,
+          (done,total) => {
+            if (session !== s || s.pending !== pending) return;
+            s.status = '正在匹配议题 · '+done+' / '+total;
+            paintChat();
+          });
         if (session!==s || s.pending!==pending) return;
+        if (result.state === 'timeout') {
+          s.failed = question;
+          s.status = '匹配议题超时。可以重试，或在问题里写出议题名称。';
+          return;
+        }
         if (!result.key && !result.choices?.length) {
           clear();
           return sendQuestion(question,true);
@@ -115,6 +125,8 @@ window.WaveMemberPi = (() => {
         }
         if (!s.agent) {
           s.first = question;
+          s.status = 'Pi 正在查询…';
+          paintChat();
           await connect(s,pending,result);
         }
       }

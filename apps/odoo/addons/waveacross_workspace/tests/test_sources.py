@@ -1,5 +1,6 @@
 """Run the real ORM, access rules and poller with local Bot API responses."""
 from datetime import timedelta, timezone
+import json
 from unittest.mock import patch
 
 from lxml import html
@@ -1001,6 +1002,46 @@ class TestChannelConsent(TelegramFixture, HttpCase):
                          [{"title": "Trial"}])
         with patch("answers.related_topic", return_value=1):
             self.assertEqual(map_agent.resolve(self.org, "怎么付费", rows, True), rows[1])
+
+    def test_pi_search_progress_rechecks_the_directory_before_continuing(self):
+        self.trust_owner()
+        self.authenticate(self.owner.login, "qa-source-only")
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "fixture")
+        params.set_bool("waveacross.topic_matching", True)
+        org = self.org.external_key
+        doc = html.fromstring(self.url_open("/my/waveacross/map?org=" + org).content)
+        token = doc.get_element_by_id("governed-atlas").get("data-csrf")
+        rows = [dict(topic=f"trial{i}", version=1, title=f"Plan {i}", finding="private", conditions="lab")
+                for i in range(61)]
+
+        def lookup():
+            response = self.url_open(f"/my/waveacross/map/{org}/pi/resolve", data={
+                "question": "How long?", "csrf_token": token, "progress": "1",
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("application/x-ndjson", response.headers["Content-Type"])
+            self.assertNotIn("private", response.text)
+            return [json.loads(line) for line in response.text.splitlines()]
+
+        first = {"embeddings": [[1]] + [[0.1]] * 30}
+        last = {"embeddings": [[1], [0.95]]}
+        with patch.object(map_agent, "candidates", return_value=rows), patch(
+            "answers._embedding_revision", return_value="ok-test"
+        ), patch("answers._ollama", side_effect=[first, first, last]):
+            events = lookup()
+        self.assertEqual(events[:-1], [{"done": 30, "total": 61}, {"done": 60, "total": 61}])
+        self.assertTrue(events[-1]["key"].startswith("trial60."))
+        # The middle batch arrives after an edition has been withdrawn.
+        with patch.object(map_agent, "candidates", side_effect=[rows, rows, rows[:-1]]), patch(
+            "answers._embedding_revision", return_value="changed-test"
+        ), patch("answers._ollama", side_effect=[first, first]) as model:
+            self.assertEqual(lookup(), [{"done": 30, "total": 61}, {"state": "unavailable"}])
+            self.assertEqual(model.call_count, 2)
+        with patch.object(map_agent, "candidates", return_value=rows), patch(
+            "answers._embedding_revision", return_value="timeout-test"
+        ), patch("answers._ollama", side_effect=[first, TimeoutError()]):
+            self.assertEqual(lookup(), [{"done": 30, "total": 61}, {"state": "timeout"}])
 
     def test_pi_tool_rechecks_access_and_version(self):
         self.trust_owner()
