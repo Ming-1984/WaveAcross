@@ -70,6 +70,32 @@
       </div>
     </t>
   </template>
+  <template id="review_suggestions">
+    <section t-if="suggestions" class="wa-desk-section" id="suggested-evidence">
+      <h2>群消息 · 建议关联</h2>
+      <div t-foreach="suggestions" t-as="item">
+        <a class="wa-desk-topic wa-challenge" t-att-href="item['href']">
+          <strong><t t-if="item['personal']">我的验证 · </t><t t-out="item['title']"/></strong>
+          <small t-if="item['comparison']" t-out="{'check': '核对条件', 'challenge': '疑似反例', 'review': '核对结果', 'values': '核对数值'}[item['comparison']['hint']]"/>
+          <small t-else="">核对 ›</small>
+          <t t-if="item['comparison'] and item['comparison'].get('values')">
+            <span>原判断 · <t t-out="item['finding']"/></span>
+            <q t-out="item['message'].body"/>
+          </t>
+          <q t-else="" t-out="item['message'].body[:120]"/>
+          <span><t t-out="item['message'].source_id._group_name()"/> · <t t-out="local_time(item['message'].sent_at)"/></span>
+        </a>
+        <form method="post" action="/my/waveacross/suggestions/ignore" class="text-end">
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="org" t-att-value="organization.external_key"/>
+          <input type="hidden" name="message" t-att-value="item['message'].id"/>
+          <input type="hidden" name="basis" t-att-value="item['message'].match_basis"/>
+          <button type="submit" class="btn btn-sm btn-link text-muted"
+                  t-attf-aria-label="忽略这条建议 · {{ item['title'] }}">忽略这条建议</button>
+        </form>
+      </div>
+    </section>
+  </template>
   <template id="workspace" name="我的工作区">
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title">我的工作区</t>
@@ -91,20 +117,11 @@
               </a>
             </nav>
             <t t-call="waveacross_workspace.contact_inbox"/>
-            <section t-if="suggestions" class="wa-desk-section" id="suggested-evidence">
-              <h2>群消息 · 建议关联</h2>
-              <a t-foreach="suggestions" t-as="item" class="wa-desk-topic wa-challenge" t-att-href="item['href']">
-                <strong t-out="item['title']"/>
-                <small t-if="item['comparison']" t-out="{'check': '核对条件', 'challenge': '疑似反例', 'review': '核对结果', 'values': '核对数值'}[item['comparison']['hint']]"/>
-                <small t-else="">核对 ›</small>
-                <t t-if="item['comparison'] and item['comparison'].get('values')">
-                  <span>原判断 · <t t-out="item['finding']"/></span>
-                  <q t-out="item['message'].body"/>
-                </t>
-                <q t-else="" t-out="item['message'].body[:120]"/>
-                <span><t t-out="item['message'].source_id._group_name()"/> · <t t-out="local_time(item['message'].sent_at)"/></span>
-              </a>
-            </section>
+            <div t-if="organization" id="wa-review-feed" aria-live="polite"
+                 t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id']"
+                 t-att-data-org="organization.external_key">
+              <t t-call="waveacross_workspace.review_suggestions"/>
+            </div>
             <section t-if="ongoing or challenges or contributions" class="wa-desk-section" t-att-id="'challenge-inbox' if challenges else None">
               <div class="wa-desk-heading">
                 <h2>我的验证</h2>
@@ -500,7 +517,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=25"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=26"></script>
       </section>
     </t>
   </template>

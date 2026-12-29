@@ -117,6 +117,8 @@ The [map reader](../apps/odoo/addons/waveacross_workspace/static/src/map.js) req
 
 [Group intake](../apps/odoo/addons/waveacross_workspace/sources.py) keeps the latest authorized text in PostgreSQL. The organization owner can allow local topic matching per connection. A member selects a message to compare with the current page of topics. The portal checks consent, membership, the message revision and the candidate list again after model inference. No embeddings are stored.
 
+When an owner enables automatic matching, the member workspace prioritizes live matches for the editions the member is verifying. The map receives at most three references with message and edition versions. Suggested links stay separate from reviewed citations. The Odoo bus carries an empty change signal. The workspace requests the same server-rendered suggestion list again under the current membership. Dismissing a match hides it only for that member until the source changes.
+
 ## Where to change a connector
 
 The [Odoo follow-up model](../apps/odoo/addons/waveacross_workspace/followup.py) stores a private deadline against exactly one topic, ended call or shared recording per membership and target. The member map checks that the source is still visible before returning a reminder. The portal adds the deadline to the member's response before computing its ETag. MCP reads the publication service through a separate route and does not receive personal deadlines.

@@ -23,7 +23,8 @@ function showWorkspaceNotice(results) {
         {anchor:"challenge-inbox", label:" 条新反例", count:item => item.challenges?.length || 0},
         {anchor:"challenge-inbox", label:" 条条件差异", count:item => item.comparisons?.length || 0},
         {anchor:"contribution-inbox", label:" 项提交已被新版采用", count:item => item.contribution ? 1 : 0},
-        {anchor:"new-recordings", label:" 条新纪要"},
+        {anchor:"suggested-evidence", label:" 条与你的验证有关的群消息待核对", field:"reviewCount"},
+        {anchor:"new-recordings", label:" 条新纪要", field:"newRecordings"},
     ];
     const labels = [];
     let total = 0, href = workspaceHome;
@@ -31,7 +32,7 @@ function showWorkspaceNotice(results) {
         let count = 0;
         for (const pages of results) {
             const n = link.count ? pages.reduce((sum, page) =>
-                sum + page.items.reduce((v, item) => v + link.count(item), 0), 0) : pages[0].newRecordings;
+                sum + page.items.reduce((v, item) => v + link.count(item), 0), 0) : pages[0][link.field];
             if (n && !total && !count) {
                 href = "/my/waveacross/workspace?org=" + encodeURIComponent(pages[0].org) + "#" + link.anchor;
             }
@@ -127,7 +128,9 @@ async function get(org, resource, query, previous) {
     const data = await response.json();
     if (disconnected) throw new Error("地图会话已结束。");
     if (resource === "findings") {
-        return {org, newRecordings: data.newRecordings || 0, tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
+        const reviews = data.reviewSuggestions || [];
+        return {org, reviewCount: reviews.length, reviewSuggestions: reviews, newRecordings: data.newRecordings || 0,
+                tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
                 closedCalls: data.closedCalls || 0,
                 reminders: Object.entries(data.callReminders || {}).map(([id,{title,...followup}]) =>
                     ({callId:Number(id), scope:'group:' + org, title, followup})).concat(
@@ -304,7 +307,17 @@ async function refreshContext() {
         findingPages = checked;
         showWorkspaceNotice(results);
         window.memberMapFindingsReady = true;
-        window.memberMapFindings = results.flat().flatMap(page => page.items);
+        // A suggested match is not a citation. Keep it separate from reviewed
+        // origins and avoid mutating cached pages reused after a 304.
+        window.memberMapFindings = results.flatMap(pages => {
+            const refs = pages[0].reviewSuggestions;
+            const items = pages.flatMap(page => page.items);
+            if (!refs.length) return items;
+            return items.map(item => {
+                const pending = refs.filter(ref => ref.topic === item.topic && ref.version === item.version);
+                return pending.length ? {...item, pending} : item;
+            });
+        });
         window.memberChallengeEvents.clear();
         for (const item of window.memberMapFindings) {
             for (const list of ["challenges", "comparisons"]) {

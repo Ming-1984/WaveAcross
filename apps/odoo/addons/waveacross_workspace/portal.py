@@ -344,6 +344,22 @@ class ResearchWorkspace(http.Controller):
         request.env["waveacross.recording.alert"]._unread(member, [("id", "in", ids)])._mark_read()
         return request.redirect("/my/waveacross/workspace?" + urlencode({"org": org}) + "#new-recordings", code=303)
 
+    @http.route("/my/waveacross/suggestions", type="http", auth="user", methods=["GET"], sitemap=False)
+    def live_suggestions(self, org, **kw):
+        member = self._member(org)
+        return request.render("waveacross_workspace.review_suggestions", {
+            "organization": member.organization_id, "local_time": local_time,
+            "suggestions": request.env["waveacross.source.message"]._review_queue(member),
+        }, headers=PRIVATE)
+
+    @http.route("/my/waveacross/suggestions/ignore", type="http", auth="user", methods=["POST"], csrf=True, sitemap=False)
+    def ignore_suggestion(self, org, message="", basis="", **kw):
+        member = self._member(org)
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", message) or int(message) >= 2**31:
+            raise BadRequest()
+        request.env["waveacross.source.message"].browse(int(message))._ignore_match(member, basis)
+        return request.redirect("/my/waveacross/workspace?" + urlencode({"org": org}) + "#suggested-evidence", code=303)
+
     @http.route("/my/waveacross/workspace", type="http", auth="user", methods=["GET"], sitemap=False)
     def workspace(self, org=None, inbox="1", reminders_page="1", contacts_page="1", **kw):
         if not all(re.fullmatch(r"[1-9][0-9]{0,8}", n) for n in (inbox, reminders_page, contacts_page)):
@@ -363,7 +379,7 @@ class ResearchWorkspace(http.Controller):
         contacts, contact_page, more_contacts = [], 1, False
         reminders, reminder_page, more_reminders = [], int(reminders_page) if selected else 1, False
         alerts = request.env["waveacross.recording.alert"]
-        new_recordings, suggestions = [], {}
+        new_recordings, suggestions = [], []
         inbox_page = 1
         inbox_total = 0
         if selected:
@@ -372,7 +388,7 @@ class ResearchWorkspace(http.Controller):
             except ServiceUnavailable:
                 pass
             member = self._member(selected.external_key)
-            suggestions = request.env["waveacross.source.message"]._suggestions(selected, limit=3)
+            suggestions = request.env["waveacross.source.message"]._review_queue(member)
             inbox_total = alerts._unread_count(member)
             inbox_page = min(int(inbox), max(1, (inbox_total + 4) // 5))
             new_recordings = alerts._unread(member, offset=(inbox_page - 1) * 5, limit=5)
@@ -428,7 +444,7 @@ class ResearchWorkspace(http.Controller):
                 })
         devices = request.env["waveacross.push.device"]
         return request.render("waveacross_workspace.workspace", {
-            "suggestions": list(suggestions.values()),
+            "suggestions": suggestions,
             "contributions": list(contributions.values()),
             "challenges": list(challenges.values()), "desk_topics": topics,
             "push_enabled": bool(devices._current(device_identifier())),
@@ -804,6 +820,11 @@ class ResearchWorkspace(http.Controller):
                     r.call_id.id: {**r._display(), "title": r.call_id.name}
                     for r in request.env["waveacross.followup"]._mine(member, calls=True)
                 }
+                data["reviewSuggestions"] = [
+                    {"source": match["message"].id, "edit": match["message"].edit_number,
+                     "topic": match["topic"], "version": match["version"]}
+                    for match in request.env["waveacross.source.message"]._review_queue(member, personal_only=True)
+                ]
                 data["newRecordings"] = request.env["waveacross.recording.alert"]._unread_count(member)
                 data["recordingReminders"] = {
                     r.recording_id.id: {**r._display(), "title": r.recording_id.recording_title}

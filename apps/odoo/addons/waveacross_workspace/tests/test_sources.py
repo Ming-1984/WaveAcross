@@ -1147,6 +1147,15 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         local.assert_called_once()
         self.assertEqual(local.call_args.args[3], "低温复测，启动失败")
         self.assertIn("建议关联 · Topic 30", self.url_open(path).text)
+        api = root + "/map/" + self.org.external_key + "/findings"
+        self.assertEqual(self.url_open(api).json()["reviewSuggestions"], [])
+        member = self.env["waveacross.membership"].search([
+            ("organization_id", "=", self.org.id), ("user_id", "=", self.owner.id)], limit=1)
+        self.env["waveacross.verification"].with_user(self.owner)._decide(member, "test30", 1, "claim", {})
+        response = self.url_open(api)
+        self.assertEqual(response.json()["reviewSuggestions"], [
+            {"topic": "test30", "version": 1, "source": item.id, "edit": item.edit_number}])
+        self.assertNotIn(item.body, response.text)
         desk = root + "/workspace?org=" + self.org.external_key
         suggested = html.fromstring(self.url_open(desk).content).get_element_by_id("suggested-evidence")
         href = suggested.xpath(".//a/@href")[0]
@@ -1170,6 +1179,18 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         page = html.fromstring(self.url_open(href).content)
         self.assertIn("请核对测试对象是否相同", page.text_content())
         self.assertNotIn("可能支持", desk_text + page.text_content())
+        self.assertIn("我的验证 · Topic 30", desk_text)
+        fragment = root + "/suggestions?org=" + self.org.external_key
+        self.assertIn("我的验证 · Topic 30", self.url_open(fragment).text)
+        self.assertEqual(self.url_open(root + "/suggestions?org=other").status_code, 404)
+        ignore = suggested.xpath(".//form")[0]
+        inputs = {e.get("name"): e.get("value") for e in ignore.xpath(".//input")}
+        self.url_open(ignore.get("action"), data=inputs)
+        refreshed = self.url_open(api, headers={"If-None-Match": response.headers["ETag"]})
+        self.assertEqual(refreshed.json()["reviewSuggestions"], [])
+        self.assertNotIn(item.body, self.url_open(fragment).text)
+        self.assertNotIn("suggested-evidence", self.url_open(desk).text)
+        self.assertIn("建议关联 · Topic 30", self.url_open(path).text)
         self.assertEqual(item.match_comparison["hint"], "support")
         self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
         self.url_open(root + "/sources/change", data=dict(data, action="disable_matching"))
