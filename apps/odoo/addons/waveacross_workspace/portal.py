@@ -348,7 +348,7 @@ class ResearchWorkspace(http.Controller):
         return request.redirect(data["href"] + context + "#verification", code=303)
 
     @http.route("/my/waveacross/meetings", type="http", auth="user", methods=["GET"], sitemap=False)
-    def shared_meetings(self, org=None, after="0", before="0", **kw):
+    def shared_meetings(self, org=None, after="0", before="0", minutes_before="0", **kw):
         organizations = request.env["waveacross.membership"]._readable_organizations().sorted("name")
         selected = organizations.filtered(lambda item: item.external_key == org) if org else organizations[:1]
         if org and not selected:
@@ -376,7 +376,17 @@ class ResearchWorkspace(http.Controller):
         if not re.fullmatch(r"[0-9]{1,10}", before) or int(before) >= 2**31:
             raise BadRequest()
         history, older = model._history(selected, int(before), 30) if selected and after == "0" else (model, None)
+        if not re.fullmatch(r"[0-9]{1,10}", minutes_before) or int(minutes_before) >= 2**31:
+            raise BadRequest()
+        minutes = request.env["waveacross.source.message"].sudo()
+        if selected and after == "0" and before == "0":
+            sources = request.env["waveacross.source"]._visible(selected)
+            domain = minutes._shared_domain(sources) + [("recording_title", "!=", False)]
+            if int(minutes_before):
+                domain.append(("id", "<", int(minutes_before)))
+            minutes = minutes.search_fetch(domain, ["source_id", "recording_title", "sent_at"], order="id desc", limit=6)
         return request.render("waveacross_workspace.shared_meetings", {
+            "minutes": minutes[:5], "more_minutes": len(minutes) > 5, "older_minutes": bool(int(minutes_before)),
             "hosting": active.filtered(lambda row: row.host_id.user_id.id == request.env.uid),
             "recaps_enabled": bool(model._recap_model()),
             "calls": active | history, "older": older, "local_time": local_time,

@@ -24,7 +24,7 @@
       <t t-set="additional_title">会议纪要</t>
       <main class="container py-4 wa-sources">
         <div class="col-lg-8 mx-auto wa-record">
-          <a t-attf-href="/my/waveacross/sources?org={{organization.external_key}}">‹ 组织连接</a>
+          <a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}#shared-minutes">‹ 共享会议</a>
           <h1 class="h3 mt-4" t-out="item.recording_title"/>
           <p class="text-muted"><t t-out="'转写摘录' if item.source_id.provider == 'meet' else ('Zoom · AI 摘要摘录' if item.source_id.provider == 'zoom' else item.source_id._platform())"/> · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
           <p class="wa-message-copy" t-out="item.body"/>

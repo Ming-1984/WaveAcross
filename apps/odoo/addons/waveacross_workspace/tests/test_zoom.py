@@ -9,7 +9,7 @@ from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.tests import HttpCase, tagged
 
-from .. import zoom
+from .. import portal, zoom
 from .test_verification import TrustedMembers
 
 PUBLIC = "柏林复测发现低温启动失败。"
@@ -163,12 +163,35 @@ class TestZoom(ZoomSetup, HttpCase):
 
 @tagged("post_install", "-at_install")
 class TestZoomPortal(ZoomSetup, HttpCase):
+    def test_shared_minutes_paging_excludes_paused_and_withdrawn_rows(self):
+        source = self.connect()
+        row = zoom.meeting(SUMMARY)
+        for n in range(8):
+            item = source._share_minutes(self.member, dict(row, id=str(n), title=f"QA-minute-{n}"), PUBLIC)
+            if n == 6:
+                item.recording_paused = True
+            if n == 7:
+                item._revise(False, item.revision)
+        self.second.password = "qa-only"
+        self.authenticate(self.second.login, "qa-only")
+        self.patch(portal, "published", lambda *_: {"items": [], "more": False, "bound": False})
+        base = "/my/waveacross/meetings"
+        page = html.fromstring(self.url_open(base + "?org=" + self.org.sudo().external_key).content)
+        section = '//*[@id="shared-minutes"]'
+        self.assertEqual(page.xpath(section + '//strong/text()'), [f"QA-minute-{n}" for n in range(5, 0, -1)])
+        next_page = page.xpath(section + '//a[contains(@href, "minutes_before=")]/@href')[0]
+        older = html.fromstring(self.url_open(base + next_page).content)
+        self.assertEqual(older.xpath(section + '//strong/text()'), ["QA-minute-0"])
+
     def test_private_preview_and_confirmed_share(self):
         self.first.password = "qa-only"
         self.authenticate(self.first.login, "qa-only")
         org = self.org.sudo().external_key
         url = zoom.ROOT + "?org=" + org
         messages = "/my/waveacross/map/" + org + "/messages"
+        meetings = "/my/waveacross/meetings?org=" + org
+        self.patch(portal, "published",
+                   lambda *_: {"items": [], "more": False, "bound": False})
         response = self.url_open(url)
         self.assertIn("连接 Zoom", response.text)
         csrf = html.fromstring(response.content).xpath('//input[@name="csrf_token"]/@value')[0]
@@ -197,12 +220,17 @@ class TestZoomPortal(ZoomSetup, HttpCase):
         self.assertNotIn("qa-refresh", page.text)
         preview = post("preview", choice=choice(page))
         self.assertIn(PRIVATE, preview.text)
+        self.assertNotIn(TOPIC, self.url_open(meetings).text)
         self.assertFalse(self.url_open(messages).json()["items"])
         with patch.object(zoom.ZoomReader, "get", side_effect=[dict(SUMMARY, summary_content="changed"), PAGE]):
             self.assertIn("摘要已变化", post("share", choice=choice(preview), quote="0").text)
         preview = post("preview", choice=choice(self.url_open(url)))
         detail = post("share", choice=choice(preview), quote="0")
         self.assertIn(PUBLIC, detail.text)
+        listing = self.url_open(meetings)
+        self.assertIn(TOPIC, listing.text)
+        self.assertNotIn(PRIVATE, listing.text)
+        self.assertNotIn("还没有连接会议资料", listing.text)
         self.assertNotIn(PRIVATE, detail.text)
         record_id = urlsplit(detail.url).path.split("/")[-1]
         self.assertIn(f"org={org}&amp;recording={record_id}", detail.text)
@@ -211,3 +239,4 @@ class TestZoomPortal(ZoomSetup, HttpCase):
         post("disconnect", binding_id=binding)
         self.assertFalse(self.url_open(messages).json()["items"])
         self.assertEqual(self.url_open(detail.url).status_code, 404)
+        self.assertNotIn(TOPIC, self.url_open(meetings).text)
