@@ -122,26 +122,37 @@ async function main() {
       const result = await page.evaluate(async () => {
         const container = document.createElement('div');
         document.body.append(container);
-        const first = '<wa-chat-turn data-role="assistant"><span slot="label">资料助手<time>12:30</time></span>' +
-          '<div slot="body"><div data-ai-markdown>**会议**\n\n- 一条证据\n\n&lt;aside&gt;原文&lt;/aside&gt;\n\n![附件](https://example.org/photo)</div></div>' +
-          '<div slot="actions"><button>核对</button></div></wa-chat-turn>';
-        await WaveChat.render(container, first);
+        const first = {
+          role:'waveacross-turn',kind:'assistant',label:'资料助手',time:'12:30',
+          body:WaveChat.markdownText('**会议**\n\n- 一条证据\n\n<aside>原文</aside>\n\n![附件](https://example.org/photo)'),
+          actions:'<button>核对</button>'
+        };
+        await WaveChat.render(container, [first]);
         const message = container.querySelector('vaadin-message');
         await message.updateComplete;
         const control = message.querySelector('button');
         control.focus();
-        await WaveChat.render(container, first + '<p role="status">等待下一条记录</p>');
+        const list = container.querySelector('message-list');
+        const same = WaveChat.render(container, [{...first}]) === undefined;
+        const range = new Range();
+        range.selectNodeContents(message.querySelector('strong'));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        await WaveChat.render(container, [{...first}, {role:'waveacross-status',text:'等待下一条记录'}]);
         const checked = {
           components: ['message-list','vaadin-message'].every(tag => !!customElements.get(tag)),
           body: [message.querySelector('strong').textContent, message.querySelector('li').textContent],
           time: message.time, rawText: message.textContent.includes('<aside>原文</aside>'),
           embeds: message.querySelectorAll('img,aside').length,
-          stable: document.activeElement === control && container.querySelector('button') === control
+          stable: same && list.messages[0].body === first.body && getSelection().toString() === "会议" && document.activeElement === control && container.querySelector('button') === control
         };
+        const pending = WaveChat.render(container, [{...first,body:'已更新',actions:''}]);
+        const cleared = WaveChat.render(container, []);
+        checked.cleared = !(await pending) && await cleared && !list.messages.length && !container.textContent.trim();
         container.remove();
         return checked;
       });
-      assert.deepEqual(result, {components: true, body: ['会议','一条证据'], time: '12:30', rawText: true, embeds: 0, stable: true});
+      assert.deepEqual(result, {components: true, body: ['会议','一条证据'], time: '12:30', rawText: true, embeds: 0, stable: true, cleared: true});
       assert.deepEqual(external, []); assert.deepEqual(errors, []);
       console.log(width + ' × ' + height + ' actual Pi/Vaadin turns, list continuation, IME, disclosure, anchored composer, two-turn query, citation, Markdown and offline isolation passed');
       await page.close();

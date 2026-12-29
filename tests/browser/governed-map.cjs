@@ -560,6 +560,7 @@ async function test(){
     assert.ok(offset>80);
     await more.click();
     await list.getByText(/正在读取更多会议/).waitFor();
+    assert.ok(Math.abs(await list.evaluate(e=>e.scrollTop)-offset)<8, 'Keep the current meeting in view while loading');
     assert.equal(await list.locator('[data-call-reminder]').count(),6);
     release();
     await list.locator('[data-call-reminder]').nth(11).waitFor();

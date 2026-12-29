@@ -24,7 +24,7 @@ function draftsFor(scope){
 }
 let currentDraftScope=draftScope(),draftsByAudience=draftsFor(currentDraftScope);
 const shelfTurns=[];
-let shelfBusy=false,shelfSeq=0,shelfCheck=0,checkingShelf=false,lastTranscript=null;
+let shelfBusy=false,shelfSeq=0,shelfCheck=0,checkingShelf=false;
 let previousAudience='private';
 const syncMessageInput=WaveChat.bindComposer(byId('composer'),()=>draftsByAudience[previousAudience]||'');
 function storeDrafts(){
@@ -64,10 +64,10 @@ function syncConversationScope(){
   conversationDrafts.set(currentDraftScope,draftsByAudience);
   draftsByAudience=draftsFor(next);
   currentDraftScope=next;contextRef=null;roomTarget=draftsByAudience.target||null;
-  shelfSeq++;shelfCheck++;checkingShelf=false;shelfBusy=false;shelfTurns.length=0;lastTranscript=null;
+  shelfSeq++;shelfCheck++;checkingShelf=false;shelfBusy=false;shelfTurns.length=0;
   recipient.value=previousAudience='private';utterance.value=draftsByAudience.private;
   byId('conversation-panel').hidden=true;window.WaveAgentConnection?.reset();resetComposerModes();applyAudience();renderReplyContext();
-  WaveChat.render(transcript,'');byId('quick-actions').replaceChildren();byId('expand-chat').setAttribute('aria-expanded','false');
+  WaveChat.render(transcript,[]);byId('quick-actions').replaceChildren();byId('expand-chat').setAttribute('aria-expanded','false');
 }
 function memberQueryLoading(){
   return window.WAVEACROSS_GOVERNED_MAP&&(!catalogAvailable||!parent.memberMapFindingsReady);

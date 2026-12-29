@@ -1,13 +1,12 @@
 const paintChat=(()=>{
   function bubble(role,label,body,actions='',at=null){
-    return '<wa-chat-turn data-role="'+role+'"><span slot="label">'+esc(label)+(at?'<time>'+esc(stamp(at))+'</time>':'')+'</span><div slot="body">'+body+'</div>'+
-      (actions?'<div slot="actions">'+actions+'</div>':'')+'</wa-chat-turn>';
+    return {role:'waveacross-turn',kind:role,label,time:at?stamp(at):'',body,actions};
   }
-  function shelfTurnMarkup(turn){
-    const question=bubble('user','我',esc(turn.q));
+  const statusMessage=text=>({role:'waveacross-status',text});
+  function shelfMessages(turn){
+    const question=bubble('user','我',turn.q);
     if(!turn.result||turn.checking){
-      const status=turn.checking?'正在核对引用权限…':turn.status;
-      return question+'<p class="chat-empty" role="status">'+esc(status)+'</p>';
+      return [question,statusMessage(turn.checking?'正在核对引用权限…':turn.status)];
     }
     const result=turn.result;
     let body=markdownText(result.answer);
@@ -34,8 +33,8 @@ const paintChat=(()=>{
       result.provider_error?'组织库检索 · '+(engines[result.engine]||'所选服务')+' 未完成':'组织库检索';
     const mapSearch=result.map_query&&!result.refs.length?
       '<button type="button" class="conv-link" data-search-map="'+esc(result.map_query)+'">在当前组织的会议和消息中搜索 <span aria-hidden="true">›</span></button>':'';
-    return question+bubble('assistant',speaker,body,
-      sources?'<small class="answer-sources">引用的组织判断</small>'+sources:mapSearch);
+    return [question,bubble('assistant',speaker,body,
+      sources?'<small class="answer-sources">引用的组织判断</small>'+sources:mapSearch)];
   }
   function messageFindingLinks(m){
     if(!m.context_topic)return '';
@@ -71,52 +70,57 @@ const paintChat=(()=>{
     byId('chat-connect-source').hidden=room||!scope||!(memberAtlas?parent.WaveOfficial:liveConfig?.personalSources);
     showIncoming();renderReplyContext();
     if(window.WAVEACROSS_GOVERNED_MAP&&(!opened||document.hidden||page())){
-      if(lastTranscript){WaveChat.render(transcript,'');lastTranscript='';}
+      WaveChat.render(transcript,[]);
       byId('quick-actions').replaceChildren();
       return;
     }
     if(!opened)return;
-    const near=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<45;
+    const offset=transcript.scrollTop;
+    const near=transcript.scrollHeight-offset-transcript.clientHeight<45;
     const queryScope=state.org==='all'&&owner().orgs.length===1?owner().orgs[0]:state.org;
     const queryTitle=queryScope==='all'?'查询已加入的组织':'问'+(orgs[queryScope]||'我的工作区');
     byId('conversation-title').textContent=room?orgs[scope]+' · 讨论室':queryTitle;
     byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?'共享资料检索 · 仅自己可见':'本机检索 · 仅自己可见';
-    let markup;
+    let messages;
     if(recipient.value==='shelf'){
       byId('conversation-title').textContent=(orgs[scope]||'组织')+' · 共享判断';
       const engine=window.WaveAgentConnection?.label(scope)||(isLive?(liveConfig.model?'本机 Ollama':'组织检索'):'组织默认');
       byId('conversation-description').textContent=engine+' · 仅自己可见';
-      markup=shelfTurns.map(shelfTurnMarkup).join('');
-      if(!markup)markup='<p class="chat-empty">输入研究问题，查询组织已发布的判断和出处。</p>';
+      messages=shelfTurns.flatMap(shelfMessages);
+      if(!messages.length)messages.push(statusMessage('输入研究问题，查询组织已发布的判断和出处。'));
     }else if(room){
-      markup=roomRows.filter(m=>(m.scope||'lab')===scope).map(m=>bubble('member',(m.kind==='agent'?'外部 Agent · ':'成员 · ')+m.name,
+      messages=roomRows.filter(m=>(m.scope||'lab')===scope).map(m=>bubble('member',(m.kind==='agent'?'外部 Agent · ':'成员 · ')+m.name,
         (m.reply_to?'<blockquote class="reply-quote">'+(m.nomination?'提议复核 · ':'回复 ')+esc(m.reply_name)+'<small>'+esc(m.reply_excerpt)+'</small></blockquote>':'')+esc(m.body).replace(/\n/g,'<br>'),
         messageFindingLinks(m)+
-        '<div class="msg-tools"><button data-reply="'+esc(m.id)+'">回复</button>'+(memberAtlas?(!m.nomination?'<button data-nominate="'+esc(m.id)+'">提议复核</button>':''):'<button data-capture="'+esc(m.id)+'">归入议题</button>')+'</div>',m.at)).join('');
+        '<div class="msg-tools"><button data-reply="'+esc(m.id)+'">回复</button>'+(memberAtlas?(!m.nomination?'<button data-nominate="'+esc(m.id)+'">提议复核</button>':''):'<button data-capture="'+esc(m.id)+'">归入议题</button>')+'</div>',m.at));
       const status=draftsByAudience.pending?.error||roomFailure;
-      if(status||roomSending)markup+='<p class="chat-empty" role="status">'+esc(roomSending?'正在发送到组织讨论室…':status)+'</p>';
-      if(!markup)markup='<p class="chat-empty">还没有发言。</p>';
+      if(status||roomSending)messages.push(statusMessage(roomSending?'正在发送到组织讨论室…':status));
+      if(!messages.length)messages.push(statusMessage('还没有发言。'));
     }else{
-      markup=privateHistory().map(e=>bubble('user','我',esc(e.question))+bubble('assistant',window.WAVEACROSS_GOVERNED_MAP?'地图检索':'本机检索',responseFor(e))).join('');
-      if(!markup){
+      messages=privateHistory().flatMap(e=>[
+        bubble('user','我',e.question),
+        bubble('assistant',window.WAVEACROSS_GOVERNED_MAP?'地图检索':'本机检索',responseFor(e))
+      ]);
+      if(!messages.length){
         const hasRecords=atlasIndexForScope().rows.some(row=>row.pub<=NOW)||allTopics().length>0||(memberAtlas&&memberFindings().length>0);
-        markup='<div class="chat-start-state"><p class="chat-empty">'+emptyPrivateChat(hasRecords)+'</p>'+
-          (hasRecords||window.WAVEACROSS_GOVERNED_MAP?'':'<button type="button" data-chat-connection="sources">查看来源 <span aria-hidden="true">›</span></button>')+'</div>';
+        messages.push({role:'waveacross-start',text:emptyPrivateChat(hasRecords),sources:!hasRecords&&!window.WAVEACROSS_GOVERNED_MAP});
       }
     }
-    if(lastTranscript!==markup){
-      const settled=WaveChat.render(transcript,markup);lastTranscript=markup;
-      if(topicReturn)Promise.resolve(settled).then(()=>{
-        if(topicReturn&&lastTranscript===markup&&!page())restoreTopicEvent(transcript);
-      });
-      else if(!keepPosition&&(near||force))Promise.resolve(settled).then(()=>{
-        if(lastTranscript!==markup||byId('conversation-panel').hidden)return;
+    WaveChat.render(transcript,messages)?.then(current=>{
+      if(!current||byId('conversation-panel').hidden)return;
+      if(topicReturn){
+        if(!page())restoreTopicEvent(transcript);
+      }else if(keepPosition){
+        // Lit replaces the expanded card body before inserting the next page.
+        // Preserve the reader's position through both the pending and ready states.
+        transcript.scrollTop=offset;
+      }else if(near||force){
         const lastAnswer=transcript.querySelector('vaadin-message[data-chat-role="assistant"]:last-child');
         if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){
           transcript.scrollTop+=lastAnswer.getBoundingClientRect().top-transcript.getBoundingClientRect().top-12;
         }else transcript.scrollTop=transcript.scrollHeight;
-      });
-    }
+      }
+    });
     const obj=refObject(contextRef);
     let shortcuts='';
     if(recipient.value==='private'){

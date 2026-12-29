@@ -1,4 +1,5 @@
-import {html} from 'lit';
+import {html, nothing} from 'lit';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import MarkdownIt from 'markdown-it';
 import '@vaadin/message-list/vaadin-message.js';
 import '@vaadin/message-input/vaadin-message-input.js';
@@ -12,65 +13,42 @@ import {registerMessageRenderer} from './pi/message-renderer-registry.js';
 // separately by the application, after it has checked access to that source.
 const markdown = new MarkdownIt({html: false, linkify: false, typographer: false})
   .disable(['link', 'image', 'autolink']);
-const mounted = new WeakMap();
+function markdownText(text) {
+  return '<div data-ai-markdown>' + markdown.render(String(text ?? '')) + '</div>';
+}
 
+// Questions, labels and pending states are text. The map supplies escaped cards
+// and controls. Model prose goes through markdownText before it enters a card.
 registerMessageRenderer('waveacross-turn', {
   render: turn => html`<vaadin-message data-chat-role=${turn.kind} .userName=${turn.label} .time=${turn.time}>
-    <vaadin-avatar slot="avatar" hidden></vaadin-avatar>${turn.body}${turn.actions}
+    <vaadin-avatar slot="avatar" hidden></vaadin-avatar>
+    <div class="wa-message-body">${turn.kind === 'user' ? turn.body : unsafeHTML(turn.body)}</div>
+    ${turn.actions ? html`<div class="wa-message-actions">${unsafeHTML(turn.actions)}</div>` : nothing}
   </vaadin-message>`
 });
-registerMessageRenderer('waveacross-status', {render: status => html`${status.node}`});
+registerMessageRenderer('waveacross-status', {
+  render: message => html`<p role="status" class="chat-empty">${message.text}</p>`
+});
+registerMessageRenderer('waveacross-start', {
+  render: message => html`<div class="chat-start-state"><p class="chat-empty">${message.text}</p>
+    ${message.sources ? html`<button type="button" data-chat-connection="sources">查看来源 <span aria-hidden="true">›</span></button>` : nothing}
+  </div>`
+});
 
-function content(turn, slot, className) {
-  const node = turn.querySelector('[slot="' + slot + '"]');
-  if (!node) return null;
-  node.removeAttribute('slot');
-  node.classList.add(className);
-  for (const block of node.querySelectorAll('[data-ai-markdown]')) {
-    block.innerHTML = markdown.render(block.textContent);
-  }
-  return node;
-}
-
-function toMessage(node) {
-  if (node.localName !== 'wa-chat-turn') return {role: 'waveacross-status', node};
-  const label = node.querySelector('[slot="label"]');
-  const time = label?.querySelector('time');
-  time?.remove();
-  return {
-    role: 'waveacross-turn',
-    kind: node.dataset.role,
-    label: label?.textContent.trim() || '',
-    time: time?.textContent.trim() || '',
-    body: content(node, 'body', 'wa-message-body'),
-    actions: content(node, 'actions', 'wa-message-actions')
-  };
-}
-
-// Both surfaces provide escaped template markup. Reuse unchanged DOM so polling
-// does not take focus from a citation button or disturb a text selection.
-function render(container, markup) {
-  let view = mounted.get(container);
-  if (!view || view.list.parentNode !== container) {
-    const list = document.createElement('message-list');
+// Pi owns the displayed messages. Lit preserves unchanged parts on append.
+// Don't scroll another conversation if the organization changed mid-update.
+function render(container, messages) {
+  let list = container.firstElementChild;
+  if (list?.localName !== 'message-list') {
+    if (!messages.length) return;
+    list = document.createElement('message-list');
     container.replaceChildren(list);
-    view = {list, markup: null, previous: []};
-    mounted.set(container, view);
   }
-  if (view.markup === markup) return view.list.updateComplete;
-  const template = document.createElement('template');
-  template.innerHTML = markup;
-  const previous = Array.from(template.content.childNodes)
-    .filter(node => node.nodeType === 1 || node.textContent.trim())
-    .map((node, index) => {
-      const key = node.outerHTML ?? node.textContent;
-      const old = view.previous[index];
-      return old?.key === key ? old : {key, message: toMessage(node)};
-    });
-  view.previous = previous;
-  view.markup = markup;
-  view.list.messages = previous.map(item => item.message);
-  return view.list.updateComplete;
+  const current = list.messages;
+  if (messages.length === current.length && messages.every((row, i) =>
+    Object.keys(row).every(key => row[key] === current[i][key]))) return;
+  list.messages = messages;
+  return list.updateComplete.then(() => list.messages === messages && list.parentNode === container);
 }
 
 // A native textarea slot preserves form submission, text selection and OS keyboard behavior.
@@ -145,4 +123,4 @@ function bindComposer(form, restoreDraft) {
   return sync;
 }
 
-window.WaveChat = Object.freeze({render, bindComposer});
+window.WaveChat = Object.freeze({render, bindComposer, markdownText});
