@@ -24,7 +24,7 @@ python apps/odoo/launch.py
 
 需要升级数据库、视图、权限或模块数据时，同步提高相应 `__manifest__.py` 的版本。启动时先执行 Odoo 原生安装或升级，再核对两个模块的已安装版本。若版本不符，进程不会开放 HTTP，启动器会保留原地图文件。核查容器日志后使用匹配的代码或恢复一致的备份。保留地图文件不会回滚数据库。
 
-打开[WaveAcross 首页](http://127.0.0.1:18875/)。首个管理员账号为 `admin`，初始随机密码保存在启动器输出的本机文件路径。新组织的议题和站内会议保存在 PostgreSQL。默认状态目录为 `.waveacross/governance`。只有部署保存了 `publication-source.txt`、状态目录已有 `source/rooms.sqlite3` 或显式指定旧库时才加载[旧库配置](compose.legacy.yaml)。新部署不会扫描个人工作台目录。组织库与 Odoo 附件使用专用 Docker 卷。`python apps/odoo/launch.py --stop` 停止服务并保留资料。
+打开[WaveAcross 首页](http://127.0.0.1:18875/)。首个管理员账号为 `admin`，初始随机密码保存在启动器输出的本机文件路径。新组织的议题和站内会议保存在 PostgreSQL。默认状态目录为 `.waveacross/governance`。在停用旧服务前，只有部署保存了 `publication-source.txt`、状态目录已有 `source/rooms.sqlite3` 或显式指定旧库时才加载[旧库配置](compose.legacy.yaml)。新部署不会扫描个人工作台目录。组织库与 Odoo 附件使用专用 Docker 卷。`python apps/odoo/launch.py --stop` 停止服务并保留资料。
 
 成员可在登录页选择「注册账号」创建 Odoo 个人门户账号。注册不产生组织成员关系。管理员之后在 Odoo 修改注册策略，启动器会保留修改。管理员在 Odoo「设置 → 用户」建立独立的平台审核账号，授予「WaveAcross 平台组织审核」权限。也可以通过 Odoo 原生门户邀请开通个人账号。随后在「我的组织」中完成组织准入。演示可在本地配置独立账号；向真实成员发送邮件需要自己的邮件服务。不要将初始管理员凭据交给成员。
 
@@ -406,6 +406,20 @@ Odoo 每分钟调用 [getUpdates](https://core.telegram.org/bots/api#getupdates)
 ## 已有工作台的兼容读取
 
 升级前核对原状态目录和 `publication-source.txt`。缺少路径记录时，用 `--source-dir` 明确指定原库所在的专用目录，启动成功后会记住路径。旧组织沿用原会议目录，即使议题已迁入 PostgreSQL。新建组织使用 Discuss 会议和已授权共享的纪要，工作台的本地日程不会同步进新组织。不要用切换议题存储、清空数据库或删除路径文件来迁移会议。
+
+### 停用旧发布服务
+
+先核对各组织的会议目录、议题版本、来源授权和撤回记录，保存 PostgreSQL、附件卷、原状态目录和旧库的备份。保持原部署运行。沿用启动时的 `--project`、`--state-dir`、`--port` 和网络设置，单独执行以下操作。默认部署可直接运行
+
+```powershell
+python apps/odoo/launch.py --retire-publications
+```
+
+启动器核对挂载和端口，再检查全部组织，包括已暂停的组织。任一组织仍从旧库读取会议，或议题尚未由 Odoo 接管，都会在切换前中止。已撤回的版本仍计入发布历史。这项检查只判断读取路径，不迁移记录，也不验证备份内容。
+
+新门户健康后，启动器移除 `publications` 容器，在状态目录记录 `publications-retired`。旧库、路径文件、密钥和数据卷原样保留。常规重启无需连接旧磁盘。恢复较早的 PostgreSQL 备份后，如果有组织仍需旧库，门户会在开放 HTTP 前停止。接回原目录，用相同部署参数追加 `--legacy-publications` 恢复服务。原库已移动时改用 `--source-dir` 指向原库所在目录。恢复服务不会改变已迁移组织的发布归属。
+
+### 接入旧组织
 
 从 Odoo 治理后台的组织详情复制已批准组织的固定 UUID。首次启动门户后，在仓库根目录使用 PowerShell 读取启动器保存的来源目录。自定义部署请把下方默认状态目录换成启动时的 `--state-dir`。将示例占位符换成该组织的真实 UUID。
 

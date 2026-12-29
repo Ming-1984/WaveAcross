@@ -148,11 +148,36 @@ def publish_map(atlas, page):
         staged.unlink(missing_ok=True)
 
 
+def check_retirement(command, env, state, source):
+    # Check the running deployment before changing mounts or stopping any workers.
+    for service, target, expected in (("odoo", "/opt/waveacross/web", state / "web"),
+                                      ("publications", "/source", source)):
+        container = subprocess.check_output(command + ["ps", "-q", service], env=env, text=True).strip()
+        if not container:
+            raise SystemExit(f"Start the existing {service} service before retiring publications.")
+        mounts = json.loads(subprocess.check_output(["docker", "inspect", "--format", "{{json .Mounts}}", container]))
+        paths = {expected}
+        if os.name == "nt" and expected.drive.endswith(":"):
+            # Docker Desktop may report the VM path instead of the host drive.
+            paths.add(Path("/run/desktop/mnt/host", expected.drive[0], *expected.parts[1:]))
+        if not any(m["Destination"] == target and Path(m["Source"]) in paths for m in mounts):
+            raise SystemExit(f"Directory mismatch for {service}. Use the original project and state directory.")
+    ports = subprocess.check_output(command + ["port", "odoo", "8069"], env=env, text=True)
+    if ports.strip() != "127.0.0.1:" + env["WA_ODOO_PORT"]:
+        raise SystemExit("Use the original portal port when retiring publications.")
+    # Use the current check even when upgrading a container with an older entrypoint.
+    result = subprocess.run(command + ["exec", "-T", "odoo", "python3", "-B", "-", "--check-native"],
+                            env=env, input=(HERE / "start_odoo.py").read_bytes())
+    if result.returncode:
+        raise SystemExit("Publications retirement cancelled. Services have not been changed.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, default=Path.home() / ".waveacross" / "governance")
     parser.add_argument("--source-dir", type=Path, help="Directory containing the WaveAcross rooms.sqlite3 to publish from")
     parser.add_argument("--legacy-publications", action="store_true", help="Initialize the optional SQLite bridge for migration tests")
+    parser.add_argument("--retire-publications", action="store_true", help="Disconnect a running SQLite bridge after migration")
     parser.add_argument("--port", type=int, default=18875)
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
@@ -184,11 +209,27 @@ def main():
         parser.error("Invalid compose project or port")
     state = args.state_dir.resolve()
     saved_source = state / "publication-source.txt"
-    remembered = Path(saved_source.read_text(encoding="utf-8").strip()) if saved_source.is_file() else None
-    configured = args.source_dir or remembered
+    retired = state / "publications-retired"
+    if retired.exists() and retired.read_text(encoding="utf-8") != args.project:
+        parser.error("Use the original Compose project for this state directory")
+    # A retired deployment can start with the old drive disconnected.
+    configured = args.source_dir
+    if not configured and (not retired.exists() or args.legacy_publications) and saved_source.is_file():
+        configured = Path(saved_source.read_text(encoding="utf-8").strip())
     source = configured.resolve() if configured else state / "source"
-    legacy = bool(configured or args.legacy_publications or (source / "rooms.sqlite3").is_file())
-    if configured and not args.stop and not (source / "rooms.sqlite3").is_file():
+    env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
+    command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
+    bridge = command + ["-f", str(HERE / "compose.legacy.yaml")]
+    if args.retire_publications:
+        if any(value != parser.get_default(name) for name, value in vars(args).items()
+               if name not in {"state_dir", "project", "port", "retire_publications"}):
+            parser.error("Run --retire-publications separately from other configuration changes")
+        if retired.exists() or not (source / "rooms.sqlite3").is_file():
+            parser.error("Retirement requires an active bridge and its original rooms.sqlite3")
+        check_retirement(bridge, env, state, source)
+    legacy = not args.retire_publications and bool(
+        configured or args.legacy_publications or (not retired.exists() and (source / "rooms.sqlite3").is_file()))
+    if legacy and (configured or retired.exists()) and not args.stop and not (source / "rooms.sqlite3").is_file():
         parser.error("The configured legacy source must contain rooms.sqlite3")
     prepare(state, legacy)
     if args.tencent_meeting and not args.stop:
@@ -220,7 +261,6 @@ def main():
         atlas = state / "web" / "member.html"
         page = subprocess.check_output([sys.executable, str(HERE.parent / "web/build.py"), "--member"])
         atlas.parent.mkdir(exist_ok=True)
-    env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
     if not args.stop:
         workbench = HERE.parent / "workbench"
         addons = (p for p in (HERE / "addons").rglob("*") if p.is_file()
@@ -234,9 +274,8 @@ def main():
             env["WA_READER_REVISION"] = runtime_revision(
                 HERE / "publications.py", workbench / "room.py", workbench / "catalog.py")
     env["WA_TEAMS_PATH"] = teams_path(state / "tools", args.teams and not args.stop)
-    command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
     if legacy:
-        command += ["-f", str(HERE / "compose.legacy.yaml")]
+        command = bridge
     slack_apps = json.loads((state / "slack.apps").read_text(encoding="utf8") or "{}")
     env["WA_SLACK_BINDINGS"] = json.dumps({org: app["binding"] for org, app in slack_apps.items()})
     slack_command = command + ["--profile", "slack-events"]
@@ -324,6 +363,11 @@ def main():
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=state, delete=False) as tmp:
                 tmp.write(str(source))
             os.replace(tmp.name, saved_source)
+        if args.retire_publications:
+            subprocess.run(bridge + ["rm", "--stop", "--force", "publications"], env=env, check=True)
+            replace_secret(retired, args.project)
+        elif legacy:
+            retired.unlink(missing_ok=True)
         print(f"http://127.0.0.1:{args.port}/")
         print(f"Initial admin login: admin. Password file: {state / 'administrator.secret'}")
 
