@@ -53,7 +53,9 @@ class TestRecordings(TrustedMembers):
         messages = self.env["waveacross.source.message"]
         now = fields.Datetime.now()
         msg = messages._append(group, "1", "We can take the next shift.", now, now)
-        with patch("answers._ollama", return_value={"embeddings": [[1], [1]]}) as model:
+        with patch("answers._embedding_revision", return_value="recording-test"), patch(
+            "answers._ollama", return_value={"embeddings": [[1], [1]]}
+        ) as model:
             msg._suggest_topic()
         ranking, *comparison = model.call_args_list
         self.assertEqual(ranking.args[1], "/api/embed")
@@ -63,6 +65,12 @@ class TestRecordings(TrustedMembers):
         self.assertNotIn("Unselected", passage)
         self.assertEqual(msg.suggested_edition_id.topic, topic)
         self.assertNotIn("meeting_excerpt", messages._suggestions(self.org)[msg.id])
+        with patch("answers._embedding_revision", return_value="recording-test"), patch(
+            "answers._ollama", return_value={"embeddings": [[1]]}
+        ) as warm:
+            msg._suggest_topic()
+        self.assertEqual(warm.call_args_list[0].args[2]["input"], ["We can take the next shift."])
+        self.assertEqual(msg.suggested_edition_id.topic, topic)
         self.item.recording_paused = True
         self.assertFalse(messages._suggestions(self.org))
         with patch("answers._ollama") as model:

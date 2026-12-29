@@ -17,6 +17,7 @@ from odoo.addons.portal.controllers.portal import pager
 
 from .contacts import member_name
 from .measurement import highlights
+from .topic_ranking import rank
 from .verification import CITATION_LABELS, FREE_CLAIM, NOTICE_LISTS
 
 
@@ -265,10 +266,8 @@ def citation_form(origin, member, message_id, after, revision):
     if request.httprequest.method == "POST" and entries and entries["items"]:
         if not enabled or revision != quote["revision"]:
             return request.redirect(request.httprequest.path, code=303)
-        from answers import related_topic
-
         try:
-            index = related_topic(quote["text"], entries["items"])
+            index = rank(org, quote["text"], entries["items"])
             if index is not None:
                 match = entries["items"][index]
             else:

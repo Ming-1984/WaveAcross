@@ -1,4 +1,6 @@
 """Answer questions using only explicitly shared summaries in the current room."""
+from array import array
+import hashlib
 import http.client
 import json
 import math
@@ -81,7 +83,10 @@ def structured_local_chat(host, model, system, prompt, schema, *, timeout=35):
 def _ollama(host, path, body, limit=100000, *, timeout=35):
     client = http.client.HTTPConnection(host,11434,timeout=timeout)
     try:
-        client.request("POST",path,json.dumps(body).encode(),{"Content-Type":"application/json"})
+        if body is None:
+            client.request("GET", path)
+        else:
+            client.request("POST", path, json.dumps(body).encode(), {"Content-Type": "application/json"})
         res = client.getresponse()
         if res.status != 200:
             raise ValueError("模型未就绪")
@@ -90,20 +95,58 @@ def _ollama(host, path, body, limit=100000, *, timeout=35):
         client.close()
 
 
-def _topic_scores(text, passages, deadline):
-    """Use normalized BGE-M3 embeddings. Never rank a partial batch."""
-    scores = []
-    for start in range(0, len(passages), 30):
-        timeout = 35 if deadline is None else min(35, deadline - monotonic())
-        if timeout <= 0:
-            raise TimeoutError()
-        inputs = [text[:360], *passages[start:start + 30]]
-        vectors = _ollama("summary", "/api/embed", {
+def _remaining(deadline):
+    timeout = 35 if deadline is None else min(35, deadline - monotonic())
+    if timeout <= 0:
+        raise TimeoutError()
+    return timeout
+
+
+def _embedding_revision(deadline):
+    models = _ollama("summary", "/api/tags", None, timeout=_remaining(deadline))["models"]
+    for row in models:
+        if row["model"] == "bge-m3:latest" and re.fullmatch("[0-9a-f]{64}", row["digest"]):
+            return row["digest"]
+    raise ValueError("匹配模型版本不可用")
+
+
+def _topic_scores(text, passages, deadline, *, cache=None, items=None):
+    """Only reuse vectors for this request's live candidates. Never cache the query."""
+    rows = [None] * len(passages)
+    if cache is not None:
+        vectors, scope = cache
+        digest = _embedding_revision(deadline)
+        keys = [(scope, digest, item["topic"], item["version"], hashlib.sha256(p.encode()).digest())
+                for item, p in zip(items, passages, strict=True)]
+        for i, key in enumerate(keys):
+            hit = vectors.get(key)
+            if hit and hit[0] > monotonic():
+                rows[i] = hit[1]
+
+    query = None
+    missing = [i for i, row in enumerate(rows) if row is None]
+    # Keep full pages on a cold start, but only embed the question on a warm lookup.
+    for start in range(0, max(1, len(missing)), 30):
+        indexes = missing[start:start + 30]
+        inputs = [text[:360], *(passages[i] for i in indexes)]
+        batch = _ollama("summary", "/api/embed", {
             "model": "bge-m3", "input": inputs, "truncate": False,
-        }, limit=1500000, timeout=timeout)["embeddings"]
-        if len(vectors) != len(inputs) or not vectors[0]:
+        }, limit=1500000, timeout=_remaining(deadline))["embeddings"]
+        if (len(batch) != len(inputs) or not 0 < len(batch[0]) <= 1024
+                or any(len(v) != len(batch[0]) for v in batch)
+                or (query is not None and len(batch[0]) != len(query))):
             raise ValueError("匹配结果不完整")
-        scores.extend(math.sumprod(vectors[0], row) for row in vectors[1:])
+        if not all(math.isfinite(x) for v in batch for x in v):
+            raise ValueError("匹配结果无效")
+        if cache is not None and digest != _embedding_revision(deadline):
+            raise ValueError("匹配模型版本已变化")
+        if query is None:
+            query = batch[0]
+        for i, row in zip(indexes, batch[1:]):
+            rows[i] = row
+            if cache is not None:
+                vectors[keys[i]] = (monotonic() + 600, array("d", row))
+    scores = [math.sumprod(query, row) for row in rows]
     if not all(math.isfinite(score) for score in scores):
         raise ValueError("匹配结果无效")
     return scores
@@ -131,7 +174,7 @@ def _confirm_introduction(text, items, scores, index, deadline):
     return scores[index] >= 0.60 and sum(matches(term, source) for term in terms) >= 2
 
 
-def related_topic(text, items, *, introduction=False, deadline=None):
+def related_topic(text, items, *, introduction=False, deadline=None, cache=None):
     """Compare scores across pages. Never substitute a more available topic."""
     if not items or not text.strip():
         return None
@@ -150,7 +193,7 @@ def related_topic(text, items, *, introduction=False, deadline=None):
             # Keep the existing worst-case passage size, including separators.
             parts.append(item["meeting_excerpt"][:48])
         passages.append(" · ".join(parts)[:302])
-    scores = _topic_scores(text, passages, deadline)
+    scores = _topic_scores(text, passages, deadline, cache=cache, items=items)
     minimum, gap = (0.50, 0.06) if introduction else (0.60, 0.04)
     best = max(scores)
     if best < minimum or sum(best - score < gap for score in scores) != 1:

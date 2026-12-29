@@ -7,6 +7,7 @@ from time import monotonic
 from odoo import Command, api, fields, models
 
 from .measurement import compare, visible_comparison
+from .topic_ranking import rank
 from .verification import revision
 
 
@@ -120,8 +121,6 @@ class IncomingMatch(models.Model):
             self.env["ir.cron"]._commit_progress(1, remaining=self.sudo().search_count(domain, limit=1))
 
     def _suggest_topic(self):
-        from answers import related_topic
-
         self.ensure_one()
         source = self.source_id
         org = source.organization_id
@@ -135,7 +134,7 @@ class IncomingMatch(models.Model):
         ], order="topic")
         choices = [(row, card) for row in editions if (card := row._match_card(for_ranking=True))]
         deadline = monotonic() + 35
-        index = related_topic(quote["text"], [card for _, card in choices], deadline=deadline) if choices else None
+        index = rank(org, quote["text"], [card for _, card in choices], deadline=deadline) if choices else None
         if index is None:
             self._clear_match()
             return

@@ -992,15 +992,15 @@ class TestChannelConsent(TelegramFixture, HttpCase):
     def test_pi_relevance_before_model_selection(self):
         rows = [dict(topic=str(i), title=title, finding=title+"结论", conditions="") for i, title in
                 enumerate(["甲组实测", "客户访谈", "电池寿命"])]
-        self.assertIsNone(map_agent.resolve("天气如何", rows, False))
-        self.assertIsNone(map_agent.resolve("比较甲组实测和电池寿命", rows, False))
+        self.assertIsNone(map_agent.resolve(self.org, "天气如何", rows, False))
+        self.assertIsNone(map_agent.resolve(self.org, "比较甲组实测和电池寿命", rows, False))
         with patch("answers.related_topic", return_value=None):
-            self.assertIsNone(map_agent.resolve("最近有哪几条地铁", rows, True))
-        self.assertEqual(map_agent.resolve("电池寿命的结论", rows, False), rows[2])
+            self.assertIsNone(map_agent.resolve(self.org, "最近有哪几条地铁", rows, True))
+        self.assertEqual(map_agent.resolve(self.org, "电池寿命的结论", rows, False), rows[2])
         self.assertEqual(map_agent.named_topics("Explain the trial", [{"title": "AI"}, {"title": "Trial"}]),
                          [{"title": "Trial"}])
         with patch("answers.related_topic", return_value=1):
-            self.assertEqual(map_agent.resolve("怎么付费", rows, True), rows[1])
+            self.assertEqual(map_agent.resolve(self.org, "怎么付费", rows, True), rows[1])
 
     def test_pi_tool_rechecks_access_and_version(self):
         self.trust_owner()
@@ -1017,8 +1017,7 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         def ask(action, scope=org, **data):
             return self.url_open(f"/my/waveacross/map/{scope}/pi/{action}", data={"csrf_token":token, **data})
 
-        with patch.object(map_agent, "resolve", side_effect=lambda q, rows, *args: rows[0]):
-            selected = ask("resolve", question="Trial")
+        selected = ask("resolve", question="Trial")
         self.assertEqual(selected.status_code, 200)
         self.assertNotIn("Result A", selected.text)
         key = selected.json()["key"]
@@ -1098,12 +1097,12 @@ class TestChannelConsent(TelegramFixture, HttpCase):
 
         self.assertEqual(ask("stream", key=key, prompts='["Next?"]').status_code, 409)
 
-        def change_while_waiting(question, rows, *args):
+        def change_while_waiting(org, question, rows, *args):
             row["version"] += 1
             return rows[0]
         with patch.object(map_agent, "resolve", side_effect=change_while_waiting):
             self.assertEqual(ask("resolve", question="Trial").status_code, 409)
-        def leave_during_inference(question, rows, *args):
+        def leave_during_inference(org, question, rows, *args):
             member.with_user(self.reviewer)._transition("revoke", reason="QA")
             return rows[0]
 

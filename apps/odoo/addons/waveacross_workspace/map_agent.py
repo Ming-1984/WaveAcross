@@ -10,6 +10,7 @@ from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
 from .portal import PRIVATE, TOPIC, ResearchWorkspace, detail, matching_enabled, visible_evidence
+from .topic_ranking import rank
 from .topic_search import candidates
 from .verification import revision
 
@@ -38,14 +39,13 @@ def named_topics(question, rows):
     return [row for row in rows if mentioned(normalized(row["title"]))]
 
 
-def resolve(question, rows, semantic, named=None):
+def resolve(org, question, rows, semantic, named=None):
     """Pin a unique topic before Pi receives a question. A model cannot expand the scope."""
     if named is None:
         named = named_topics(question, rows)
     if named or not semantic:
         return named[0] if len(named) == 1 else None
-    from answers import related_topic
-    index = related_topic(question, rows, deadline=monotonic() + 15)
+    index = rank(org, question, rows, deadline=monotonic() + 15)
     return rows[index] if index is not None else None
 
 
@@ -175,7 +175,7 @@ class MapAgent(http.Controller):
                 if not named or (len(named) == 1 and named[0]["topic"] == topic):
                     return reply({"key": key})
             try:
-                row = resolve(question, rows, semantic, named)
+                row = resolve(member.organization_id, question, rows, semantic, named)
             except (OSError, HTTPException, ValueError, TypeError, KeyError, OverflowError):
                 return reply({"state": "unavailable"}, 503)
             with request.env.registry.cursor() as cursor:
