@@ -80,6 +80,17 @@ async def main():
             old = (await session.call_tool("list_meetings", {"limit": 1})).structured_content["snapshot"]
             assert old["scope"] == info["scope"] and old["scope_id"] is None and old["generated_at"] is None
             assert old["snapshot_id"] != info["snapshot_id"]
+            # Verify the public example through the same stdio process and compare it to the portal fixtures.
+            path.write_bytes(server.with_name("example-studio.json").read_bytes())
+            story = json.loads((server.parents[2] / "docs/site/zh-CN.json").read_text(encoding="utf-8"))
+            topic = (await session.call_tool("get_topic", {"topic_id": "comet"})).structured_content
+            assert topic["title"] == story["topic"] and topic["finding"] == story["fresh"]
+            assert [v["finding"] for v in topic["versions"]] == [story["old"], story["fresh"]]
+            sources = [("line3", "handoff"), ("line1", "chile")]
+            for eid, (field, anchor) in zip(topic["evidence_ids"], sources, strict=True):
+                ref = (await session.call_tool("get_evidence", {"evidence_id": eid})).structured_content
+                assert ref["body"] == story[field] and ref["link"] == "https://ming-1984.github.io/WaveAcross/zh.html#" + anchor
+            print("Comet example matches both reviewed editions and both public source links.")
             print(f"Legacy no-argument read: 1000 rows. {len(ids)} unique meetings in {pages} pages; "
                   f"first explicit page {first_bytes} UTF-8 bytes; publication states, "
                   "scope, old export, status filter and stale cursor passed.")

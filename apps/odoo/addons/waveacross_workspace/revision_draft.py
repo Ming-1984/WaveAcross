@@ -10,8 +10,12 @@ SECTIONS = (("finding", "判断", 1500), ("conditions", "适用条件", 300),
             ("next", "下一次验证", 300), ("change", "变更说明", 500))
 
 
-def reviewed_changes(note, *, scope=False):
+def reviewed_changes(note, *, scope=False, supplement=False):
     """Resolve suggestions only while their reviewed source remains visible."""
+    if supplement:
+        # Additional records can complete a plan without contradicting it.
+        # Leave the new finding to the reviewer.
+        return {"finding": "", "change": note}
     if scope:
         return {"change": "补充测试条件：" + note,
                 "next": "按原条件复测同一对象，记录两次测试的条件和结果。"}
@@ -37,7 +41,7 @@ class RevisionDraft(models.Model):
         checks._check_current(member)
         if not checks._may_review(member) or data["version"] != data["current_version"]:
             return {}
-        kinds = {CITATION_LABELS[k] for k in ("challenge", "conditions")}
+        kinds = {CITATION_LABELS[k] for k in ("challenge", "conditions", "context")}
         eligible = [r for r in reports if r["state"] == "accepted" and not r["mine"]
                     and r["quote"] and r["report"] in kinds]
         if not eligible:
@@ -54,9 +58,12 @@ class RevisionDraft(models.Model):
             scope = report["report"] == CITATION_LABELS["conditions"]
             inputs = [base, ref, report["quote"]["revision"], report["note"]]
             # Preserve existing challenge drafts and distinguish the new form.
+            supplement = report["report"] == CITATION_LABELS["context"]
+            if supplement:
+                inputs.append("context")
             basis = revision(inputs + ["conditions"] if scope else inputs)
             saved = bool(draft and draft.basis == basis)
-            suggestion = reviewed_changes(report["note"], scope=scope)
+            suggestion = reviewed_changes(report["note"], scope=scope, supplement=supplement)
             edits = suggestion.copy() if scope else dict(suggestion, conditions=data["conditions"], next=data["next"])
             if saved:
                 # A null is an approved live review and an empty string inherits

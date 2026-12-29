@@ -1,226 +1,97 @@
 {
   "format": "openminutes.snapshot/1",
   "mode": "simulation",
-  "member": "陈栩",
-  "scope": "创业者工作室",
+  "member": "观测员",
+  "scope": "彗星观测组",
   "meetings": [
     {
-      "id": "horizon",
-      "title": "端侧推理的下一次验证",
+      "id": "chile",
+      "title": "彗星观测接力",
       "org": [
-        "创业者工作室"
+        "彗星观测组"
       ],
-      "start": "2026-12-25 14:30 +08:00",
+      "start": "2026-06-12 02:00 +00:00",
       "status": "已结束",
-      "link": "#meeting/horizon"
-    },
-    {
-      "id": "us",
-      "title": "怎样跑通第一批付费试点",
-      "org": [
-        "创业者工作室"
-      ],
-      "start": "2026-12-25 10:20 +08:00",
-      "status": "已结束",
-      "link": "#meeting/us"
-    },
-    {
-      "id": "local",
-      "title": "社区访谈记录复盘",
-      "org": [
-        "创业者工作室"
-      ],
-      "start": "2026-12-25 16:05 +08:00",
-      "status": "进行中",
-      "link": "#meeting/local"
-    },
-    {
-      "id": "repeat",
-      "title": "试点访谈提纲校对",
-      "org": [
-        "创业者工作室"
-      ],
-      "start": "2026-12-23 10:35 +08:00",
-      "status": "已结束",
-      "link": "#meeting/repeat"
-    },
-    {
-      "id": "berlin",
-      "title": "研究资料的共享范围",
-      "org": [
-        "创业者工作室"
-      ],
-      "start": "2026-12-21 14:25 +08:00",
-      "status": "已结束",
-      "link": "#meeting/berlin"
+      "link": "https://ming-1984.github.io/WaveAcross/zh.html#chile"
     }
   ],
   "topics": [
     {
-      "id": "edge",
-      "title": "端侧模型的内存边界",
+      "id": "comet",
+      "title": "彗星观测接力",
       "version": 2,
-      "finding": "桌面端的峰值内存无法直接预测手机端表现。两组结果需要在相同的模型版本、量化配置和上下文长度下重测。",
-      "conditions": "桌面 GPU 与手机冷启动使用的量化配置不同。上下文长度、批大小和设备必须同时记录。",
-      "next": "用相同输入在两台手机上复测峰值内存",
+      "finding": "两地接力，连续拍摄 12 小时。",
+      "conditions": "两地统一使用 UTC",
+      "next": "比对两台望远镜同时拍摄的 30 分钟影像。",
       "validation": "待认领",
       "versions": [
         {
           "number": 1,
-          "finding": "桌面 GPU 已跑通固定输入。手机端冷启动和峰值尚无可比数据。",
-          "change": "登记桌面基线",
-          "reviewer": "林沐",
-          "date": "12月23日",
+          "finding": "只靠智利一站，最多能拍 8 小时。",
+          "change": "确认智利观测时段。",
+          "reviewer": "观测复核人",
+          "date": "6 月 12 日",
           "cursor": 1
         },
         {
           "number": 2,
-          "finding": "桌面端的峰值内存无法直接预测手机端表现。两组结果需要在相同的模型版本、量化配置和上下文长度下重测。",
-          "change": "纳入手机冷启动反例，缩小了适用范围。",
-          "reviewer": "林沐",
-          "date": "12月24日",
+          "finding": "两地接力，连续拍摄 12 小时。",
+          "change": "复核人逐段比对了时间。两地同时拍摄的 30 分钟只计一次，完整记录从 03:00 延续到 15:00。",
+          "reviewer": "观测复核人",
+          "date": "6 月 14 日",
           "cursor": 2
         }
       ],
       "evidence_ids": [
-        "edge|0"
+        "comet|0",
+        "comet|1"
       ],
-      "link": "#topic/edge"
-    },
-    {
-      "id": "pilot",
-      "title": "早期用户的试点门槛",
-      "version": 1,
-      "finding": "三位受访者都愿意给出真实任务。是否续用，还要看第二周有没有人在缺少提醒的情况下回到工具。",
-      "conditions": "仅覆盖已参加首轮试点的团队；回访周期为两周。",
-      "next": "回访两支试点团队，记录第二周的主动使用",
-      "validation": "待认领",
-      "versions": [
-        {
-          "number": 1,
-          "finding": "三位受访者都愿意给出真实任务。是否续用，还要看第二周有没有人在缺少提醒的情况下回到工具。",
-          "change": "整理首批来源并确认判断。",
-          "reviewer": "林沐",
-          "date": "12月25日",
-          "cursor": 3
-        }
-      ],
-      "evidence_ids": [
-        "pilot|0",
-        "pilot|1"
-      ],
-      "link": "#topic/pilot"
-    },
-    {
-      "id": "field",
-      "title": "跨地区访谈怎样共享",
-      "version": 1,
-      "finding": "成员愿意共享去标识化的问题与结论。逐字稿按每场访谈单独确认分享范围。",
-      "conditions": "每次访谈分别确认公开范围，并移除可识别个人的信息。",
-      "next": "下次访谈先试用两段式授权说明",
-      "validation": "待认领",
-      "versions": [
-        {
-          "number": 1,
-          "finding": "成员愿意共享去标识化的问题与结论。逐字稿按每场访谈单独确认分享范围。",
-          "change": "整理首批来源并确认判断。",
-          "reviewer": "林沐",
-          "date": "12月25日",
-          "cursor": 5
-        }
-      ],
-      "evidence_ids": [
-        "field|0"
-      ],
-      "link": "#topic/field"
+      "link": "https://ming-1984.github.io/WaveAcross/zh.html#edition"
     }
   ],
   "evidence": [
     {
-      "id": "edge|0",
-      "topic": "edge",
-      "name": "腾讯会议",
+      "id": "comet|0",
+      "topic": "comet",
+      "name": "夏威夷观测日志",
       "origin": "simulation",
-      "locator": "逐字稿 · 12:40",
-      "body": "我们在桌面 GPU 上固定了上下文长度。手机测试用了不同的量化配置，这两次峰值暂时不能直接比较。",
+      "locator": "6 月 14 日 · 观测日志",
+      "body": "两地影像已核对。智利拍了 03:00 至 11:00，夏威夷拍了 10:30 至 15:00，中间没有空档。",
+      "kind": "Telegram",
+      "relation": "补充材料",
+      "conditions": "两地统一使用 UTC",
+      "sourceOrg": "comet",
+      "link": "https://ming-1984.github.io/WaveAcross/zh.html#handoff"
+    },
+    {
+      "id": "comet|1",
+      "topic": "comet",
+      "name": "智利筹备会",
+      "origin": "simulation",
+      "locator": "6 月 12 日 · 观测筹备会",
+      "body": "想连续拍这颗彗星 12 小时。智利这边只能从 03:00 拍到 11:00，再晚天就亮了。",
       "kind": "腾讯会议",
-      "relation": "依据",
-      "conditions": "桌面 GPU 与手机冷启动使用的量化配置不同。上下文长度、批大小和设备必须同时记录。",
-      "sourceOrg": "lab",
-      "meeting_id": null,
-      "link": "#source/edge%7C0"
-    },
-    {
-      "id": "pilot|0",
-      "topic": "pilot",
-      "name": "Zoom",
-      "origin": "simulation",
-      "locator": "访谈复盘 · 08:16",
-      "body": "首日演示后的注册数不能说明团队会再来。希望下次按实际任务的重复使用做回访。",
-      "kind": "Zoom",
-      "relation": "依据",
-      "conditions": "仅覆盖已参加首轮试点的团队；回访周期为两周。",
-      "sourceOrg": "studio",
-      "meeting_id": "us",
-      "link": "#source/pilot%7C0"
-    },
-    {
-      "id": "pilot|1",
-      "topic": "pilot",
-      "name": "访谈手记",
-      "origin": "simulation",
-      "locator": "创始人成员提交",
-      "body": "两位受访者提到相同的交接问题，但各自需要导出的资料格式不同。",
-      "kind": "访谈手记",
-      "relation": "依据",
-      "conditions": "仅覆盖已参加首轮试点的团队；回访周期为两周。",
-      "sourceOrg": "studio",
-      "meeting_id": null,
-      "link": "#source/pilot%7C1"
-    },
-    {
-      "id": "field|0",
-      "topic": "field",
-      "name": "社区手记",
-      "origin": "simulation",
-      "locator": "访谈模板",
-      "body": "记录可分享的结论、适用条件，以及下次需要核查的问题。",
-      "kind": "社区手记",
-      "relation": "依据",
-      "conditions": "每次访谈分别确认公开范围，并移除可识别个人的信息。",
-      "sourceOrg": "studio",
-      "meeting_id": null,
-      "link": "#source/field%7C0"
+      "relation": "首版依据",
+      "conditions": "两地统一使用 UTC",
+      "sourceOrg": "comet",
+      "meeting_id": "chile",
+      "link": "https://ming-1984.github.io/WaveAcross/zh.html#chile"
     }
   ],
   "changes": [
     {
       "cursor": 1,
-      "topic": "edge",
+      "topic": "comet",
       "version": 1,
-      "change": "登记桌面基线",
-      "link": "#topic/edge"
+      "change": "确认智利观测时段。",
+      "link": "https://ming-1984.github.io/WaveAcross/zh.html#chile"
     },
     {
       "cursor": 2,
-      "topic": "edge",
+      "topic": "comet",
       "version": 2,
-      "change": "纳入手机冷启动反例，缩小了适用范围。",
-      "link": "#topic/edge"
-    },
-    {
-      "cursor": 3,
-      "topic": "pilot",
-      "version": 1,
-      "change": "整理首批来源并确认判断。",
-      "link": "#topic/pilot"
-    },
-    {
-      "cursor": 5,
-      "topic": "field",
-      "version": 1,
-      "change": "整理首批来源并确认判断。",
-      "link": "#topic/field"
+      "change": "复核人逐段比对了时间。两地同时拍摄的 30 分钟只计一次，完整记录从 03:00 延续到 15:00。",
+      "link": "https://ming-1984.github.io/WaveAcross/zh.html#edition"
     }
   ]
 }

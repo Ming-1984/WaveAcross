@@ -38,9 +38,19 @@ python -m venv .venv
 }
 ```
 
+### 试读彗星观测记录
+
+在上方配置里，把第二个参数换成 [example-studio.json](example-studio.json) 的绝对路径。它包含[官网演示](https://ming-1984.github.io/WaveAcross/zh.html#product)的虚构资料，可直接交给个人 Agent 查阅，无需登录组织。
+
+> 智利只有 8 小时的观测窗口。两支团队怎样拍满 12 小时？请给我最初的计划和最后的观测日志。
+
+用 `search_topics` 搜索「彗星」，再用 `get_topic` 读取 `comet`。分别把返回的两个证据 ID 交给 `get_evidence`，即可打开两条原文。两地从 10:30 到 11:00 同时拍摄，这半小时只计一次。
+
+### 快照与分页
+
 五个工具为 list_meetings、search_topics、get_topic、get_evidence、list_changes。查议题时先用标题搜索，再按结果 ID 读取版本和依据。get_topic 同时提供文字与结构化结果，声明 ui://openminutes/topic.html 资源，支持 MCP Apps 的宿主可以显示内联卡片，展开查看适用条件和下一次验证。
 
-新导出含 UTC 生成时间 `generated_at`、范围标识 `scope_id`、成员和范围名称。范围标识供同一工作区按成员和可见组织集合核对，权限由导出时的工作区决定。结果中的 `snapshot.kind = "static_export"` 表示静态副本。各工具读取当前文件，其中 `snapshot_id` 标识这份文件内容。支持资源的客户端也可读取 `waveacross://snapshot/info`。生成时间和范围标识在旧文件中可能是 `null`，表示未知。已有 example-studio.json 属于这类旧测试快照。原厂撤回和后续修改需要换发文件。
+新导出含 UTC 生成时间 `generated_at`、范围标识 `scope_id`、成员和范围名称。范围标识供同一工作区按成员和可见组织集合核对，权限由导出时的工作区决定。结果中的 `snapshot.kind = "static_export"` 表示静态副本。各工具读取当前文件，其中 `snapshot_id` 标识这份文件内容。支持资源的客户端也可读取 `waveacross://snapshot/info`。生成时间和范围标识在旧文件中可能是 `null`，表示未知。示例快照省略了这两项。若原文被撤回或修改，需重新导出文件。
 
 在 Pi 及其他宿主中，推荐调用 `list_meetings({"limit":50})` 分页读取。结果保留原有 `result` 数组，另有 `snapshot`、`has_more` 和 `next_cursor`。若 `has_more` 为真，将 `next_cursor` 原样作为下一次的 `cursor`，保持相同的状态筛选。只传游标时每页 50 条，显式指定的上限为 200 条。换发文件后从第一页重新读取。已有客户端不传分页参数时仍逐条返回全部匹配会议。
 
@@ -60,7 +70,7 @@ npm install --prefix "$piQa" --ignore-scripts --no-audit --no-fund @earendil-wor
 node tests/integration/pi-mcp.mjs "$piQa" ".venv/Scripts/python.exe"
 ```
 
-两条路线均从仓库的模拟快照列出 5 场会议，按 3、2 场续页，并确认旧副本的生成时间未知。搜索「内存」得到《端侧模型的内存边界》第 2 版，再用该版返回的证据 ID 读到腾讯会议逐字稿 12:40、摘录与对应页面链接。测试也读取了第一页变更，并确认快照以外的 ID 返回 `available: false`。这覆盖了真实宿主扩展加载、工具注册和 stdio 往返。[Pi 验收脚本](../../tests/integration/pi-mcp.mjs)
+两条路线都从同一个快照读取一场筹备会、两次发布和两条出处，逐字核对官网引文。分页测试只在临时副本中补足到五场会议，按三场和两场续页。测试同时检查旧快照缺少生成时间、范围标识的情况，以及不可见 ID 返回 `available: false`。[Pi 验收脚本](../../tests/integration/pi-mcp.mjs)
 
 另用安装 MCP 的 Python 运行 `tests/integration/snapshot-mcp.py`，会创建 1,000 场临时会议并启动同一只读服务。实测每页 50 场，共 20 页，顺序与输入一致且没有重复。测试同时检查范围标识、状态筛选、200 条上限和换发文件后的旧游标。[分页验收脚本](../../tests/integration/snapshot-mcp.py)
 

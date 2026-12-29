@@ -3,7 +3,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from .revision_draft import reviewed_changes
-from .verification import revision
+from .verification import CITATION_LABELS, revision
 
 
 class MeetingProposal(models.Model):
@@ -167,5 +167,6 @@ class MeetingProposal(models.Model):
         keys = [key for key in candidates if self.payload.get(key, "") is None]
         if not keys or not self._valid_link() or not self.citation_id._live_quote():
             return {}
-        changes = reviewed_changes(self.citation_id.note, scope=bool(self.scope_base_id))
+        changes = reviewed_changes(self.citation_id.note, scope=bool(self.scope_base_id),
+                                   supplement=self.citation_id.report == CITATION_LABELS["context"])
         return {key: changes[key] for key in keys}
