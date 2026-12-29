@@ -410,7 +410,7 @@
                 </p>
                 <t t-set="person" t-value="contacts['participants'].get(r['id'])"/>
                 <t t-if="person">
-                  <p class="mb-2 small text-break"><strong t-out="person['name']"/> <t t-out="'提交' if person['role'] == 'contributor' else '复核'"/>了这条记录，愿意讨论本版议题。邀请会显示你的姓名和议题，不附原文。</p>
+                  <p class="mb-2 small text-break"><strong t-out="person['name']"/> <t t-out="'提交' if person['role'] == 'contributor' else '复核'"/>了这条<t t-out="'记录' if r['report'] == condition_label else '反例'"/>，愿意讨论本版议题。邀请会显示你的姓名和议题，不附原文。</p>
                   <input type="hidden" name="offer" t-att-value="person['id']"/>
                   <button name="action" t-att-value="'invite_' + person['role']" class="btn btn-sm btn-primary">邀请一起核对</button>
                 </t>

@@ -123,7 +123,7 @@ def verify_conditions(browser, author, reviewer, analyst, url, root, org, call, 
     article = viewer.locator("#verification article:target")
     expect(article).to_contain_text(text)
     expect(article).to_contain_text("核对条件")
-    expect(article).to_contain_text("愿意讨论本版议题")
+    expect(article).to_contain_text("提交了这条记录，愿意讨论本版议题")
     author.goto(url)
     expect(author.locator("#contacts button[value=accept]")).to_have_count(0)
     if screenshots:
