@@ -36,6 +36,8 @@ Use a single agent session for streaming, stop, retry, history, model choice and
 
 A fresh deployment runs Odoo and PostgreSQL. The [legacy Compose override](../apps/odoo/compose.legacy.yaml) adds a read-only catalog for an existing SQLite source. The base deployment has no publication service, catalog credential or source mount.
 
+The launcher fingerprints the read-only code mounts for Odoo and the optional catalog independently. Compose recreates a service when its revision label changes. Odoo installs or upgrades the two addons and checks their exact versions before serving requests. The launcher publishes the built member map after the health check. A map-only update leaves Odoo running. Changes to database-backed views, access rules or schema still require an addon version bump.
+
 For organizations created after this upgrade, [Discuss](../apps/odoo/addons/waveacross_workspace/calls.py) supplies the room ID, host, channel and timestamps. The map reads live rooms with the current topic list and pages through closed rooms by descending ID. Shared recordings stay on the permission-checked message feed. The browser skips the workbench poll for these organizations, including in a mixed map.
 
 Starting a discussion on a current edition pins the original version. The association is distinct from reviewed evidence. A title match never links a meeting. A weekly brief includes up to eight meetings in the reader’s time zone, including live, reviewed recording references. Personal invitation links are visible only to their participants. Withdrawing the topic removes the link and the brief. The underlying organization meeting keeps its own retention and access rules.

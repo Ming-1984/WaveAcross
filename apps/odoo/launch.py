@@ -1,5 +1,6 @@
 """Start the local Odoo portal with a persistent Compose project and state directory."""
 import argparse
+import hashlib
 import json
 from uuid import UUID
 from getpass import getpass
@@ -48,8 +49,6 @@ def replace_secret(path, value):
 
 def teams_path(directory, install):
     """Only portals explicitly provisioned for Teams load the optional clients."""
-    import hashlib
-
     lock = HERE / "teams-requirements.txt"
     target = directory / ("teams-" + hashlib.sha256(lock.read_bytes()).hexdigest()[:16])
     if install and not target.exists():
@@ -127,6 +126,28 @@ def configure_slack(path, org, remove):
     replace_secret(path, json.dumps(apps))
 
 
+def runtime_revision(*paths):
+    """Compose sees bind mount paths. Include the mounted code in its service configuration."""
+    digest = hashlib.sha256()
+    for path in sorted(paths):
+        digest.update(path.relative_to(HERE.parent.parent).as_posix().encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def publish_map(atlas, page):
+    if atlas.is_file() and atlas.read_bytes() == page:
+        return
+    with tempfile.NamedTemporaryFile(dir=atlas.parent, delete=False) as output:
+        output.write(page)
+    staged = Path(output.name)
+    try:
+        staged.chmod(0o644)
+        staged.replace(atlas)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, default=Path.home() / ".waveacross" / "governance")
@@ -195,20 +216,23 @@ def main():
             from room import Room
             Room(source / "rooms.sqlite3", "local")
     if not args.stop:
-        # Publish only complete builds. Docker mounts the directory so upgrades
-        # see the replacement even when the Odoo container stays up.
+        # Build before changing services. Keep the last working page until Odoo is healthy.
         atlas = state / "web" / "member.html"
         page = subprocess.check_output([sys.executable, str(HERE.parent / "web/build.py"), "--member"])
         atlas.parent.mkdir(exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=atlas.parent, delete=False) as output:
-            output.write(page)
-        staged = Path(output.name)
-        try:
-            staged.chmod(0o644)
-            staged.replace(atlas)
-        finally:
-            staged.unlink(missing_ok=True)
     env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
+    if not args.stop:
+        workbench = HERE.parent / "workbench"
+        addons = (p for p in (HERE / "addons").rglob("*") if p.is_file()
+                  and p.suffix in {".py", ".xml", ".po", ".csv", ".js", ".css", ".png", ".webmanifest"}
+                  and "tests" not in p.relative_to(HERE).parts)
+        env["WA_ODOO_REVISION"] = runtime_revision(
+            HERE / "start_odoo.py", HERE.parent.parent / "assets/brand/png/wordmark-black.png",
+            workbench / "vendor_cli.py", workbench / "source_readers.py", workbench / "answers.py",
+            workbench / "model_connection.py", *addons)
+        if legacy:
+            env["WA_READER_REVISION"] = runtime_revision(
+                HERE / "publications.py", workbench / "room.py", workbench / "catalog.py")
     env["WA_TEAMS_PATH"] = teams_path(state / "tools", args.teams and not args.stop)
     command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
     if legacy:
@@ -251,6 +275,8 @@ def main():
         subprocess.run(command + profile + ["up", "-d", "--wait", "db"] + (["publications"] if legacy else []) +
                        (["summary"] if profile else []), env=env, check=True)
     subprocess.run(command + profile + action, env=env, check=True)
+    if not args.stop:
+        publish_map(atlas, page)
     if args.slack_org or args.remove_slack_org:
         shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
         subprocess.run(command + ["exec", "-T", "odoo", "sh", "-ec", shell], env=env, text=True, check=True,

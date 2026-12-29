@@ -31,10 +31,36 @@ jobs:
         run: |
           export WA_SUBNET_PREFIX=10.239.207
           native=waveacross-governance-qa-native
-          python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981
+          # Only the disposable checkout and database receive the synthetic patch version.
+          mkdir "$RUNNER_TEMP/native-src"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/native-src"
+          cd "$RUNNER_TEMP/native-src"
+          launch() { python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981 "$@"; }
+          container_id() { docker inspect --format '{{.Id}}' "$native-$1-1"; }
+          launch
           python apps/odoo/verify_native.py --container "$native-odoo-1" --port 18981
+          db=$(container_id db)
+          before=$(container_id odoo)
+          expected=$(python - <<'PY'
+          import ast, pathlib
+          manifest = pathlib.Path("apps/odoo/addons/waveacross_workspace/__manifest__.py")
+          text = manifest.read_text()
+          version = ast.literal_eval(text)["version"]
+          series, patch = version.rsplit(".", 1)
+          updated = f"{series}.{int(patch) + 1}"
+          manifest.write_text(text.replace(version, updated, 1))
+          print(updated)
+          PY
+          )
+          launch
+          after=$(container_id odoo)
+          test "$after" != "$before"
+          test "$(docker exec "$native-db-1" psql -U odoo -d waveacross -Atc "SELECT latest_version FROM ir_module_module WHERE name='waveacross_workspace'")" = "$expected"
+          launch
+          test "$after" = "$(container_id odoo)"
+          test "$db" = "$(container_id db)"
           python apps/odoo/verify_restore.py --container "$native-odoo-1" --port 18981
-          python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981 --stop
+          launch --stop
       - name: Start the mixed-version migration fixture
         run: |
           python apps/odoo/launch.py --project "$PROJECT" --state-dir "$RUNNER_TEMP/portal" --port 18979 --teams --legacy-publications

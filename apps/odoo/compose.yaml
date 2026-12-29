@@ -15,6 +15,8 @@ services:
       retries: 40
 
   odoo:
+    labels:
+      org.waveacross.revision: "${WA_ODOO_REVISION:-unmanaged}"
     image: &odoo-image odoo:20.0@sha256:839a056252415d56c130ac520c2fdb0cca2d851ad6c9d5f5eccce94f047aa5be
     depends_on:
       db: {condition: service_healthy}

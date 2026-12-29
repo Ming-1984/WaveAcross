@@ -20,7 +20,9 @@ Pi 使用组织的本地模型选择工具，读取已发布判断、适用条�
 python apps/odoo/launch.py
 ```
 
-启动器从地图源码生成 `web/member.html`，放在本次部署的状态目录下。Odoo 只读挂载这个网页目录。升级已有部署或修改地图后，用原来的项目名、状态目录、端口和 `WA_SUBNET_PREFIX` 重新运行启动器。单独重启容器不会生成成员页面。离线版和本机工作台仍使用 `apps/web/index.html`。
+升级前备份数据库和附件卷，安排维护窗口。用原来的项目名、状态目录、端口和 `WA_SUBNET_PREFIX` 重新运行启动器。Compose 根据挂载代码的内容决定是否重建 Odoo 或旧目录服务。单独改动成员地图时，启动器在 Odoo 健康检查通过后原子替换状态目录中的 `web/member.html`，无需重启 Odoo。离线版和本机工作台仍使用 `apps/web/index.html`。
+
+需要升级数据库、视图、权限或模块数据时，同步提高相应 `__manifest__.py` 的版本。启动时先执行 Odoo 原生安装或升级，再核对两个模块的已安装版本。若版本不符，进程不会开放 HTTP，启动器会保留原地图文件。核查容器日志后使用匹配的代码或恢复一致的备份。保留地图文件不会回滚数据库。
 
 打开[WaveAcross 首页](http://127.0.0.1:18875/)。首个管理员账号为 `admin`，初始随机密码保存在启动器输出的本机文件路径。新组织的议题和站内会议保存在 PostgreSQL。默认状态目录为 `.waveacross/governance`。只有部署保存了 `publication-source.txt`、状态目录已有 `source/rooms.sqlite3` 或显式指定旧库时才加载[旧库配置](compose.legacy.yaml)。新部署不会扫描个人工作台目录。组织库与 Odoo 附件使用专用 Docker 卷。`python apps/odoo/launch.py --stop` 停止服务并保留资料。
 
