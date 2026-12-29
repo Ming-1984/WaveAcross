@@ -105,10 +105,10 @@
                 <span><t t-out="item['message'].source_id._group_name()"/> · <t t-out="local_time(item['message'].sent_at)"/></span>
               </a>
             </section>
-            <section t-if="ongoing or challenges" class="wa-desk-section" t-att-id="'challenge-inbox' if challenges else None">
+            <section t-if="ongoing or challenges or contributions" class="wa-desk-section" t-att-id="'challenge-inbox' if challenges else None">
               <div class="wa-desk-heading">
                 <h2>我的验证</h2>
-                <a t-if="challenges and not desk_topics" t-attf-href="/my/waveacross/research?org={{organization.external_key}}">全部议题</a>
+                <a t-if="(challenges or contributions) and not desk_topics" t-attf-href="/my/waveacross/research?org={{organization.external_key}}">全部议题</a>
               </div>
               <a t-foreach="challenges" t-as="item" class="wa-desk-topic wa-challenge" t-att-href="item['href']">
                 <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
@@ -120,6 +120,13 @@
                 <span><t t-out="item['origin']"/> · 已复核</span>
                 <span t-if="item['role']" class="text-primary"><t t-out="'提交人' if item['role'] == 'contributor' else '复核人'"/>愿意交流 · 一起核对 ›</span>
               </a>
+              <div t-if="contributions" id="contribution-inbox">
+                <a t-foreach="contributions" t-as="item" class="wa-desk-row" t-att-href="item['href'] + ('#next-test' if item['plan'] else '')">
+                  <strong t-out="item['title']"/>
+                  <span t-if="item['plan']" class="text-primary flex-shrink-1">已更新至 v<t t-out="item['version']"/> · 已采用你的资料，核对复测计划</span>
+                  <span t-else="" class="text-primary">v<t t-out="item['version']"/> 已采用你提交的资料</span>
+                </a>
+              </div>
               <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
                 <span t-if="item['target'] != item['version']" class="text-primary">已更新至 v<t t-out="item['target']"/> · 核对复测计划</span>
@@ -178,7 +185,7 @@
                 <span t-out="item['citation'] or '验证报告'"/>
               </a>
             </section>
-            <section t-if="organization and (desk_topics or not challenges)" class="wa-desk-section">
+            <section t-if="organization and (desk_topics or not (challenges or contributions))" class="wa-desk-section">
               <div class="wa-desk-heading"><h2>研究议题</h2>
                 <a t-attf-href="/my/waveacross/research?org={{organization.external_key}}">全部议题</a>
               </div>
@@ -297,6 +304,15 @@
         <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
         <p t-if="not current" class="small">正在查看历史版本。<a t-attf-href="?version={{data['current_version']}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['current_version']"/> 的验证计划</a></p>
         <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
+        <form t-if="contribution" id="contribution" method="post" class="d-flex gap-2 flex-wrap align-items-center mb-3"
+              t-attf-action="/my/waveacross/research/{{organization.external_key}}/{{data['topic']}}/verify">
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="version" t-att-value="data['version']"/>
+          <input type="hidden" name="meeting" t-att-value="source_meeting"/>
+          <strong>本版已采用你提交的资料</strong>
+          <a href="#evidence">查看出处</a>
+          <button name="action" value="read_contribution" class="btn btn-sm btn-outline-primary">标为已读</button>
+        </form>
         <details t-if="changes" id="edition-changes" class="mb-4">
           <summary class="text-primary">与 v<t t-out="data['version'] - 1"/> 对比 · <t t-out="'、'.join([line[0] for line in changes])"/></summary>
           <div class="wa-delta" t-foreach="changes" t-as="line">
@@ -483,7 +499,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=24"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=25"></script>
       </section>
     </t>
   </template>

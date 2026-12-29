@@ -136,7 +136,14 @@ def run_case(env, sample, lang):
     evidence = map_agent.tool_result(c, current, limit=6)["excerpts"]
     assert [entry["text"] for entry in evidence] == [sample["line3"], sample["line1"]]
     assert all(entry["href"] for entry in evidence)
-    print(lang, "verified meeting, conditions, invitation, 24h reminder, supplemental log, v1/v2 and both citations")
+    for person in (a, b, c):
+        item = {"topic": topic, "version": 2}
+        checks.with_user(person.user_id)._map_origins(person, [item])
+        assert bool(item.get("contribution")) == (person == a)
+    assert not ledger._contributions(b)
+    personal = ledger.with_user(author)
+    assert personal._contributions(a).citation_id == ref
+    print(lang, "verified meeting, conditions, invitation, 24h reminder, supplemental log, private receipt, v1/v2 and both citations")
 
 
 for lang, sample in fixtures.items():

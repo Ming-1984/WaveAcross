@@ -22,6 +22,7 @@ function showWorkspaceNotice(results) {
         {anchor:"contact-inbox", label:" 个交流邀请待回应", count:item => item.contact?.incoming || 0},
         {anchor:"challenge-inbox", label:" 条新反例", count:item => item.challenges?.length || 0},
         {anchor:"challenge-inbox", label:" 条条件差异", count:item => item.comparisons?.length || 0},
+        {anchor:"contribution-inbox", label:" 项提交已被新版采用", count:item => item.contribution ? 1 : 0},
         {anchor:"new-recordings", label:" 条新纪要"},
     ];
     const labels = [];

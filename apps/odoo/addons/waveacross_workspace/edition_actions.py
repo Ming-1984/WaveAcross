@@ -90,7 +90,7 @@ class EditionActions(models.Model):
                 raise UserError("请在当前版本撤回议题。")
             # Keep the last published record private. A tombstone prevents a
             # stale URL or a new import from reopening an older version.
-            row.write({"current": False})
+            row.write({"current": False, "contribution_unread": False})
             row.flush_recordset(["current"])
             ledger.create({"organization_id": org.id, "topic": topic, "version": version + 1,
                            "current": True, "withdrawn": True, "published_at": datetime.now(UTC).isoformat()})
@@ -117,7 +117,7 @@ class EditionActions(models.Model):
         elif index == len(evidence) and row.citation_id:
             if row._valid_link():
                 row.citation_id.write({"state": "withdrawn"})
-            changes.update(citation_id=False, citation_revision=False)
+            changes.update(citation_id=False, citation_revision=False, contribution_unread=False)
             evidence.append(marker)
         else:
             evidence[index] = marker

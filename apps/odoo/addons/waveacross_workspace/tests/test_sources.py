@@ -340,6 +340,10 @@ class TestSourceEvidence(SourceEvidenceFixture):
             self.assertIn(text, str(ledger._digest(org, "trial", "2026-01-01", "2099-01-01")))
             self.assertIn(text, str(map_agent.tool_result(author, latest)))
             head = ledger.search([("topic", "=", "trial"), ("organization_id", "=", org.id), ("current", "=", True)])
+            receipts = ledger.with_user(self.first)
+            self.assertEqual(receipts._contributions(author), head)
+            receipts._read_contribution(author, "trial", version)
+            self.assertEqual(receipts._contributions(author), head)
             self.assertEqual(head.scope_base_id.version, 2)
             self.assertNotIn("Started three times", str(head.payload))
             self.assertNotIn(temperature, str(head.payload))
@@ -349,6 +353,7 @@ class TestSourceEvidence(SourceEvidenceFixture):
         after = ledger._edition(org, "trial")
         self.assertNotIn("5°C", str(after))
         self.assertNotIn("9°C", str(after))
+        self.assertFalse(receipts._contributions(author))
         self.assertEqual(after["finding"], "Started three times")
         self.assertFalse(map_agent.tool_result(author, after)["excerpts"])
 
@@ -392,13 +397,54 @@ class TestSourceEvidence(SourceEvidenceFixture):
         self.assertEqual([r["version"] for r in result], [3])
         self.model.with_user(self.first)._map_origins(author, result)
         self.assertEqual(result[0]["origins"][0]["source"], self.item.id)
+        self.assertTrue(result[0]["contribution"])
+        receipts = ledger.with_user(self.first)
+        self.assertEqual(receipts._contributions(author).citation_id, record)
+        self.assertFalse(ledger.with_user(self.second)._contributions(reviewer))
+        with self.assertRaises(AccessError):
+            ledger.with_user(self.second)._read_contribution(author, "trial", 3)
+        ledger.with_user(self.second)._read_contribution(reviewer, "trial", 3)
+        self.assertTrue(receipts._contributions(author))
+        self.assertNotIn("contribution", ledger._directory(org, {})["items"][0])
         self.assertEqual(map_agent.tool_result(author, result[0])["excerpts"][0]["text"], "Original")
         self.item._revise("Edited", self.item.revision)
+        self.assertFalse(receipts._contributions(author))
         hidden = ledger._edition(org, "trial")["evidence"][0]
         self.assertFalse(hidden["excerpt"])
         self.assertNotIn("href", hidden)
         self.assertFalse(map_agent.tool_result(author, result[0])["excerpts"])
         self.assertNotIn("Original", str(ledger._digest(org, "trial", "2026-01-01", "2099-01-01")))
+
+    def test_supplement_receipt_follows_contributor_and_live_source(self):
+        ref = self._approve(dict(self.values, kind="context"))
+        org = self.org.sudo()
+        author = self.members[self.first.id]
+        reviewer = self.members[self.second.id]
+        ledger = self.env["waveacross.publication"]
+        personal = ledger.with_user(self.first)
+        ledger._load_editions(org, [dict(org=org.external_key, topic="trial", version=2, current=True,
+            published_at="2026-06-12T02:00:00+00:00", withdrawn=False, legacy_audit=False,
+            payload=dict(title="Comet", finding="8 hours", conditions="UTC", next="Handoff"))])
+        self.assertFalse(personal._contributions(author))
+        ledger._advance(reviewer, ledger._edition(org, "trial"), ref,
+                        dict(finding="12 hours", conditions="UTC", next="Check overlap", change=None))
+        head = personal._contributions(author).ensure_one()
+        self.assertEqual(head.citation_id, ref)
+        self.assertFalse(ledger.with_user(self.second)._contributions(reviewer))
+        self.assertEqual(ledger._edition(org, "trial")["change"], "Reviewed")
+        self.item.write({"withdrawn": True})
+        self.assertFalse(personal._contributions(author))
+        personal._read_contribution(author, "trial", 3)
+        self.assertTrue(head.contribution_unread)
+        self.assertFalse(ledger._edition(org, "trial")["change"])
+        self.item.write({"withdrawn": False})
+        self.assertTrue(personal._contributions(author))
+        self.row._stop("QA")
+        self.assertFalse(personal._contributions(author))
+        author.with_user(self.first)._transition("leave")
+        self.assertFalse(head.contribution_unread)
+        with self.assertRaises(AccessError):
+            personal._contributions(author)
 
     def test_revision_draft_tracks_live_basis_and_review_access(self):
         record = self._approve(self.values)
@@ -869,6 +915,8 @@ class TestConditionPortal(SourceEvidenceFixture, HttpCase):
         work = html.fromstring(self.url_open(desk).content)
         updated, = work.xpath('//a[contains(@href,"#next-test")]')
         self.assertIn("已更新至 v3", updated.text_content())
+        self.assertIn("已采用你的资料", updated.text_content())
+        self.assertEqual(len(work.xpath('//*[@id="contribution-inbox"]/a')), 1)
         self.assertEqual(updated.get("href"), path + "?version=3#next-test")
         latest = html.fromstring(self.url_open(updated.get("href")).content)
         move, = latest.xpath('//form[button[@value="continue_claim"]]')
