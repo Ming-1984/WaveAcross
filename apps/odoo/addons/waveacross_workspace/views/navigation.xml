@@ -12,7 +12,7 @@
         <link rel="apple-touch-icon" sizes="180x180" href="/waveacross_workspace/static/app/app-180.png"/>
         <meta name="theme-color" content="#fbfcfa"/>
       </t>
-      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=15"/>
+      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=16"/>
     </xpath>
     <xpath expr="//header/nav" position="before">
       <t t-set="wa_path" t-value="request.httprequest.path"/>

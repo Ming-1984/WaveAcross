@@ -95,9 +95,13 @@
                 <button class="btn btn-link btn-sm" t-out="'本页标为已读' if inbox_total &gt; 5 else '全部标为已读'"/>
               </form>
             </section>
-            <section t-if="reminders or more_reminders or reminder_page &gt; 1" class="wa-desk-section" id="my-reminders">
-              <h2>我的提醒</h2>
-              <p t-if="not reminders" class="small">本页的提醒暂不可查看。</p>
+            <section t-if="reminders or more_reminders or reminder_page &gt; 1 or push_enabled" class="wa-desk-section" id="my-reminders">
+              <div class="wa-desk-heading flex-wrap">
+                <h2>我的提醒</h2>
+                <owl-component t-if="push_key" name="waveacross_workspace.ReminderSwitch"
+                  t-att-props="json.dumps({'publicKey': push_key, 'enabled': push_enabled})"/>
+              </div>
+              <p t-if="not reminders" class="small" t-out="'本页的提醒暂不可查看。' if more_reminders or reminder_page &gt; 1 else '当前组织暂无提醒。'"/>
               <a t-foreach="reminders" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong t-out="item['title']"/>
                 <span><b t-if="item['ready']">待跟进 · </b><time t-att-datetime="item['at']" t-out="item['when']"/></span>

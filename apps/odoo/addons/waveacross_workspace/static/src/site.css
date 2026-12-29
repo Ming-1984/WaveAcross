@@ -14,6 +14,8 @@
 #wrapwrap .wa-workspace-entry:hover,#wrapwrap .wa-workspace-entry[aria-current] {background:#103f34}
 .wa-desk {padding-block:clamp(28px,5vw,64px)}
 .wa-desk-section {margin-bottom:28px}
+.wa-desk-section .wa-push {min-height:44px;font-size:.88rem;color:#345349;cursor:pointer}
+.wa-push input:checked {background-color:#175b49;border-color:#175b49}
 .wa-desk-section h2 {margin-bottom:12px}
 .wa-desk-heading,.wa-desk-row {display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .wa-desk-row,.wa-desk-topic {border-top:1px solid #dbe3dd;padding:13px 0;text-decoration:none}

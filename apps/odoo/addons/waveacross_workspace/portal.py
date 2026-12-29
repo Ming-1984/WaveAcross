@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from odoo import fields, http, models
 from odoo.exceptions import UserError
 from odoo.http import request
+from odoo.http.session import STORED_SESSION_BYTES
 from odoo.tools import api_key
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound, ServiceUnavailable
 
@@ -22,6 +23,11 @@ PRIVATE = [("Cache-Control", "private, no-store")]
 STATUS = {"observed": "最近已收录", "superseded": "来源已有新版", "withdrawn": "来源已撤回",
           "denied": "最近未获读取许可", "expired": "已超过原文读取窗口", "unknown": "来源状态待核验"}
 TOPIC = re.compile(r"[A-Za-z0-9_-]{1,100}")
+
+
+def device_identifier():
+    # Same non-authenticating identifier as res.device.log, stable through soft rotation.
+    return request.session.sid[:STORED_SESSION_BYTES]
 
 
 def published(org, resource, params=None):
@@ -310,7 +316,10 @@ class ResearchWorkspace(http.Controller):
                 group = reviews if reviewing else ongoing
                 group.append({"citation": ("群消息" if report.source_message_id else "会议发言" if report.call_id else ""), "title": card["title"], "version": report.version,
                               "state": report.state, "href": topic_url(selected, report.topic, report.version) + anchor})
+        devices = request.env["waveacross.push.device"]
         return request.render("waveacross_workspace.workspace", {
+            "push_enabled": bool(devices._current(device_identifier())),
+            "push_key": devices._public_key(),
             "organizations": available, "organization": selected, "invitations": invitations,
             "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders, "new_recordings": new_recordings, "local_time": local_time,
             "inbox_page": inbox_page, "inbox_total": inbox_total,
