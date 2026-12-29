@@ -138,16 +138,13 @@ class Verification(models.Model):
             ("topic", "in", list(topics)), ("source_revision", "!=", False),
         ]).filtered(lambda r: r.version == topics[r.topic]["version"])
         ledger = self.env["waveacross.publication"].sudo()
-        seeded = ledger.search([("organization_id", "=", org.id), ("topic", "in", list(topics)),
-                                ("current", "=", True), ("withdrawn", "=", False),
-                                "|", ("seed_id", "!=", False), ("seed_revision", "!=", False)])
+        versions = {k: v["version"] for k, v in topics.items()}
         seen = set()
-        for row in seeded:
-            if row.version == topics[row.topic]["version"] and (selection := row._seed()):
-                target = selection["target"]
-                topics[row.topic].setdefault("origins", []).append(target)
-                seen.add((row.topic, target.get("call", False), target.get("source", False)))
-        rows |= ledger._linked(org, {k: v["version"] for k, v in topics.items()})
+        for topic, selection in ledger._meeting_sources(org, versions):
+            target = selection["target"]
+            topics[topic].setdefault("origins", []).append(target)
+            seen.add((topic, target.get("call", False), target.get("source", False)))
+        rows |= ledger._linked(org, versions)
         if not rows:
             return
         unread = set(self.env["waveacross.challenge"]._mine(member, topics).citation_id.ids)

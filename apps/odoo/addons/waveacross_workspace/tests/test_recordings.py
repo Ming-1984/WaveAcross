@@ -33,7 +33,7 @@ class TestRecordings(TrustedMembers):
         settings.set_bool("waveacross.call_recaps", True)
 
     def test_recording_and_two_challenges_preserve_live_lineage(self):
-        from .. import sources
+        from .. import map_agent, sources
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "Measured eight hours.\nPlease verify the cold start.", recap=True)
         result = '{"points":["Measured eight hours."],"action":"Please verify the cold start."}'
@@ -88,12 +88,21 @@ class TestRecordings(TrustedMembers):
         rows = ledger._directory(org, {})["items"]
         reviews._map_origins(self.peer, rows)
         self.assertEqual({e["source"] for e in rows[0]["origins"]}, {m.id for m in source_rows + [self.item]})
+        key = map_agent.reference(self.peer, "test", latest)
+        def evidence():
+            row = map_agent.current_finding(self.peer, "test", key, evidence=True)
+            return map_agent.tool_result(self.peer, row)
+        result = evidence()
+        self.assertEqual(len(result["excerpts"]), 3)
+        self.assertFalse(result["sources"])
+        self.assertEqual(result["excerpts"][-1]["href"], f"/my/waveacross/recordings/{self.item.id}")
         self.assertIn("Limit 1", latest["versions"][1]["change"])
         with self.assertRaises(UserError):
             reviewer._remove_shared(self.peer, topic, 3, "withhold",
                                     dict(slot=1, confirm="yes", expected=ledger._stamp(latest)))
         source_rows[0]._revise("Correction", stamp)
         self.assertNotIn("Exception 1", str(ledger._edition(org, topic)))
+        self.assertNotIn("Exception 1", str(evidence()))
         second = ledger._edition(org, topic, 2)
         self.assertNotIn("Limit 1", str(second))
         self.assertIn("待重新核对", second["finding"])
@@ -101,6 +110,7 @@ class TestRecordings(TrustedMembers):
         self.assertIn("Exception 2", str(ledger._edition(org, topic)))
         self.item._revise(False, stamp)
         group.state = "stopped"
+        self.assertFalse(map_agent.current_finding(self.peer, "test", key, evidence=True))
         hidden = str([ledger._edition(org, topic, i) for i in (1, 2, 3)] + [ledger._directory(org, {}),
             ledger._digest(org, topic, "2020-01-01", "2099-01-01")])
         for text in ("Limit 2", "Exception 2", "Measured eight hours", "Please verify", ROW["title"]):

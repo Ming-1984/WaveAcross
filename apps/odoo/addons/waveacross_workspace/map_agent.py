@@ -36,14 +36,21 @@ def tool_result(member, row, limit=3):
         ("topic", "=", row["topic"]), ("version", "=", row["version"]),
         ("source_revision", "!=", False),
     ], order="id desc", limit=12)
-    linked = member.env["waveacross.publication"].sudo()._linked(member.organization_id, {row["topic"]: row["version"]})
-    reports = linked | reports
+    ledger = member.env["waveacross.publication"].sudo()
+    versions = {row["topic"]: row["version"]}
+    reports = ledger._linked(member.organization_id, versions) | reports
     excerpts = []
     for report, target, quote in reports._current_origins(member.organization_id):
         excerpts.append({"label": report.report, "text": quote["text"][:240], "room": quote["room"],
                          "href": quote["href"], **target})
         if len(excerpts) == limit:
             break
+    if len(excerpts) < limit:
+        for _, source in ledger._meeting_sources(member.organization_id, versions):
+            quote = source["evidence"]
+            if not any(item["href"] == quote["href"] for item in excerpts):
+                excerpts.append({"label": "首版依据", "text": quote["excerpt"], "room": quote["name"],
+                                 "href": quote["href"], **source["target"]})
     return {**row, "excerpts": excerpts}
 
 
@@ -67,6 +74,7 @@ def current_finding(member, model, key, *, evidence=False):
         row["sources"] = [
             {field: (source.get(field) or "")[:240] for field in ("name", "locator", "excerpt")}
             for source in published.get("evidence", []) if source.get("excerpt")
+            and not source.get("href")  # Live meeting links already appear in excerpts.
             and source.get("share_status") != "withheld" and source.get("source_status") in (None, "observed")
         ][:6]
     return row

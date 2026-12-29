@@ -106,6 +106,15 @@ class MeetingProposal(models.Model):
         selected = self._selection(self.organization_id, root.seed_call_id, root.seed_recording_id)
         return selected if selected and root.seed_revision == selected["stamp"] else None
 
+    @api.model
+    def _meeting_sources(self, org, versions):
+        heads = self.search([("organization_id", "=", org.id), ("topic", "in", list(versions)),
+                             ("current", "=", True), ("withdrawn", "=", False),
+                             "|", ("seed_id", "!=", False), ("seed_revision", "!=", False)])
+        for row in heads:
+            if row.version == versions[row.topic] and (selection := row._seed()):
+                yield row.topic, selection
+
     def _content(self):
         """Project editorial fields and resolve any live slots in one pass."""
         self.ensure_one()
