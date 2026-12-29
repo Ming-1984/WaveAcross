@@ -91,7 +91,7 @@ def workspace(fragments, *, member=False):
     ])
     # Classic scripts keep file:// usable without a module server. Bind controls before startup.
     scripts = [
-        "vendor/chat-ui.js", "vendor/geo.js", *local("vendor/ical.js"), "model.js", "vendor/places.js",
+        "vendor/chat-ui.js", "vendor/geo.js", *local("vendor/ical.js", "vendor/caption-time.js"), "model.js", "vendor/places.js",
         "metadata.js", "research.js", "activity.js", "atlas.js", shell + "workspace-sidebar.js", "views.js",
         *local("source-api.js", "official-sources.js", "source-settings.js", "workspace.js", "calendar.js"),
         "intake.js", *local("source-sync.js"), "pages.js", "finding-detail.js", "shared.js", *local("agent-connection.js"), "member-brief.js", "call-cards.js",

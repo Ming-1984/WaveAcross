@@ -196,6 +196,24 @@ async function verifyCaptions(page){
     }
   }
   const body=page.locator('#import-form [name=body]');
+  const repeated='WEBVTT\n\n00:01.000 --> 00:02.000\n相同的观察结果\n\n00:05.000 --> 00:06.000\n相同的观察结果';
+  await source.setInputFiles({name:'重复.vtt',mimeType:'text/vtt',buffer:Buffer.from(repeated+'\n'+'末'.repeat(6000))});
+  await preview.waitFor();
+  await preview.evaluate(e=>{const i=e.value.lastIndexOf('相同的观察结果');e.setSelectionRange(i,i+7);});
+  await page.locator('[data-excerpt]').click();
+  assert.equal(await body.inputValue(),'相同的观察结果');
+  assert.equal(await locator.inputValue(),'重复.vtt · 第 7 行 · 00:05.000–00:06.000');
+  const previous=[await body.inputValue(),await locator.inputValue()];
+  for(const [name,line] of [['无效.VTT','00:01.000 --> 00:00.100'],['错误.srt','00:00:61,700 --> 00:01:10,000'],['空.vtt','NOTE 无字幕'],['缺失.vtt','00:00.100 --> 00:00.900\n第一条\n\n00:01.000 -->']]){
+    await page.locator('#notice').evaluate(n=>{n.textContent='';});
+    await source.setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from('WEBVTT\n\n'+line+'\n不要引用')});
+    await page.locator('#notice').filter({hasText:'未能核对字幕时间'}).waitFor();
+    assert.deepEqual([await body.inputValue(),await locator.inputValue()],previous);
+  }
+  const raw='00:00:01.000 --> 00:00:02.000\n请保留原始文档';
+  await source.setInputFiles({name:'研究.txt',mimeType:'text/plain',buffer:Buffer.from(raw)});
+  await page.waitForFunction(()=>document.querySelector('#import-form [name=locator]').value.startsWith('研究.txt'));
+  assert.equal(await body.inputValue(),raw);
   await body.fill('重新粘贴的独立摘录');assert.equal(await locator.inputValue(),'');
   await locator.fill('实验手记 5 页');await body.fill('手工选择出处后的独立摘录');
   assert.equal(await locator.inputValue(),'实验手记 5 页');
