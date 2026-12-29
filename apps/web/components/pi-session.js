@@ -28,6 +28,8 @@ export function researchAgent(declarations, request) {
         return request('stream',{prompts:JSON.stringify(prompts)},init.signal);
       }
     }),
-    afterToolCall:async () => ({terminate:true})
+    // This endpoint never sends tool results to the provider. End after Pi
+    // finalizes the whole batch, including invalid or truncated calls.
+    finishTurn:() => ({action:'end'})
   });
 }

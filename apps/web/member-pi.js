@@ -56,14 +56,19 @@ window.WaveMemberPi = (() => {
       clear();
       return sendQuestion(pending.question,true);
     }
-    const {researchAgent} = await import('/waveacross_workspace/static/lib/pi-session.js?v=3');
+    const {researchAgent} = await import('/waveacross_workspace/static/lib/pi-session.js?v=4');
     if (session !== s || pending !== s.pending) return;
     s.key = key;
-    s.agent = researchAgent(tools,async (action,values,signal) => {
+    s.agent = researchAgent(tools,(action,values,signal) => {
       const active = s.pending;
-      const result = await parent.askMemberPi(s.scope,action,{key,...values},AbortSignal.any([s.controller.signal,signal]));
-      if (action==='read' && session===s && active && s.pending===active) active.record = result;
-      return result;
+      if (session!==s || !active || signal.aborted) throw new DOMException('Stopped','AbortError');
+      if (values.tool==='read_finding' && hasEvidence(s)) values.include_sources='1';
+      const send = () => parent.askMemberPi(s.scope,action,{key,...values},AbortSignal.any([s.controller.signal,signal]));
+      if (action!=='read') return send();
+      // Both tools are argument-free and pinned to this one version. Share
+      // only identical reads in this prompt, never across turns or retries.
+      if (!active.reads.has(values.tool)) active.reads.set(values.tool,send());
+      return active.reads.get(values.tool);
     });
     s.agent.subscribe(event => {
       if (session!==s || !s.pending) return;
@@ -72,11 +77,18 @@ window.WaveMemberPi = (() => {
       if (status && status!==s.status) { s.status=status; paintChat(); }
     });
   }
+  function hasEvidence(s) {
+    return s.agent.state.messages.slice(0,s.completed).some(
+      m => m.role==='toolResult' && m.toolName==='read_evidence');
+  }
+  function refreshRecord(s, signal) {
+    return parent.askMemberPi(s.scope,'read',{key:s.key,tool:hasEvidence(s)?'read_evidence':'read_finding'},signal);
+  }
   async function ask(question) {
     if (session?.pending || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
     const s = session || start();
-    const pending = s.pending = {question};
+    const pending = s.pending = {question,reads:new Map()};
     s.failed = s.unmatched = null;
     s.status = s.record ? '正在接续议题…' : '正在查找相关判断…';
     if (utterance.value.trim() === question) utterance.value = draftsByAudience.private = '';
@@ -89,13 +101,23 @@ window.WaveMemberPi = (() => {
       if (session !== s || s.pending !== pending) return;
       const last = s.agent.state.messages.at(-1);
       if (last?.role==='assistant' && last.stopReason==='stop') {
+        if (s.record) {
+          const fresh = await refreshRecord(s,s.controller.signal);
+          if (session!==s || s.pending!==pending) return;
+          s.record = fresh;
+        }
         s.status = '没有查到相关记录。请补充问题或开始新对话。';
         s.unmatched = question;
         return;
       }
-      if (last?.role!=='toolResult' || last.isError || !pending.record) throw Error();
+      const results = s.agent.state.messages.slice(s.completed).filter(m=>m.role==='toolResult');
+      if (last?.role!=='toolResult' || results.some(r=>r.isError) || !pending.reads.size) throw Error();
+      // Evidence includes the finding. Prefer its wider projection regardless
+      // of which HTTP response arrived last.
+      const record = await (pending.reads.get('read_evidence') || pending.reads.get('read_finding'));
+      if (session!==s || s.pending!==pending) return;
       s.first ||= question;
-      s.record = pending.record;
+      s.record = record;
       s.status = '';
       const history = s.agent.state.messages;
       const turns = history.flatMap((m,i)=>m.role==='user'?[i]:[]);
@@ -106,9 +128,9 @@ window.WaveMemberPi = (() => {
         // Only retry the follow-up when its pinned record is still readable.
         if (s.record) {
           try {
-            s.record = await parent.askMemberPi(s.scope,'read',
-              {key:s.key,tool:s.agent.state.messages[s.completed-1].toolName},s.controller.signal);
-            if (s.pending===pending) {
+            const fresh = await refreshRecord(s,s.controller.signal);
+            if (session===s && s.pending===pending) {
+              s.record = fresh;
               s.failed = question;
               s.status = '这次追问没有完成。';
             }
@@ -131,7 +153,7 @@ window.WaveMemberPi = (() => {
     s.checking = true;
     const {record,controller} = s;
     try {
-      const fresh = await parent.askMemberPi(s.scope,'read',{key:s.key,tool:s.agent.state.messages[s.completed-1].toolName},controller.signal);
+      const fresh = await refreshRecord(s,controller.signal);
       if (session===s && record===s.record) s.record = fresh;
     } catch {
       if (record===s.record && !controller.signal.aborted) expire(s);
@@ -146,19 +168,35 @@ window.WaveMemberPi = (() => {
       const finding = memberFindings().find(f=>f.scope===s.scope && f.topic===row.topic && f.version===row.version);
       if (!finding) return [{role:'waveacross-status',text:'议题已更新，请开始新对话。'}];
       const quotes = row.excerpts.map(e=>'<blockquote class="reply-quote">'+esc(e.text)+
-        '<small><a class="pi-source" target="_parent" href="'+esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a></small></blockquote>').join('');
+        '<small><a class="pi-source" target="_parent" href="'+esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a></small></blockquote>');
       const sources = (row.sources || []).map(item=>'<blockquote class="reply-quote">'+esc(item.excerpt)+
-        '<small>'+esc([item.name,item.locator].filter(Boolean).join(' · '))+'</small></blockquote>').join('');
+        '<small>'+esc([item.name,item.locator].filter(Boolean).join(' · '))+'</small></blockquote>');
+      function citations([first,...more]) {
+        if (!first) return '当前版本没有可查阅的复核引文。';
+        return first+(more.length
+          ? '<details class="pi-more"><summary>另有 '+more.length+' 条出处</summary>'+more.join('')+'</details>' : '');
+      }
       const history = s.agent.state.messages.slice(0,s.completed);
+      const batch = new Set();
+      let initial = true;
       for (const [i,message] of history.entries()) {
         if (message.role==='user') rows.push(bubble('user','我',message.content[0].text));
         if (message.role!=='toolResult') continue;
-        const evidence = message.toolName==='read_evidence', latest = i===history.length-1;
+        batch.add(message.toolName);
+        if (history[i+1]?.role==='toolResult') continue;
+        const evidence = batch.has('read_evidence'), findingRead = batch.has('read_finding');
+        batch.clear();
+        const latest = i===history.length-1;
         const detail = [row.conditions && '条件 · '+esc(row.conditions),row.next && '下一步 · '+esc(row.next)]
           .filter(Boolean).join('　');
-        const body = evidence ? quotes+sources || '当前版本没有可查阅的复核引文。'
-          : '<p>'+esc(row.finding)+'</p>'+(detail?'<small>'+detail+'</small>':'')+(latest?quotes:'');
-        rows.push(bubble('assistant',evidence?'Pi · 已核对出处':'Pi · 当前判断',body,latest?memberFindingButton(finding)+followupButton(finding):''));
+        // A source-first answer still needs the statement its evidence supports.
+        const summary = (initial || findingRead ? '<p>'+esc(row.finding)+'</p>' : '')+
+          (findingRead && detail ? '<small>'+detail+'</small>' : '');
+        initial = false;
+        const references = evidence ? citations([...quotes,...sources])
+          : latest && quotes.length ? citations(quotes.slice(0,3)) : '';
+        const label = evidence ? findingRead ? 'Pi · 判断与出处' : 'Pi · 已核对出处' : 'Pi · 当前判断';
+        rows.push(bubble('assistant',label,summary+references,latest?memberFindingButton(finding)+followupButton(finding):''));
       }
     }
     const question = s.pending?.question || s.failed || s.unmatched;

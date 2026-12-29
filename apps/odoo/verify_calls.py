@@ -553,6 +553,8 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     expect(analyst.locator("#contacts button[value=cancel]")).to_have_count(1)
     expect(analyst.locator("button[value=read_challenge]")).to_have_count(0)
     analyst.locator("button[value=mute_challenges]").click()
+    # Wait for the form redirect before reloading to check persistence.
+    expect(analyst.locator("button[value=resume_challenges]")).to_be_visible()
     analyst.reload()
     analyst.locator("button[value=resume_challenges]").click()
     expect(analyst.locator("button[value=mute_challenges]")).to_be_visible()

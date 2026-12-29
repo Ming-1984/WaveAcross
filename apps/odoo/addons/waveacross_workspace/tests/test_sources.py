@@ -622,6 +622,9 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         shown = ask("read", tool="read_evidence", key=key).json()
         self.assertEqual(shown["sources"], [dict(name="Log", locator="L1", excerpt="Visible")])
         self.assertNotIn("sources", ask("read", tool="read_finding", key=key).json())
+        self.assertEqual(ask("read", tool="read_finding", include_sources="1", key=key).json(), shown)
+        row["evidence"][0]["share_status"] = "withheld"
+        self.assertEqual(ask("read", tool="read_finding", include_sources="1", key=key).json()["sources"], [])
         self.assertEqual(ask("read", tool="read_finding", key=key).json()["next"], "Bring a sample")
         self.assertEqual(ask("read", tool="write", key=key).status_code, 400)
         for prompts in ("[]", "{}", "[1]", "not-json", '[""]'):
