@@ -17,7 +17,7 @@ from odoo.addons.portal.controllers.portal import pager
 
 from .contacts import member_name
 from .measurement import highlights
-from .verification import CITATION_LABELS
+from .verification import CITATION_LABELS, FREE_CLAIM
 
 
 PRIVATE = [("Cache-Control", "private, no-store")]
@@ -278,6 +278,12 @@ def citation_form(origin, member, message_id, after, revision):
                 return request.redirect(request.httprequest.path, code=303)
         if match:
             entries["items"].insert(0, entries["items"].pop(index))
+    claims = {}
+    if entries and entries["items"]:
+        cards_by_topic = {c["topic"]: c["version"] for c in entries["items"]}
+        for task in request.env["waveacross.verification"]._open_claims(member, cards_by_topic):
+            if cards_by_topic[task.topic] == task.version:
+                claims[task.topic] = task.id
     return request.render(
         "waveacross_workspace.cite",
         {
@@ -287,6 +293,7 @@ def citation_form(origin, member, message_id, after, revision):
             "organization": org,
             "entries": entries,
             "labels": CITATION_LABELS,
+            "claims": claims,
             "matching": enabled,
             "match": match,
             "hint": hint,
@@ -365,7 +372,7 @@ class ResearchWorkspace(http.Controller):
             verification = request.env["waveacross.verification"]
             recent = verification.sudo().search([
                 ("membership_id", "=", member.id),
-                ("state", "in", ("claimed", "returned", "pending")),
+                ("state", "in", ("claimed", "returned", "pending")), FREE_CLAIM,
             ], order="write_date desc, id desc", limit=5)
             pending = verification._to_review(member)
             for report in recent | pending:
@@ -391,7 +398,8 @@ class ResearchWorkspace(http.Controller):
                     latest = report.version
                 group.append({
                     "outdated": outdated, "target": latest, "title": card["title"], "version": report.version,
-                    "citation": "群消息" if report.source_message_id else "会议发言" if report.call_id else "",
+                    "citation": ("复测结果" if report.claim_id else "群消息" if report.source_message_id
+                                 else "会议发言" if report.call_id else ""),
                     "state": report.state, "href": topic_url(selected, report.topic, latest) + anchor,
                 })
         devices = request.env["waveacross.push.device"]
@@ -473,6 +481,9 @@ class ResearchWorkspace(http.Controller):
         data = detail(member.organization_id, topic, version, before)
         reports = request.env["waveacross.verification"]._for_version(member, topic, data["version"])
         mine = next((r["state"] for r in reports if r["mine"] and not r["citation"]), None)
+        if mine is None and any(r["mine"] and (r["pending_result"] or (
+                r["retest"] and r["state"] == "accepted" and not r["stale"])) for r in reports):
+            mine = "submitted"
         current = data["version"] == data["current_version"]
         meeting = meeting_id(kw.get("meeting"))
         ledger = request.env["waveacross.publication"]
@@ -500,7 +511,9 @@ class ResearchWorkspace(http.Controller):
             "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
             "local_time": local_time,
             "can_claim": can_claim,
-            "other_work": any(not r["citation"] and not r["mine"] and r["state"] in ("claimed", "pending", "returned") for r in reports),
+            "other_work": any(not r["mine"] and (r["pending_result"] or (
+                not r["citation"] and r["state"] in ("claimed", "pending", "returned"))) for r in reports),
+            "mine": mine,
             "can_submit": current and mine in ("claimed", "returned"),
             "flash": request.session.pop("waveacross_verification_notice", None),
         }, headers=PRIVATE)
@@ -544,7 +557,8 @@ class ResearchWorkspace(http.Controller):
                 methods=["POST"], csrf=True, website=True, sitemap=False)
     def verify(self, org, topic, version, action, meeting="", **values):
         member = self._member(org)
-        if action in ("invite_contributor", "invite_reviewer", "mute_challenges", "resume_challenges", "continue_claim"):
+        if action in ("invite_contributor", "invite_reviewer", "mute_challenges", "resume_challenges",
+                      "continue_claim", "cite", "claim", "submit"):
             member.organization_id._lock()
         data = detail(member.organization_id, topic, version)
         try:
@@ -573,7 +587,7 @@ class ResearchWorkspace(http.Controller):
                     checks._decide(member, topic, data["version"], action, values)
             if action in ("read_challenge", "mute_challenges", "resume_challenges"):
                 return request.redirect(data["href"] + f"#report-{int(values['record_id'])}", code=303)
-            notice = ("success", {"cite": "已提交引用，请查看复核状态。",
+            notice = ("success", {"cite": "已提交复测结果，等待复核。" if values.get("claim") else "已提交引用，请查看复核状态。",
                                   "continue_claim": f"已转到 v{data['version']} 继续验证。"}.get(action, "验证记录已更新。"))
         except UserError as exc:
             notice = ("warning", str(exc))

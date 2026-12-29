@@ -158,6 +158,11 @@
           <t t-elif="hint == 'challenge'">疑似反例，请核对测试对象与条件。</t>
           <t t-else="">请核对测试对象是否相同，再对照原文判断结果。</t>
         </p>
+        <p t-if="card['topic'] in claims and card.get('next')" class="small mb-2">验证计划 · <t t-out="card['next']"/></p>
+        <label t-if="card['topic'] in claims" class="d-flex align-items-center gap-2 mb-3">
+          <input class="form-check-input mt-0" type="checkbox" name="claim" t-att-value="claims[card['topic']]"/>
+          同时作为我在本版的复测结果
+        </label>
         <div class="d-flex flex-wrap gap-2">
           <select class="form-select w-auto" name="kind" required="required" aria-label="证据类型">
             <option value="">选择类型</option>

@@ -207,6 +207,85 @@ class SourceEvidenceFixture(TrustedMembers):
 
 
 class TestSourceEvidence(SourceEvidenceFixture):
+    def test_retest_is_one_review_with_live_evidence(self):
+        self.decide(self.first, "claim")
+        author, reviewer = self.members[self.first.id], self.members[self.second.id]
+        mine, peer = self.model.with_user(self.first), self.model.with_user(self.second)
+        claim = mine._open_claims(author, ["trial"]).ensure_one()
+        submit = dict(self.values, claim=str(claim.id), report="Injected", locator="Injected")
+        with self.assertRaises(UserError):
+            self.decide(self.second, "cite", **submit)
+        with self.assertRaises(UserError):
+            mine._decide(author, "trial", 3, "cite", submit)
+        for _ in range(2):
+            self.decide(self.first, "cite", **submit)
+        pending = peer._to_review(reviewer).ensure_one()
+        self.assertEqual(pending.claim_id, claim)
+        self.assertFalse(pending.locator)
+        self.assertEqual(pending.report, "反例")
+        self.assertFalse(mine._open_claims(author, ["trial"]))
+        self.assertFalse(mine._prior_claim(author, "trial", 3))
+        self.decide(self.first, "mute_challenges", record_id=pending.id)
+        self.assertTrue(mine._for_version(author, "trial", 2)[0]["muted"])
+        self.decide(self.first, "resume_challenges", record_id=pending.id)
+        self.assertFalse(claim.mute_challenges)
+        self.assertEqual(len(mine._for_version(author, "trial", 2)), 1)
+        self.assertEqual(len(peer._for_version(reviewer, "trial", 2)), 1)
+        model, third = self._verifier()
+        row, = model._for_version(third, "trial", 2)
+        self.assertEqual(row["state"], "claimed")
+        self.assertFalse(row["quote"])
+        for action in ("release", "submit"):
+            with self.assertRaises(UserError):
+                self.decide(self.first, action, report="duplicate", locator="other")
+        with self.assertRaises(UserError):
+            self.decide(self.second, "claim")
+        decision = dict(record_id=pending.id, note="Checked", revision=pending.source_revision, category="反例")
+        with self.assertRaises(UserError):
+            self.decide(self.second, "accept", **decision)
+        self.decide(self.second, "return", retest="yes", **decision)
+        self.assertEqual(mine._open_claims(author, ["trial"]), claim)
+        self.decide(self.first, "cite", **submit)
+        self.decide(self.first, "withdraw", record_id=pending.id)
+        self.assertEqual(mine._open_claims(author, ["trial"]), claim)
+        self.decide(self.first, "cite", **submit)
+
+        def visible():
+            card = dict(topic="trial", version=2)
+            model._map_origins(third, [card])
+            return card.get("origins"), map_agent.tool_result(third, card)["excerpts"]
+
+        self.assertEqual(visible(), (None, []))
+        self.decide(self.second, "accept", retest="yes", **decision)
+        self.assertEqual(claim.state, "released")
+        self.assertFalse(mine._prior_claim(author, "trial", 3))
+        with self.assertRaises(UserError):
+            self.decide(self.first, "claim")
+        targets, excerpts = visible()
+        self.assertEqual(targets, [{"source": self.item.id, "edit": 0}])
+        self.assertEqual(excerpts[0]["text"], "Original")
+        self.assertEqual(excerpts[0]["label"], "复测 · 反例")
+        self.item._revise("Changed", self.item.revision)
+        self.assertEqual(visible(), (None, []))
+        self.decide(self.first, "claim")
+        self.assertEqual(mine._open_claims(author, ["trial"]), claim)
+        submit["revision"] = self.row._citation(self.item.id)["revision"]
+        self.decide(self.first, "cite", **submit)
+        self.item._revise(False, self.item.revision)
+        self.assertEqual(pending.state, "withdrawn")
+        self.assertEqual(mine._open_claims(author, ["trial"]), claim)
+        self.assertEqual(visible(), (None, []))
+
+    def test_leaving_with_pending_retest_releases_work(self):
+        self.decide(self.first, "claim")
+        member = self.members[self.first.id]
+        claim = self.model.with_user(self.first)._open_claims(member, ["trial"])
+        self.decide(self.first, "cite", claim=claim.id, **self.values)
+        member.with_user(self.first)._transition("leave")
+        self.assertEqual(claim.state, "released")
+        self.assertEqual(claim.result_ids.state, "withdrawn")
+        self.decide(self.second, "claim")
+
     def test_reviewed_conditions_retain_prior_finding_without_copying_sources(self):
         org = self.org.sudo()
         ledger = self.env["waveacross.publication"]
@@ -642,6 +721,38 @@ class TestSourceEvidence(SourceEvidenceFixture):
 
 @tagged("post_install", "-at_install")
 class TestConditionPortal(SourceEvidenceFixture, HttpCase):
+    def test_submit_shared_message_as_retest(self):
+        self.env["waveacross.publication"].sudo().create(dict(
+            organization_id=self.org.id, topic="trial", version=2, current=True, withdrawn=False,
+            published_at="2026-06-12T00:00:00+00:00",
+            payload=dict(title="样机启动", finding="三次启动成功", conditions="22°C", next="同条件复测")))
+        self.item._revise("柏林二次测试，22°C 一次失败", self.item.revision)
+        self.first.password = "qa-retest-only"
+        self.authenticate(self.first.login, "qa-retest-only")
+        path = f"/my/waveacross/research/{self.org.sudo().external_key}/trial"
+        cite = f"/my/waveacross/sources/cite/{self.item.id}"
+        self.assertFalse(html.fromstring(self.url_open(cite).content).xpath('//input[@name="claim"]'))
+        self.decide(self.first, "claim")
+        page = html.fromstring(self.url_open(path).content)
+        pick, = page.xpath('//a[.="引用消息或纪要"]/@href')
+        self.assertIn(cite, self.url_open(pick).text)
+        form, = html.fromstring(self.url_open(cite).content).xpath('//form[.//input[@name="claim"]]')
+        checkbox, = form.xpath('.//input[@name="claim"]')
+        self.assertNotIn("checked", checkbox.attrib)
+        data = dict(form.fields, action="cite", claim=checkbox.get("value"), kind="challenge")
+        response = html.fromstring(self.url_open(form.action, data=data).content)
+        self.assertIn("已提交复测结果", response.text_content())
+        self.assertFalse(response.xpath('//button[@value="claim" or @value="submit" or @value="release"]'))
+        self.second.password = "qa-peer-only"
+        self.authenticate(self.second.login, "qa-peer-only")
+        review = html.fromstring(self.url_open(path).content)
+        accept, = review.xpath('//form[button[@value="accept"]]')
+        self.assertIn("柏林二次测试", review.text_content())
+        self.assertEqual(accept.fields["retest"], "yes")
+        answer = self.url_open(accept.action, data=dict(accept.fields, action="accept", note="同条件失败，需修订"))
+        self.assertIn("起草修订", answer.text)
+        self.assertIn("同条件失败，需修订", answer.text)
+
     def test_scope_publication_from_review_form(self):
         ledger = self.env["waveacross.publication"]
         ledger.sudo().create(dict(

@@ -63,6 +63,11 @@ class Challenge(models.Model):
         return notice
 
 
+# A pending source is already the review item for this claim. On return,
+# withdrawal or a source edit the original task becomes available immediately.
+FREE_CLAIM = ("result_ids", "not any", [("state", "=", "pending")])
+
+
 class Verification(models.Model):
     _name = "waveacross.verification"
     _description = "组织发布版本的成员验证报告"
@@ -80,6 +85,11 @@ class Verification(models.Model):
     note = fields.Char()
     lead = fields.Boolean()
     mute_challenges = fields.Boolean(copy=False)
+    claim_id = fields.Many2one("waveacross.verification", ondelete="restrict", copy=False, index="btree_not_null")
+    result_ids = fields.One2many("waveacross.verification", "claim_id")
+    _one_result = models.UniqueIndex(
+        "(claim_id) WHERE claim_id IS NOT NULL AND state = 'pending'", "已有复测结果待复核。",
+    )
     # Discuss comments can be deleted, so retain their original number. Imported
     # messages keep a tombstone on withdrawal and can use a real foreign key.
     source_message_id = fields.Many2one("waveacross.source.message", ondelete="restrict", index=True)
@@ -201,6 +211,14 @@ class Verification(models.Model):
         return quote if quote and quote["revision"] == self.source_revision else None
 
     @api.model
+    def _open_claims(self, member, topics):
+        self._check_current(member)
+        return self.sudo().search([
+            ("membership_id", "=", member.id), ("topic", "in", list(topics)),
+            ("state", "=", "claimed"), FREE_CLAIM,
+        ])
+
+    @api.model
     def _cite(self, member, topic, version, values):
         """Run under the organization lock. Never persist chat text or accept a client locator."""
         org = member.organization_id
@@ -221,13 +239,23 @@ class Verification(models.Model):
             ("version", "=", version), ("message_number", "=", number if call_id else 0),
             ("source_message_id", "=", number if source_id else False),
         ], limit=1)
+        claim_id = int(values.get("claim", 0))
         if existing and existing.state in ("pending", "accepted") and existing._live_quote():
-            if existing.report == label:
+            if existing.report == label and (existing.claim_id.id or 0) == claim_id:
                 return
             raise UserError("这条原文已经提交，请先查看复核状态。")
-        fields_to_write = {"call_id": call_id or False, "message_number": number if call_id else 0,
-                           "source_message_id": number if source_id else False, "source_revision": quote["revision"],
-                           "report": label, "state": "pending", "note": False, "reviewer_id": False}
+        if existing and existing.claim_id and existing.state == "pending":
+            raise UserError("请先撤回待复核的复测结果，再选择新原文。")
+        if claim_id:
+            claim = self._open_claims(member, [topic]).filtered(
+                lambda task: task.id == claim_id and task.version == version)
+            if not claim:
+                raise UserError("验证任务已变化，请重新核对本版认领。")
+        fields_to_write = {
+            "claim_id": claim_id or False, "call_id": call_id or False, "message_number": number if call_id else 0,
+            "source_message_id": number if source_id else False, "source_revision": quote["revision"],
+            "report": label, "state": "pending", "note": False, "reviewer_id": False,
+        }
         if existing:
             self.env["waveacross.challenge"].sudo().search([("citation_id", "=", existing.id)]).unlink()
             existing.write(fields_to_write)
@@ -237,6 +265,8 @@ class Verification(models.Model):
             existing.source_message_id._clear_match()
         org._log(self.env.user, "提交会议证据" if call_id else "提交群聊证据", member,
                  f"{topic} v{version} · #{existing.id} · {origin.id}/{number}")
+        if claim_id:
+            org._log(self.env.user, "引用原文提交复测", member, f"{topic} v{version} · #{claim_id} → #{existing.id}")
 
     @api.model
     def _for_version(self, member, topic, version):
@@ -248,8 +278,13 @@ class Verification(models.Model):
             ("state", "in", ["claimed", "pending", "returned", "accepted"]),
         ])
         output = []
+        hidden_claims = {r.claim_id.id for r in records if r.claim_id and (
+            (r.state == "pending" and r.claim_id.state == "claimed")
+            or (r.state == "accepted" and r.claim_id.state == "released"))}
         for r in records:
             mine = r.membership_id == member
+            if (mine or review) and r.id in hidden_claims:
+                continue
             if r.state in ("claimed", "returned") and (r.membership_id.state != "trusted" or not r.membership_id.user_id.active):
                 continue
             visible = mine or (review and r.state in ("pending", "returned")) or r.state == "accepted"
@@ -259,8 +294,13 @@ class Verification(models.Model):
             stale = bool(r.source_revision and r.state != "withdrawn" and not quote)
             if stale or (r.source_revision and r.state == "withdrawn"):
                 visible = False
-            output.append({"unverified": bool(stale and r.source_message_id and r.source_message_id.slack_unverified),
-                           "muted": mine and r.mute_challenges, "citation": bool(r.source_revision), "quote": quote, "stale": stale, "id": r.id, "author": r.membership_id.user_id.display_name,
+            pending_result = bool(r.claim_id and r.state == "pending")
+            output.append({
+                "retest": bool(r.claim_id), "pending_result": pending_result,
+                "unverified": bool(stale and r.source_message_id and r.source_message_id.slack_unverified),
+                "muted": mine and (r.claim_id if pending_result else r).mute_challenges,
+                "citation": bool(r.source_revision), "quote": quote, "stale": stale,
+                "id": r.id, "author": r.membership_id.user_id.display_name,
                 "report": r.report if visible else "", "locator": r.locator if visible else "",
                 "state": r.state, "note": r.note if visible else "", "mine": mine,
                 "reviewer": r.reviewer_id.display_name if visible and r.reviewer_id else "", "updated": r.write_date,
@@ -273,7 +313,7 @@ class Verification(models.Model):
         self._check_current(member)
         return self.sudo().search([
             ("membership_id", "=", member.id), ("topic", "=", topic), ("version", "<", version),
-            ("source_revision", "=", False), ("state", "=", "claimed"),
+            ("source_revision", "=", False), ("state", "=", "claimed"), FREE_CLAIM,
         ], order="version desc", limit=1)
 
     @api.model
@@ -311,9 +351,11 @@ class Verification(models.Model):
         if action in ("mute_challenges", "resume_challenges"):
             task = model.search(domain + [
                 ("id", "=", int(values.get("record_id", 0))), ("membership_id", "=", member.id),
-                ("source_revision", "=", False), ("state", "in", ("claimed", "pending", "returned")),
+                ("state", "in", ("claimed", "pending", "returned")),
             ], limit=1)
-            if not task:
+            if task and task.source_revision:
+                task = task.claim_id if task.state == "pending" else None
+            if not task or task.membership_id != member or task.state not in ("claimed", "pending", "returned"):
                 raise UserError("验证任务已变化，请重新查看。")
             task.mute_challenges = action == "mute_challenges"
             if task.mute_challenges:
@@ -324,7 +366,11 @@ class Verification(models.Model):
             if action == "withdraw" and values.get("record_id"):
                 target = [("id", "=", int(values["record_id"]))]
             record = model.search(domain + target + [("membership_id", "=", member.id)], limit=1)
+            if record and record.state == "claimed" and any(item.state == "pending" for item in record.result_ids):
+                raise UserError("复测结果待复核，请先撤回再修改。")
             if action == "claim":
+                if record and any(item.state == "accepted" and item._live_quote() for item in record.result_ids):
+                    raise UserError("本版复测结果已通过复核。")
                 if record and record.state == "claimed":
                     return
                 if record and record.state not in ("released", "withdrawn"):
@@ -389,7 +435,14 @@ class Verification(models.Model):
         note = values.get("note", "").strip()
         if not record or record.state != "pending" or record.membership_id.user_id == actor:
             raise UserError("此报告不可复核。")
+        if bool(record.claim_id) != (values.get("retest") == "yes"):
+            raise UserError("复测关联已变化，请重新复核。")
         if record.source_revision and action == "accept":
+            if record.claim_id and (record.claim_id.state != "claimed"
+                    or record.claim_id.membership_id != record.membership_id
+                    or record.claim_id.topic != topic or record.claim_id.version != version
+                    or record.membership_id.state != "trusted" or not record.membership_id.user_id.active):
+                raise UserError("认领或成员资格已变化，请退回补充。")
             if values.get("category") != record.report:
                 raise UserError("证据类型已变化，请重新复核。")
             if record.source_message_id and record.source_message_id.slack_unverified:
@@ -400,6 +453,11 @@ class Verification(models.Model):
             raise UserError("请填写复核依据。")
         record.write({"state": "accepted" if action == "accept" else "returned", "reviewer_id": actor.id, "note": note})
         if action == "accept":
+            if record.claim_id:
+                record.claim_id.write({"state": "released"})
+                challenges.sudo().search([("task_id", "=", record.claim_id.id)]).unlink()
+                org._log(actor, "复测通过并结束认领", record.membership_id,
+                         f"{topic} v{version} · #{record.claim_id.id} → #{record.id}")
             if record.source_revision and record.report == CITATION_LABELS["challenge"]:
                 challenges._on_accept(record)
             elif not record.source_revision:

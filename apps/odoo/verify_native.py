@@ -10,7 +10,7 @@ from uuid import uuid4
 from lxml import html
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 import requests
 
 from verify_portal import csrf, seed
@@ -35,6 +35,42 @@ async def verify_agent(port, member, token, topic, visible):
                 assert detail.structured_content["version"] == 1
 
 
+def review_result(browser, page, url, base, peer, observation, screenshots):
+    """Use the original Discuss message. The reviewer signs in separately."""
+    page.locator(".wa-chat-line").filter(has_text=observation).get_by_text("关联议题").click()
+    form = page.locator("#cite form").filter(has_text="上周样机续航复盘")
+    expect(form).to_contain_text("同一台样机在室温轻负载下再测一次")
+    expect(form.locator("[name=claim]")).not_to_be_checked()
+    form.locator("[name=claim]").check()
+    form.locator("select").select_option("challenge")
+    for width in (320, 1280, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            page.screenshot(path=str(screenshots / f"{width}-原文复测.png"), full_page=True)
+    form.locator("[value=cite]").click()
+    expect(page.locator("#verification")).to_contain_text("已提交复测结果")
+    expect(page.locator("#verification article")).to_have_count(1)
+    expect(page.locator("#submit-test")).to_have_count(0)
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    ctx.add_cookies([{"name": "session_id", "value": peer.cookies["session_id"], "url": base}])
+    reviewer = ctx.new_page()
+    reviewer.goto(url + "#verification")
+    evidence = reviewer.locator("#verification article")
+    expect(evidence).to_contain_text(observation)
+    expect(evidence).to_contain_text("复测结果")
+    evidence.locator("[name=note]").fill("同为室温、轻负载，第二次记录不足八小时。")
+    if screenshots:
+        reviewer.screenshot(path=str(screenshots / "1280-独立复核.png"), full_page=True)
+    evidence.locator("[value=accept]").click()
+    expect(evidence).to_contain_text("起草修订")
+    expect(reviewer.locator("p.lead").first).to_have_text("室温下连续运行八小时")
+    page.reload()
+    expect(page.locator("#verification")).to_contain_text("已复核")
+    expect(page.locator("[value=claim]")).to_have_count(0)
+    print("One Discuss message submitted as the claimed test result, independently reviewed, edition unchanged.")
+
+
 def verify(port, container, screenshots):
     check_qa(port, None, container)
     name, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(26)
@@ -55,8 +91,8 @@ def verify(port, container, screenshots):
     assert host.get(api + "meetings?limit=0").status_code == 400
     form = html.fromstring(peer.get(root + "/research?org=" + org).content).get_element_by_id("new-topic")
     values = {el.get("name"): el.get("value") for el in form.xpath('.//input[@type="hidden"]')}
-    values.update(title="上周低温续航复盘", finding="室温下连续运行八小时", conditions="轻负载",
-                  next="核对低温样本", action="first", confirm_publish="yes")
+    values.update(title="上周样机续航复盘", finding="室温下连续运行八小时", conditions="轻负载",
+                  next="同一台样机在室温轻负载下再测一次", action="first", confirm_publish="yes")
     posted = peer.post(root + "/editions/" + org, data=values)
     assert posted.ok and values["title"] in posted.text
     topic = values["topic"]
@@ -72,20 +108,33 @@ def verify(port, container, screenshots):
     if screenshots:
         screenshots.mkdir(exist_ok=True, parents=True)
     with sync_playwright() as driver:
-        browser = driver.chromium.launch(channel="chrome")
-        ctx = browser.new_context(viewport={"width": 390, "height": 844})
+        browser = driver.chromium.launch(channel="chrome", args=["--use-fake-device-for-media-stream"])
+        ctx = browser.new_context(viewport={"width": 1280, "height": 844}, permissions=["microphone", "camera"])
         ctx.add_cookies([{"name": "session_id", "value": host.cookies["session_id"], "url": base}])
         page = ctx.new_page()
         page.goto(url)
+        page.locator("button[value=claim]").click()
+        expect(page.locator('a[href="#submit-test"]')).to_be_visible()
         page.locator("#topic-discussion button").click()
         page.locator("#wa-call").wait_for()
         room, = host.get(api + "meetings").json()["items"]
         assert not room["ended"] and not host.get(f"{root}/map/{other}/meetings").json()["items"]
         assert str(room["id"]) == page.url.split("?")[0].split("/")[-1]
+        frame = page.frame_locator("#wa-discuss")
+        frame.locator('button[title="加入频道"],button[aria-label="加入频道"],button[title="Join Channel"],button[aria-label="Join Channel"]').first.click()
+        frame.locator('button[name="disconnect"]').first.wait_for()
+        frame.locator('button[title="聊天"],button[title="Chat"]').last.click()
+        editor = frame.locator("textarea:visible, [contenteditable=true]:visible").last
+        observation = "室温轻负载复测，连续运行七小时后断电。"
+        editor.fill(observation)
+        editor.press("Enter")
+        frame.get_by_text(observation, exact=True).first.wait_for()
         page.once("dialog", lambda dialog: dialog.accept())
         page.get_by_role("button", name="结束会议").click()
         page.locator(".wa-record-page").wait_for()
         assert "返回交流议题" in page.content()
+        review_result(browser, page, url, base, peer, observation, screenshots)
+        assert host.get(api + "findings").json()["items"][0]["origins"] == [{"call": room["id"]}]
         assert host.get(api + "meetings").json()["items"][0]["ended"]
         assert values["title"] in host.get(root + "/meetings?org=" + org).text
         digest = api + "digest/" + topic
