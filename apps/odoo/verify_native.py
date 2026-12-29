@@ -43,6 +43,9 @@ def review_result(browser, page, url, base, peer, observation, screenshots):
     """Use the original Discuss message. The reviewer signs in separately."""
     page.locator(".wa-chat-line").filter(has_text=observation).get_by_text("关联议题").click()
     form = page.locator("#cite form").filter(has_text="上周样机续航复盘")
+    expect(form).to_contain_text("本次会议议题")
+    expect(form.locator("[name=discussion]")).to_have_value("1")
+    expect(form.locator("[name=kind]")).to_have_value("")
     expect(form).to_contain_text("同一台样机在室温轻负载下再测一次")
     expect(form.locator("[name=claim]")).not_to_be_checked()
     form.locator("[name=claim]").check()
@@ -265,6 +268,7 @@ def verify(port, container, screenshots):
         page.get_by_role("button", name="结束会议").click()
         page.locator(".wa-record-page").wait_for()
         assert "返回交流议题" in page.content()
+        cite_url = page.locator(".wa-chat-line").filter(has_text=observation).get_by_text("关联议题").evaluate("a=>a.href")
         reviewer = review_result(browser, page, url, base, peer, observation, screenshots)
         verify_conditions(browser, page, reviewer, login("-analyst"), url, root, org, room["id"], condition, screenshots)
         assert host.get(api + "findings").json()["items"][0]["origins"] == [{"call": room["id"]}]
@@ -300,11 +304,15 @@ def verify(port, container, screenshots):
             if screenshots:
                 page.screenshot(path=str(screenshots / f"{width}-原生会议.png"))
         verify_adoption(page, reviewer, url, root, org, screenshots)
+        page.goto(cite_url)
+        expect(page.locator("#cite")).to_contain_text("当前是 v2")
+        expect(page.locator("#cite [name=discussion], #cite details[open]")).to_have_count(0)
         browser.close()
     removal = html.fromstring(peer.get(url).content).get_element_by_id("withdraw-topic")
     hidden = {i.get("name"): i.get("value") for i in removal.xpath('.//input[@type="hidden"]')}
     peer.post(root + "/editions/" + org, data=dict(hidden, action="withdraw_topic", confirm="yes")).raise_for_status()
     assert host.get(digest).status_code == 404 and not host.get(api + "findings").json()["items"]
+    assert "当前是 v2" not in host.get(cite_url).text
     assert "返回交流议题" not in host.get(f"{root}/calls/{room['id']}").text
     asyncio.run(verify_agent(port, membership, key, topic, False))
     host.post(root + "/agent", data={"org": org, "action": "revoke", "csrf_token": token}).raise_for_status()

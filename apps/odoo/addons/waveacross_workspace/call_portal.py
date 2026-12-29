@@ -7,7 +7,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from .portal import PRIVATE, ResearchWorkspace, citation_form, local_time, topic_url
+from .portal import PRIVATE, ResearchWorkspace, citation_form, discussion_card, local_time
 
 
 class CallPortal(http.Controller):
@@ -58,13 +58,7 @@ class CallPortal(http.Controller):
         )
         if not re.fullmatch(r"[0-9]{1,10}", before) or int(before) > 2**31:
             raise BadRequest()
-        contact = request.env["waveacross.contact"]._visible(member, call=room, limit=1)
-        agenda = room.agenda_id
-        backlink = ""
-        if agenda and agenda.organization_id == room.organization_id:
-            current = agenda._directory(room.organization_id, {"topics": agenda.topic})["items"]
-            if current:
-                backlink = topic_url(room.organization_id, agenda.topic, agenda.version)
+        discussion = discussion_card(room, member) if not inside else None
         notes, older = room._chat(int(before), history=True)
         card = room._card(notes) if not int(before) else {}
         reminder = request.env["waveacross.followup"]._mine(member, calls=room.ids) if room.ended_at else None
@@ -77,7 +71,7 @@ class CallPortal(http.Controller):
             "waveacross_workspace.call_room",
             {
                 "room": room,
-                "contact_topic": topic_url(room.organization_id, contact.topic, contact.version) + "#contacts" if contact else backlink,
+                "discussion": discussion,
                 "meeting_time": start,
                 "organization": room.organization_id,
                 "inside": inside,
@@ -85,7 +79,7 @@ class CallPortal(http.Controller):
                 "older": older,
                 "before": int(before),
                 "card": card,
-                "first_form": request.env["waveacross.publication"]._proposal(member, room=room) if card.get("ai") else None,
+                "first_form": request.env["waveacross.publication"]._proposal(member, room=room) if card.get("ai") and not discussion else None,
                 "reminder": reminder,
                 "recaps_enabled": room.recap_allowed and bool(room._recap_model()),
                 "can_close": member == room.host_id or member.user_id == room.organization_id.owner_id,

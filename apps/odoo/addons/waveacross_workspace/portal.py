@@ -130,6 +130,31 @@ def current_topics(org, entries, visible):
     return current
 
 
+def discussion_card(room, member, entries=None):
+    """Look up the current edition even if it is outside the first directory page."""
+    origin = room._discussion_origin(member)
+    if not origin:
+        return None
+    org = member.organization_id
+    try:
+        if entries is None:
+            items = published(org, "findings", {"topics": origin.topic})["items"]
+            card = next((item for item in items if item["topic"] == origin.topic), None)
+        else:
+            card = next((item for item in entries["items"] if item["topic"] == origin.topic), None)
+            if not card:
+                card = detail(org, origin.topic, 0)
+    except (BadRequest, NotFound, ServiceUnavailable):
+        # An unavailable catalog must not prevent entry to a Discuss room.
+        return None
+    if not card:
+        return None
+    href = topic_url(org, origin.topic, card["version"])
+    if not room.agenda_id and card["version"] == origin.version:
+        href += "#contacts"
+    return dict(card, href=href, started_version=origin.version)
+
+
 def matching_enabled(env):
     return env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching")
 
@@ -246,6 +271,16 @@ def citation_form(origin, member, message_id, after, revision):
         entries = None
     enabled = entries and len(entries["items"]) > 1 and origin._matching_enabled()
     match, notice, hint = None, "", None
+    if not after and entries and origin._name == "waveacross.call" and request.httprequest.method == "GET":
+        discussion = discussion_card(origin, member, entries)
+        if discussion:
+            if discussion["started_version"] == discussion["version"]:
+                match = discussion
+                items = entries["items"]
+                items[:] = [match] + [item for item in items if item["topic"] != match["topic"]]
+            else:
+                notice = ("会议发起时是 v%s，当前是 v%s。请核对新版后再选择议题。"
+                          % (discussion["started_version"], discussion["version"]))
     if (not after and entries and origin._name == "waveacross.source" and origin.auto_matching
             and request.httprequest.method == "GET"):
         messages = request.env["waveacross.source.message"]

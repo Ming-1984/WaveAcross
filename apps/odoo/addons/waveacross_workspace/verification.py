@@ -253,6 +253,10 @@ class Verification(models.Model):
         if not quote or quote["revision"] != values.get("revision"):
             raise UserError("发言已变化或无法读取，请返回会议重新选择。" if call_id else "群消息已变化或无法读取，请重新选择。")
         model = self.sudo()
+        if values.get("discussion"):
+            link = origin._discussion_origin(member) if call_id else None
+            if not link or (link.topic, link.version) != (topic, version):
+                raise UserError("会议关联已变化，请返回原文重新选择议题。")
         existing = model.search([
             ("membership_id", "=", member.id), ("topic", "=", topic),
             ("version", "=", version), ("message_number", "=", number if call_id else 0),

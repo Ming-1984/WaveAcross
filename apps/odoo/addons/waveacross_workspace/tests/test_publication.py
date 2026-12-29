@@ -14,7 +14,7 @@ class TestPublicationImport(TrustedMembers):
 
     def test_discussion_scope_history_and_withdrawal(self):
         from datetime import timedelta
-        from ..portal import published
+        from ..portal import discussion_card, published
         org = self.org.sudo()
         self.assertTrue(org.native_meetings)
         member, reviewer = self.members[self.first.id], self.members[self.second.id]
@@ -37,6 +37,10 @@ class TestPublicationImport(TrustedMembers):
         self.assertEqual(calls._history(org, 0, 1, include_active=True)[0], room)
         room._end(member)
         unrelated = calls._start_room(member, room.name)
+        self.assertIsNone(discussion_card(unrelated, member))
+        card = discussion_card(room, member, {"items": []})
+        self.assertEqual((card["topic"], card["started_version"], card["version"]), (topic, 1, 1))
+        self.assertEqual(discussion_card(room, member)["href"], card["href"])
         with self.assertRaises(UserError):
             calls._start_room(member, "", topic=topic, version=1)
         newest, cursor = calls._history(org, 0, 1, include_active=True)
@@ -48,6 +52,7 @@ class TestPublicationImport(TrustedMembers):
         self.assertEqual(calls._weekly(member, topic, start, until)["meetings"], [row])
         params = dict(confirm="yes", expected=ledger._stamp(self.ledger._edition(org, topic)))
         ledger._remove_shared(reviewer, topic, 1, "withdraw_topic", params)
+        self.assertIsNone(discussion_card(room, member))
         self.assertFalse(calls._weekly(member, topic, start, until)["meetings"])
         self.assertFalse(published(org, "findings")["items"])
         self.assertNotIn("Temperature", str(room._snapshot()))
