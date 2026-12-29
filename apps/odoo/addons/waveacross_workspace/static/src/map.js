@@ -188,7 +188,7 @@ async function sharedMessages(org, revision, previous) {
     const rows = reuse && previous.messages ? previous.messages.slice() : [];
     let after = rows.at(-1)?.id || 0;
     do {
-        const page = await get(org, 'messages', '?after=' + after + '&until=' + until);
+        const page = await get(org, 'messages', '?after=' + after + '&until=' + until + '&limit=1000');
         if (page.revision.split(':')[0] !== generation) return null;
         for (const item of page.items) rows.push({...item, scope:'group:' + org});
         if (page.next && page.next <= after) throw new Error("消息分页状态无效。");

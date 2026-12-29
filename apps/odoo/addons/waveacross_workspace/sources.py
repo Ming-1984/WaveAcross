@@ -1,5 +1,6 @@
 """Organization-approved channels and their current message revisions."""
 from datetime import datetime, timedelta, timezone
+import json
 import secrets
 
 from odoo import api, fields, models
@@ -299,6 +300,30 @@ class SourceMessage(models.Model):
     def _shared_domain(self, visible_sources):
         return [("source_id", "in", visible_sources.ids), ("withdrawn", "=", False),
                 ("recording_paused", "=", False), ("slack_unverified", "=", False)]
+
+    def _map_page(self, generation, limit):
+        # The controller supplies a permission-filtered, ascending slice with one lookahead row.
+        # Keep a large document intact and always advance, even if it needs a page of its own.
+        recaps = bool(self.env["waveacross.call"]._recap_model())
+        items = []
+        remaining = 512 * 1024
+        for start in range(0, min(limit, len(self)), 100):
+            chunk = self[start:min(limit, start + 100)]
+            for row in chunk.with_prefetch(chunk.ids):
+                item = {"id": row.id, "name": row.recording_title or row.source_id._group_name(),
+                        "recording": bool(row.recording_title), "body": row.body,
+                        "at": row.sent_at.isoformat() + "Z", "platform": row.source_id._platform(),
+                        "revision": row.revision.isoformat() + "Z"}
+                if row.recording_title:
+                    item.update(edit=row.edit_number, card=row._shared_card() if recaps else None)
+                    if row.recording_cities:
+                        item["venues"] = row.recording_cities
+                remaining -= len(json.dumps(item, ensure_ascii=False).encode("utf-8")) + 2
+                if remaining < 0 and items:
+                    return {"revision": generation, "next": items[-1]["id"], "items": items}
+                items.append(item)
+        cursor = items[-1]["id"] if len(self) > len(items) else None
+        return {"revision": generation, "next": cursor, "items": items}
 
     def _revise(self, body, revision):
         self.ensure_one()

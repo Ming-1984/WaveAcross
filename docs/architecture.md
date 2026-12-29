@@ -28,6 +28,8 @@ The map uses RTC presence for current status and receives city-scale regions aft
 
 The [review model](../apps/odoo/addons/waveacross_workspace/verification.py) stores a reference and revision for each cited Discuss comment or shared group message. A citation belongs to a member and a published topic version. A reviewer must be a different person. The topic page resolves the original on each read. Changed or unavailable originals suppress the text, classification and reviewer note. Accepting a citation does not change the published finding or expose the group message to MCP.
 
+The [map reader](../apps/odoo/addons/waveacross_workspace/static/src/map.js) requests up to 1,000 shared messages at a time. The endpoint defaults to 100. Each read checks membership and source visibility, respects the initial high-water mark and returns the last delivered ID if more rows remain. Odoo reads batches of 100 and targets 512 KiB of UTF-8 JSON items per response. A single larger document travels intact on its own page. A changed source revision invalidates the assembled list.
+
 [Group intake](../apps/odoo/addons/waveacross_workspace/sources.py) keeps the latest authorized text in PostgreSQL. The organization owner can allow local topic matching per connection. A member selects a message to compare with the current page of topics. The portal checks consent, membership, the message revision and the candidate list again after model inference. No embeddings are stored.
 
 ## Where to change a connector
