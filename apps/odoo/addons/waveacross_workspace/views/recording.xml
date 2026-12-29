@@ -7,6 +7,7 @@
       <div>
         <strong t-out="'新转写提醒' if source.provider == 'meet' else '新纪要提醒'"/>
         <small t-if="not source.watch_since and source.provider == 'meet'">仅检查今后开始的会议，转写就绪时通知你。</small>
+        <small t-elif="not source.watch_since and source.provider == 'zoom'">仅提醒开启后生成的摘要，正文由你选择分享。</small>
         <small t-elif="not source.watch_since">只检查开启后的录制，分享前由你确认。</small>
         <small t-elif="source.problem" t-out="source.problem"/>
         <small t-elif="source.recent_cursor">正在检查近期会议</small>
@@ -25,11 +26,11 @@
         <div class="col-lg-8 mx-auto wa-record">
           <a t-attf-href="/my/waveacross/sources?org={{organization.external_key}}">‹ 组织连接</a>
           <h1 class="h3 mt-4" t-out="item.recording_title"/>
-          <p class="text-muted"><t t-out="'转写摘录' if item.source_id.provider == 'meet' else item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
+          <p class="text-muted"><t t-out="'转写摘录' if item.source_id.provider == 'meet' else ('Zoom · AI 摘要摘录' if item.source_id.provider == 'zoom' else item.source_id._platform())"/> · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
           <p class="wa-message-copy" t-out="item.body"/>
           <div class="d-flex gap-3 align-items-center mt-4">
             <a class="btn btn-primary" t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
-            <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}#map">组织地图</a>
+            <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;recording={{item.id}}#map">在地图查看</a>
           </div>
           <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-4 border-top pt-3">
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>

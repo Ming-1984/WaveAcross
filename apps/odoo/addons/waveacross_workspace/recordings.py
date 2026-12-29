@@ -77,7 +77,7 @@ class Recording(models.Model):
         # Re-read only previously shared summaries. Never publish changed text silently.
         due = self.sudo().search(
             [
-                ("source_id.provider", "in", ["tencent", "meet"]),
+                ("source_id.provider", "in", ["tencent", "meet", "zoom"]),
                 ("source_id.state", "=", "active"),
                 ("withdrawn", "=", False),
                 ("verified_at", "<", fields.Datetime.now() - timedelta(minutes=15)),

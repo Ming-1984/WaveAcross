@@ -48,7 +48,7 @@ def conference(item):
 
 
 def excerpt(rows):
-    return "\n".join(f"{row['offset']}  {row['text']}" for row in rows)
+    return "\n".join(f"{row['offset']}  {row['text']}" if row["offset"] else row["text"] for row in rows)
 
 
 def note(row, folder, start):
