@@ -8,7 +8,7 @@ from werkzeug.exceptions import BadRequest, NotFound
 
 from .portal import PRIVATE, ResearchWorkspace, citation_form, local_time
 from .telegram import Unavailable, configured_token
-from . import slack
+from . import slack, zoom
 
 
 def organizations():
@@ -68,6 +68,10 @@ class SourcePortal(http.Controller):
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
             "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
             "tencent": can_read and model._tencent_enabled(),
+            "zoom_enabled": can_read and (bool(zoom.config(request.env)) or model.sudo().search_count([
+                ("provider", "=", "zoom"), ("organization_id", "=", selected.id),
+                ("operator_id", "=", request.env.uid), ("state", "=", "active"),
+            ])),
             "meet_enabled": can_read and (model._meet_enabled() or model.sudo().search_count([
                 ("provider", "=", "meet"), ("organization_id", "=", selected.id),
                 ("operator_id", "=", request.env.uid), ("state", "=", "active"),

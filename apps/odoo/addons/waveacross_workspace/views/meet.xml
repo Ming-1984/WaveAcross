@@ -1,19 +1,20 @@
 <odoo>
   <template id="meet" name="Google Meet">
     <t t-call="waveacross_workspace.member_layout">
-      <t t-set="additional_title">Google Meet</t>
+      <t t-set="additional_title" t-value="label"/>
       <main class="container py-4 wa-sources">
         <div class="col-lg-8 mx-auto wa-record">
           <a t-attf-href="/my/waveacross/sources?org={{selected.external_key}}">‹ 组织连接</a>
-          <h1 class="h3 mt-4">Google Meet</h1>
+          <h1 class="h3 mt-4" t-out="label"/>
           <p class="text-muted"><t t-out="selected.name"/> · 仅自己可见</p>
           <t t-if="source and not notes and (enabled or source.watch_since)" t-call="waveacross_workspace.recording_watch"/>
           <p t-if="notice" role="status" class="alert alert-warning" t-out="notice"/>
-          <p t-if="not enabled">站点尚未启用 Google Meet。</p>
+          <p t-if="not enabled">站点尚未启用 <t t-out="label"/>。</p>
           <form t-elif="not source" method="post">
             <t t-call="waveacross_workspace.source_action"/>
-            <p>只读访问会议和转写。你选中的原话经确认后才会分享给组织。</p>
-            <button name="action" value="connect" class="btn btn-primary">连接 Google Meet</button>
+            <p t-if="zoom">只读访问你主持的会议摘要。分享前，由你选择段落并确认组织。</p>
+            <p t-else="">只读访问会议和转写。你选中的原话经确认后才会分享给组织。</p>
+            <button name="action" value="connect" class="btn btn-primary"><t t-if="linked">在此组织使用已授权的 Zoom</t><t t-else="">连接 <t t-out="label"/></t></button>
           </form>
           <section t-elif="page">
             <h2 class="h5 mt-4">最近的会议</h2>
@@ -22,10 +23,14 @@
               <t t-call="waveacross_workspace.source_action"/>
               <input type="hidden" name="choice" t-att-value="revision(row)"/>
               <div>
-                <strong t-out="local_time(row['at'])"/>
-                <small t-if="row['end']">时长 <t t-out="row['minutes']"/> 分钟</small>
+                <t t-if="zoom">
+                  <strong class="text-break" t-out="row['title']"/>
+                  <small t-out="local_time(row['at'])"/>
+                </t>
+                <strong t-else="" t-out="local_time(row['at'])"/>
+                <small t-if="not zoom and row['end']">时长 <t t-out="row['minutes']"/> 分钟</small>
               </div>
-              <button t-if="row['end']" name="action" value="preview" class="btn btn-sm btn-outline-primary">查看转写</button>
+              <button t-if="row['end']" name="action" value="preview" class="btn btn-sm btn-outline-primary">查看<t t-out="kind"/></button>
               <small t-else="">进行中</small>
             </form>
             <form t-if="page['next']" method="post" class="my-3">
@@ -35,11 +40,16 @@
           </section>
           <section t-elif="notes">
             <a t-attf-href="?org={{selected.external_key}}">‹ 最近的会议</a>
-            <h2 class="h5 mt-4" t-out="local_time(row['at'])"/>
+            <t t-if="zoom">
+              <h2 class="h5 mt-4 text-break" t-out="row['title']"/>
+              <p class="text-muted">Zoom AI 摘要 · <t t-out="local_time(row['at'])"/></p>
+            </t>
+            <h2 t-else="" class="h5 mt-4" t-out="local_time(row['at'])"/>
             <form method="post">
               <t t-call="waveacross_workspace.source_action"/>
               <input type="hidden" name="choice" t-att-value="choice"/>
-              <p class="small text-muted">选择 1 至 3 段原话，保留发言时间。</p>
+              <p t-if="zoom" class="small text-muted">选择 1 至 3 段摘要，会议标题和时间会一同分享。</p>
+              <p t-else="" class="small text-muted">选择 1 至 3 段原话，保留发言时间。</p>
               <div t-if="ai" class="mb-3">
                 <button name="action" value="suggest" class="btn btn-sm btn-outline-primary">本机 AI 摘选</button>
                 <small class="ms-2" t-out="'已勾选建议，请核对' if suggested else '读取最后 30 段'"/>
@@ -48,15 +58,15 @@
                 <label t-foreach="notes" t-as="note" class="d-flex gap-2 align-items-start py-3 border-bottom">
                   <input type="checkbox" name="quote" class="form-check-input flex-shrink-0" t-att-value="str(note_index)"
                          t-att-checked="'checked' if note['id'] in suggested else None"/>
-                  <span class="text-break"><small class="text-muted d-block" t-out="note['offset']"/><t t-out="note['text']"/></span>
+                  <span class="text-break"><small t-if="note['offset']" class="text-muted d-block" t-out="note['offset']"/><t t-out="note['text']"/></span>
                 </label>
               </div>
-              <button name="action" value="share" class="btn btn-primary mt-3">分享所选原话到「<t t-out="selected.name"/>」</button>
+              <button name="action" value="share" class="btn btn-primary mt-3">分享所选<t t-out="'摘要' if zoom else '原话'"/>到「<t t-out="selected.name"/>」</button>
             </form>
           </section>
           <a t-elif="source" t-attf-href="?org={{selected.external_key}}">返回会议列表</a>
           <details t-if="source" class="mt-4">
-            <summary>断开 Google Meet</summary>
+            <summary>断开 <t t-out="label"/></summary>
             <form method="post" class="mt-2">
               <t t-call="waveacross_workspace.source_action"/>
               <input type="hidden" name="binding_id" t-att-value="source.id"/>

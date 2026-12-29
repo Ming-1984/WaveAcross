@@ -29,8 +29,17 @@
         <t t-call="waveacross_workspace.call_list"/>
         <p t-if="not organization">加入组织后可以查看共享会议。<a href="/my/waveacross">查看组织邀请</a></p>
         <p t-elif="unavailable" role="status">暂时无法读取会议。<a href="">重新读取</a></p>
-        <p t-elif="not bound and not calls">这个组织还没有连接会议资料。</p>
-        <p t-elif="not rows and not calls">当前页没有可查看的共享会议。</p>
+        <p t-elif="not bound and not calls and not minutes and not older_minutes">这个组织还没有连接会议资料。</p>
+        <p t-elif="not rows and not calls and not minutes and not older_minutes">当前页没有可查看的共享会议。</p>
+        <section t-if="organization and (minutes or older_minutes)" class="wa-desk-section" id="shared-minutes">
+          <h2>已共享的纪要</h2>
+          <a t-foreach="minutes" t-as="item" t-attf-href="/my/waveacross/recordings/{{item.id}}" class="wa-desk-row">
+            <strong t-out="item.recording_title"/>
+            <span><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></span>
+          </a>
+          <a t-if="older_minutes" class="me-3" t-attf-href="?org={{organization.external_key}}#shared-minutes">最近分享</a>
+          <a t-if="more_minutes" t-attf-href="?org={{organization.external_key}}&amp;minutes_before={{minutes[-1].id}}#shared-minutes">更早的纪要</a>
+        </section>
         <a t-foreach="rows" t-as="meeting" class="wa-desk-row" t-att-href="meeting['href']">
           <strong t-out="meeting['title']"/><span t-out="meeting['when']"/>
         </a>
@@ -67,10 +76,10 @@
                 <input type="hidden" name="action" value="alert"/>
                 <div>
                   <strong t-out="alert.title"/>
-                  <small><t t-if="alert.source_id.provider != 'meet'"><t t-out="alert.source_id._platform()"/> · </t><t t-out="local_time(alert.recorded_at)"/></small>
+                  <small><t t-if="alert.source_id.provider != 'meet'"><t t-out="alert.source_id._platform()"/> · </t><t t-out="local_time(alert.meeting_at or alert.recorded_at)"/></small>
                 </div>
                 <button type="submit" class="btn btn-sm btn-outline-primary flex-shrink-0" name="choice" t-att-value="alert.id"
-                        t-out="'查看转写' if alert.source_id.provider == 'meet' else '预览纪要'"/>
+                        t-out="{'meet': '查看转写', 'zoom': '查看摘要'}.get(alert.source_id.provider, '预览纪要')"/>
               </form>
               <nav t-if="inbox_total &gt; 5" aria-label="新纪要翻页" class="d-flex align-items-center gap-3 py-2">
                 <small><t t-out="inbox_total"/> 条未读</small>
@@ -269,7 +278,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=11"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=12"></script>
       </section>
     </t>
   </template>

@@ -21,7 +21,7 @@ def utc(value):
 
 
 def recorded_at(row):
-    return datetime.fromisoformat(row["at"]).astimezone(UTC).replace(tzinfo=None)
+    return datetime.fromisoformat(row.get("created") or row["at"]).astimezone(UTC).replace(tzinfo=None)
 
 
 class RecordingAlert(models.Model):
@@ -33,6 +33,7 @@ class RecordingAlert(models.Model):
     source_id = fields.Many2one("waveacross.source", required=True, index=True, ondelete="cascade")
     external_id = fields.Char(required=True)
     recorded_at = fields.Datetime(required=True)
+    meeting_at = fields.Datetime()
     title = fields.Char()
     confirmed = fields.Datetime()
     meet_pending = fields.Boolean(copy=False)
@@ -41,7 +42,10 @@ class RecordingAlert(models.Model):
 
     def _record(self):
         self.ensure_one()
-        return {"id": self.external_id, "title": self.title, "at": utc(self.recorded_at), "pending": False}
+        row = {"id": self.external_id, "title": self.title, "at": utc(self.meeting_at or self.recorded_at), "pending": False}
+        if self.meeting_at:
+            row["created"] = utc(self.recorded_at)
+        return row
 
     @api.autovacuum
     def _expire(self):
@@ -58,7 +62,9 @@ class RecordingAlert(models.Model):
             ("source_id.organization_id.state", "=", "approved"),
             ("source_id.organization_id.owner_id.active", "=", True),
             ("source_id.operator_id", "=", self.env.uid),
-            ("source_id.provider", "in", ["tencent", "meet"]),
+            ("source_id.provider", "in", ["tencent", "meet", "zoom"]),
+            "|", ("source_id.provider", "!=", "zoom"), "&", ("source_id.zoom_grant_id", "!=", False),
+            ("source_id.zoom_grant_id.revoked", "=", False),
             ("meet_pending", "=", False),
             ("source_id.state", "=", "active"),
             ("source_id.watch_since", "!=", False),
@@ -165,7 +171,10 @@ class RecordingWatch(models.Model):
             return
         # Tokens issued before the upgrade used 20 rows. Keep their original
         # page size until that particular sweep finishes.
-        if self.provider == "meet":
+        if self.provider == "zoom":
+            size = state.get("size", 30)
+            page = self._zoom_reader().conferences(state.get("page", ""), window=(start, end), size=size)
+        elif self.provider == "meet":
             size = state.get("size", 100)
             page = self._meet_recordings(state.get("page", ""), start, end, size)
         else:
@@ -199,7 +208,7 @@ class RecordingWatch(models.Model):
         if recent:
             # A narrow read cannot establish the absence of older recordings.
             follow = now + REVISIT if self.sync_cursor else False
-            if self.provider == "meet" and not self.sync_cursor and self.watch_due > now + INTERVAL:
+            if self.provider in ("meet", "zoom") and not self.sync_cursor and self.watch_due > now + INTERVAL:
                 follow = now + INTERVAL
             self.write(
                 {
@@ -223,10 +232,10 @@ class RecordingWatch(models.Model):
         if self.recent_cursor and datetime.fromisoformat(self.recent_cursor["end"]) <= end:
             self.recent_due = now if self.recent_cursor.get("again") else False
             self.recent_cursor = False
-        # Meet has no listener. Once a connection has more than six hours
+        # Meet and Zoom use scheduled reads. Once a connection has more than six hours
         # of history, poll recent conferences between hourly reconciliations.
         interval = INTERVAL
-        if self.provider == "meet" and not self.recent_cursor:
+        if self.provider in ("meet", "zoom") and not self.recent_cursor:
             if self.watch_since < now - RECENT:
                 interval = timedelta(hours=1)
             self.recent_due = now + INTERVAL if interval > INTERVAL else False
@@ -258,6 +267,7 @@ class RecordingWatch(models.Model):
                         "external_id": row["id"],
                         "title": row["title"],
                         "recorded_at": recorded_at(row),
+                        "meeting_at": recorded_at({"at": row["at"]}) if self.provider == "zoom" else False,
                         "confirmed": end,
                         "meet_pending": self.provider == "meet",
                     }
@@ -322,7 +332,7 @@ class RecordingWatch(models.Model):
         if state and not recent and not checking:
             state = {**state, "retry": True} if not state.get("retry") else False
         delay = REVISIT
-        if self.provider == "meet":
+        if self.provider in ("meet", "zoom"):
             self.meet_failures = min(6, self.meet_failures + 1)
             delay = timedelta(minutes=2**self.meet_failures, seconds=uniform(0, 30))
             if self.meet_due:
@@ -340,7 +350,7 @@ class RecordingWatch(models.Model):
     @api.model
     def _poll_recordings(self):
         now = fields.Datetime.now()
-        domain = [("provider", "in", ["tencent", "meet"]), ("state", "=", "active"), ("watch_since", "!=", False)]
+        domain = [("provider", "in", ["tencent", "meet", "zoom"]), ("state", "=", "active"), ("watch_since", "!=", False)]
         sources = self.sudo()
         # Check current membership on each callback. The scheduler starts the
         # next page in a new transaction, including for the same connection.

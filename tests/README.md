@@ -94,6 +94,12 @@ The [SDK check](../apps/odoo/slack_events/verify.py) uses loopback HTTP and WebS
 
 To check a real installation, use a [dedicated internal app](../apps/odoo/README.md#连接-slack-频道) and two consenting test channels. Connect one channel to organization A. Send distinct text to each. A member should find only the selected message in A and neither message in B. Edit it, submit the updated quote for review, then delete the original. Verify that the map and review both stop showing the text. With recovery enabled, stop only the Slack worker. Post a new message and reply, edit another and delete a previously quoted message. Restart the worker. Check the new text and edit against Slack. Record any reply restrictions. A missing quote must stay hidden without being marked deleted solely on the basis of a missing history row. Verify that nothing predating consent appears. Disable recovery and confirm live events still arrive. Remove the bot and check the next directory refresh.
 
+### Zoom
+
+[Zoom tests](../apps/odoo/addons/waveacross_workspace/tests/test_zoom.py) use synthetic user grants and API replies. They cover callback state, public and confidential clients, token renewal and refusal, a late summary, repeated page tokens, meeting instance encoding, private excerpts and source changes.
+
+For a live check, [configure a user-level app](../apps/odoo/README.md#连接-zoom). Use two organizations and a consenting host with AI Companion enabled. Connect from A, enable reminders, then host a meeting. Compare the meeting start and summary creation times. Only the host should see the new inbox item. Choose one line and check the shared preview as another member. Open the map from the recording. It should select the original date and label the excerpt as an AI summary. Link B without copying the share. Disconnect A and check the old map link, the reminder and B's independent connection. Disconnect B and verify that the local grant is gone.
+
 ### Google Meet
 
 [Odoo tests](../apps/odoo/addons/waveacross_workspace/tests/test_meet.py) use synthetic consent and Meet data. They check a cancelled or repeated callback, private previews, transcript segments and pagination, a changed preview, explicit selection, rechecks and removal. Model suggestions use a test response.

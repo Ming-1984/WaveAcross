@@ -5,7 +5,11 @@ const selected = mapRegion.dataset.org;
 const allowed = new Set(groups.map(group => group.id));
 const atlas = document.getElementById("atlas");
 const notice = document.getElementById("atlas-status");
-let requested = new URL(location.href).searchParams.get("meeting");
+const target = new URL(location.href).searchParams;
+let requested = target.get("meeting");
+let recording = requested ? null : target.get("recording");
+let catalogReady = false;
+let sharedReady = false;
 let disconnected = false;
 let findingPages = new Map();
 const workspace = document.querySelector(".wa-workspace-entry");
@@ -124,8 +128,20 @@ window.memberMapRequest = async function(path, payload, scope) {
         throw error;
     }
 };
+function openRecording() {
+    // Catalog and permission-checked message pages can arrive in either order.
+    if (!recording || !catalogReady || !sharedReady || disconnected) return;
+    const frame = atlas.contentWindow;
+    const id = /^[1-9]\d{0,9}$/.test(recording) ? "recording-" + recording : "";
+    recording = null;
+    if (id && frame.getMeeting(id)) frame.selectMeeting(id, true, true);
+    else showNotice("这份纪要已撤下或不在当前地图范围内。");
+}
 window.memberMapReady = function(frame) {
-    if (!requested || frame !== atlas?.contentWindow) return;
+    if (frame !== atlas?.contentWindow) return;
+    catalogReady = true;
+    openRecording();
+    if (!requested) return;
     const id = /^[1-9]\d*$/.test(requested) ? "org-meeting-" + requested : "";
     requested = null;
     if (id && frame.getMeeting(id)) frame.selectMeeting(id,true,true);
@@ -242,6 +258,8 @@ async function refreshContext() {
             if (row.followup.ready) window.memberDueTopics.add(row.scope + (row.recordingId ? '/recording:' + row.recordingId : '/call:' + row.callId));
         }
         atlas?.contentWindow?.memberContextChanged?.();
+        sharedReady = results.every(([first]) => Array.isArray(first.messages));
+        openRecording();
     } catch { disconnect(); }
 }
 window.setMemberFollowup = async function(scope, topic, version, action) {
