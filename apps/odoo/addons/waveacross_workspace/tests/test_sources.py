@@ -989,6 +989,29 @@ class TestSourceEvidence(SourceEvidenceFixture):
 
 @tagged("post_install", "-at_install")
 class TestConditionPortal(SourceEvidenceFixture, HttpCase):
+    def test_original_list_rechecks_only_the_anchored_page(self):
+        self.first.password = "qa-original-list"
+        self.authenticate(self.first.login, "qa-original-list")
+        url = f"/my/waveacross/sources?org={self.org.sudo().external_key}"
+        doc = html.fromstring(self.url_open(url).content)
+        page = doc.get_element_by_id("shared-records")
+        check = page.get("data-evidence-url")
+        self.assertEqual(check, f"{url}&before={self.item.id + 1}")
+        headers = {"X-WaveAcross-Evidence": page.get("data-evidence-stamp")}
+        self.item.copy({"external_id": "10", "body": "New arrival"})
+        self.assertEqual(self.url_open(check, headers=headers).status_code, 204)
+        self.item._revise("Correction", fields.Datetime.now())
+        changed = self.url_open(check, headers=headers)
+        self.assertEqual(changed.status_code, 409)
+        self.assertFalse(changed.content)
+        page = html.fromstring(self.url_open(check).content).get_element_by_id("shared-records")
+        self.assertIn("Correction", page.text_content())
+        self.assertNotIn("New arrival", page.text_content())
+        self.item._revise("", fields.Datetime.now())
+        headers["X-WaveAcross-Evidence"] = page.get("data-evidence-stamp")
+        self.assertEqual(self.url_open(check, headers=headers).status_code, 409)
+        self.assertNotIn("Correction", self.url_open(check).text)
+
     def test_evidence_stamp_rechecks_original_and_rejects_stale_submission(self):
         self.env["waveacross.publication"].sudo().create(dict(
             organization_id=self.org.id, topic="trial", version=2, current=True, withdrawn=False,

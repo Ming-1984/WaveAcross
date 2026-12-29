@@ -6,7 +6,8 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from .portal import PRIVATE, ResearchWorkspace, citation_form, local_time
+from .portal import PRIVATE, ResearchWorkspace, citation_form, evidence_check, local_time
+from .verification import revision
 from .telegram import Unavailable, configured_token
 from . import slack, teams, zoom
 
@@ -64,6 +65,18 @@ class SourcePortal(http.Controller):
             if int(before):
                 domain.append(("id", "<", int(before)))
             messages = messages.sudo().search(domain, order="id desc", limit=31)
+        page = messages[:30]
+        suggestions = messages._suggestions(selected, messages=page) if page else {}
+        # Bound the check to the same visible slice. Later arrivals must not
+        # interrupt someone reading a citation or managing a connection.
+        stamp = revision([request.env.uid, selected.id, owner, [
+            (item.id, item.edit_number, item.recording_title, item.source_id._group_name(),
+             suggestions.get(item.id, {}).get("title")) for item in page
+        ]]) if page else None
+        if request.httprequest.method == "GET" and "X-WaveAcross-Evidence" in request.httprequest.headers:
+            if not can_read:
+                raise NotFound()
+            return evidence_check(stamp)
         slack_enabled = bool(owner and slack.binding(selected))
         directory = slack_enabled and request.env["waveacross.slack.directory"]._current(selected)
         connected = set(sources.filtered(lambda r: r.provider == "slack").mapped("channel"))
@@ -81,8 +94,8 @@ class SourcePortal(http.Controller):
             "pending": sources.filtered(lambda row: row.state in ("waiting", "ready"))[:1],
             "active": sources.filtered(lambda row: row.state == "active"),
             "automatic": bool(owner and request.env["waveacross.publication"].sudo()._owns(selected)),
-            "suggestions": messages._suggestions(selected, messages=messages[:30]) if messages else {},
-            "messages": messages[:30], "more": len(messages) > 30, "local_time": local_time,
+            "suggestions": suggestions, "list_stamp": stamp,
+            "messages": page, "more": len(messages) > 30, "local_time": local_time,
             "notice": request.session.pop("wa_source_notice", None),
         }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
 
