@@ -54,9 +54,10 @@ def main():
         subprocess.run(["odoo", "-c", config.name, "-d", DB, "--no-http", "--stop-after-init", *flags], check=True)
     with psycopg2.connect(host="db", dbname=DB, user="odoo", password=password) as conn:
         with conn.cursor() as cur:
-            cur.execute("SELECT name FROM ir_module_module WHERE state='installed' AND name IN %s", (MODULES,))
-            if {row[0] for row in cur} != set(MODULES):
-                raise RuntimeError("The WaveAcross modules are not fully installed")
+            cur.execute("SELECT name, latest_version FROM ir_module_module WHERE state='installed' AND name IN %s", (MODULES,))
+            actual = dict(cur.fetchall())
+            if actual != versions:
+                raise RuntimeError(f"WaveAcross addon versions differ after setup: expected {versions}, installed {actual}")
             cur.execute("SELECT key,value FROM ir_config_parameter WHERE key IN ('waveacross.self_signup_initialized','waveacross.portal_initialized','web.base.url','web.base.url.freeze')")
             settings = dict(cur.fetchall())
             cur.execute("""

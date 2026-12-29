@@ -6,6 +6,8 @@ services:
     networks: [publications]
     secrets: [publication_service]
   publications:
+    labels:
+      org.waveacross.revision: "${WA_READER_REVISION:-unmanaged}"
     image: odoo:20.0@sha256:839a056252415d56c130ac520c2fdb0cca2d851ad6c9d5f5eccce94f047aa5be
     entrypoint: ["python3", "-B", "/opt/read/publications.py"]
     volumes:
