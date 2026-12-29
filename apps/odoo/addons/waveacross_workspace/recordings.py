@@ -11,6 +11,16 @@ from .portal import PRIVATE, ResearchWorkspace, local_time
 HEADERS = PRIVATE + [("Referrer-Policy", "no-referrer")]
 
 
+class RateLimited(OSError):
+    def __init__(self, seconds):
+        super().__init__("Please retry later")
+        self.delay = timedelta(seconds=seconds)
+
+
+class ConsentExpired(PermissionError):
+    """The provider explicitly rejected a stored grant."""
+
+
 class RecordingSource(models.Model):
     _inherit = "waveacross.source"
 
@@ -41,18 +51,21 @@ class RecordingSource(models.Model):
         messages = self.env["waveacross.source.message"].sudo()
         previous = messages.search([("source_id", "=", self.id), ("external_id", "=", record["id"])], limit=1)
         now = fields.Datetime.now()
+        cities = record.get("venues") or False
         if previous:
             if (
                 previous.recording_paused
                 or previous.body != body
                 or previous.recording_title != record["title"]
                 or previous.sent_at != at
+                or previous.recording_cities != cities
             ):
                 previous._revise(body, now)
             previous.write(
                 {
                     "recording_paused": False,
                     "recording_title": record["title"],
+                    "recording_cities": cities,
                     "sent_at": at,
                     "verified_at": now,
                 }
@@ -60,7 +73,8 @@ class RecordingSource(models.Model):
             item = previous
         else:
             item = messages._append(
-                self, record["id"], body, at, now, recording_title=record["title"], verified_at=now
+                self, record["id"], body, at, now, recording_title=record["title"], recording_cities=cities,
+                verified_at=now
             )
         org._log(member.user_id, "共享" + self._platform() + "纪要", member, str(item.id))
         return item
@@ -69,6 +83,7 @@ class RecordingSource(models.Model):
 class Recording(models.Model):
     _inherit = "waveacross.source.message"
 
+    recording_cities = fields.Json(copy=False)
     recording_paused = fields.Boolean(copy=False)
     verified_at = fields.Datetime(index=True, copy=False)
 
@@ -77,7 +92,7 @@ class Recording(models.Model):
         # Re-read only previously shared summaries. Never publish changed text silently.
         due = self.sudo().search(
             [
-                ("source_id.provider", "in", ["tencent", "meet", "zoom"]),
+                ("source_id.provider", "in", ["tencent", "meet", "zoom", "teams"]),
                 ("source_id.state", "=", "active"),
                 ("withdrawn", "=", False),
                 ("verified_at", "<", fields.Datetime.now() - timedelta(minutes=15)),
@@ -90,6 +105,12 @@ class Recording(models.Model):
             if source in source._visible(source.organization_id):
                 try:
                     body = source._read_recording(item)
+                except ConsentExpired:
+                    source._stop("个人授权已失效")
+                    continue
+                except RateLimited as exc:
+                    source._defer_reads(exc.delay)
+                    body = None
                 except (OSError, ValueError):
                     body = None
                 if body is not None and body != item.body:

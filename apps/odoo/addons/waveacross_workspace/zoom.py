@@ -12,7 +12,7 @@ import requests
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
-from .meet import instant, excerpt
+from .meet import instant
 from .verification import revision
 
 ROOT = "/my/waveacross/sources/zoom"
@@ -219,15 +219,3 @@ class ZoomSource(models.Model):
             grant.lock_for_update()
             if not self.sudo().search_count([("zoom_grant_id", "=", grant.id), ("state", "=", "active")]):
                 grant.unlink()
-
-    def _read_recording(self, item):
-        if self.provider != "zoom":
-            return super()._read_recording(item)
-        row = {"id": item.external_id, "at": item.sent_at.isoformat() + "Z", "title": item.recording_title}
-        try:
-            current = self._zoom_reader().transcript(row)
-        except FileNotFoundError:
-            return ""
-        ids = set(item.meet_entries or [])
-        selected = [note for note in current if note["id"] in ids]
-        return excerpt(selected) if len(selected) == len(ids) else ""

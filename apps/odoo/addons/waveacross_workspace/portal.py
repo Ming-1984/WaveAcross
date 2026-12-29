@@ -482,6 +482,7 @@ class ResearchWorkspace(http.Controller):
             data = {"revision": sources._map_revision(), "next": batch[99].id if len(batch) > 100 else None,
                     "items": [{"id": row.id, "name": row.recording_title or row.source_id._group_name(),
                                "recording": bool(row.recording_title), "body": row.body,
+                               **({"venues": row.recording_cities} if row.recording_cities else {}),
                                "at": row.sent_at.isoformat() + "Z", "platform": row.source_id._platform(),
                                "revision": row.revision.isoformat() + "Z"} for row in batch[:100]]}
         elif resource == "findings":

@@ -46,6 +46,21 @@ def replace_secret(path, value):
     os.replace(tmp.name, path)
 
 
+def teams_path(directory, install):
+    """Only portals explicitly provisioned for Teams load the optional clients."""
+    import hashlib
+
+    lock = HERE / "teams-requirements.txt"
+    target = directory / ("teams-" + hashlib.sha256(lock.read_bytes()).hexdigest()[:16])
+    if install and not target.exists():
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            staging = Path(tmp) / "packages"
+            subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps",
+                            "--require-hashes", "--no-compile", "--target", str(staging), "-r", str(lock)], check=True)
+            staging.rename(target)
+    return ":/opt/waveacross/tools/" + target.name if target.is_dir() else ""
+
+
 def install_tmeet(directory):
     """Install the Linux binary from the same locked npm distribution as the Windows workbench."""
     import shutil
@@ -119,6 +134,7 @@ def main():
     parser.add_argument("--port", type=int, default=18875)
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
+    parser.add_argument("--teams", action="store_true", help="Install Microsoft MSAL and WebVTT for Teams transcripts")
     parser.add_argument("--tencent-meeting", action="store_true", help="Install the pinned Tencent Meeting CLI for member connections")
     parser.add_argument("--tencent-events", action=argparse.BooleanOptionalAction, default=None,
                         help="Notify the Odoo scheduler through the official Tencent Meeting event stream")
@@ -180,6 +196,7 @@ def main():
             from room import Room
             Room(source / "rooms.sqlite3", "local")
     env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
+    env["WA_TEAMS_PATH"] = teams_path(state / "tools", args.teams and not args.stop)
     command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
     slack_apps = json.loads((state / "slack.apps").read_text(encoding="utf8") or "{}")
     env["WA_SLACK_BINDINGS"] = json.dumps({org: app["binding"] for org, app in slack_apps.items()})

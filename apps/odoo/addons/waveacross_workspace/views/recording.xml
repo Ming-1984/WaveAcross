@@ -5,8 +5,8 @@
       <t t-call="waveacross_workspace.source_action"/>
       <input type="hidden" name="binding_id" t-att-value="source.id"/>
       <div>
-        <strong t-out="'新转写提醒' if source.provider == 'meet' else '新纪要提醒'"/>
-        <small t-if="not source.watch_since and source.provider == 'meet'">仅检查今后开始的会议，转写就绪时通知你。</small>
+        <strong t-out="'新转写提醒' if source.provider in ('meet', 'teams') else '新纪要提醒'"/>
+        <small t-if="not source.watch_since and source.provider in ('meet', 'teams')">仅检查今后开始的会议，转写就绪时通知你。</small>
         <small t-elif="not source.watch_since and source.provider == 'zoom'">仅提醒开启后生成的摘要，正文由你选择分享。</small>
         <small t-elif="not source.watch_since">只检查开启后的录制，分享前由你确认。</small>
         <small t-elif="source.problem" t-out="source.problem"/>
@@ -26,7 +26,8 @@
         <div class="col-lg-8 mx-auto wa-record">
           <a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}#shared-minutes">‹ 共享会议</a>
           <h1 class="h3 mt-4" t-out="item.recording_title"/>
-          <p class="text-muted"><t t-out="'转写摘录' if item.source_id.provider == 'meet' else ('Zoom · AI 摘要摘录' if item.source_id.provider == 'zoom' else item.source_id._platform())"/> · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
+          <p class="text-muted"><t t-out="'转写摘录' if item.source_id.provider == 'meet' else 'Microsoft Teams · 转写摘录' if item.source_id.provider == 'teams' else ('Zoom · AI 摘要摘录' if item.source_id.provider == 'zoom' else item.source_id._platform())"/> · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
+          <p t-if="item.recording_cities" class="text-muted text-break">日程地点 · <t t-out="'、'.join(item.recording_cities)"/></p>
           <p class="wa-message-copy" t-out="item.body"/>
           <div class="d-flex gap-3 align-items-center mt-4">
             <a class="btn btn-primary" t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>

@@ -26,7 +26,7 @@ class Source(models.Model):
 
     organization_id = fields.Many2one("waveacross.organization", required=True, ondelete="restrict", index=True)
     operator_id = fields.Many2one("res.users", required=True, ondelete="restrict")
-    provider = fields.Selection([("telegram", "Telegram"), ("feishu", "飞书"), ("slack", "Slack"), ("tencent", "腾讯会议"), ("meet", "Google Meet"), ("zoom", "Zoom")], required=True, default="telegram")
+    provider = fields.Selection([("telegram", "Telegram"), ("feishu", "飞书"), ("slack", "Slack"), ("tencent", "腾讯会议"), ("meet", "Google Meet"), ("zoom", "Zoom"), ("teams", "Microsoft Teams")], required=True, default="telegram")
     account = fields.Char(required=True)
     membership_id = fields.Many2one("waveacross.membership", ondelete="restrict", index=True)
     _one_personal = models.UniqueIndex("(membership_id, provider) WHERE state = 'active' AND membership_id IS NOT NULL",
@@ -115,7 +115,7 @@ class Source(models.Model):
         if org.state != "approved" or not org.owner_id.active:
             return self.sudo().browse()
         active = self._current(org).filtered(lambda r: r.state == "active")
-        visible = active.filtered(lambda r: (r.provider in ("tencent", "meet") or
+        visible = active.filtered(lambda r: (r.provider in ("tencent", "meet", "teams") or
                                    (r.provider == "zoom" and not r.zoom_grant_id.revoked
                                     and r.zoom_grant_id.user_id == r.operator_id))
                                    and r.membership_id.state == "trusted"
