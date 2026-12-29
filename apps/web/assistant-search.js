@@ -103,12 +103,13 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function responseFor(entry){
     if(entry.list==='recording-actions'){
-      const shown=entry.shown||6,rows=meetingSuggestions(shown);
+      if(callCards.loading)return '正在核对会议原文…';
+      const limit=entry.shown||6,shown=Math.min(limit,callCards.visible||limit),rows=meetingSuggestions(shown);
       const warning=callCards.error?'站内会议暂时无法读取。':'';
-      if(!rows.length)return warning||(callCards.loading?'正在核对会议原文…':'当前范围内没有可查看的会后跟进建议。');
+      if(!rows.length)return warning||'当前范围内没有可查看的会后跟进建议。';
       return 'AI 摘自会议记录'+rows.slice(0,shown).map(m=>
         goButton('preview',orgs[m.org[0]]+' · '+m.platform+' · '+m.title,m.id)+meetingSummary(m,'actions')).join('')+warning+
-        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
+        (shown<limit?'<p role="status">正在读取更多会议…</p>':rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }
     if(entry.list==='reminders'||entry.list==='schedule'){
       if(!window.WAVEACROSS_GOVERNED_MAP)return '';

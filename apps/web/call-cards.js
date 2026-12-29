@@ -12,25 +12,29 @@ function syncCallCards(force=false){
     return;
   }
   const count=room?0:Math.max(6,...privateHistory().filter(e=>e.list==='recording-actions').map(e=>e.shown||6));
-  const key=JSON.stringify([room,scopes,count]);
+  const key=JSON.stringify([room,scopes]);
   const previous=callCards;
-  if(key===previous.key&&(!force||previous.pending&&force!=='invalidate'))return;
   const reuse=key===previous.key&&force!=='invalidate';
-  const current=callCards={key,pending:true,loading:!reuse,rows:reuse?previous.rows:new Map()};
+  if(reuse&&count===previous.count&&(!force||previous.pending))return;
+  // Retain the last complete merged page while fetching the next one.
+  const expanding=reuse&&count>previous.count;
+  const current=callCards={key,count,pending:true,loading:!reuse,rows:reuse?previous.rows:new Map(),
+    visible:expanding?previous.count:count};
   function repaint(){
     if(room)renderPanel();
-    else paintChat();
+    else paintChat(false,expanding);
   }
   if(force==='invalidate')repaint();
   Promise.all(scopes.map(scope=>parent.readCallCards(scope,room,count))).then(pages=>{
     if(current!==callCards)return;
     current.pending=current.loading=false;
+    current.visible=count;
     const rows=pages.flat();
     current.rows=new Map(rows.map(row=>[row.id,row]));
-    if(!reuse||previous.error||JSON.stringify([...previous.rows.values()])!==JSON.stringify(rows))repaint();
+    if(!reuse||expanding||previous.error||JSON.stringify([...previous.rows.values()])!==JSON.stringify(rows))repaint();
   },()=>{
     if(current!==callCards)return;
-    current.pending=current.loading=false;current.error=true;current.rows.clear();
+    current.pending=current.loading=false;current.visible=count;current.error=true;current.rows.clear();
     repaint();
   });
 }

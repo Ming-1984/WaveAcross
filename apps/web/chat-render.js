@@ -61,7 +61,7 @@ const paintChat=(()=>{
     if(archiveReadState!=='ready')return '正在读取本机资料…';
     return '本机还没有可查询的会议或研究资料。';
   }
-  function paintChat(force=false){
+  function paintChat(force=false,keepPosition=false){
     syncConversationScope();composerState();syncCallCards();
     const room=recipient.value==='room', scope=deliveryScope(), opened=!byId('conversation-panel').hidden;
     byId('expand-chat').setAttribute('aria-expanded',String(opened));
@@ -106,7 +106,7 @@ const paintChat=(()=>{
     }
     if(lastTranscript!==markup){
       const settled=WaveChat.render(transcript,markup);lastTranscript=markup;
-      if(near||force)Promise.resolve(settled).then(()=>{
+      if(!keepPosition&&(near||force))Promise.resolve(settled).then(()=>{
         if(lastTranscript!==markup||byId('conversation-panel').hidden)return;
         const lastAnswer=transcript.querySelector('vaadin-message[data-chat-role="assistant"]:last-child');
         if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){

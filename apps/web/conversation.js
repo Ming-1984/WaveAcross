@@ -260,7 +260,7 @@ byId('convo').addEventListener('click',e=>{
   if(b.matches('[data-brief-turn],[data-brief-retry],[data-brief-generate]')){briefClick(b);return;}
   if(b.hasAttribute('data-more-reminders')){
     const entry=privateHistory()[Number(b.dataset.moreReminders)];
-    if(entry){entry.shown=(entry.shown||6)+6;paintChat();}
+    if(entry){entry.shown=(entry.shown||6)+6;paintChat(false,true);}
     return;
   }
   if(b.dataset.chatConnection){

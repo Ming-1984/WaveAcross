@@ -9103,25 +9103,29 @@ function syncCallCards(force=false){
     return;
   }
   const count=room?0:Math.max(6,...privateHistory().filter(e=>e.list==='recording-actions').map(e=>e.shown||6));
-  const key=JSON.stringify([room,scopes,count]);
+  const key=JSON.stringify([room,scopes]);
   const previous=callCards;
-  if(key===previous.key&&(!force||previous.pending&&force!=='invalidate'))return;
   const reuse=key===previous.key&&force!=='invalidate';
-  const current=callCards={key,pending:true,loading:!reuse,rows:reuse?previous.rows:new Map()};
+  if(reuse&&count===previous.count&&(!force||previous.pending))return;
+  // Retain the last complete merged page while fetching the next one.
+  const expanding=reuse&&count>previous.count;
+  const current=callCards={key,count,pending:true,loading:!reuse,rows:reuse?previous.rows:new Map(),
+    visible:expanding?previous.count:count};
   function repaint(){
     if(room)renderPanel();
-    else paintChat();
+    else paintChat(false,expanding);
   }
   if(force==='invalidate')repaint();
   Promise.all(scopes.map(scope=>parent.readCallCards(scope,room,count))).then(pages=>{
     if(current!==callCards)return;
     current.pending=current.loading=false;
+    current.visible=count;
     const rows=pages.flat();
     current.rows=new Map(rows.map(row=>[row.id,row]));
-    if(!reuse||previous.error||JSON.stringify([...previous.rows.values()])!==JSON.stringify(rows))repaint();
+    if(!reuse||expanding||previous.error||JSON.stringify([...previous.rows.values()])!==JSON.stringify(rows))repaint();
   },()=>{
     if(current!==callCards)return;
-    current.pending=current.loading=false;current.error=true;current.rows.clear();
+    current.pending=current.loading=false;current.visible=count;current.error=true;current.rows.clear();
     repaint();
   });
 }
@@ -9240,12 +9244,13 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function responseFor(entry){
     if(entry.list==='recording-actions'){
-      const shown=entry.shown||6,rows=meetingSuggestions(shown);
+      if(callCards.loading)return '正在核对会议原文…';
+      const limit=entry.shown||6,shown=Math.min(limit,callCards.visible||limit),rows=meetingSuggestions(shown);
       const warning=callCards.error?'站内会议暂时无法读取。':'';
-      if(!rows.length)return warning||(callCards.loading?'正在核对会议原文…':'当前范围内没有可查看的会后跟进建议。');
+      if(!rows.length)return warning||'当前范围内没有可查看的会后跟进建议。';
       return 'AI 摘自会议记录'+rows.slice(0,shown).map(m=>
         goButton('preview',orgs[m.org[0]]+' · '+m.platform+' · '+m.title,m.id)+meetingSummary(m,'actions')).join('')+warning+
-        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
+        (shown<limit?'<p role="status">正在读取更多会议…</p>':rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }
     if(entry.list==='reminders'||entry.list==='schedule'){
       if(!window.WAVEACROSS_GOVERNED_MAP)return '';
@@ -9364,7 +9369,7 @@ const paintChat=(()=>{
     if(archiveReadState!=='ready')return '正在读取本机资料…';
     return '本机还没有可查询的会议或研究资料。';
   }
-  function paintChat(force=false){
+  function paintChat(force=false,keepPosition=false){
     syncConversationScope();composerState();syncCallCards();
     const room=recipient.value==='room', scope=deliveryScope(), opened=!byId('conversation-panel').hidden;
     byId('expand-chat').setAttribute('aria-expanded',String(opened));
@@ -9409,7 +9414,7 @@ const paintChat=(()=>{
     }
     if(lastTranscript!==markup){
       const settled=WaveChat.render(transcript,markup);lastTranscript=markup;
-      if(near||force)Promise.resolve(settled).then(()=>{
+      if(!keepPosition&&(near||force))Promise.resolve(settled).then(()=>{
         if(lastTranscript!==markup||byId('conversation-panel').hidden)return;
         const lastAnswer=transcript.querySelector('vaadin-message[data-chat-role="assistant"]:last-child');
         if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){
@@ -9698,7 +9703,7 @@ byId('convo').addEventListener('click',e=>{
   if(b.matches('[data-brief-turn],[data-brief-retry],[data-brief-generate]')){briefClick(b);return;}
   if(b.hasAttribute('data-more-reminders')){
     const entry=privateHistory()[Number(b.dataset.moreReminders)];
-    if(entry){entry.shown=(entry.shown||6)+6;paintChat();}
+    if(entry){entry.shown=(entry.shown||6)+6;paintChat(false,true);}
     return;
   }
   if(b.dataset.chatConnection){

@@ -411,6 +411,36 @@ async function test(){
     includeCall=false;
     messageRevision='';
     await rec.close();
+    // The first six replies must stay put while the next page is in flight.
+    const scroll=await newPage(390);
+    const calls=Array.from({length:12},(_,i)=>({
+      id:100-i,title:'讨论 '+i,areas:[],count:0,at:new Date(Date.now()-(i+2)*60000).toISOString(),
+      ended:new Date(Date.now()-(i+1)*60000).toISOString()
+    }));
+    await scroll.route('**/map/alpha/findings',route=>route.fulfill({json:{calls,items:[]}}));
+    let release;
+    const wait=new Promise(resolve=>{release=resolve;});
+    await scroll.route('**/map/alpha/call-cards?*',async route=>{
+      const after=new URL(route.request().url()).searchParams.get('after');
+      if(after){assert.equal(after,'93');await wait;}
+      const items=(after?calls.slice(8):calls.slice(0,8)).map(({id})=>({id,version:'abc',action:'请核对 '+id}));
+      await route.fulfill({json:{items,next:after?null:93}});
+    });
+    await scroll.goto(origin+base+'/map?org=alpha');
+    const panel=scroll.frameLocator('#atlas'),list=panel.locator('#messages'),more=list.locator('[data-more-reminders]');
+    await scroll.waitForFunction(()=>window.memberMapCalls.length===12);
+    await panel.locator('#utterance').fill('会后跟进');
+    await panel.locator('#send-chat').click();
+    await more.scrollIntoViewIfNeeded();
+    const offset=await list.evaluate(e=>e.scrollTop);
+    assert.ok(offset>80);
+    await more.click();
+    await list.getByText(/正在读取更多会议/).waitFor();
+    assert.equal(await list.locator('[data-call-reminder]').count(),6);
+    release();
+    await list.locator('[data-call-reminder]').nth(11).waitFor();
+    assert.ok(Math.abs(await list.evaluate(e=>e.scrollTop)-offset)<8);
+    await scroll.close();
     activeOrgs.delete('alpha');
     await page.locator('#atlas-status').getByText(/登录状态已变化/).waitFor();
     assert.equal(await page.locator('iframe').count(),0);
