@@ -26,71 +26,90 @@
 <nav><a href="#product">{{product}}</a><a href="#vision">{{vision}}</a><a href="https://github.com/Ming-1984/WaveAcross">GitHub<span> ↗</span></a><a href="{{other}}" lang="{{altLang}}">{{language}}</a></nav>
 </header>
 <main>
+<div class="journey">
 <section class="hero">
 <div class="copy">
 <p class="eyebrow">{{network}}</p>
 <h1>{{headline}}</h1>
 <p class="intro">{{intro}}</p>
-<div class="actions"><a class="primary" href="#product">{{open}} <span>→</span></a><a href="#start">{{start}}</a></div>
+<div class="actions"><a class="primary" href="#product" aria-label="{{open}} · {{sample}}">{{open}} <span>→</span></a><span class="sample-label">{{sample}}</span></div>
 </div>
-<figure>
-<div class="earth">
-<a class="route" href="#product" aria-label="{{topic}} · {{sz}} — {{berlin}}"><img src="globe.svg" width="640" height="640" alt=""></a>
-<a class="pin berlin" style="{{berlinPoint}}" href="#berlin"><b>{{berlin}}</b>{{deStatus}}</a>
-<a class="pin shenzhen" style="{{szPoint}}" href="#shenzhen"><b>{{sz}}</b>{{szStatus}}</a>
-</div>
-<figcaption>{{sample}} <span>·</span> {{topic}}</figcaption>
-</figure>
 </section>
-<section id="product" tabindex="-1">
-<span id="shenzhen" class="anchor" tabindex="-1" aria-label="{{sz}}"></span>
-<span id="berlin" class="anchor" tabindex="-1" aria-label="{{berlin}}"></span>
-<span id="followup" class="anchor" tabindex="-1" aria-label="{{follow}}"></span>
-<span id="edition" class="anchor" tabindex="-1" aria-label="{{edition}}"></span>
+<figure class="atlas">
+<figcaption>{{topic}}</figcaption>
+<div class="earth">
+<a class="route" href="#product" aria-label="{{sample}} · {{topic}} · {{sz}} — {{berlin}}"><img src="globe.svg" width="640" height="640" alt=""></a>
+<a class="pin berlin" style="{{berlinPoint}}" href="#berlin"><b>{{berlin}}</b><span class="initial">{{date2}} · {{deStatus}}</span><span class="agreed">{{date2}} · {{response}}</span></a>
+<a class="pin retest-pin revised" style="{{berlinPoint}}" href="#retest"><b>{{berlin}}</b>{{date3}} · {{retestStatus}}</a>
+<a class="pin shenzhen" style="{{szPoint}}" href="#shenzhen"><b>{{sz}}</b>{{date1}} · {{szStatus}}</a>
+</div>
+</figure>
+<section id="product" tabindex="-1" aria-label="{{pathLabel}}">
 <div class="story">
-<div class="story-head"><p class="eyebrow">{{sample}} · {{topic}}</p><a href="#map">↑ {{view}}</a></div>
+<div class="story-head"><a href="#map">↑ {{view}}</a><span>{{sample}}</span><a href="{{other}}" lang="{{altLang}}">{{language}}</a></div>
+<nav class="track" aria-label="{{cityLabel}}">
+<a href="#shenzhen"><b>{{sz}} · {{date1}}</b>{{szStatus}}</a>
+<a href="#berlin"><b>{{berlin}} · {{date2}}</b><span class="initial">{{deStatus}}</span><span class="agreed">{{response}}</span></a>
+<a href="#retest" class="revised"><b>{{berlin}} · {{date3}}</b>{{retestStatus}}</a>
+</nav>
 <nav aria-label="{{pathLabel}}" class="steps">
 <a href="#product"><small>01</small>{{records}}</a>
 <a href="#followup"><small>02</small>{{follow}}</a>
 <a href="#edition"><small>03</small>{{edition}}</a>
 </nav>
 <article class="records">
-<h2>{{heading}}</h2>
+<h2 tabindex="-1">{{heading}}</h2>
 <div class="pair">
-<div class="source sz"><p>{{date1}} · {{sz}} · {{minutes}}</p><blockquote>{{line1}}</blockquote></div>
-<div class="source de"><p>{{date2}} · {{berlin}} · {{group}}</p><blockquote>{{line2}}</blockquote></div>
+<div class="source sz" id="shenzhen" tabindex="-1"><p>{{date1}} · {{sz}} · {{minutes}}</p><blockquote>{{line1}}</blockquote></div>
+<div class="source de" id="berlin" tabindex="-1"><p>{{date2}} · {{berlin}} · {{group}}</p><blockquote>{{line2}}</blockquote></div>
 </div>
 <p class="reason">{{compare}}</p>
 <a class="next" href="#followup">{{follow}} →</a>
 </article>
-<article class="follow">
-<h2>{{organize}}</h2>
+<article class="follow" id="followup">
+<h2 tabindex="-1">{{organize}}</h2>
 <div class="pair">
 <div><h3>{{person}}</h3><p>{{role}}</p><a href="#berlin">{{berlin}} · {{group}} ↗</a></div>
 <div><h3>{{invite}}</h3><p>{{invited}}</p><h3>{{reminder}}</h3><p>{{timing}}</p></div>
 </div>
 <a class="next" href="#edition">{{edition}} →</a>
 </article>
-<article class="edition">
-<h2>{{update}}</h2>
-<div class="pair">
-<div class="source de"><p>{{date3}} · {{berlin}} · {{revision}}</p><blockquote>{{line3}}</blockquote></div>
-<div class="versions"><p><b>v1</b>{{old}}</p><p><b>v2</b>{{fresh}}</p></div>
+<article class="edition" id="edition">
+<h2 tabindex="-1">{{update}}</h2>
+<div class="source de" id="retest" tabindex="-1"><p>{{date3}} · {{berlin}} · {{revision}}</p><blockquote>{{line3}}</blockquote></div>
+<div class="versions">
+<p><a href="#shenzhen">v1 · {{date1}}</a>{{old}}</p>
+<p><a href="#retest">v2 · {{date3}}</a>{{fresh}}</p>
 </div>
 <p class="reason">{{reason}}</p>
-<a class="next" href="#shenzhen">← {{back}}</a>
+<figure class="answer">
+<figcaption>{{screenshot}}</figcaption>
+<h3>{{ask}}</h3>
+<picture>
+<source media="(max-width:500px), (min-width:741px) and (max-width:1100px)" srcset="mobile-{{lang}}.png" width="648" height="{{mobileHeight}}">
+<img loading="lazy" src="pi-{{lang}}.png" alt="{{pi}} · {{fresh}} {{date3}} · {{line3}} {{date1}} · {{line1}}" width="1024" height="{{pictureHeight}}">
+</picture>
+</figure>
+<div class="actions"><a href="#shenzhen">← {{back}}</a><a class="next" href="#start">{{nextLink}} →</a></div>
 </article>
 </div>
 </section>
+</div>
 <section id="start" class="split">
-<div><h2>{{start}}</h2><p>{{setup}}</p><a href="https://github.com/Ming-1984/WaveAcross/blob/main/{{readme}}">{{install}} ↗</a></div>
-<div><pre><code>git clone https://github.com/Ming-1984/WaveAcross.git
+<div><h2>{{tools}}</h2><a href="https://github.com/Ming-1984/WaveAcross/blob/main/docs/{{guide}}">{{tour}} ↗</a></div>
+<div><p>{{connectors}}</p>
+<details><summary>{{launch}}</summary>
+<p>{{setup}}</p>
+<pre><code>git clone https://github.com/Ming-1984/WaveAcross.git
 cd WaveAcross
 python apps/odoo/launch.py</code></pre>
+<a href="https://github.com/Ming-1984/WaveAcross/blob/main/{{readme}}">{{install}} ↗</a>
+</details>
 <p>{{privateMap}}</p><a href="WaveAcross.html" download="WaveAcross.html">{{download}} ↓</a></div>
 </section>
 <section id="vision" class="split"><h2>{{future}}</h2><div><p>{{story}}</p><a href="https://github.com/Ming-1984/WaveAcross/blob/main/docs/{{roadmap}}">{{route}} ↗</a></div></section>
 </main>
 <footer><img src="wordmark.svg" width="124" alt="WaveAcross"><a href="https://github.com/Ming-1984/WaveAcross/blob/main/docs/{{guide}}">{{tour}}</a><a href="https://github.com/Ming-1984/WaveAcross/blob/main/CONTRIBUTING.md">{{contribute}}</a><a href="https://github.com/Ming-1984/WaveAcross/blob/main/THIRD_PARTY.md">{{licenses}}</a></footer>
+<script src="story.js" defer></script>
 </body>
 </html>

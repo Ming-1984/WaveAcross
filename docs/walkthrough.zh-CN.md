@@ -2,7 +2,9 @@
 
 [项目首页](../README.zh-CN.md) · [English](walkthrough.md)
 
-[探索深圳和柏林的一次协作](https://ming-1984.github.io/WaveAcross/zh.html#product)。官网按同一个只读示例展示原文、复测和修订。下方分别介绍[离线地图](https://ming-1984.github.io/WaveAcross/WaveAcross.html)与[组织门户](../README.zh-CN.md#本地启动)的操作。
+[探索深圳和柏林的一次协作](https://ming-1984.github.io/WaveAcross/zh.html#product)。柏林的 5°C 失败促成了复测。回到 22°C 后再次失败，复核人才修订原判断。[查看 Pi 查到的两条依据](https://ming-1984.github.io/WaveAcross/zh.html#edition)。
+
+官网用隔离组织的测试材料演示。成员在地图里提问，Pi 调用只读工具，Odoo 按权限返回当前版本及原文。官网保留了回答截图。下方分别介绍[离线地图](https://ming-1984.github.io/WaveAcross/WaveAcross.html)与[组织门户](../README.zh-CN.md#本地启动)的操作。
 
 ## 会议地图
 

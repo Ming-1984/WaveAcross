@@ -2,7 +2,9 @@
 
 [Project overview](../README.md) · [简体中文](walkthrough.zh-CN.md)
 
-[Follow one test from Shenzhen to Berlin](https://ming-1984.github.io/WaveAcross/#product) through the sources, retest and revision in a single read-only example. The screenshots below cover separate workflows. [Open the offline map](https://ming-1984.github.io/WaveAcross/WaveAcross.html) or [run the organization portal](../README.md#run-locally).
+[Follow one test from Shenzhen to Berlin](https://ming-1984.github.io/WaveAcross/#product) in a read-only example. The 5°C result prompted a retest. The reviewer revised the finding after the same prototype failed at 22°C. [See the two records Pi retrieved](https://ming-1984.github.io/WaveAcross/#edition).
+
+The website uses synthetic records in an isolated organization. A member asked a question on the map. Pi called a read-only tool and Odoo returned the current edition and its sources. The website shows a capture of that response. The screenshots below cover separate workflows. [Open the offline map](https://ming-1984.github.io/WaveAcross/WaveAcross.html) or [run the organization portal](../README.md#run-locally).
 
 ## Meeting map
 

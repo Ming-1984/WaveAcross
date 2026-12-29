@@ -8,7 +8,7 @@ const out='test-results/pages/';
 mkdirSync(out,{recursive:true});
 const read = path => readFileSync(path,'utf8');
 for (const [file,source] of Object.entries({
-  'share.png':'docs/site/share.png',
+  'share.png':'docs/site/share.png','story.js':'docs/site/story.js',
   'wordmark.svg':'assets/brand/svg/wordmark-black.svg','favicon.svg':'assets/brand/icons/favicon.svg',
   'WaveAcross.html':'apps/web/index.html',
 })) copyFileSync(source,out+file);
@@ -40,8 +40,12 @@ writeFileSync(out+'globe.svg',svg);
 const root='https://ming-1984.github.io/WaveAcross/';
 const template=read('docs/site/page.html');
 for (const [file,lang] of [['index.html','en'],['zh.html','zh-CN']]) {
+  for (const type of ['pi','mobile']) {
+    const image=type+'-'+lang+'.png';
+    copyFileSync('docs/site/'+image,out+image);
+  }
   const cn=lang==='zh-CN';
-  const values={lang,root,url:root+(cn?file:''), locale:cn?'zh_CN':'en_US',other:cn?'index.html':'zh.html',
+  const values={lang,root,pictureHeight:cn?480:530,mobileHeight:cn?530:618,url:root+(cn?file:''), locale:cn?'zh_CN':'en_US',other:cn?'index.html':'zh.html',
     readme:cn?'README.zh-CN.md':'README.md',guide:cn?'walkthrough.zh-CN.md':'walkthrough.md',
     roadmap:cn?'roadmap.md#长期路线':'roadmap.md',
     ...JSON.parse(read('docs/site/'+lang+'.json'))};
