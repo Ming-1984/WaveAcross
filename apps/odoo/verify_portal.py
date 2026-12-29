@@ -234,7 +234,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
                     next="再次验证", evidence=[{"name":"研究记录","locator":"会议记录 §2","excerpt":"获准摘录：室温三次成功。"}])
         room.save_finding(card)
         if org == a[0]:
-            publish_following_day(room, card)
+            journal = publish_following_day(room, card)
         now = int((time.time()-1577836800)//60)+480
         meeting = MeetingCatalog(room).write({"id":"local-owner"}, {"key":"internal-source-key","revision":0,
             "card":dict(title=title+"会议",start=now,end=now+30,kind="discussion",cities=["shenzhen","berlin"],join="",topic="qa")})
@@ -530,7 +530,11 @@ async def test():
             evidence=await session.call_tool('get_evidence',{'topic':'qa','version':2})
             assert not evidence.isError
             first=evidence.structuredContent['evidence'][0]
-            if len(sys.argv)>2:
+            if sys.argv[2:] == ['denied']:
+                assert first == dict(source_status='denied', name='', locator='', excerpt='')
+                assert detail.structuredContent['evidence'][0] == first
+                assert evidence.structuredContent['evidence'][1]['source_status']=='observed'
+            elif len(sys.argv)>2:
                 assert first['share_status']=='withheld' and not first['excerpt'] and not first['locator']
             else:
                 assert first['locator']=='第 7 行' and first['source_status']=='observed'
@@ -540,6 +544,16 @@ asyncio.run(test())
         adapter = Path(__file__).resolve().parents[1] / "mcp" / "odoo_server.py"
         env = dict(os.environ, OM_ODOO_MEMBERSHIP=str(a[1]), OM_ODOO_PORT=str(port), OM_ODOO_AGENT_TOKEN=key_a["Authorization"][7:])
         subprocess.run([str(mcp_python), "-c", client, str(adapter)], env=env, check=True, timeout=60)
+    journal.scan_state("feishu", "denied")
+    paused = session.get(detail_url, timeout=10)
+    assert "最近未获读取许可" in paused.text and "已隐藏摘录" in paused.text
+    assert "获准摘录：低温出现一次失败。" not in paused.text and "第 7 行" not in paused.text
+    assert "获准摘录：室温三次成功。" in paused.text
+    if mcp_python:
+        subprocess.run([str(mcp_python), "-c", client, str(adapter), "denied"], env=env, check=True, timeout=60)
+    journal.scan_state("feishu", "ready")
+    assert "获准摘录：低温出现一次失败。" in session.get(detail_url, timeout=10).text
+    print("Journal: denied quote and locator hidden, independent source retained, authorized quote restored.")
     Room(source_path, a[0]).save_finding({"topic":"qa","version":2,"withhold_excerpt":0}, reviewer="隔离审核")
     masked = session.get(detail_url)
     redacted=session.get(digest_url).json()

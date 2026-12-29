@@ -16,6 +16,14 @@ ORG_ROUTE = re.compile(r"/v1/organizations/([a-f0-9-]{36})/(findings|meetings|di
 PAGE_SIZE = 30
 
 
+def member_excerpt(item):
+    """Preserve the citation slot without returning stale text, source names or locators."""
+    state = item.get("source_status")
+    if state not in (None, "observed"):
+        return {"name": "", "locator": "", "excerpt": "", "source_status": state}
+    return {k: item[k] for k in ("name", "locator", "excerpt", "source_status", "share_status") if k in item}
+
+
 class PublishedRoom(Room):
     @contextmanager
     def db(self):
@@ -137,8 +145,7 @@ class PublishedRoom(Room):
             recent = db.execute("""SELECT version,at,COALESCE(json_extract(payload,'$.change'),'') AS change
                 FROM finding_versions WHERE org=? AND topic=? AND version<?
                 ORDER BY version DESC LIMIT ?""", (self.org, topic, before or 2**31, PAGE_SIZE + 1)).fetchall()
-        evidence = [{k: item[k] for k in ("name", "locator", "excerpt", "source_status", "share_status") if k in item}
-                    for item in selected.get("evidence", [])]
+        evidence = [member_excerpt(item) for item in selected.get("evidence", [])]
         return {
             "topic": topic, "current_version": row["current"],
             **{k: selected.get(k, "") for k in ("title", "finding", "conditions", "next", "change", "version", "at")},
