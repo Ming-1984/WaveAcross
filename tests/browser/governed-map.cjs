@@ -667,7 +667,7 @@ async function verifyPi(newPage,origin){
   const input=frame.locator('#utterance');
   const key='trial.'+'a'.repeat(64),otherKey='battery.'+'b'.repeat(64);
   const other={topic:'battery',version:3,title:'续航复盘',finding:'室温八小时'};
-  let contact={available:2}, batch=null, available=true, holdRead, reminder=null, earlierOnly=false;
+  let planStatus='', contact={available:2}, batch=null, available=true, holdRead, reminder=null, earlierOnly=false;
   const writes=[];
   await pi.route('**/research/alpha/common-topic/followup',async route=>{
     const params=new URLSearchParams(route.request().postData());
@@ -741,7 +741,7 @@ async function verifyPi(newPage,origin){
     if(body.get('tool')==='read_finding')await new Promise(resolve=>setTimeout(resolve,80));
     await route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:{
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
-      next:'验证下一批样机',conditions:'使用同批电池',
+      next:planStatus?'':'验证下一批样机',plan_status:planStatus,conditions:'使用同批电池',
       ...(body.get('tool')==='read_reminder'?{followup:reminder}:{}),
       ...(body.get('tool')==='read_contacts'||body.get('include_contacts')==='1'?{contact}:{}),
       needs_review:earlierOnly,
@@ -840,6 +840,18 @@ async function verifyPi(newPage,origin){
   }
   await method.click();
   const R='read_reminder';
+  planStatus='本次验证已完成';
+  assert.deepEqual(await sendBatch('下一次验证是什么？',[F]),[F]);
+  assert.match(await answers.last().innerText(),/本次验证已完成/);
+  assert.doesNotMatch(await answers.last().innerText(),/验证下一批样机/);
+  assert.equal(await transcript.locator('[data-remind]').count(),0);
+  planStatus='完成依据待核对';
+  assert.deepEqual(await sendBatch('再核对一次',[F]),[F]);
+  assert.match(await answers.last().innerText(),/完成依据待核对/);
+  assert.equal(await transcript.getByText('本次验证已完成').count(),0);
+  assert.equal(await transcript.locator('[data-remind]').count(),0);
+  await method.click();
+  planStatus='';
   assert.deepEqual(await sendBatch('这个议题有我的提醒吗？',[R,R]),[R]);
   assert.deepEqual(writes,[]);
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 我的提醒');

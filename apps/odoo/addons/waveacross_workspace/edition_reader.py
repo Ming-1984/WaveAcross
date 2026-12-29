@@ -68,8 +68,11 @@ class EditionReader(models.Model):
         # The payload may contain an inherited field, or an expired reference.
         # Use the same live projection as the edition page, never the stored text.
         prior, _ = previous._content()
-        return [(label, prior[key], data[key]) for key, label, _ in SECTIONS
-                if key != "change" and prior[key] != data[key]]
+        def display(item, key):
+            return item.get("plan_status", item[key]) if key == "next" else item[key]
+
+        return [(label, display(prior, key), display(data, key)) for key, label, _ in SECTIONS
+                if key != "change" and display(prior, key) != display(data, key)]
 
     @api.model
     def _digest(self, org, topic, start, until):

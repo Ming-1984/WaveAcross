@@ -65,7 +65,8 @@ function briefMarkup(entry){
     if(!shown.has(latest.finding))html+='<p><strong>期末判断</strong></p>'+markdownText(latest.finding);
     if(latest.change&&!shown.has(latest.change))html+='<p>变更说明 · '+esc(latest.change)+'</p>';
     if(latest.conditions)html+='<p>适用条件 · '+esc(latest.conditions)+'</p>';
-    if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
+    if(latest.plan_status)html+='<p>'+esc(latest.plan_status)+'</p>';
+    else if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
   }
   if(meetings.length){
     if(meetings.length>1)html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
@@ -205,7 +206,7 @@ function followupButton(item,chooseTime=false){
       esc(due.when||due.at)+'</span>'+action('clear','取消提醒')+'</div>';
     return action('clear',status+' · 取消提醒');
   }
-  if(!chooseTime)return action('day','24 小时后在站内提醒我');
+  if(!chooseTime)return item.plan_status?'':action('day','24 小时后在站内提醒我');
   return '<div class="pi-reminder" role="group" aria-label="设置个人提醒"><small>在站内提醒我</small>'+
     Object.entries(reminderDelays).map(([delay,time])=>action(delay,time+'后')).join('')+'</div>';
 }

@@ -323,6 +323,9 @@ window.WaveMemberPi = (() => {
           if (findingRead && detail) summary += '<small>'+detail+'</small>';
           initial = false;
         }
+        if (row.plan_status && latest && (!personalOnly || reminder)) {
+          summary += '<p>'+esc(row.plan_status)+'</p>';
+        }
         const references = evidence ? citations([...quotes,...sources])
           : !personalOnly && latest && quotes.length ? citations(quotes.slice(0,3)) : '';
         let label = 'Pi · 当前判断';
@@ -347,7 +350,8 @@ window.WaveMemberPi = (() => {
           const target = reminder ? {...finding,followup:row.followup} : finding;
           // After sending an invitation, offer the same private reminder without another model turn.
           const waiting = contacts && row.contact?.outgoing;
-          const controls = personalOnly && !reminder && !waiting ? '' : followupButton(target,true);
+          const controls = (personalOnly && !reminder && !waiting) || (row.plan_status && !reminder && !target.followup && !waiting)
+            ? '' : followupButton(target,true);
           let links = '';
           if (!personalOnly) {
             // Prefer a specific source invitation when available.

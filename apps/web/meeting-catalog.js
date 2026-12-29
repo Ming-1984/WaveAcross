@@ -200,7 +200,7 @@ function catalogPreview(m){
   const item=catalogCards.get(m.catalogId);
   const card=governedMap&&m.catalogTopic&&memberFindings().find(f=>f.scope===m.org[0]&&f.topic===m.catalogTopic);
   const summary=card?'<section class="meeting-finding"><h2>议题进展 · v'+esc(card.version)+'</h2><p>'+
-    esc(card.finding)+'</p>'+(card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+eventTopicLinks(m)+followupButton(card)+'</section>':'';
+    esc(card.finding)+'</p>'+(card.plan_status?'<p>'+esc(card.plan_status)+'</p>':card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+eventTopicLinks(m)+followupButton(card)+'</section>':'';
   const url=httpsLink(m.joinUrl),links=[
     m.catalogTopic?button('catalog-topic',m.catalogTopic,'查看议题与共享证据',true):'',
     url?'<a class="secondary" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">打开会议邀请 ↗</a>':''];

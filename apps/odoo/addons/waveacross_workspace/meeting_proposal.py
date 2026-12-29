@@ -159,7 +159,14 @@ class MeetingProposal(models.Model):
             previous, _ = base._content()
             for key in ("finding", "conditions"):
                 content[key] = previous[key]
-        content.update(self._reviewed_fields())
+        reviewed = self._reviewed_fields()
+        content.update(reviewed)
+        if self.payload.get("plan_closed") is True:
+            # A copied change note is not proof. Recheck the same revision even
+            # when the reviewer supplied every field in their own words.
+            live = bool(reviewed) or (self._valid_link() and self.citation_id._live_quote())
+            content["plan_status"] = "本次验证已完成" if live else "完成依据待核对"
+            content["next"] = ""
         return content, source
 
     def _reviewed_fields(self):

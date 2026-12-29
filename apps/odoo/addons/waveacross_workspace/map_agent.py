@@ -99,6 +99,8 @@ def current_finding(member, model, key, *, evidence=False):
     if reference(member, model, row) != key:
         return None
     row["needs_review"] = published["needs_review"]
+    if published.get("plan_status"):
+        row["plan_status"] = published["plan_status"]
     if evidence:
         row["sources"] = [
             {field: (source.get(field) or "")[:240] for field in ("name", "locator", "excerpt")}

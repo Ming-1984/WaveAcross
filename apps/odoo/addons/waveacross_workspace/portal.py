@@ -463,6 +463,8 @@ class ResearchWorkspace(http.Controller):
                 latest = card.get("current_version", report.version)
                 outdated = report.version < latest
                 if outdated and report.state == "claimed" and not report.source_revision:
+                    if card.get("prior_plan_ended"):
+                        continue
                     item = contributions.get((report.topic, latest))
                     if item:
                         item["plan"] = True
@@ -579,7 +581,7 @@ class ResearchWorkspace(http.Controller):
             return request.render("waveacross_workspace.contacts", {
                 **people, "contact_notice": None,
             }, headers=PRIVATE)
-        can_claim = current and mine in (None, "released", "withdrawn")
+        can_claim = current and not data.get("plan_status") and mine in (None, "released", "withdrawn")
         prior = request.env["waveacross.verification"]._prior_claim(member, topic, data["version"]) if can_claim else None
         return request.render("waveacross_workspace.topic", {
             "prior": prior,

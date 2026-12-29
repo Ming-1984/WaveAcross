@@ -212,7 +212,8 @@
               <p t-elif="not entries['items']" class="text-muted">这个组织还没有已发布的议题。</p>
               <a t-foreach="desk_topics" t-as="card" class="wa-desk-topic" t-att-href="card['href']">
                 <strong t-out="card['title']"/><small>v<t t-out="card['version']"/></small>
-                <span t-if="card['next']">下一次验证 · <t t-out="card['next']"/></span>
+                <span t-if="card.get('plan_status')" t-out="card['plan_status']"/>
+                <span t-elif="card['next']">下一次验证 · <t t-out="card['next']"/></span>
               </a>
             </section>
           </div>
@@ -261,7 +262,8 @@
             <p t-out="card['finding']"/>
             <dl class="row mb-0 small">
               <dt class="col-sm-2">适用条件</dt><dd class="col-sm-10" t-out="card['conditions']"/>
-              <dt class="col-sm-2">下一次验证</dt><dd class="col-sm-10" t-out="card['next']"/>
+              <dt class="col-sm-2" t-out="'验证状态' if card.get('plan_status') else '下一次验证'"/>
+              <dd class="col-sm-10" t-out="card.get('plan_status') or card['next']"/>
             </dl>
           </article>
           <a t-if="entries['next']" t-att-href="'/my/waveacross/research?org=' + organization.external_key + '&amp;after=' + entries['next']"
@@ -318,8 +320,9 @@
         <a t-else="" t-att-href="'/my/waveacross/research?org=' + organization.external_key">← <t t-out="organization.name"/>的研究</a>
         <p class="text-muted mt-4 mb-1">已发布 · v<t t-out="data['version']"/> · <time t-att-datetime="data['at']" t-out="local_time(data['at'])"/></p>
         <h1 id="next-test" t-out="data['title']"/><p class="lead wa-message-copy" t-out="data['finding']"/>
-        <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
-        <p t-if="not current" class="small">正在查看历史版本。<a t-attf-href="?version={{data['current_version']}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['current_version']"/> 的验证计划</a></p>
+        <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt t-out="'验证状态' if data.get('plan_status') else '下一次验证'"/>
+          <dd t-out="data.get('plan_status') or data['next']"/></dl>
+        <p t-if="not current" class="small">正在查看历史版本。<a t-attf-href="?version={{data['current_version']}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['current_version']"/><t t-out="' 的最新进展' if data.get('prior_plan_ended') else ' 的验证计划'"/></a></p>
         <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
         <form t-if="contribution" id="contribution" method="post" class="d-flex gap-2 flex-wrap align-items-center mb-3"
               t-attf-action="/my/waveacross/research/{{organization.external_key}}/{{data['topic']}}/verify">
@@ -353,7 +356,11 @@
           </t>
           <a href="#submit-test">手动填写结果</a>
         </div>
-        <details t-if="prior and not reminder" class="mb-3 small">
+        <details t-if="current and data.get('plan_status') and not reminder" class="mb-3 small">
+          <summary>设置个人提醒</summary>
+          <t t-call="waveacross_workspace.topic_reminder"/>
+        </details>
+        <details t-elif="prior and not reminder" class="mb-3 small">
           <summary class="text-muted">只设置提醒</summary>
           <t t-call="waveacross_workspace.topic_reminder"/>
         </details>
@@ -437,11 +444,15 @@
                 <div t-foreach="draft['sections']" t-as="section" t-att-class="'wa-delta' if section[0] != 'change' else 'py-2'">
                   <div t-if="section[0] != 'change'">
                     <small class="text-muted">v<t t-out="data['version']"/> · <t t-out="section[1]"/></small>
-                    <p class="wa-value" t-out="data[section[0]]"/>
+                    <p class="wa-value" t-out="data.get('plan_status') if section[0] == 'next' and data.get('plan_status') else data[section[0]]"/>
                   </div>
+                  <label t-if="section[0] == 'next' and draft['can_complete']" class="d-block mb-2">
+                    <input type="checkbox" name="complete" value="yes" t-att-checked="draft['complete'] or None"/>
+                    本次验证已完成，暂无下一项
+                  </label>
                   <label class="d-block">
                     <strong class="d-block mb-1">v<t t-out="data['version'] + 1"/> · <t t-out="section[1]"/></strong>
-                    <textarea class="form-control" required="required" t-att-name="section[0]" t-att-maxlength="section[2]" t-att-rows="3 if section[0] == 'finding' else 2" t-out="section[3]"/>
+                    <textarea class="form-control" t-att-required="None if section[0] == 'next' and draft['can_complete'] else 'required'" t-att-name="section[0]" t-att-maxlength="section[2]" t-att-rows="3 if section[0] == 'finding' else 2" t-out="section[3]"/>
                   </label>
                 </div>
                 <button name="action" value="save_revision" class="btn btn-primary">保存草稿</button>

@@ -416,6 +416,67 @@ class TestSourceEvidence(SourceEvidenceFixture):
         self.assertFalse(map_agent.tool_result(author, result[0])["excerpts"])
         self.assertNotIn("Original", str(ledger._digest(org, "trial", "2026-01-01", "2099-01-01")))
 
+    def test_reviewed_completion_tracks_the_source_and_preserves_personal_reminders(self):
+        org = self.org.sudo()
+        ledger = self.env["waveacross.publication"]
+        ledger._load_editions(org, [dict(org=org.external_key, topic="trial", version=2, current=True,
+            published_at="2026-06-12T02:00:00+00:00", withdrawn=False, legacy_audit=False,
+            payload=dict(title="Comet", finding="12 hours", conditions="UTC", next="Check overlap"))])
+        member, reviewer = self.members[self.first.id], self.members[self.second.id]
+        reminders = self.env["waveacross.followup"].with_user(self.first)
+        reminders._set(member, "trial", "day")
+        due = reminders._mine(member, ["trial"]).due
+        verifier, volunteer = self._verifier()
+        verifier._decide(volunteer, "trial", 2, "claim", {})
+        ref = self._approve(dict(self.values, kind="context"))
+        review = self.model.with_user(self.second)
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+        data = ledger._edition(org, "trial")
+
+        def proposal():
+            return drafts._prepare(reviewer, data, review._for_version(reviewer, "trial", 2))[ref.id]
+
+        initial = proposal()
+        self.assertFalse(initial["complete"])
+        form = dict(record_id=ref.id, expected=initial["token"], finding="Overlap confirmed",
+                    conditions="UTC", change="Independent confirmation", complete="yes")
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, dict(form, next="Another task"))
+        drafts._save(reviewer, data, form)
+        self.assertTrue(proposal()["complete"])
+        self.assertFalse(ledger._edition(org, "trial").get("plan_status"))
+        form.update(expected=proposal()["token"], confirm_publish="yes")
+        with self.assertRaises(UserError):
+            drafts._publish(reviewer, data, dict(form, complete="", next="Check overlap"))
+        drafts._publish(reviewer, data, form)
+        latest = ledger._edition(org, "trial")
+        self.assertEqual(latest["plan_status"], "本次验证已完成")
+        self.assertEqual(latest["next"], "")
+        self.assertEqual(ledger._edition(org, "trial", 2)["next"], "Check overlap")
+        self.assertTrue(ledger._edition(org, "trial", 2)["prior_plan_ended"])
+        self.assertFalse(verifier._prior_claim(volunteer, "trial", 3))
+        self.assertIn(("下一次验证", "Check overlap", "本次验证已完成"), ledger._previous_changes(org, latest))
+        self.assertEqual(reminders._mine(member, ["trial"]).due, due)
+        with self.assertRaises(UserError):
+            self.model.with_user(self.first)._decide(member, "trial", 3, "claim", {})
+        self.item.write({"withdrawn": True})
+        hidden = ledger._edition(org, "trial")
+        self.assertEqual(hidden["plan_status"], "完成依据待核对")
+        self.assertEqual(hidden["next"], "")
+        self.assertEqual(ledger._directory(org, {})["items"][0]["plan_status"], hidden["plan_status"])
+        self.item.write({"withdrawn": False})
+        self.model.with_user(self.first)._decide(member, "trial", 3, "cite", dict(self.values, kind="context"))
+        new_ref = review._to_review(reviewer).ensure_one()
+        review._decide(reviewer, "trial", 3, "accept", dict(record_id=new_ref.id, category=new_ref.report,
+                       revision=self.values["revision"], note="Observe again"))
+        ledger._advance(reviewer, latest, new_ref,
+                        dict(finding="A second night", next="Compare orbit", conditions="UTC", change=None))
+        self.assertFalse(verifier._prior_claim(volunteer, "trial", 4))
+        self.assertEqual(ledger._edition(org, "trial")["next"], "Compare orbit")
+        verifier._decide(volunteer, "trial", 4, "claim", {})
+        reminders._set(member, "trial", "clear")
+        self.assertFalse(reminders._mine(member, ["trial"]))
+
     def test_supplement_receipt_follows_contributor_and_live_source(self):
         ref = self._approve(dict(self.values, kind="context"))
         org = self.org.sudo()
@@ -471,6 +532,8 @@ class TestSourceEvidence(SourceEvidenceFixture):
         with self.assertRaises(UserError):
             drafts._save(reviewer, data, dict(fields, change=" "))
 
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, dict(fields, complete="yes"))
         drafts._save(reviewer, data, fields)
         saved = options()[record.id]
         self.assertTrue(saved["saved"])
