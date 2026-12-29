@@ -23,13 +23,16 @@ async def verify_agent(port, member, token, topic, visible):
     async with stdio_client(StdioServerParameters(command=sys.executable, args=[str(adapter)], env=env)) as pipes:
         async with ClientSession(*pipes) as agent:
             await agent.initialize()
+            tools = (await agent.list_tools()).tools
+            assert {t.name for t in tools} == {"list_published_research", "get_topic", "get_evidence"}
+            assert all(t.annotations.read_only_hint for t in tools)
             result = await agent.call_tool("list_published_research", {})
-            assert not result.isError
-            assert [r["topic"] for r in result.structuredContent["items"]] == ([topic] if visible else [])
+            assert not result.is_error
+            assert [r["topic"] for r in result.structured_content["items"]] == ([topic] if visible else [])
             detail = await agent.call_tool("get_topic", {"topic": topic})
-            assert detail.isError == (not visible)
+            assert detail.is_error == (not visible)
             if visible:
-                assert detail.structuredContent["version"] == 1
+                assert detail.structured_content["version"] == 1
 
 
 def verify(port, container, screenshots):

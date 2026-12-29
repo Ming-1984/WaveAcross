@@ -5,7 +5,8 @@ import json
 from pathlib import Path
 from typing import Annotated
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
 
@@ -31,18 +32,18 @@ def normalize_topic(topic):
 
 
 def serve(snapshot_path: Path) -> None:
-    server = FastMCP("WaveAcross")
-    read_only = ToolAnnotations(readOnlyHint=True)
+    server = MCPServer("WaveAcross")
+    read_only = ToolAnnotations(read_only_hint=True)
     page = (Path(__file__).resolve().parents[1] / "web" / "index.html").as_uri()
 
     def read():
         raw = snapshot_path.read_bytes()
         data = json.loads(raw.decode("utf-8-sig"))
         if data.get("format") != "openminutes.snapshot/1":
-            raise ValueError("需要 WaveAcross 成员导出的 v1 JSON 快照")
+            raise ToolError("需要 WaveAcross 成员导出的 v1 JSON 快照")
         for key in ("meetings", "topics", "evidence", "changes"):
             if not isinstance(data.get(key), list):
-                raise ValueError("快照缺少必要列表")
+                raise ToolError("快照缺少必要列表")
             for row in data[key]:
                 link = row.get("link", "")
                 if link.startswith(("#meeting/", "#topic/", "#source/", "#material/", "#receipt/")):
@@ -80,7 +81,7 @@ def serve(snapshot_path: Path) -> None:
         if cursor:
             offset = cursor.removeprefix(binding)
             if not cursor.startswith(binding) or not offset.isascii() or not offset.isdecimal() or len(offset) > 20:
-                raise ValueError("快照、状态筛选或游标已改变，请从第一页重新读取")
+                raise ToolError("快照、状态筛选或游标已改变，请从第一页重新读取")
             start = int(offset)
         size = len(rows)
         if limit is not None:
@@ -93,7 +94,7 @@ def serve(snapshot_path: Path) -> None:
         result = {"result": batch, "has_more": more, "next_cursor": binding+str(following) if more else None, "snapshot": info}
         blocks = [result] if cursor or limit is not None else batch
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(row, ensure_ascii=False)) for row in blocks],
-                              structuredContent=result)
+                              structured_content=result)
 
     @server.tool(annotations=read_only)
     def search_topics(query: str = "") -> list[dict]:
