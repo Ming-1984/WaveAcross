@@ -482,13 +482,13 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
         print("Pi follow-up: two native streams, read_finding then read_evidence, refreshed citation passed.")
         # Only a member click may schedule or cancel a reminder. The model cannot write.
         reminder = answer.locator('button[data-followup="qa"]')
-        expect(reminder).to_have_attribute("data-remind", "day")
-        reminder.click()
+        expect(reminder).to_have_count(3)
+        answer.locator('button[data-followup="qa"][data-remind="day"]').click()
         expect(reminder).to_have_attribute("data-remind", "clear")
         if screenshots:
             analyst.screenshot(path=str(screenshots / "390-Pi确认提醒.png"))
         reminder.click()
-        expect(reminder).to_have_attribute("data-remind", "day")
+        expect(reminder).to_have_count(3)
         links = answer.locator(".topic-events summary")
         if links.count():
             links.click()

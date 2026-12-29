@@ -107,6 +107,7 @@ def current_finding(member, model, key, *, evidence=False):
 TOOLS = {
     "read_finding": "读取当前议题的研究结论、适用条件与下一步计划。",
     "read_evidence": "核对当前议题的原始来源、会议记录、反例和证据。",
+    "read_reminder": "查看我为这个议题设置的个人提醒，或准备提醒我跟进。仅本人确认后生效。",
 }
 
 
@@ -204,6 +205,11 @@ class MapAgent(http.Controller):
             if not fresh:
                 return reply({"state": "changed"}, 409)
             if action == "read":
+                if tool == "read_reminder":
+                    reminder = actor.env["waveacross.followup"]._mine(actor, [fresh["topic"]])
+                    fresh["followup"] = reminder._display() if reminder else None
+                    if not evidence:
+                        return reply({**fresh, "excerpts": []})
                 return reply(tool_result(actor, fresh, 6 if evidence else 3))
         try:
             return provider_stream(model, fresh, prompts)
