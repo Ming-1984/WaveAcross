@@ -103,7 +103,7 @@ class Recording(models.Model):
                 self.env.ref("waveacross_workspace.cron_recording_cards").sudo()._trigger()
         elif self.card_state:
             self.write({"card_state": False, "card_refs": False})
-            self.source_id._messages_changed()
+            self.source_id._messages_changed(self)
 
     def _card_lines(self):
         # Use the confirmed body only. The worker does not read the provider preview.
@@ -138,7 +138,7 @@ class Recording(models.Model):
                     pass
         item.write({"card_state": "ready" if refs else "failed", "card_refs": refs})
         if refs:
-            source._messages_changed()
+            source._messages_changed(item)
         if len(queued) > 1:
             self.env.ref("waveacross_workspace.cron_recording_cards").sudo()._trigger()
 

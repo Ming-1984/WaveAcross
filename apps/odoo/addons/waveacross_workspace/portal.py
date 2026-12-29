@@ -475,6 +475,12 @@ class ResearchWorkspace(http.Controller):
                                        for value in (room, after)):
                 raise BadRequest()
             data = request.env["waveacross.call"]._map_cards(member.organization_id, int(room or 0), int(after or 0))
+        elif resource == "changes":
+            previous = kw.get("previous", "")
+            if not previous or len(previous) > 2048:
+                raise BadRequest()
+            sources = request.env["waveacross.source"]._visible(member.organization_id)
+            data = sources._map_changes(previous)
         elif resource == "messages":
             if not re.fullmatch(r"[0-9]{1,10}", after or "0") or int(after or "0") >= 2**31:
                 raise BadRequest()

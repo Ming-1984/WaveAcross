@@ -180,16 +180,47 @@ window.manageMemberGroups = () => location.assign("/my/waveacross");
 document.getElementById("org-selector")?.addEventListener("change", event => {
     location.assign("/my/waveacross/map" + (event.target.value ? "?org=" + encodeURIComponent(event.target.value) : ""));
 });
-async function sharedMessages(org, revision, previous) {
+async function sharedMessages(org, snapshot, previous, retry = true) {
+    const revision = snapshot.messageRevision;
     if (!revision) return [];
     const [generation, until] = revision.split(':');
     if (!generation || !/^\d+$/.test(until)) throw new Error("消息版本无效。");
     const reuse = previous?.messageRevision?.split(':')[0] === generation;
+    if (!reuse && previous?.messages?.length && previous.messageRevision.length <= 2048) {
+        const delta = await get(org, 'changes', '?previous=' + encodeURIComponent(previous.messageRevision));
+        if (!delta.reset) {
+            // A later edit may already be reflected in the response. Revalidate
+            // the other member data on the next poll without discarding this newer list.
+            if (delta.revision !== revision) {
+                snapshot.messageRevision = delta.revision;
+                snapshot.tag = null;
+            }
+            const updates = new Map(delta.items.map(row => [row.id, {...row, scope:'group:' + org}]));
+            const rows = previous.messages.map(row => {
+                const replacement = updates.get(row.id);
+                if (!replacement) return row;
+                updates.delete(row.id);
+                return replacement;
+            });
+            if (updates.size) {
+                rows.push(...updates.values());
+                rows.sort((a,b) => a.id - b.id);
+            }
+            return rows;
+        }
+    }
     const rows = reuse && previous.messages ? previous.messages.slice() : [];
     let after = rows.at(-1)?.id || 0;
     do {
         const page = await get(org, 'messages', '?after=' + after + '&until=' + until + '&limit=1000');
-        if (page.revision.split(':')[0] !== generation) return null;
+        if (page.revision.split(':')[0] !== generation) {
+            // Never combine two generations. Restart a cold read once, then
+            // let the next poll recover if the source is still changing.
+            if (!retry || !page.revision) return null;
+            snapshot.messageRevision = page.revision;
+            snapshot.tag = null;
+            return sharedMessages(org, snapshot, previous, false);
+        }
         for (const item of page.items) rows.push({...item, scope:'group:' + org});
         if (page.next && page.next <= after) throw new Error("消息分页状态无效。");
         after = page.next;
@@ -231,7 +262,7 @@ async function refreshContext() {
                 }
                 if (!after && !page.messages) {
                     const received = previous?.messages && previous.messageRevision === page.messageRevision ? previous.messages :
-                        await sharedMessages(group.id, page.messageRevision, previous);
+                        await sharedMessages(group.id, page, previous);
                     // An edit during pagination invalidates the snapshot. Drop it and refetch next poll.
                     if (received === null) page.tag = null;
                     else page.messages = received;

@@ -90,7 +90,7 @@ async function test(){
     if(url.pathname===base+'/research')return send(200,htmlType,'<h1>组织研究</h1>');
     const topic=url.pathname.match(/^\/my\/waveacross\/research\/(alpha|beta)\/common-topic$/);
     if(topic)return send(200,htmlType,'<h1>'+data[topic[1]].title+'</h1>');
-    const resource=url.pathname.match(/^\/my\/waveacross\/map\/(alpha|beta)\/(meetings|findings|messages|call-cards)$/);
+    const resource=url.pathname.match(/^\/my\/waveacross\/map\/(alpha|beta)\/(meetings|findings|messages|changes|call-cards)$/);
     if(!resource)return send(404,jsonType,'{}');
     const [,org,kind]=resource,record=data[org];
     if(!activeOrgs.has(org))return send(404,jsonType,'{}');
@@ -116,6 +116,15 @@ async function test(){
       if(room)assert.equal(room,'71');
       const items=includeCall&&actionVisible?[{id:71,version:'rev71',message:312,action:'请补充现场照片',points:room?['样机已到货']:[]}]:[];
       return send(200,jsonType,JSON.stringify({items,next:null}));
+    }
+    if(kind==='changes'){
+      if(url.searchParams.get('previous')==='初稿:43'&&revision==='修订:43'){
+        const stamp=new Date(Date.now()-90000).toISOString();
+        return send(200,jsonType,JSON.stringify({revision,items:[
+          {id:42,platform:'Telegram',name:'柏林小组',body:'QZ研究 修订\n地点：柏林',at:stamp,revision:stamp}
+        ]}));
+      }
+      return send(200,jsonType,'{"reset":true}');
     }
     if(kind==='messages'){
       assert.equal(limit,1000);
@@ -294,7 +303,20 @@ async function test(){
     messageRevision='修订:43';
     await page.evaluate(()=>refreshContext());
     await map.getByText('QZ研究 修订 地点：柏林',{exact:true}).first().waitFor();
+    assert.equal(reads.filter(r=>r.kind==='messages'||r.kind==='changes').at(-1).kind,'changes');
+    assert.deepEqual(await page.evaluate(()=>window.memberMapMessages.map(row=>row.id)),[42,43]);
+    // An edit can land after the directory read but before the first full page.
+    await page.route('**/map/alpha/messages?*',route=>{
+      messageRevision='二次核对:43';
+      return route.continue();
+    },{times:1});
+    messageRevision='重新授权:43';
+    await page.evaluate(()=>refreshContext());
+    assert.equal(reads.filter(r=>r.kind==='messages'||r.kind==='changes').at(-1).kind,'messages');
+    assert.match(await page.evaluate(()=>window.memberMapMessages[0].body),/二次核对/);
     assert.equal(reads.filter(r=>r.kind==='messages').at(-1).after,0);
+    messageRevision='修订:43';
+    await page.evaluate(()=>refreshContext());
     await capture(page,'组织群消息');
     await page.goto(origin+base+'/map');
     await page.waitForFunction(()=>window.memberMapMessages.length===2);

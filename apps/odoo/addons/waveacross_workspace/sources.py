@@ -47,6 +47,7 @@ class Source(models.Model):
     checked_at = fields.Datetime()
     problem = fields.Char()
     message_revision = fields.Char(default=lambda self: secrets.token_hex(12))
+    map_edits = fields.Json(copy=False, prefetch=False)
     last_message = fields.Integer()
     _unique_channel = models.UniqueIndex(
         "(provider, channel) WHERE state IN ('ready','active')", "该群已有连接。")
@@ -166,8 +167,46 @@ class Source(models.Model):
         recaps = bool(self.env["waveacross.call"]._recap_model())
         return f"{generation}.{int(recaps)}:{max(self.mapped('last_message'))}"
 
-    def _messages_changed(self):
-        self.write({"message_revision": secrets.token_hex(12)})
+    def _messages_changed(self, item=None):
+        # Keep a bounded chain of prior versions and row IDs only. A withdrawal
+        # or change in visibility breaks the chain and requires a new snapshot.
+        for source in self:
+            edits = []
+            if item and item.source_id == source and not item.withdrawn:
+                edits = (source.map_edits or [])[-63:] + [[source.message_revision, item.id]]
+            source.write({"message_revision": secrets.token_hex(12), "map_edits": edits or False})
+
+    def _map_changes(self, previous):
+        """Caller supplies only sources currently visible to this member."""
+        reset = {"reset": True}
+        version, _, cursor = previous.partition(":")
+        if not self or not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 10:
+            return reset
+        current = self._map_revision()
+        generation, end = current.split(":")
+        versions = version.split(".")
+        if len(versions) != len(self) + 1 or versions[-1] != generation.split(".")[-1] or int(cursor) > int(end):
+            return reset
+        changed = set()
+        for source, token in zip(self.sorted("id"), versions[:-1]):
+            if token == source.message_revision:
+                continue
+            edits = source.map_edits or []
+            start = next((i for i, (key, _) in enumerate(edits) if token == key), None)
+            if start is None:
+                return reset
+            changed.update(row for _, row in edits[start:])
+            if len(changed) > 64:
+                return reset
+
+        messages = self.env["waveacross.source.message"].sudo()
+        domain = messages._shared_domain(self) + [
+            ("id", "<=", int(end)), "|", ("id", "in", list(changed)), ("id", ">", int(cursor))]
+        batch = messages.search(domain, order="id", limit=65)
+        if len(batch) > 64 or not changed.issubset(batch.ids):
+            return reset
+        page = batch._map_page(current, 64)
+        return reset if page["next"] else page
 
     def _pair(self, client, message, nonce):
         row = self.filtered(lambda r: r.state == "waiting" and r.nonce == nonce)
@@ -328,7 +367,7 @@ class SourceMessage(models.Model):
     def _revise(self, body, revision):
         self.ensure_one()
         self.write({"body": body, "withdrawn": not body, "revision": revision, "edit_number": self.edit_number + 1})
-        self.source_id._messages_changed()
+        self.source_id._messages_changed(self)
         if self.recording_title:
             self.write({"card_state": False, "card_refs": False})
             self.env["waveacross.followup"].sudo().search([("recording_id", "=", self.id)]).unlink()
