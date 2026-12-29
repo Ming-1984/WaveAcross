@@ -8900,10 +8900,14 @@ window.WaveAgentConnection=(()=>{
 /* A member brief is scoped to one published topic. Only its active turn holds source text. */
 let activeBrief=null,briefSequence=0;
 function briefIntent(question){
-  if(!window.WAVEACROSS_GOVERNED_MAP||! /变化|改变|变更|进展|复盘|总结|小结|周报|回顾/.test(question))return null;
-  const period=/上周|上一周|上星期/.test(question)?'last-week':/本周|这周|本星期|这星期/.test(question)?'this-week':'recent';
+  if(!window.WAVEACROSS_GOVERNED_MAP)return null;
   const topics=memberFindings();
-  const named=topics.filter(t=>question.includes(t.title));
+  const named=topics.filter(t=>t.title&&question.includes(t.title));
+  // A title such as “上周样机复盘” supplies context, not a request for a digest.
+  const request=named.sort((a,b)=>b.title.length-a.title.length)
+    .reduce((text,t)=>text.replaceAll(t.title,' '),question);
+  if(!/变化|改变|变更|进展|复盘|总结|小结|周报|回顾/.test(request))return null;
+  const period=/上周|上一周|上星期/.test(request)?'last-week':/本周|这周|本星期|这星期/.test(request)?'this-week':'recent';
   let choices=named.length?named:topics;
   let useContext=false;
   if(!named.length&&contextRef&&/这(?:个|项|场)|该议题|它/.test(question)){
