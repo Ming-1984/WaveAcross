@@ -32,7 +32,11 @@ With one organization selected and a local summary model configured, **问 Pi** 
 
 Use a single agent session for streaming, stop, retry, history, model choice and tool results. Keep local search for quick lookup and offline fallback. Before offering provider keys or a personal harness to portal members, verify each tool request against current organization membership and source access. Require confirmation for external delivery. On desktop and mobile, exercise a cited answer, the meeting link, a confirmed reminder, a change of organization and loss of access while a request is pending.
 
-Move versioned publications to Odoo before retiring the SQLite publication reader. Compare IDs, revisions, citations, snapshots and withdrawals before and after import. Rehearse backup and restore. An acknowledged counterexample must leave the published version intact until a reviewer approves a new draft.
+## Edition migration
+
+The workbench remains the writer for published editions. Portal reads still use the private publication service. The [Odoo edition model](../apps/odoo/addons/waveacross_workspace/publication.py) has no member ACL, public method or scheduled import. [Portal acceptance](../apps/odoo/verify_publications.py) imports into an empty PostgreSQL ledger and rolls back. It compares each version and its member-visible detail with the current reader. Withdrawal keeps a version marker without a body. A removed excerpt keeps its position without its text. Review history and draft tasks stay private.
+
+An organization with a receipt journal reference is excluded as a unit. Before switching its reads, map each reference to the original source and reproduce access loss, expiry, edits and withdrawal. Before retiring SQLite, freeze legacy writes, reconcile the last changes and verify meetings, reminders, Agent reads and restoration against the same organizations. A restored backup must not make later withdrawals visible again. Acknowledging a counterexample leaves the published version intact until a reviewer approves a new draft.
 
 ## Member map build
 

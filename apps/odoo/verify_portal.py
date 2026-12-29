@@ -12,6 +12,8 @@ import time
 import requests
 from lxml import html
 
+from verify_publications import check_qa, rehearse
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workbench"))
 from room import Room
 from catalog import MeetingCatalog
@@ -140,20 +142,7 @@ def verify_reminder_pages(page, session, portal, room, other_org, screenshots, l
 
 
 def verify(port, source_path, container, mcp_python, screenshots, browser_check=False):
-    if not container.startswith("waveacross-governance-qa") or not source_path.is_file():
-        raise ValueError("Use a disposable WaveAcross QA container and its existing source database")
-    def inspect_container(name):
-        return json.loads(subprocess.check_output(["docker", "inspect", name]))[0]
-    server = inspect_container(container)
-    project = server["Config"]["Labels"]["com.docker.compose.project"]
-    bindings = server["HostConfig"]["PortBindings"]["8069/tcp"]
-    if not project.startswith("waveacross-governance-qa") or not any(
-            entry["HostPort"] == str(port) and entry["HostIp"] == "127.0.0.1" for entry in bindings):
-        raise ValueError("The supplied port is not the QA container's loopback endpoint.")
-    mounts = inspect_container(project+"-publications-1")["Mounts"]
-    source_mount = next(Path(m["Source"]) for m in mounts if m["Destination"] == "/source")
-    if not source_path.samefile(source_mount/"rooms.sqlite3"):
-        raise ValueError("The source database does not belong to this QA installation.")
+    project = check_qa(port, source_path, container)
     prefix, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(30)
     code = f"prefix={prefix!r}\npassword={password!r}\n" + SEED
     result = subprocess.run(["docker", "exec", "-i", container, "sh", "-ec",
@@ -583,6 +572,13 @@ asyncio.run(test())
     session.post(base + "/web/session/logout", data={"csrf_token":csrf(session.get(portal)),
                  "redirect":"/my/waveacross"}, timeout=10).raise_for_status()
     assert "/web/login" in session.get(research).url
+    # Alpha still depends on the live receipt journal. Beta must round-trip
+    # a redacted excerpt, two published versions and its prior withdrawal.
+    beta = Room(source_path, b[0])
+    beta.save_finding(dict(card, topic="ledger"))
+    beta.save_finding(dict(card, topic="ledger", version=2, change="再次复核", finding="已完成复测"))
+    beta.save_finding(dict(topic="ledger", version=1, withhold_excerpt=0), reviewer="QA")
+    rehearse(port, source_path, container, deferred=a[0], eligible=b[0])
     print("Verified Odoo login, two organizations, map and versioned source excerpts, member verification and independent review, scoped Agent keys, publication withdrawal and membership revocation.")
 
 
