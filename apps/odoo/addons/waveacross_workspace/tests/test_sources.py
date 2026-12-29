@@ -361,6 +361,24 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         with patch.object(fields.Datetime, "now", return_value=member.sudo().review_after + timedelta(seconds=1)):
             member.with_user(self.reviewer)._transition("promote", reason="QA")
 
+    def test_pi_relevance_before_model_selection(self):
+        rows = [dict(topic=str(i), title=title, finding=title+"结论", conditions="") for i, title in
+                enumerate(["甲组实测", "客户访谈", "电池寿命"])]
+        # Even an indiscriminate provider cannot read the first record by default.
+        with patch("answers.structured_local_chat", return_value='{"read_finding":1}') as model:
+            self.assertIsNone(map_agent.choose("天气如何", rows, "fixture", False))
+            self.assertIsNone(map_agent.choose("比较甲组实测和电池寿命", rows, "fixture", False))
+            with patch("answers.related_topic", return_value=None):
+                self.assertIsNone(map_agent.choose("最近有哪几条地铁", rows, "fixture", True))
+            model.assert_not_called()
+            self.assertEqual(map_agent.choose("电池寿命的结论", rows, "fixture", False), rows[2])
+            with patch("answers.related_topic", return_value=1):
+                self.assertEqual(map_agent.choose("怎么付费", rows, "fixture", True), rows[1])
+            self.assertNotIn("甲组实测", model.call_args.args[3])
+            model.return_value = '{"read_finding":2}'
+            with self.assertRaises(ValueError):
+                map_agent.choose("甲组实测", rows, "fixture", False)
+
     def test_pi_tool_rechecks_access_and_version(self):
         self.trust_owner()
         self.authenticate(self.owner.login, "qa-source-only")

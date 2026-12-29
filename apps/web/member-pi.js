@@ -29,7 +29,7 @@ window.WaveMemberPi = (() => {
     const previous = turn;
     clear();
     if (!previous || previous.busy) {
-      turn = {scope:scope(), status:previous ? '已停止，可以修改问题后重试。' : '查找已发布的判断，核对会议和消息原文。'};
+      turn = {scope:scope(), status:previous ? '已停止，可以修改问题后重试。' : '输入议题名称和问题，核对判断和原文。'};
       if (previous && !utterance.value) {
         utterance.value = previous.question;
         draftsByAudience.private = utterance.value;
