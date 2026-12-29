@@ -163,6 +163,11 @@ class Contact(models.Model):
             return row.call_id
         else:
             raise UserError("这项交流已变化，请查看最新状态。")
+        if action in ("open", "withdraw"):
+            org._refresh_maps()
+        else:
+            # Only the two parties see the invitation and its response.
+            (row.member_id | row.recipient_id).user_id._bus_send("waveacross/map_changed", {})
         org._log(self.env.user, "议题交流", member, f"#{row.id} · {action}")
 
 

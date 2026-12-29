@@ -16,6 +16,7 @@ class Organization(models.Model):
     def _transition(self, operation, *args, **kwargs):
         result = super()._transition(operation, *args, **kwargs)
         if operation in ("suspend", "handover"):
+            self._refresh_maps()
             self.env["waveacross.source"]._current(self)._stop("组织暂停或负责人变更")
         return result
 
@@ -117,6 +118,8 @@ class Source(models.Model):
         for row in self.filtered(lambda item: item.state != "stopped"):
             if row.auto_matching:
                 row._set_matching(False)
+            if row.state == "active":
+                row.organization_id._refresh_maps()
             row.write({"state": "stopped", "sync_cursor": False, "matching_allowed": False, "nonce": False, "expires": False, "problem": False})
             self.env["waveacross.verification"]._withdraw_source([("source_message_id.source_id", "=", row.id)])
             if row.membership_id:
@@ -183,6 +186,7 @@ class Source(models.Model):
         return f"{generation}.{int(recaps)}:{max(self.mapped('last_message'))}"
 
     def _messages_changed(self, item=None):
+        self.organization_id._refresh_maps()
         # Keep a bounded chain of prior versions and row IDs only. A withdrawal
         # or change in visibility breaks the chain and requires a new snapshot.
         for source in self:
@@ -402,6 +406,7 @@ class SourceMessage(models.Model):
         item = self.create({"source_id": row.id, "external_id": external_id, "body": body,
                             "sent_at": sent_at, "revision": revision, "match_due": self._match_time(row, body), **extra})
         row.last_message = item.id
+        row.organization_id._refresh_maps()
         return item
 
     @api.model

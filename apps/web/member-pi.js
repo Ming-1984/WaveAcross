@@ -132,7 +132,14 @@ window.WaveMemberPi = (() => {
       if (last?.role!=='toolResult' || results.some(r=>r.isError) || !pending.reads.size) throw Error();
       // Evidence includes the finding. Prefer its wider projection regardless
       // of which HTTP response arrived last.
-      const record = await (pending.reads.get('read_evidence') || pending.reads.get('read_finding'));
+      let record = await (pending.reads.get('read_evidence') || pending.reads.get('read_finding'));
+      // A committed edit can overtake an in-flight Pi tool response.
+      if (pending.revalidate && session===s && s.pending===pending) {
+        pending.revalidate = false;
+        const tool = pending.reads.has('read_evidence') || hasEvidence(s) ? 'read_evidence' : 'read_finding';
+        record = await parent.askMemberPi(s.scope,'read',{key:s.key,tool},s.controller.signal);
+        if (pending.revalidate) throw Error();
+      }
       if (session!==s || s.pending!==pending) return;
       s.record = record;
       s.status = '';
@@ -166,17 +173,22 @@ window.WaveMemberPi = (() => {
   }
   async function recheck() {
     const s = session;
-    if (!s?.record || s.checking) return;
+    if (s?.pending?.reads.size) s.pending.revalidate = true;
+    if (!s?.record) return;
+    if (s.checking) { s.checkAgain = true; return; }
     s.checking = true;
     const {record,controller} = s;
     try {
       const fresh = await refreshRecord(s,controller.signal);
-      if (session===s && record===s.record) s.record = fresh;
+      if (session===s && record===s.record && !s.checkAgain) s.record = fresh;
     } catch {
       if (record===s.record && !controller.signal.aborted) expire(s);
     } finally {
       s.checking = false;
-      if (session===s) paintChat();
+      if (session===s && s.checkAgain) {
+        s.checkAgain = false;
+        void recheck();
+      } else if (session===s) paintChat();
     }
   }
   function pinnedFinding() {

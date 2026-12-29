@@ -421,12 +421,31 @@ if (atlas) {
         notice.append(" ",retry);
     },12000);
     atlas.src = "/my/waveacross/atlas" + (selected ? "?org=" + selected : "") + "#map";
-    let refreshing = false;
+    // Coalesce bursts and retain a trailing read if a commit arrives mid-request.
+    // Polling remains the fallback for disconnected sockets and time-based reminders.
+    let refreshing = false, dirty = false, timer;
     const refresh = async () => {
-        if (refreshing) return;
+        if (disconnected || document.hidden) return;
+        if (refreshing) { dirty = true; return; }
         refreshing = true;
-        try { await refreshContext(); } finally { refreshing = false; }
+        try {
+            do {
+                dirty = false;
+                await refreshContext();
+            } while (dirty && !disconnected && !document.hidden);
+        } finally { refreshing = false; }
     };
+    mapRegion.addEventListener("waveacross:refresh", () => {
+        if (timer || disconnected || document.hidden) return;
+        timer = setTimeout(() => {
+            timer = null;
+            if (document.hidden || disconnected) return;
+            const frame = atlas.contentWindow;
+            frame?.syncCallCards?.("invalidate");
+            frame?.recheckBriefOnOpen?.(true);
+            refresh();
+        }, 120);
+    });
     refresh();
     setInterval(refresh, 15000);
     document.addEventListener("visibilitychange", refresh);

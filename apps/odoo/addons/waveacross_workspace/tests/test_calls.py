@@ -5,12 +5,13 @@ from lxml import html
 
 from odoo import fields
 from odoo.tests import HttpCase, tagged
+from odoo.addons.bus.tests.common import BusCase, BusResult
 from odoo.exceptions import AccessError, UserError
 
 from .test_verification import TrustedMembers
 
 
-class TestCalls(TrustedMembers):
+class TestCalls(TrustedMembers, BusCase):
     def setUp(self):
         super().setUp()
         self.model = self.env["waveacross.call"].with_user(self.first)
@@ -70,6 +71,19 @@ class TestCalls(TrustedMembers):
                 **extra,
             }
         )
+
+    def test_map_invalidations_are_empty_scoped_and_batched(self):
+        message = self._comment("First")
+        private = self._comment("Internal", is_internal=True)
+        self.env.cr.flush()
+        audience = [BusResult(user, "waveacross/map_changed", {}) for user in (self.second, self.first)]
+        with self.assertBus([]):
+            private.write({"body": "Staff only"})
+        with self.assertBus(audience):
+            message.write({"body": "Corrected"})
+            message.write({"body": "Rechecked"})
+        with self.assertBus(audience):
+            message.unlink()
 
     def test_history_is_scoped_paginated_and_plain(self):
         first = self._comment("<p>Older quote</p>")

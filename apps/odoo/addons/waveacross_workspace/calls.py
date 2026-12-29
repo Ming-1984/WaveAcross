@@ -76,6 +76,7 @@ class Call(models.Model):
                 "recap_allowed": bool(self._recap_model()),
             }
         )
+        org._refresh_maps()
         org._log(self.env.user, "发起站内会议", member, str(room.id))
         return room
 
@@ -119,6 +120,7 @@ class Call(models.Model):
             room.channel_id.channel_member_ids.unlink()
             room.ended_at = fields.Datetime.now()
             room._queue_recap()
+            room.organization_id._refresh_maps()
             room.organization_id._log(self.env.user, "结束站内会议", room.host_id, f"{room.id} · {reason}")
 
     def _end(self, member):
