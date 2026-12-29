@@ -649,6 +649,7 @@ class TestConditionPortal(SourceEvidenceFixture, HttpCase):
             published_at="2026-06-12T00:00:00+00:00",
             payload=dict(title="样机启动", finding="深圳样机连续三次启动成功。", conditions="22°C",
                          next="补充柏林的低温测试记录。")))
+        self.decide(self.first, "claim")
         self.item._revise("柏林记录：5°C 下三次启动有一次失败。", self.item.revision)
         record = self._approve(dict(self.values, kind="conditions", revision=self.row._citation(self.item.id)["revision"]),
                                note="柏林在 5°C 复测，原判断仅适用于 22°C。")
@@ -677,6 +678,46 @@ class TestConditionPortal(SourceEvidenceFixture, HttpCase):
         self.assertIn("深圳样机连续三次启动成功", published.text_content())
         self.assertIn("同一台样机回到 22°C", published.text_content())
         self.assertIn("5°C 下三次启动有一次失败", published.text_content())
+        self.assertFalse(published.xpath('//button[@value="continue_claim"]'))
+
+        # Follow the original verifier from the desk to the new test plan.
+        self.first.password = "qa-retest-only"
+        self.authenticate(self.first.login, "qa-retest-only")
+        member = self.members[self.first.id]
+        desk = "/my/waveacross/workspace?org=" + self.org.sudo().external_key
+        work = html.fromstring(self.url_open(desk).content)
+        updated, = work.xpath('//a[contains(@href,"#next-test")]')
+        self.assertIn("已更新至 v3", updated.text_content())
+        self.assertEqual(updated.get("href"), path + "?version=3#next-test")
+        latest = html.fromstring(self.url_open(updated.get("href")).content)
+        move, = latest.xpath('//form[button[@value="continue_claim"]]')
+        self.assertIn("22°C", latest.xpath('//dt[.="下一次验证"]/following-sibling::dd[1]')[0].text_content())
+        self.assertFalse(move.xpath('//input[@name="remind"]/@checked'))
+        old = html.fromstring(self.url_open(path + "?version=2").content)
+        self.assertIn("查看 v3 的验证计划", old.text_content())
+        self.assertFalse(old.xpath('//button[@value="submit"]'))
+        fields_in = dict(move.fields, action="continue_claim", remind="day")
+        checks = self.model.sudo()
+        active = [("membership_id", "=", member.id), ("state", "=", "claimed")]
+        self.assertEqual(checks.search(active).version, 2)
+        self.assertIn("出处已变化", self.url_open(move.action, data=dict(fields_in, expected="stale")).text)
+        self.assertEqual(checks.search(active).version, 2)
+        result = html.fromstring(self.url_open(move.action, data=fields_in).content)
+        self.assertIn("已转到 v3", result.text_content())
+        self.assertEqual(checks.search(active).version, 3)
+        self.assertNotIn("已更新至 v3", self.url_open(desk).text)
+        reminder = self.env["waveacross.followup"].with_user(self.first)._mine(member, ["trial"])
+        self.assertAlmostEqual((reminder.due - fields.Datetime.now()).total_seconds(), 86400, delta=60)
+        form, = result.xpath('//form[button[@value="submit"]]')
+        report = dict(form.fields, action="submit", report="同一台样机在 22°C 下复测三次全部成功。", locator="深圳试验台 / R3")
+        self.assertIn("待复核", self.url_open(form.action, data=report).text)
+        self.authenticate(self.second.login, "qa-scope-only")
+        review = html.fromstring(self.url_open(path).content)
+        accept, = review.xpath('//form[button[@value="accept"]]')
+        decision = dict(accept.fields, action="accept", note="已核实 R3 记录。")
+        self.assertIn("已核实 R3", self.url_open(accept.action, data=decision).text)
+        self.assertEqual(checks.search([("membership_id", "=", member.id), ("version", "=", 3)]).state, "accepted")
+        self.assertEqual(record.state, "accepted")
 
 
 @tagged("post_install", "-at_install")

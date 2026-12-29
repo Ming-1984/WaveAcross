@@ -383,8 +383,17 @@ class ResearchWorkspace(http.Controller):
                 reviewing = report in pending
                 anchor = f"#report-{report.id}" if reviewing or report.source_revision else "#verification"
                 group = reviews if reviewing else ongoing
-                group.append({"citation": ("群消息" if report.source_message_id else "会议发言" if report.call_id else ""), "title": card["title"], "version": report.version,
-                              "state": report.state, "href": topic_url(selected, report.topic, report.version) + anchor})
+                latest = card.get("current_version", report.version)
+                outdated = report.version < latest
+                if outdated and report.state == "claimed" and not report.source_revision:
+                    anchor = "#next-test"
+                else:
+                    latest = report.version
+                group.append({
+                    "outdated": outdated, "target": latest, "title": card["title"], "version": report.version,
+                    "citation": "群消息" if report.source_message_id else "会议发言" if report.call_id else "",
+                    "state": report.state, "href": topic_url(selected, report.topic, latest) + anchor,
+                })
         devices = request.env["waveacross.push.device"]
         return request.render("waveacross_workspace.workspace", {
             "suggestions": list(suggestions.values()),
@@ -473,8 +482,11 @@ class ResearchWorkspace(http.Controller):
             live = {r["id"] for r in reports if r["quote"]}
             citations = request.env["waveacross.challenge"]._mine(member, [topic]).citation_id
             unread = {r.id: r for r in citations if r.id in live}
+        can_claim = current and mine in (None, "released", "withdrawn")
+        prior = request.env["waveacross.verification"]._prior_claim(member, topic, data["version"]) if can_claim else None
         return request.render("waveacross_workspace.topic", {
-            "edition_stamp": ledger._stamp(data) if can_publish else None,
+            "prior": prior,
+            "edition_stamp": ledger._stamp(data) if can_publish or prior else None,
             "source_meeting": meeting,
             "can_publish": can_publish,
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
@@ -487,7 +499,7 @@ class ResearchWorkspace(http.Controller):
             "contact_notice": request.session.pop("waveacross_contact_notice", None),
             "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
             "local_time": local_time,
-            "can_claim": current and mine in (None, "released", "withdrawn"),
+            "can_claim": can_claim,
             "other_work": any(not r["citation"] and not r["mine"] and r["state"] in ("claimed", "pending", "returned") for r in reports),
             "can_submit": current and mine in ("claimed", "returned"),
             "flash": request.session.pop("waveacross_verification_notice", None),
@@ -532,7 +544,7 @@ class ResearchWorkspace(http.Controller):
                 methods=["POST"], csrf=True, website=True, sitemap=False)
     def verify(self, org, topic, version, action, meeting="", **values):
         member = self._member(org)
-        if action in ("invite_contributor", "invite_reviewer", "mute_challenges", "resume_challenges"):
+        if action in ("invite_contributor", "invite_reviewer", "mute_challenges", "resume_challenges", "continue_claim"):
             member.organization_id._lock()
         data = detail(member.organization_id, topic, version)
         try:
@@ -554,10 +566,15 @@ class ResearchWorkspace(http.Controller):
                     request.env["waveacross.contact"]._respond(
                         member, data, "invite", int(values.get("offer", 0)), challenge=values)
                     return request.redirect(data["href"] + "#contacts", code=303)
-                request.env["waveacross.verification"]._decide(member, topic, data["version"], action, values)
+                checks = request.env["waveacross.verification"]
+                if action == "continue_claim":
+                    checks._continue_claim(member, data, values)
+                else:
+                    checks._decide(member, topic, data["version"], action, values)
             if action in ("read_challenge", "mute_challenges", "resume_challenges"):
                 return request.redirect(data["href"] + f"#report-{int(values['record_id'])}", code=303)
-            notice = ("success", "已提交引用，请查看复核状态。" if action == "cite" else "验证记录已更新。")
+            notice = ("success", {"cite": "已提交引用，请查看复核状态。",
+                                  "continue_claim": f"已转到 v{data['version']} 继续验证。"}.get(action, "验证记录已更新。"))
         except UserError as exc:
             notice = ("warning", str(exc))
         except (TypeError, ValueError):

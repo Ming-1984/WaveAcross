@@ -115,7 +115,9 @@
               </a>
               <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
-                <span t-if="item['citation']" t-out="'证据已退回' if item['state']=='returned' else item['citation'] + '待复核'"/>
+                <span t-if="item['target'] != item['version']" class="text-primary">已更新至 v<t t-out="item['target']"/> · 核对复测计划</span>
+                <span t-elif="item['outdated'] and item['state']=='returned'">查看旧版退回意见</span>
+                <span t-elif="item['citation']" t-out="'证据已退回' if item['state']=='returned' else item['citation'] + '待复核'"/>
                 <span t-else="" t-out="{'claimed':'继续验证','returned':'补充报告','pending':'查看复核进度'}[item['state']]"/>
               </a>
             </section>
@@ -253,30 +255,53 @@
     <input type="hidden" name="version" t-att-value="data['version']"/>
     <input type="hidden" name="expected" t-att-value="edition_stamp"/>
   </template>
-  <template id="topic" name="已发布研究">
-    <t t-call="waveacross_workspace.member_layout">
-      <article class="container py-4" style="max-width:52rem">
-        <a t-if="source_meeting" t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;meeting={{source_meeting}}">← 返回会议预览</a>
-        <a t-else="" t-att-href="'/my/waveacross/research?org=' + organization.external_key">← <t t-out="organization.name"/>的研究</a>
-        <p class="text-muted mt-4 mb-1">已发布 · v<t t-out="data['version']"/> · <time t-att-datetime="data['at']" t-out="local_time(data['at'])"/></p>
-        <h1 t-out="data['title']"/><p class="lead wa-message-copy" t-out="data['finding']"/>
-        <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
-        <form t-if="current" id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-3"
+  <template id="topic_reminder">
+        <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-3"
               t-att-action="'/my/waveacross/research/%s/%s/followup' % (organization.external_key,data['topic'])">
           <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
           <input type="hidden" name="version" t-att-value="data['version']"/>
           <input type="hidden" name="meeting" t-att-value="source_meeting"/>
           <t t-call="waveacross_workspace.reminder_controls"/>
         </form>
-        <form t-if="current and organization.native_meetings" method="post" id="topic-discussion" action="/my/waveacross/calls" class="mb-3">
+  </template>
+  <template id="topic" name="已发布研究">
+    <t t-call="waveacross_workspace.member_layout">
+      <article class="container py-4" style="max-width:52rem">
+        <a t-if="source_meeting" t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;meeting={{source_meeting}}">← 返回会议预览</a>
+        <a t-else="" t-att-href="'/my/waveacross/research?org=' + organization.external_key">← <t t-out="organization.name"/>的研究</a>
+        <p class="text-muted mt-4 mb-1">已发布 · v<t t-out="data['version']"/> · <time t-att-datetime="data['at']" t-out="local_time(data['at'])"/></p>
+        <h1 id="next-test" t-out="data['title']"/><p class="lead wa-message-copy" t-out="data['finding']"/>
+        <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
+        <p t-if="not current" class="small">正在查看历史版本。<a t-attf-href="?version={{data['current_version']}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['current_version']"/> 的验证计划</a></p>
+        <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
+        <form t-if="can_claim" method="post" class="my-3" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+          <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="version" t-att-value="data['version']"/>
+          <t t-if="prior">
+            <input type="hidden" name="previous" t-att-value="prior.id"/>
+            <input type="hidden" name="expected" t-att-value="edition_stamp"/>
+            <p class="mb-2">你认领了 <a t-attf-href="?version={{prior.version}}#verification">v<t t-out="prior.version"/></a> 的验证。继续后将交回旧版认领。</p>
+            <label t-if="not reminder" class="d-block mb-2"><input type="checkbox" name="remind" value="day"/> 24 小时后提醒我复测</label>
+          </t>
+          <label t-if="other_work" class="d-block mb-2"><input type="checkbox" name="independent" value="yes" required="required"/> 已有成员跟进，我要独立复测</label>
+          <button t-if="prior" name="action" value="continue_claim" class="btn btn-primary">转到 v<t t-out="data['version']"/> 继续验证</button>
+          <button t-else="" name="action" value="claim" class="btn btn-outline-primary">认领本版验证</button>
+        </form>
+        <a t-if="can_submit" href="#submit-test">填写验证结果</a>
+        <details t-if="prior and not reminder" class="mb-3 small">
+          <summary class="text-muted">只设置提醒</summary>
+          <t t-call="waveacross_workspace.topic_reminder"/>
+        </details>
+        <t t-elif="current" t-call="waveacross_workspace.topic_reminder"/>
+        <form t-if="current and organization.native_meetings" method="post" id="topic-discussion" action="/my/waveacross/calls" class="d-flex flex-wrap align-items-center gap-2 mb-3">
           <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
           <input type="hidden" name="org" t-att-value="organization.external_key"/>
           <input type="hidden" name="topic" t-att-value="data['topic']"/>
           <input type="hidden" name="version" t-att-value="data['version']"/>
           <button class="btn btn-outline-primary" type="submit">发起议题讨论</button>
-          <small class="text-muted ms-2">本组织正式成员可加入并查看聊天</small>
+          <small class="text-muted">本组织正式成员可加入并查看聊天</small>
         </form>
-        <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
         <section t-if="data['evidence'] or not reports" class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
           <p t-if="not data['evidence']" class="text-muted">此版本没有随判断发布的摘录。</p>
           <figure t-foreach="data['evidence']" t-as="e" class="border-start ps-3 my-3">
@@ -387,14 +412,8 @@
               </t>
             </form>
           </article>
-          <form t-if="can_claim" method="post" class="mt-2" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
-              <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
-            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/>
-            <label t-if="other_work" class="d-block mb-2"><input type="checkbox" name="independent" value="yes" required="required"/> 已有成员跟进，我要独立复测</label>
-            <button name="action" value="claim" class="btn btn-outline-primary">认领本版验证</button>
-          </form>
           <details t-if="can_submit" class="my-3"><summary>提交本版验证</summary>
-            <form method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+            <form id="submit-test" method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
               <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
               <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/>
               <label class="d-block mt-2">观察到的结果<textarea name="report" required="required" maxlength="1500" class="form-control"/></label>

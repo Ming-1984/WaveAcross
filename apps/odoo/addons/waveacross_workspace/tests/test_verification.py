@@ -40,6 +40,50 @@ class TestMemberVerification(TrustedMembers):
     def decide(self, actor, action, **data):
         self.env["waveacross.verification"].with_user(actor)._decide(self.members[actor.id], "trial", 2, action, data)
 
+    def test_transfer_requires_current_authority_and_keeps_existing_reminder(self):
+        model = self.env["waveacross.verification"]
+        actor = model.with_user(self.first)
+        member = self.members[self.first.id]
+        self.decide(self.first, "claim")
+        prior = actor._prior_claim(member, "trial", 3)
+        reminders = self.env["waveacross.followup"].with_user(self.first)
+        reminders._set(member, "trial", "week")
+        due = reminders._mine(member, ["trial"]).due
+        data = dict(topic="trial", at="2026-12-27", version=3, current_version=3, evidence=[])
+        values = dict(previous=str(prior.id), expected=self.env["waveacross.publication"]._stamp(data), remind="day")
+        with self.assertRaises(AccessError):
+            actor._continue_claim(self.members[self.second.id], data, values)
+        for changed in [dict(current_version=4), dict(evidence=[{"source_status": "unknown"}]), dict(topic="other")]:
+            with self.assertRaises(UserError):
+                actor._continue_claim(member, dict(data, **changed), values)
+        model.with_user(self.second)._decide(self.members[self.second.id], "trial", 3, "claim", {})
+        with self.assertRaisesRegex(UserError, "独立复测"):
+            actor._continue_claim(member, data, values)
+        self.assertEqual(prior.state, "claimed")
+        actor._continue_claim(member, data, dict(values, independent="yes"))
+        self.assertEqual(prior.state, "released")
+        self.assertFalse(actor._prior_claim(member, "trial", 4).lead)
+        self.assertEqual(reminders._mine(member, ["trial"]).due, due)
+        with self.assertRaises(UserError):
+            actor._continue_claim(member, data, values)
+
+    def test_transfer_rolls_back_when_reminder_fails(self):
+        actor = self.env["waveacross.verification"].with_user(self.first)
+        member = self.members[self.first.id]
+        self.decide(self.first, "claim")
+        prior = actor._prior_claim(member, "trial", 4)
+        data = dict(topic="trial", at="2026-12-27", version=4, current_version=4, evidence=[])
+        values = dict(previous=str(prior.id), expected=self.env["waveacross.publication"]._stamp(data), remind="day")
+        with patch.object(type(self.env["waveacross.followup"]), "_set", side_effect=UserError("Reminder unavailable")):
+            with self.assertRaisesRegex(UserError, "Reminder unavailable"):
+                actor._continue_claim(member, data, values)
+        self.assertEqual(prior.state, "claimed")
+        self.assertEqual(actor._prior_claim(member, "trial", 5), prior)
+        self.decide(self.first, "submit", report="old result", locator="old source")
+        self.assertFalse(actor._prior_claim(member, "trial", 4))
+        with self.assertRaises(UserError):
+            actor._continue_claim(member, data, values)
+
     def test_reminder_duration_across_dst_and_profile_change(self):
         reminders = self.env["waveacross.followup"].with_user(self.first)
         member = self.members[self.first.id]
