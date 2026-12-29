@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import re
 from uuid import uuid4
 
-from odoo import api, models
+from odoo import Command, api, models
 from odoo.exceptions import AccessError, UserError
 from psycopg2.errors import UniqueViolation
 
@@ -90,7 +90,7 @@ class EditionActions(models.Model):
                 raise UserError("请在当前版本撤回议题。")
             # Keep the last published record private. A tombstone prevents a
             # stale URL or a new import from reopening an older version.
-            row.write({"current": False, "contribution_unread": False})
+            row.write({"current": False, "contribution_unread": False, "watch_member_ids": [Command.clear()]})
             row.flush_recordset(["current"])
             ledger.create({"organization_id": org.id, "topic": topic, "version": version + 1,
                            "current": True, "withdrawn": True, "published_at": datetime.now(UTC).isoformat()})

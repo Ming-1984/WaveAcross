@@ -1,7 +1,7 @@
 import hashlib
 import json
 
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 from odoo.fields import Domain
 from odoo.exceptions import AccessError, UserError
 from psycopg2.errors import UniqueViolation
@@ -513,6 +513,8 @@ class Membership(models.Model):
         if operation in ("leave", "revoke"):
             self.sudo().user_id._bus_send("waveacross/map_changed", {})
             self.sudo().organization_id._refresh_maps()
+            self.env["waveacross.publication"].sudo().search([("watch_member_ids", "in", [self.id])]).write(
+                {"watch_member_ids": [Command.unlink(self.id)]})
             self.env["waveacross.challenge"].sudo().search([("task_id.membership_id", "=", self.id)]).unlink()
             self.env["waveacross.publication"].sudo().search([
                 ("citation_id.membership_id", "=", self.id), ("contribution_unread", "=", True),

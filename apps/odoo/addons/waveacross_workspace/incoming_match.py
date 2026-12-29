@@ -5,6 +5,7 @@ from http.client import HTTPException
 from time import monotonic
 
 from odoo import Command, api, fields, models
+from odoo.exceptions import UserError
 
 from .measurement import compare, visible_comparison
 from .topic_ranking import rank
@@ -28,7 +29,7 @@ class IncomingMatch(models.Model):
 
     @api.model
     def _review_queue(self, member, *, personal_only=False):
-        """Prioritize up to three live matches for this member's active verification work."""
+        """Prioritize up to three live matches for this member's active tasks or explicitly watched editions."""
         verification = self.env["waveacross.verification"]
         verification._check_current(member)
         if not self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"):
@@ -38,7 +39,8 @@ class IncomingMatch(models.Model):
             ("membership_id", "=", member.id), ("source_revision", "=", False),
             ("state", "in", ("claimed", "pending", "returned")),
         ])
-        if personal_only and not tasks:
+        watches = self.env["waveacross.publication"]._watched(member)
+        if personal_only and not tasks and not watches:
             return []
         by_version = {(task.topic, task.version): task for task in tasks}
         editions = self.env["waveacross.publication"].sudo().search([
@@ -48,12 +50,13 @@ class IncomingMatch(models.Model):
         active = editions.filtered(lambda row: not by_version[row.topic, row.version].mute_challenges)
         visible = [("ignored_by_ids", "not in", [member.id])]
         queue = []
-        if active:
-            matches = self._suggestions(org, limit=3, extra=visible + [("suggested_edition_id", "in", active.ids)])
-            queue.extend(dict(item, personal=True) for item in matches.values())
+        if active or watches:
+            matches = self._suggestions(org, limit=3, extra=visible + [("suggested_edition_id", "in", (active | watches).ids)])
+            watched = set(watches.mapped("topic"))
+            queue.extend(dict(item, personal=True, watching=item["topic"] in watched) for item in matches.values())
         if not personal_only and len(queue) < 3:
             other = self._suggestions(org, limit=3 - len(queue),
-                                      extra=visible + [("suggested_edition_id", "not in", editions.ids)])
+                                      extra=visible + [("suggested_edition_id", "not in", (editions | watches).ids)])
             queue.extend(dict(item, personal=False) for item in other.values())
         return queue
 
@@ -151,6 +154,51 @@ class IncomingMatch(models.Model):
 
 class MatchEdition(models.Model):
     _inherit = "waveacross.publication"
+
+    watch_member_ids = fields.Many2many("waveacross.membership", "waveacross_edition_watch",
+                                        "publication_id", "member_id", copy=False)
+
+    @api.model
+    def _watched(self, member):
+        self.env["waveacross.verification"]._check_current(member)
+        return self.sudo().search([("organization_id", "=", member.organization_id.id),
+                                   ("current", "=", True), ("withdrawn", "=", False),
+                                   ("watch_member_ids", "in", [member.id])])
+
+    @api.model
+    def _watch_state(self, member, data):
+        """An existing watch can still be cancelled while matching or its source is offline."""
+        if not data.get("plan_status") or data["version"] != data["current_version"]:
+            return None
+        if any(row.topic == data["topic"] and row.version == data["version"] for row in self._watched(member)):
+            return "watching"
+        return "available" if self._watchable(member, data["topic"], data["version"]) else None
+
+    @api.model
+    def _watchable(self, member, topic, version):
+        org = member.organization_id
+        row = self.sudo().search([("organization_id", "=", org.id), ("topic", "=", topic),
+                                  ("current", "=", True), ("version", "=", version), ("withdrawn", "=", False)])
+        if row and row.payload.get("plan_closed") and row._match_card():
+            sources = self.env["waveacross.source"]._visible(org)
+            if any(r.auto_matching and r._matching_enabled() for r in sources):
+                return row
+        return self.sudo().browse()
+
+    @api.model
+    def _set_watch(self, member, topic, version, enabled):
+        member.organization_id._lock()
+        member.invalidate_recordset()
+        self.env["waveacross.verification"]._check_current(member)
+        if enabled:
+            row = self._watchable(member, topic, version)
+            if not row:
+                raise UserError("版本或群消息授权已变化，请重新打开议题。")
+            row.write({"watch_member_ids": [Command.link(member.id)]})
+        else:
+            self._watched(member).filtered(lambda r: r.topic == topic and r.version == version).write(
+                {"watch_member_ids": [Command.unlink(member.id)]})
+        member.user_id._bus_send("waveacross/map_changed", {})
 
     def _match_card(self, *, for_ranking=False):
         content, seed = self._content()

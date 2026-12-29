@@ -469,13 +469,85 @@ class TestSourceEvidence(SourceEvidenceFixture):
         new_ref = review._to_review(reviewer).ensure_one()
         review._decide(reviewer, "trial", 3, "accept", dict(record_id=new_ref.id, category=new_ref.report,
                        revision=self.values["revision"], note="Observe again"))
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        personal = ledger.with_user(self.first)
+        personal._set_watch(member, "trial", 3, True)
+        watched = personal._watched(member).ensure_one()
         ledger._advance(reviewer, latest, new_ref,
                         dict(finding="A second night", next="Compare orbit", conditions="UTC", change=None))
+        self.assertFalse(watched.watch_member_ids)
+        with self.assertRaises(UserError):
+            personal._set_watch(member, "trial", 3, True)
         self.assertFalse(verifier._prior_claim(volunteer, "trial", 4))
         self.assertEqual(ledger._edition(org, "trial")["next"], "Compare orbit")
         verifier._decide(volunteer, "trial", 4, "claim", {})
         reminders._set(member, "trial", "clear")
         self.assertFalse(reminders._mine(member, ["trial"]))
+
+    def test_closed_watch_is_personal_and_ends_at_the_edition_boundary(self):
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        org = self.org.sudo()
+        author, reviewer = self.members[self.first.id], self.members[self.second.id]
+        ledger = self.env["waveacross.publication"]
+        mine = ledger.with_user(self.first)
+        other = ledger.with_user(self.second)
+        ledger._load_editions(org, [dict(org=org.external_key, topic="trial", version=2, current=True,
+            published_at="2026-06-12T02:00:00+00:00", withdrawn=False, legacy_audit=False,
+            payload=dict(title="Comet", finding="8 hours", conditions="UTC", next="Handoff"))])
+        with self.assertRaises(UserError):
+            mine._set_watch(author, "trial", 2, True)
+        ref = self._approve(dict(self.values, kind="context"))
+        ledger._advance(reviewer, ledger._edition(org, "trial"), ref,
+                        dict(finding="12 hours", conditions="UTC", plan_closed=True, change=None))
+        data = ledger._edition(org, "trial")
+        self.assertEqual(mine._watch_state(author, data), "available")
+        with self.assertRaises(AccessError):
+            other._set_watch(author, "trial", 3, True)
+        for _ in range(2):
+            mine._set_watch(author, "trial", 3, True)
+        self.assertEqual(mine._watch_state(author, data), "watching")
+        self.assertEqual(other._watch_state(reviewer, data), "available")
+        self.assertFalse(self.env["waveacross.followup"].with_user(self.first)._mine(author, ["trial"]))
+        self.assertFalse(self.model.with_user(self.first)._open_claims(author, ["trial"]))
+
+        messages = self.env["waveacross.source.message"]
+        now = fields.Datetime.now()
+        msg = messages._append(self.row, "10", "Comet handoff moved", now, now)
+        def queue():
+            return messages.with_user(self.first)._review_queue(author, personal_only=True)
+
+        with patch("answers.related_topic", return_value=0):
+            messages._match_incoming()
+            self.assertEqual([(r["message"].id, r["watching"]) for r in queue()], [(msg.id, True)])
+            self.assertFalse(messages.with_user(self.second)._review_queue(reviewer, personal_only=True))
+            basis = msg.match_basis
+            msg.with_user(self.first)._ignore_match(author, basis)
+            self.assertFalse(queue())
+            msg._revise("Comet handoff at 11 UTC", now)
+            messages._match_incoming()
+            msg.with_user(self.first)._ignore_match(author, basis)
+            self.assertTrue(queue())
+            self.item.write({"withdrawn": True})
+            self.assertFalse(queue())
+            self.item.write({"withdrawn": False})
+            self.assertTrue(queue())
+            msg._revise("", now)
+            self.assertFalse(queue())
+
+        self.row._set_matching(False)
+        self.assertEqual(mine._watch_state(author, data), "watching")
+        self.assertIsNone(other._watch_state(reviewer, data))
+        mine._set_watch(author, "trial", 3, False)
+        self.assertFalse(mine._watched(author))
+        self.row._set_matching(True, True)
+        mine._set_watch(author, "trial", 3, True)
+        head = mine._watched(author).ensure_one()
+        author.with_user(self.reviewer)._transition("revoke", reason="QA")
+        self.assertFalse(head.watch_member_ids)
+        with self.assertRaises(AccessError):
+            queue()
 
     def test_supplement_receipt_follows_contributor_and_live_source(self):
         ref = self._approve(dict(self.values, kind="context"))
