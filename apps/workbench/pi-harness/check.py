@@ -14,8 +14,10 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 
 LIVE = Path(__file__).resolve().parents[1]
+ROOT = LIVE.parents[1]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(LIVE))
-from membership import Memberships
+from tests.browser.legacy.membership import Memberships
 from room import Room
 from pi_profile import PiProfileBridge, PiProfileError
 
@@ -142,7 +144,7 @@ def run(prefix=None, forward=None):
         beta.save_finding({**card,"finding":"OTHER-ORGANIZATION"})
         routes=[{"id":"first","label":"My Pi","actor":account["account_id"],"org":"alpha","port":route_port},
                 {"id":"second","label":"Personal agent","actor":other["account_id"],"org":"alpha","port":other_port}]
-        server=start(stack,[sys.executable,"-B",str(LIVE/"server.py"),"--port","0"],tmp,
+        server=start(stack,[sys.executable,"-B",str(ROOT/"tests/browser/legacy/fixture.py"),"--port","0"],tmp,
                      {**env,"OM_ROOM_DB":str(db),"OM_ORG_ID":"alpha","OM_HARNESSES":json.dumps(routes)})
         key=account["token"]
         status,options=request(server,"/api/agent-options",key)

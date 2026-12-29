@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from membership import Memberships
-from member_signin import MemberSignIn
+from tests.browser.legacy.membership import Memberships
+from tests.browser.legacy.member_signin import MemberSignIn
 from room import Room
 from catalog import MeetingCatalog
 
@@ -74,7 +74,7 @@ class MemberAccountTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.a.join(ident,invitation)
         expired=self.b.invite()
-        with patch("membership.time.time",return_value=expired["expires"]+1), self.assertRaises(ValueError):
+        with patch("tests.browser.legacy.membership.time.time",return_value=expired["expires"]+1), self.assertRaises(ValueError):
             self.a.join(ident,expired["invite"])
         self.assertIsNotNone(self.a.principal(winner["token"],"a"))
 

@@ -10,7 +10,7 @@ import unittest
 from urllib.parse import urlsplit
 
 from room import Room
-from membership import Memberships
+from tests.browser.legacy.membership import Memberships
 
 
 class PortalEntry(unittest.TestCase):
@@ -49,15 +49,24 @@ class PortalEntry(unittest.TestCase):
                     self.assertEqual(request("GET",retired)[0],410)
                 status,_,_=request("GET","/api/session",headers={"Authorization":"Bearer "+previous["token"]})
                 self.assertEqual(status,403)
-                for route in ("/auth/login","/api/browser-access","/api/memberships/join"):
-                    self.assertEqual(request("POST",route,{})[0],403)
+                for route in ("/auth/login", "/auth/create-account", "/auth/invitation", "/auth/activate",
+                              "/auth/logout", "/api/browser-access", "/api/memberships/join", "/api/memberships/leave",
+                              "/api/member-invite", "/api/member-account", "/api/member-remove"):
+                    self.assertEqual(request("POST",route)[0],403)
                 status,headers,_=request("POST","/api/owner",{"ticket":url.fragment})
                 self.assertEqual(status,204)
                 owner={"Cookie":headers["Set-Cookie"].split(";")[0]}
-                self.assertEqual(request("POST","/api/member-invite",{},owner)[0],403)
+                for route in ("/api/member-invite", "/api/member-account", "/api/member-remove", "/api/browser-access"):
+                    self.assertEqual(request("POST",route,headers=owner)[0],403)
+                self.assertEqual(request("GET","/member-atlas",headers=owner)[0],403)
                 self.assertEqual(request("GET","/api/member-directory",headers=owner)[0],403)
                 self.assertEqual(request("GET","/",headers=owner)[0],200)
                 conn.close()
+                with room.db() as db:
+                    self.assertEqual(db.execute("SELECT name FROM member_accounts").fetchall()[0][0], "旧成员")
+                    self.assertFalse(db.execute(
+                        "SELECT name FROM sqlite_master WHERE name IN ('member_login','member_session')"
+                    ).fetchall())
             finally:
                 service.terminate()
                 service.wait(timeout=10)

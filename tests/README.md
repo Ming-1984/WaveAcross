@@ -5,12 +5,14 @@ Run commands from the repository root. Use an isolated Python 3.12 environment. 
 ## Workbench and offline bundle
 
 ```sh
-python -m pip install -r apps/workbench/requirements.txt
+python -m pip install -r apps/workbench/requirements.txt -r tests/browser/legacy/requirements.txt
 python -m unittest discover -s apps/workbench -p "test_*.py"
 python apps/web/build.py --check
 ```
 
 The Python tests live beside the workbench modules. Odoo discovers its own tests under each addon's `tests/` directory. Cross-process checks live here.
+
+The command above installs Werkzeug for legacy login tests only. The local workbench accepts a single operator. Its member routes go to Odoo. The retired password, invitation and second-browser approval handlers live in [the browser fixture](browser/legacy/handler.py). Only the fixture injects this handler. It requires a temporary database and an ephemeral port, and cannot serve governed rooms. Run `node tests/browser/browser-access.cjs` and `node tests/browser/member-organizations.cjs` from the repository root to exercise old clients separately.
 
 ## Chrome
 
