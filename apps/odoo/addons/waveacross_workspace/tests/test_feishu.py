@@ -133,6 +133,19 @@ class TestFeishu(FeishuFixture, TrustedMembers):
             self.assertFalse(measurement.compare("fixture", "Prototype A stopped at 25°C", card, monotonic() - 1))
             chat.assert_not_called()
 
+    def test_model_agreement_does_not_classify_evidence(self):
+        from time import monotonic
+
+        card = {"finding": "水泵连续运转未停机", "conditions": "满载"}
+        text = "满载复测同一台水泵，运行十分钟后停机一次。"
+        with patch("answers.structured_local_chat", side_effect=[
+            '{"kind":"measured","condition":"满载","result":"停机一次"}',
+            '{"subject":"same","outcome":"support"}',
+        ]):
+            result = measurement.compare("fixture", text, card, monotonic() + 10)
+        self.assertEqual(result["hint"], "review")
+        self.assertEqual(text[slice(*result["result"])], "停机一次")
+
     def test_highlights_preserve_qualifiers_and_negation(self):
         for text, condition, result in (
             ("低温下未发生失败", "低温", "失败"),
