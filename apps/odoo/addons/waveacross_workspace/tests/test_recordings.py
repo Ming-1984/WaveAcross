@@ -32,6 +32,44 @@ class TestRecordings(TrustedMembers):
         settings.set_str("waveacross.summary_model", "test")
         settings.set_bool("waveacross.call_recaps", True)
 
+    def test_group_ranking_only_uses_a_live_published_meeting_excerpt(self):
+        from .. import sources
+        self.enable_recaps()
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.source._share_minutes(self.mine, ROW, "Telescope at dawn.\nUnselected line.", recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["1"]}'):
+            self.item._generate_recording_cards()
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        form = ledger._proposal(self.peer, item=self.item)
+        values = dict(form, **form["defaults"], confirm_publish="yes")
+        values["finding"] = "Only eight hours."
+        topic = ledger._first(self.peer, values)
+        self.patch(sources, "configured_token", lambda: "81001:" + "x" * 28)
+        group = self.env["waveacross.source"].create({
+            "organization_id": self.org.id, "operator_id": self.owner.id, "account": "81001",
+            "username": "qa_bot", "state": "active", "channel": "-201", "name": "Night shift",
+        })
+        group._set_matching(True, True)
+        messages = self.env["waveacross.source.message"]
+        now = fields.Datetime.now()
+        msg = messages._append(group, "1", "We can take the next shift.", now, now)
+        with patch("answers._ollama", return_value={"embeddings": [[1], [1]]}) as model:
+            msg._suggest_topic()
+        ranking, *comparison = model.call_args_list
+        self.assertEqual(ranking.args[1], "/api/embed")
+        self.assertNotIn("Telescope at dawn.", str(comparison))
+        passage = ranking.args[2]["input"][1]
+        self.assertIn("Telescope at dawn.", passage)
+        self.assertNotIn("Unselected", passage)
+        self.assertEqual(msg.suggested_edition_id.topic, topic)
+        self.assertNotIn("meeting_excerpt", messages._suggestions(self.org)[msg.id])
+        self.item.recording_paused = True
+        self.assertFalse(messages._suggestions(self.org))
+        with patch("answers._ollama") as model:
+            msg._suggest_topic()
+        model.assert_not_called()
+        self.assertFalse(msg.suggested_edition_id)
+
     def test_recording_and_two_challenges_preserve_live_lineage(self):
         from .. import map_agent, sources
         self.enable_recaps()
@@ -82,6 +120,9 @@ class TestRecordings(TrustedMembers):
             values.update(expected=drafts._prepare(self.peer, data, reports)[ref.id]["token"], confirm_publish="yes")
             self.assertEqual(drafts._publish(self.peer, data, values), version + 1)
         latest = ledger._edition(org, topic)
+        head = ledger.sudo().search([("organization_id", "=", org.id), ("topic", "=", topic), ("current", "=", True)])
+        self.assertTrue(head._seed())
+        self.assertNotIn("meeting_excerpt", head._match_card(for_ranking=True))
         self.assertEqual([e["excerpt"] for e in latest["evidence"]],
                          ["Exception 2", "Exception 1", "Measured eight hours.", "Only four hours at 5°C."])
         self.assertEqual([e.get("from_version") for e in latest["evidence"]], [None, 2, 1, 1])
