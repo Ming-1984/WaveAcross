@@ -31,6 +31,9 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Build the bilingual website
+        if: runner.os == 'Linux'
+        run: node docs/site/build.mjs
       - name: Rebuild offline components and verify attribution
         if: runner.os == 'Linux'
         run: |

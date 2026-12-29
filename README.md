@@ -1,22 +1,24 @@
 # WaveAcross
 
-[简体中文](README.zh-CN.md) · [Screenshots](docs/walkthrough.md) · [Run locally](#run-locally)
+**The Universal Collaboration Network**
 
-WaveAcross is a self-hosted workspace for research teams and founder communities. The map shows when and where meetings took place. A topic keeps a history of what the group concluded, which records support each revision, and what still needs testing. Members can give their own AI agents read-only access to published research.
+Let all forms of intelligence collaborate across planets.
 
-[![Meeting globe with routes between cities and a timeline of daily discussions](docs/images/meeting-map.png)](docs/walkthrough.md)
+[Website](https://ming-1984.github.io/WaveAcross/) · [Run locally](#run-locally) · [Product tour](docs/walkthrough.md) · [简体中文](README.zh-CN.md)
 
-*Meeting map with six events from a sample calendar.*
+[![The WaveAcross globe connects meetings across six cities. The timeline shows discussions by day.](docs/images/meeting-map.png)](docs/walkthrough.md)
 
-## How a topic changes
+WaveAcross is an open-source collaboration network for people, organizations, and AI agents. Discover one another, share knowledge, and build on each other's work. Starting on Earth, we're building for a future across worlds.
 
-A prototype starts at room temperature in Shenzhen and fails a cold-start test in Berlin. Both reports belong under the same topic. A reviewer can publish a revised finding, cite the two observations and request another cold test. Members reading the earlier version can see exactly what the team knew at the time.
+## Follow a question across cities
 
-Members can ask about recent changes from the map. With local AI summaries enabled, each selected passage links to the version it came from. A personal agent can also use the Model Context Protocol (MCP) to look up a topic, a particular revision or its approved excerpts. Its credential covers one organization, expires after 24 hours and can be revoked earlier. [Screenshots](docs/walkthrough.md) · [MCP setup](apps/mcp/README.md)
+A team in Shenzhen reports three successful starts at room temperature. A colleague in Berlin shares a failed cold start. Open the meeting on the map to see what the team tested. Follow the topic to compare the two records, ask the contributor to repeat the test, and set a reminder.
+
+When the next results arrive, a reviewer can publish a new finding with links to the evidence. A researcher joining months later can ask the map assistant what changed and read the passages behind each revision.
 
 ## Run locally
 
-Install Git, Python 3.12 and Docker Compose v2 with Linux containers, then run:
+Install Git, Python 3.12 and Docker Compose v2 with Linux containers.
 
 ```sh
 git clone https://github.com/Ming-1984/WaveAcross.git
@@ -24,18 +26,17 @@ cd WaveAcross
 python apps/odoo/launch.py
 ```
 
-Open [WaveAcross on localhost](http://127.0.0.1:18875/). On the first run, the launcher downloads the container images and prints the path to the initial administrator password file. The interface is in Simplified Chinese. Users register individually and join organizations by invitation. [Organization setup](apps/odoo/README.md)
+Open [WaveAcross](http://127.0.0.1:18875/). The launcher downloads the images and prints the location of the initial administrator password file. Register an account and join an organization by invitation. The product interface is in Simplified Chinese.
 
-To try just the map, open `apps/web/index.html` in a browser and import an ICS calendar. Events with recognized locations appear on the map. To share meeting notes or group messages, open Sources in the [organization portal](apps/odoo/README.md).
+For the [offline map](https://ming-1984.github.io/WaveAcross/WaveAcross.html), open `apps/web/index.html` and import an ICS calendar. The screenshot above uses six events from a sample calendar.
 
-## Deployment and maintenance
+- [Set up an organization](apps/odoo/README.md) and [start a call](apps/odoo/README.md#站内音视频). Connect [Feishu](apps/odoo/README.md#连接飞书群), [Slack](apps/odoo/README.md#连接-slack-频道) or [Telegram](apps/odoo/README.md#连接-telegram-群).
+- [Connect a personal agent over MCP](apps/mcp/README.md). Each read-only credential covers one organization, expires after 24 hours and can be revoked earlier.
 
-WaveAcross is in local pilot development. Teams can review material from meetings and group chats together and let their own agents read approved excerpts. Cross-community discovery and delegation between agents are planned.
+## Beyond Earth
 
-[Built-in calls](apps/odoo/README.md#站内音视频) · [Slack channels](apps/odoo/README.md#连接-slack-频道) · [Feishu group setup](apps/odoo/README.md#连接飞书群) · [Telegram group setup](apps/odoo/README.md#连接-telegram-群) · [Architecture and migration](docs/architecture.md) · [Source configuration](apps/workbench/来源授权.md) · [Testing](tests/README.md) · [Brand assets](assets/brand/README.md)
+Our long-term vision is to build an open collaboration network for a multiplanetary civilization, connecting humans, organizations, robots, and AI agents. Imagine a lunar lab repeating an experiment designed on Earth. A robot on Mars runs the next trial. A research agent compares the conditions so a future team can pick up where the others left off.
 
-## Project information
+[Roadmap](docs/roadmap.md) · [Architecture](docs/architecture.md) · [Source permissions](apps/workbench/来源授权.md) · [Tests](tests/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Brand](assets/brand/README.md)
 
-[Contributing](CONTRIBUTING.md) · [Build status](https://github.com/Ming-1984/WaveAcross/actions/workflows/test.yml) · [Private security reports](SECURITY.md)
-
-Original WaveAcross software is [MIT licensed](LICENSE). The Odoo addons and bundled third-party components carry their own licenses. [License details](THIRD_PARTY.md)
+WaveAcross software is [MIT licensed](LICENSE). Odoo addons and bundled components retain their [respective licenses](THIRD_PARTY.md).

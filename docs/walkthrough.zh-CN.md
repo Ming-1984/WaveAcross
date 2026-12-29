@@ -2,6 +2,8 @@
 
 [项目首页](../README.zh-CN.md) · [English](walkthrough.md)
 
+从地图找到一次复测，再查阅判断变化的依据。[打开离线地图](https://ming-1984.github.io/WaveAcross/WaveAcross.html)或[启动组织门户](../README.zh-CN.md#本地启动)。
+
 ## 会议地图
 
 选中日期共有六场会议。地球仪上的虚线连接日历中列出的城市。底部每个圆点代表一天，颜色越深，当天的讨论越多。

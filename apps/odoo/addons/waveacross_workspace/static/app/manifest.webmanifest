@@ -3,6 +3,7 @@
   "name": "WaveAcross",
   "short_name": "WaveAcross",
   "lang": "zh-CN",
+  "description": "WaveAcross · 全宇宙协作网络。让每一种智能跨越星球协作。",
   "start_url": "/my/waveacross/map",
   "scope": "/my/waveacross",
   "display": "standalone",

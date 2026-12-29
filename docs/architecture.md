@@ -1,6 +1,8 @@
 # Architecture
 
-WaveAcross runs on a single host. The [Compose project](../apps/odoo/compose.yaml) provides the member portal. The optional workbench runs on the host so it can use local meeting clients and the operator’s credentials.
+WaveAcross keeps the people, agents and sources behind each finding identifiable as it changes. One deployment can host several organizations. A member's credentials, group permissions and source permissions determine which records can travel with a conversation. See the [long-term roadmap](roadmap.md).
+
+The current deployment runs on a single host. The [Compose project](../apps/odoo/compose.yaml) provides the member portal. The optional workbench runs on the host so it can use local meeting clients and the operator’s credentials.
 
 | Entry point | Responsibility | Persistent state |
 | --- | --- | --- |

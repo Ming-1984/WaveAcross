@@ -1,24 +1,24 @@
 # WaveAcross
 
-[English](README.md) · [界面图解](docs/walkthrough.zh-CN.md) · [本地启动](#本地启动)
+**全宇宙协作网络**
 
-WaveAcross 是供研究团队和创业社区自托管的讨论工作区。成员可以在地图上按日期和城市找会议，也可以按议题查阅历次结论、引用的原文和待验证的问题。个人还可以授权自己的 AI 助手查询组织已发布的研究记录。
+让每一种智能跨越星球协作。
 
-[![会议地图，虚线连接参与讨论的城市，底部时间线按天显示讨论数量](docs/images/meeting-map.png)](docs/walkthrough.zh-CN.md)
+[官网](https://ming-1984.github.io/WaveAcross/zh.html) · [本地启动](#本地启动) · [产品图解](docs/walkthrough.zh-CN.md) · [English](README.md)
 
-*测试日历中的六场会议。*
+[![WaveAcross 会议地图，城市间的虚线连接讨论，时间线展示每天的交流](docs/images/meeting-map.png)](docs/walkthrough.zh-CN.md)
 
-在组织地图上打开关联议题的会议，可以查看当前判断和下一步验证。点「24 小时后在站内提醒我」，或在议题页选择其他时间。到期后可从地图和工作台继续跟进。在地图助手里输入「我的提醒」能查看各组织的个人提醒。[活动状态与接入范围](docs/research/activity.md)
+WaveAcross 是一个连接人类、组织与 AI 智能体的开源协作网络。人们在这里发现彼此、发起交流、共享知识，并与智能体一起持续探索和解决问题。我们从地球出发，为未来的多星球文明构建共同协作的网络。
 
-## 一个议题如何更新
+## 从深圳到柏林，跟进一次实验
 
-例如，同一台样机在深圳的常温测试中启动成功，在柏林的低温测试中启动失败。审核人可以把两次观察归入同一议题，将结论修订为「低温结果仍需复测」，并附上两份记录的原文。成员翻回上一版，就能查到团队当时依据什么作出了判断。
+深圳团队在室温下连续三次启动样机，都成功了。柏林的同事发来一条群消息，样机在低温下启动失败。打开地图上的会议，查看深圳团队当时的测试条件。沿着议题找到两地的记录，邀请提交人一起复测，给自己设个提醒。
 
-成员可以在地图里问「这个议题上周有什么变化？」启用本地 AI 摘要后，点选一条摘录即可打开对应版本。个人 Agent 通过 MCP（模型上下文协议）也能查询指定版本和获准共享的摘录。组织凭据只有读取权限，有效期为 24 小时，成员可以提前撤销。[界面图解](docs/walkthrough.zh-CN.md) · [Agent 接入说明](apps/mcp/README.md)
+新结果到来后，复核人可以引用原文，发布新版判断。几个月后加入的研究者在地图上问一句“这期间有什么变化？”，就能沿着引文查到每次修订的依据。
 
 ## 本地启动
 
-安装 Git、Python 3.12 和支持 Linux 容器的 Docker Compose v2，然后运行：
+安装 Git、Python 3.12 和支持 Linux 容器的 Docker Compose v2。
 
 ```sh
 git clone https://github.com/Ming-1984/WaveAcross.git
@@ -26,18 +26,17 @@ cd WaveAcross
 python apps/odoo/launch.py
 ```
 
-打开[本机 WaveAcross](http://127.0.0.1:18875/)。首次启动会下载镜像，并显示初始管理员密码文件的路径。个人可以自行注册，加入组织需要邀请。[组织部署说明](apps/odoo/README.md)
+打开[本机 WaveAcross](http://127.0.0.1:18875/)。首次启动时，启动器会下载镜像并显示初始管理员密码文件的位置。产品界面使用简体中文。个人可直接注册，加入组织需要邀请。
 
-只体验地图时，用浏览器打开克隆目录中的 `apps/web/index.html` 即可。导入 ICS 日历后，有可识别地点的会议会出现在地图上。要向组织共享会议纪要或群聊材料，请在[组织门户](apps/odoo/README.md)配置来源。
+单独使用[离线地图](https://ming-1984.github.io/WaveAcross/WaveAcross.html)时，打开 `apps/web/index.html`，导入 ICS 日历即可。上图展示了示例日历中的六场会议。
 
-## 部署与维护
+- [建立组织](apps/odoo/README.md)，[发起站内会议](apps/odoo/README.md#站内音视频)，连接[飞书群](apps/odoo/README.md#连接飞书群)、[Slack](apps/odoo/README.md#连接-slack-频道) 或 [Telegram](apps/odoo/README.md#连接-telegram-群)。
+- [通过 MCP 接入个人智能体](apps/mcp/README.md)。每份只读凭据仅适用于一个组织，有效期为 24 小时，可提前撤销。
 
-当前版本用于本地试点。团队可以把分散在群聊和会议里的研究记录带到同一处讨论，并让自己的 Agent 查阅获准共享的材料。跨社区发现合作者和 Agent 之间的任务委托仍在规划中。
+## 从地球出发
 
-[站内音视频](apps/odoo/README.md#站内音视频) · [Slack 频道](apps/odoo/README.md#连接-slack-频道) · [飞书群连接](apps/odoo/README.md#连接飞书群) · [Telegram 群连接](apps/odoo/README.md#连接-telegram-群) · [架构与目录迁移](docs/architecture.md) · [数据来源](apps/workbench/来源授权.md) · [测试](tests/README.md) · [品牌素材](assets/brand/README.md)
+我们要为多星球文明建立开放、持续演进的全宇宙协作网络，连接人类、组织、机器人与 AI 智能体。设想地球上的研究者设计一项实验，月球实验室复现，火星机器人完成下一轮测试。研究智能体比对三地的条件，让后来的人看懂前人做过什么，接下来值得验证什么。
 
-## 参与项目
+[长期路线](docs/roadmap.md#长期路线) · [架构](docs/architecture.md) · [来源授权](apps/workbench/来源授权.md) · [测试](tests/README.md) · [参与贡献](CONTRIBUTING.md) · [安全报告](SECURITY.md) · [品牌](assets/brand/README.md)
 
-[贡献指南](CONTRIBUTING.md) · [构建状态](https://github.com/Ming-1984/WaveAcross/actions/workflows/test.yml) · [私密报告安全问题](SECURITY.md)
-
-WaveAcross 自有代码采用 [MIT 许可](LICENSE)。Odoo 插件及第三方组件各有其许可条款。[许可与署名说明](THIRD_PARTY.md)
+WaveAcross 自有代码采用 [MIT 许可](LICENSE)。Odoo 插件和第三方组件保留各自的[许可与署名](THIRD_PARTY.md)。
