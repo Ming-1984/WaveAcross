@@ -40,4 +40,12 @@
     <field name="interval_number">1</field>
     <field name="interval_type">minutes</field>
   </record>
+  <record id="cron_incoming_topic" model="ir.cron">
+    <field name="name">WaveAcross · 群消息关联建议</field>
+    <field name="model_id" ref="model_waveacross_source_message"/>
+    <field name="state">code</field>
+    <field name="code">model._match_incoming()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
 </odoo>

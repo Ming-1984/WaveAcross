@@ -7,7 +7,7 @@ from odoo.exceptions import AccessError, UserError
 from psycopg2.errors import UniqueViolation
 
 
-CITATION_LABELS = {"challenge": "反例", "support": "支持证据", "context": "补充材料"}
+CITATION_LABELS = {"challenge": "反例", "support": "支持证据", "context": "补充材料", "conditions": "条件不同"}
 
 
 def revision(notes):
@@ -228,6 +228,8 @@ class Verification(models.Model):
             existing.write(fields_to_write)
         else:
             existing = model.create({**fields_to_write, "membership_id": member.id, "topic": topic, "version": version})
+        if source_id and (existing.source_message_id.match_due or existing.source_message_id.suggested_edition_id):
+            existing.source_message_id._clear_match()
         org._log(self.env.user, "提交会议证据" if call_id else "提交群聊证据", member,
                  f"{topic} v{version} · #{existing.id} · {origin.id}/{number}")
 

@@ -39,6 +39,7 @@ class Source(models.Model):
     name = fields.Char()
     approved_by = fields.Char()
     matching_allowed = fields.Boolean(copy=False)
+    auto_matching = fields.Boolean(copy=False)
     partial = fields.Boolean(default=True)
     state = fields.Selection([("waiting", "等待选群"), ("ready", "等待确认"), ("active", "自动收取"),
                               ("stopped", "已断开")], required=True, default="waiting", index=True)
@@ -103,8 +104,19 @@ class Source(models.Model):
         self.write({"state": "active", "since": fields.Datetime.now(), "expires": False, "problem": False})
         org._log(self.env.user, "开启 Telegram 群文本收取", note=self.name)
 
+    def _set_matching(self, allowed, automatic=False):
+        self.ensure_one()
+        self.write({"matching_allowed": allowed, "auto_matching": automatic})
+        if not automatic:
+            self.env["waveacross.source.message"].sudo().search([
+                ("source_id", "=", self.id), "|", ("match_due", "!=", False),
+                ("suggested_edition_id", "!=", False),
+            ])._clear_match()
+
     def _stop(self, reason):
         for row in self.filtered(lambda item: item.state != "stopped"):
+            if row.auto_matching:
+                row._set_matching(False)
             row.write({"state": "stopped", "sync_cursor": False, "matching_allowed": False, "nonce": False, "expires": False, "problem": False})
             self.env["waveacross.verification"]._withdraw_source([("source_message_id.source_id", "=", row.id)])
             if row.membership_id:
@@ -371,10 +383,17 @@ class SourceMessage(models.Model):
         self.ensure_one()
         self.write({"body": body, "withdrawn": not body, "revision": revision, "edit_number": self.edit_number + 1})
         self.source_id._messages_changed(self)
+        if self.source_id.auto_matching:
+            self.write({"suggested_edition_id": False, "match_basis": False,
+                        "match_due": self._match_time(self.source_id, body)})
         if self.recording_title:
             self.write({"card_state": False, "card_refs": False})
             self.env["waveacross.followup"].sudo().search([("recording_id", "=", self.id)]).unlink()
         self.env["waveacross.verification"]._withdraw_source([("source_message_id", "=", self.id)])
+
+    @api.model
+    def _match_time(self, row, body):
+        return fields.Datetime.now() if body and row.auto_matching and row._matching_enabled() else False
 
     @api.model
     def _append(self, row, external_id, body, sent_at, revision, **extra):
@@ -382,7 +401,7 @@ class SourceMessage(models.Model):
         # Serialize ID allocation so a slower transaction cannot publish a lower ID later.
         row.organization_id._lock()
         item = self.create({"source_id": row.id, "external_id": external_id, "body": body,
-                            "sent_at": sent_at, "revision": revision, **extra})
+                            "sent_at": sent_at, "revision": revision, "match_due": self._match_time(row, body), **extra})
         row.last_message = item.id
         return item
 

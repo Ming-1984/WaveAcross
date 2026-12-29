@@ -91,6 +91,15 @@
               </a>
             </nav>
             <t t-call="waveacross_workspace.contact_inbox"/>
+            <section t-if="suggestions" class="wa-desk-section" id="suggested-evidence">
+              <h2>群消息 · 建议关联</h2>
+              <a t-foreach="suggestions" t-as="item" class="wa-desk-topic wa-challenge" t-att-href="item['href']">
+                <strong t-out="item['title']"/>
+                <small>核对 ›</small>
+                <q t-out="item['message'].body[:120]"/>
+                <span><t t-out="item['message'].source_id._group_name()"/> · <t t-out="local_time(item['message'].sent_at)"/></span>
+              </a>
+            </section>
             <section t-if="ongoing or challenges" class="wa-desk-section" t-att-id="'challenge-inbox' if challenges else None">
               <div class="wa-desk-heading">
                 <h2>我的验证</h2>

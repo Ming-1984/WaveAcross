@@ -230,6 +230,19 @@ def citation_form(origin, member, message_id, after, revision):
         entries = None
     enabled = entries and len(entries["items"]) > 1 and origin._matching_enabled()
     match, notice = None, ""
+    if (not after and entries and origin._name == "waveacross.source" and origin.auto_matching
+            and request.httprequest.method == "GET"):
+        messages = request.env["waveacross.source.message"]
+        suggestion = messages._suggestions(org, messages=messages.browse(message_id)).get(message_id)
+        if suggestion:
+            key = suggestion["topic"]
+            items = entries["items"]
+            match = next((row for row in items if row["topic"] == key), None)
+            if match:
+                items.remove(match)
+            else:
+                match = dict(suggestion, href=topic_url(org, key, suggestion["version"]))
+            items.insert(0, match)
     if request.httprequest.method == "POST" and entries and entries["items"]:
         if not enabled or revision != quote["revision"]:
             return request.redirect(request.httprequest.path, code=303)
@@ -323,7 +336,7 @@ class ResearchWorkspace(http.Controller):
         contacts, contact_page, more_contacts = [], 1, False
         reminders, reminder_page, more_reminders = [], int(reminders_page) if selected else 1, False
         alerts = request.env["waveacross.recording.alert"]
-        new_recordings = []
+        new_recordings, suggestions = [], {}
         inbox_page = 1
         inbox_total = 0
         if selected:
@@ -332,6 +345,7 @@ class ResearchWorkspace(http.Controller):
             except ServiceUnavailable:
                 pass
             member = self._member(selected.external_key)
+            suggestions = request.env["waveacross.source.message"]._suggestions(selected, limit=3)
             inbox_total = alerts._unread_count(member)
             inbox_page = min(int(inbox), max(1, (inbox_total + 4) // 5))
             new_recordings = alerts._unread(member, offset=(inbox_page - 1) * 5, limit=5)
@@ -366,6 +380,7 @@ class ResearchWorkspace(http.Controller):
                               "state": report.state, "href": topic_url(selected, report.topic, report.version) + anchor})
         devices = request.env["waveacross.push.device"]
         return request.render("waveacross_workspace.workspace", {
+            "suggestions": list(suggestions.values()),
             "challenges": list(challenges.values()), "desk_topics": topics,
             "push_enabled": bool(devices._current(device_identifier())),
             "push_key": devices._public_key(),

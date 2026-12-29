@@ -133,6 +133,7 @@
                   <strong t-out="card['title']"/> · v<t t-out="card['version']"/>
                   <span t-if="card == match" role="status" class="ms-2">AI 推荐</span>
                 </summary>
+                <p t-if="card.get('conditions')" class="small mb-1 mt-2">适用条件 · <t t-out="card['conditions']"/></p>
                 <p class="mt-2"><t t-out="card['finding']"/> <a class="small" t-att-href="card['href']">查看议题</a></p>
                 <div class="d-flex flex-wrap gap-2">
                 <select class="form-select w-auto" name="kind" required="required" aria-label="证据类型">

@@ -71,11 +71,14 @@
               <form t-if="matching or source.matching_allowed" method="post" action="/my/waveacross/sources/change">
                 <t t-call="waveacross_workspace.source_action"/>
                 <input type="hidden" name="source" t-att-value="source.id"/>
-                <button t-if="source.matching_allowed" class="btn btn-link btn-sm p-0" name="action" value="disable_matching">停用本群 AI 匹配</button>
-                <details t-else="">
-                  <summary class="small">本地 AI 匹配</summary>
-                  <p class="small mb-1">成员主动请求时，在本机比较所选消息和本组织议题。</p>
-                  <button class="btn btn-outline-primary btn-sm" name="action" value="allow_matching">允许本群匹配</button>
+                <details>
+                  <summary class="small">本地 AI 匹配 · <t t-out="'已关闭' if not matching or not source.matching_allowed else '自动' if source.auto_matching else '手动'"/></summary>
+                  <p t-if="matching and automatic" class="small my-2">本机将新收或改动的群消息与本组织议题比较。成员确认后才提交复核。</p>
+                  <div class="d-flex flex-wrap gap-2">
+                    <button t-if="matching and automatic and not source.auto_matching" class="btn btn-outline-primary btn-sm" name="action" value="auto_matching">自动匹配新消息</button>
+                    <button t-if="matching and (not source.matching_allowed or source.auto_matching)" class="btn btn-outline-secondary btn-sm" name="action" value="allow_matching">仅手动匹配</button>
+                    <button t-if="source.matching_allowed" class="btn btn-link btn-sm" name="action" value="disable_matching">停用本群 AI 匹配</button>
+                  </div>
                 </details>
               </form>
             </div>
@@ -174,7 +177,10 @@
             <small class="text-muted"><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></small>
             <p class="wa-message-copy" t-out="item.body[:180] if item.recording_title else item.body"/>
             <div class="d-flex flex-wrap gap-3 small">
-              <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
+              <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">
+                <t t-if="item.id in suggestions">建议关联 · <t t-out="suggestions[item.id]['title']"/></t>
+                <t t-else="">关联议题</t>
+              </a>
               <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}">纪要与提醒</a>
               <details t-elif="owner">
                 <summary>撤下消息</summary>
