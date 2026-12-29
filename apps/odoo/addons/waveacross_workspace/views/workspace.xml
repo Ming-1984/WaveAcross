@@ -68,6 +68,23 @@
               </a>
             </nav>
             <t t-call="waveacross_workspace.contact_inbox"/>
+            <section t-if="ongoing or challenges" class="wa-desk-section" t-att-id="'challenge-inbox' if challenges else None">
+              <div class="wa-desk-heading">
+                <h2>我的验证</h2>
+                <a t-if="challenges and not desk_topics" t-attf-href="/my/waveacross/research?org={{organization.external_key}}">全部议题</a>
+              </div>
+              <a t-foreach="challenges" t-as="item" class="wa-desk-topic wa-challenge" t-att-href="item['href']">
+                <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
+                <small><t t-out="item['count']"/> 条新反例</small>
+                <q t-out="item['excerpt']"/>
+                <span><t t-out="item['origin']"/> · 已复核</span>
+              </a>
+              <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
+                <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
+                <span t-if="item['citation']" t-out="'证据已退回' if item['state']=='returned' else item['citation'] + '待复核'"/>
+                <span t-else="" t-out="{'claimed':'继续验证','returned':'补充报告','pending':'查看复核进度'}[item['state']]"/>
+              </a>
+            </section>
             <section t-if="new_recordings" id="new-recordings" class="wa-desk-section wa-sources">
               <h2>新纪要 · 仅自己可见</h2>
               <form t-foreach="new_recordings" t-as="alert" class="wa-source-row align-items-center"
@@ -118,15 +135,7 @@
                 <span t-out="item['citation'] or '验证报告'"/>
               </a>
             </section>
-            <section t-if="ongoing" class="wa-desk-section">
-              <h2>我的验证</h2>
-              <a t-foreach="ongoing" t-as="item" class="wa-desk-row" t-att-href="item['href']">
-                <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
-                <span t-if="item['citation']" t-out="'证据已退回' if item['state']=='returned' else item['citation'] + '待复核'"/>
-                <span t-else="" t-out="{'claimed':'继续验证','returned':'补充报告','pending':'查看复核进度'}[item['state']]"/>
-              </a>
-            </section>
-            <section t-if="organization" class="wa-desk-section">
+            <section t-if="organization and (desk_topics or not challenges)" class="wa-desk-section">
               <div class="wa-desk-heading"><h2>研究议题</h2>
                 <a t-attf-href="/my/waveacross/research?org={{organization.external_key}}">全部议题</a>
               </div>
@@ -134,7 +143,7 @@
               <p t-if="entries is None" role="status">暂时无法读取研究库。<a href="">重试</a></p>
               <p t-elif="not entries['bound']" class="text-muted">这个组织还没有连接研究库。</p>
               <p t-elif="not entries['items']" class="text-muted">这个组织还没有已发布的议题。</p>
-              <a t-foreach="entries['items'][:5] if entries else []" t-as="card" class="wa-desk-topic" t-att-href="card['href']">
+              <a t-foreach="desk_topics" t-as="card" class="wa-desk-topic" t-att-href="card['href']">
                 <strong t-out="card['title']"/><small>v<t t-out="card['version']"/></small>
                 <span t-if="card['next']">下一次验证 · <t t-out="card['next']"/></span>
               </a>
@@ -242,10 +251,15 @@
               <t t-call="waveacross_workspace.meeting_quote"/>
             </t>
             <p t-if="not r['citation'] and r['report']" class="mb-1" t-out="r['report']"/><small t-if="r['locator']" t-out="r['locator']"/><p t-if="r['note']">复核 · <t t-out="r['reviewer']"/> · <t t-out="local_time(r['updated'])"/><br/><t t-out="r['note']"/></p>
-            <form t-if="r['reviewable'] or (r['mine'] and r['state'] in ('claimed','pending','returned'))" method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+            <t t-set="unread" t-value="r['quote'] and r['id'] in unread_challenges"/>
+            <form t-if="unread or r['reviewable'] or (r['mine'] and r['state'] in ('claimed','pending','returned'))" method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
               <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
               <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/><input type="hidden" name="record_id" t-att-value="r['id']"/>
-              <t t-if="r['reviewable']"><label class="d-block">复核依据<textarea name="note" rows="2" required="required" maxlength="260" class="form-control mt-1"/></label>
+              <t t-if="unread">
+                <input type="hidden" name="revision" t-att-value="r['quote']['revision']"/>
+                <button name="action" value="read_challenge" class="btn btn-sm btn-outline-secondary">标为已读</button>
+              </t>
+              <t t-elif="r['reviewable']"><label class="d-block">复核依据<textarea name="note" rows="2" required="required" maxlength="260" class="form-control mt-1"/></label>
                 <input t-if="r['quote']" type="hidden" name="revision" t-att-value="r['quote']['revision']"/>
                 <input t-if="r['quote']" type="hidden" name="category" t-att-value="r['report']"/>
                 <button t-if="not r['stale']" name="action" value="accept" class="btn btn-primary mt-2">确认并向组织共享</button>
@@ -284,7 +298,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=18"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=19"></script>
       </section>
     </t>
   </template>

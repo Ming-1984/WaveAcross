@@ -14,6 +14,55 @@ def revision(notes):
     return hashlib.sha256(json.dumps(notes, ensure_ascii=False).encode()).hexdigest()
 
 
+class Challenge(models.Model):
+    """An unread reference, separate from the authorship and timestamp of each report."""
+    _name = "waveacross.challenge"
+    _description = "验证中的新反例"
+    _log_access = False
+    _order = "id desc"
+
+    task_id = fields.Many2one("waveacross.verification", required=True, ondelete="cascade")
+    citation_id = fields.Many2one("waveacross.verification", required=True, index=True, ondelete="cascade")
+    _unique = models.Constraint("UNIQUE(task_id, citation_id)", "已提醒该成员。")
+
+    @api.model
+    def _on_accept(self, citation):
+        tasks = self.env["waveacross.verification"].sudo().search([
+            ("organization_id", "=", citation.organization_id.id), ("topic", "=", citation.topic),
+            ("version", "=", citation.version), ("source_revision", "=", False),
+            ("state", "in", ("claimed", "pending", "returned")),
+            ("membership_id.state", "=", "trusted"), ("membership_id.kind", "=", "internal"),
+            ("membership_id.user_id.active", "=", True),
+            ("membership_id.user_id", "not in", (citation.membership_id.user_id.id, citation.reviewer_id.id)),
+        ])
+        self.sudo().create([{"task_id": task.id, "citation_id": citation.id} for task in tasks])
+
+    @api.model
+    def _mine(self, member, topics=None):
+        self.env["waveacross.verification"]._check_current(member)
+        domain = [
+            ("task_id.membership_id", "=", member.id),
+            ("task_id.state", "in", ("claimed", "pending", "returned")),
+            ("citation_id.state", "=", "accepted"), ("citation_id.organization_id", "=", member.organization_id.id),
+            ("citation_id.report", "=", CITATION_LABELS["challenge"]), ("citation_id.source_revision", "!=", False),
+        ]
+        if topics is not None:
+            domain.append(("task_id.topic", "in", list(topics)))
+        return self.sudo().search(domain).filtered(lambda n: (
+            n.task_id.topic == n.citation_id.topic and n.task_id.version == n.citation_id.version
+        ))
+
+    @api.model
+    def _acknowledge(self, member, topic, version, values):
+        ref = int(values.get("record_id", 0))
+        notice = self._mine(member, [topic]).filtered(lambda n: n.citation_id.id == ref)
+        row = notice.citation_id
+        if (not row or row.version != version or row.source_revision != values.get("revision")
+                or not row._live_quote()):
+            raise UserError("反例已变化或已处理，请查看当前版本。")
+        notice.unlink()
+
+
 class Verification(models.Model):
     _name = "waveacross.verification"
     _description = "组织发布版本的成员验证报告"
@@ -88,6 +137,22 @@ class Verification(models.Model):
             ("organization_id", "=", org.id), ("state", "=", "accepted"),
             ("topic", "in", list(topics)), ("source_revision", "!=", False),
         ]).filtered(lambda r: r.version == topics[r.topic]["version"])
+        if not rows:
+            return
+        unread = set(self.env["waveacross.challenge"]._mine(member, topics).citation_id.ids)
+        seen = set()
+        for row, target, _ in rows._current_origins(org):
+            item = topics[row.topic]
+            if row.id in unread:
+                item.setdefault("challenges", []).append({"report": row.id, **target})
+            key = (row.topic, row.call_id.id, row.source_message_id.id)
+            if key not in seen:
+                item.setdefault("origins", []).append(target)
+                seen.add(key)
+
+    def _current_origins(self, org):
+        """Recheck the original revision against the live source, including paused feeds."""
+        rows = self
         messages = rows.mapped("source_message_id")
         calls = rows.mapped("call_id").filtered(lambda c: c.organization_id == org and c.ended_at)
         quotes = {}
@@ -99,7 +164,6 @@ class Verification(models.Model):
         if calls:
             domain = calls._comment_domain() & Domain("id", "in", rows.mapped("message_number"))
             comments = {m.id: m for m in self.env["mail.message"].sudo().search(domain)}
-        seen = set()
         for row in rows:
             if row.call_id:
                 if row.call_id not in calls:
@@ -110,10 +174,8 @@ class Verification(models.Model):
                 msg = row.source_message_id
                 quote = quotes.get(msg.id)
                 target = {"source": msg.id, "edit": msg.edit_number}
-            key = (row.topic, row.call_id.id, row.source_message_id.id)
-            if quote and quote["revision"] == row.source_revision and key not in seen:
-                topics[row.topic].setdefault("origins", []).append(target)
-                seen.add(key)
+            if quote and quote["revision"] == row.source_revision:
+                yield row, target, quote
 
     def _live_quote(self):
         self.ensure_one()
@@ -152,6 +214,7 @@ class Verification(models.Model):
                            "source_message_id": number if source_id else False, "source_revision": quote["revision"],
                            "report": label, "state": "pending", "note": False, "reviewer_id": False}
         if existing:
+            self.env["waveacross.challenge"].sudo().search([("citation_id", "=", existing.id)]).unlink()
             existing.write(fields_to_write)
         else:
             existing = model.create({**fields_to_write, "membership_id": member.id, "topic": topic, "version": version})
@@ -198,6 +261,9 @@ class Verification(models.Model):
         model = self.with_context({}).sudo()
         if action == "cite":
             return self._cite(member, topic, version, values)
+        challenges = self.env["waveacross.challenge"]
+        if action == "read_challenge":
+            return challenges._acknowledge(member, topic, version, values)
         if action in ("claim", "release", "submit", "withdraw"):
             target = [("source_revision", "=", False)]
             if action == "withdraw" and values.get("record_id"):
@@ -237,13 +303,15 @@ class Verification(models.Model):
                     return
                 if not record or record.state != "claimed":
                     raise UserError("仅能交回本人正在进行的验证。")
-                record.write({"state":"released"})
+                record.write({"state": "released"})
+                challenges.sudo().search([("task_id", "=", record.id)]).unlink()
                 org._log(actor, "成员交回版本验证", member, f"{topic} v{version} · #{record.id}")
                 return
             if action == "withdraw":
                 if not record or record.state not in ("pending", "returned"):
                     raise UserError("这份报告已经处理，请重新查看。")
                 record.write({"state": "withdrawn"})
+                challenges.sudo().search([("task_id", "=", record.id)]).unlink()
                 org._log(actor, "成员撤回验证报告", member, f"{topic} v{version} · #{record.id}")
                 return
             report, locator = values.get("report", "").strip(), values.get("locator", "").strip()
@@ -276,6 +344,11 @@ class Verification(models.Model):
         if not note or len(note) > 260:
             raise UserError("请填写复核依据。")
         record.write({"state": "accepted" if action == "accept" else "returned", "reviewer_id": actor.id, "note": note})
+        if action == "accept":
+            if record.source_revision and record.report == CITATION_LABELS["challenge"]:
+                challenges._on_accept(record)
+            elif not record.source_revision:
+                challenges.sudo().search([("task_id", "=", record.id)]).unlink()
         org._log(actor, "通过验证报告" if action == "accept" else "退回验证报告", record.membership_id,
                  f"{topic} v{version} · #{record.id}")
 
@@ -286,6 +359,7 @@ class Membership(models.Model):
     def _transition(self, operation, **kwargs):
         result = super()._transition(operation, **kwargs)
         if operation in ("leave", "revoke"):
+            self.env["waveacross.challenge"].sudo().search([("task_id.membership_id", "=", self.id)]).unlink()
             self.env["waveacross.verification"].sudo().search([
                 ("membership_id", "=", self.id), ("state", "=", "claimed"),
             ]).write({"state": "released"})

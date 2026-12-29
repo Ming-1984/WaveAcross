@@ -90,12 +90,13 @@ def cards(org, after):
 def current_topics(org, entries, visible):
     current = {c["topic"]: c for c in entries["items"]} if entries and entries["bound"] else {}
     missing = {r.topic for r in visible if r.topic and r.topic not in current}
-    if missing and entries and entries["bound"]:
+    missing = sorted(missing) if entries and entries["bound"] else []
+    for start in range(0, len(missing), 30):
         try:
-            data = published(org, "findings", {"topics": ",".join(sorted(missing))})
+            data = published(org, "findings", {"topics": ",".join(missing[start:start + 30])})
         except (BadRequest, ServiceUnavailable):
             # Keep local calls and recordings available during a publisher upgrade.
-            pass
+            break
         else:
             current.update((c["topic"], c) for c in data["items"])
     return current
@@ -143,6 +144,25 @@ def contact_links(member, entries, page):
         items.append({"href": topic_url(org, row.topic, row.version) + "#contacts",
                       "title": card["title"], "name": member_name(row._other(member)), "status": status})
     return items, page, len(rows) > 6
+
+
+def challenge_links(member, entries):
+    org = member.organization_id
+    citations = request.env["waveacross.challenge"]._mine(member).citation_id
+    current = current_topics(org, entries, citations)
+    eligible = citations.filtered(lambda r: current.get(r.topic, {}).get("version") == r.version)
+    links = {}
+    for row, _, quote in eligible._current_origins(org):
+        key = (row.topic, row.version)
+        if key not in links:
+            text = " ".join(quote["text"].split())
+            links[key] = {
+                "title": current[row.topic]["title"], "version": row.version, "count": 0,
+                "href": topic_url(org, row.topic, row.version) + f"#report-{row.id}",
+                "origin": quote["room"], "excerpt": text[:72] + ("…" if len(text) > 72 else ""),
+            }
+        links[key]["count"] += 1
+    return links
 
 
 def reminder_links(member, entries, page):
@@ -275,7 +295,7 @@ class ResearchWorkspace(http.Controller):
             ("invitation_deadline", ">", fields.Datetime.now()),
         ], order="id desc", limit=5)
         entries = None
-        ongoing, reviews = [], []
+        ongoing, reviews, challenges, topics = [], [], {}, []
         contacts, contact_page, more_contacts = [], 1, False
         reminders, reminder_page, more_reminders = [], int(reminders_page) if selected else 1, False
         alerts = request.env["waveacross.recording.alert"]
@@ -295,6 +315,8 @@ class ResearchWorkspace(http.Controller):
             contacts, contact_page, more_contacts = contact_links(member, entries, int(contacts_page))
         if entries and entries["bound"]:
             current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
+            challenges = challenge_links(member, entries)
+            topics = [card for key, card in current_cards.items() if key not in challenges][:5]
             verification = request.env["waveacross.verification"]
             recent = verification.sudo().search([
                 ("membership_id", "=", member.id),
@@ -302,6 +324,8 @@ class ResearchWorkspace(http.Controller):
             ], order="write_date desc, id desc", limit=5)
             pending = verification._to_review(member)
             for report in recent | pending:
+                if not report.source_revision and report in recent and (report.topic, report.version) in challenges:
+                    continue
                 card = current_cards.get((report.topic, report.version))
                 if card is None:
                     try:
@@ -318,6 +342,7 @@ class ResearchWorkspace(http.Controller):
                               "state": report.state, "href": topic_url(selected, report.topic, report.version) + anchor})
         devices = request.env["waveacross.push.device"]
         return request.render("waveacross_workspace.workspace", {
+            "challenges": list(challenges.values()), "desk_topics": topics,
             "push_enabled": bool(devices._current(device_identifier())),
             "push_key": devices._public_key(),
             "organizations": available, "organization": selected, "invitations": invitations,
@@ -367,6 +392,7 @@ class ResearchWorkspace(http.Controller):
         meeting = meeting_id(kw.get("meeting"))
         return request.render("waveacross_workspace.topic", {
             "source_meeting": meeting,
+            "unread_challenges": set(request.env["waveacross.challenge"]._mine(member, [topic]).citation_id.ids) if current else set(),
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
             "current": current,
             "contacts": topic_contacts(request.env["waveacross.contact"], member, topic, data["version"],
@@ -422,9 +448,11 @@ class ResearchWorkspace(http.Controller):
         data = detail(member.organization_id, topic, version)
         try:
             with request.env.cr.savepoint():
-                if action in ("claim", "submit", "cite") and data["version"] != data["current_version"]:
+                if action in ("claim", "submit", "cite", "read_challenge") and data["version"] != data["current_version"]:
                     raise UserError("判断已有新版，请在最新版本上提交验证。")
                 request.env["waveacross.verification"]._decide(member, topic, data["version"], action, values)
+            if action == "read_challenge":
+                return request.redirect(data["href"] + f"#report-{int(values['record_id'])}", code=303)
             notice = ("success", "已提交引用，请查看复核状态。" if action == "cite" else "验证记录已更新。")
         except UserError as exc:
             notice = ("warning", str(exc))

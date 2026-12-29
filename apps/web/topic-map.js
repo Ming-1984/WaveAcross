@@ -114,10 +114,23 @@ function openTopicEvent(button){
   openAtlasItem(m.id);
 }
 
+function challengeLink(f,ref,label){
+  const href='/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
+    encodeURIComponent(f.topic)+'?version='+Number(f.version)+'#report-'+Number(ref.report);
+  return '<a class="conv-link event-topic" target="_parent" href="'+esc(href)+'">'+esc(label)+' ›</a>';
+}
+
+function challengeMatches(ref,m){
+  return ref.call ? m.callId===ref.call :
+    (m.recordingId===ref.source||m.entryType==='room-note'&&Number(m.sourceId)===ref.source)&&m.edit===ref.edit;
+}
+
 function eventTopicLinks(m){
   if(!governedMap||!m||!known(m)||state.timeView==='replay')return '';
   const cards=topicIndex().byEvent.get(m.id)||[];
   return cards.map(f=>{
+    const ref=f.challenges?.find(r=>challengeMatches(r,m));
+    if(ref)return challengeLink(f,ref,'新反例 · '+f.title+' · v'+f.version);
     const status=contactStatus(f);
     if(m.catalogId&&!status)return '';
     const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');

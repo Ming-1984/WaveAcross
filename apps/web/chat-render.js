@@ -123,6 +123,9 @@ const paintChat=(()=>{
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP){
         const due=memberReminderCount();
+        const challenges=memberFindings().reduce((n,f)=>n+(f.challenges?.length||0),0);
+        if(!obj&&challenges&&privateHistory().at(-1)?.list!=='challenges')
+          shortcuts+='<button data-question="新反例">'+challenges+' 条新反例</button>';
         if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&meetingSuggestions().length)
           shortcuts+='<button data-question="会后跟进">会后跟进</button>';
         const contacts=memberFindings().filter(f=>f.contact);

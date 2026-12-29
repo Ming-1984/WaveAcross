@@ -3,6 +3,8 @@
 #atlas [data-activity=chat] { color: #285ab1; }
 #atlas [data-activity=evidence] { color: #81531d; }
 #atlas [data-activity=scheduled] { color: #52636a; }
+#atlas [data-activity=challenge] { color: #a13728; }
+#atlas [data-activity=challenge] path { stroke-width: 1.8; }
 #atlas [data-activity=due] { color: #9e3c16; }
 #atlas [data-activity] circle { fill: currentColor; stroke: var(--wa-surface); stroke-width: 1.5; }
 #atlas [data-activity] path { fill: none; stroke: white; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.25; }
