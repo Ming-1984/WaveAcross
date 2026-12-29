@@ -6,7 +6,7 @@
 
 ## 6 月 12 日 · 智利
 
-转动地球，点[智利的筹备会](https://ming-1984.github.io/WaveAcross/zh.html#chile)。望远镜从 03:00 拍到 11:00，还差 4 小时。所有记录都用 UTC，方便两地对时。
+拖动地球，或单击后用滚轮旋转。按 Esc 回到观测地点，点开[智利的筹备会](https://ming-1984.github.io/WaveAcross/zh.html#chile)。望远镜从 03:00 拍到 11:00，还差 4 小时。所有记录都用 UTC，方便两地对时。
 
 ## 6 月 13 日 · 夏威夷
 
@@ -14,7 +14,9 @@
 
 ## 6 月 14 日 · 交接完成
 
-[对照两地的观测时段](https://ming-1984.github.io/WaveAcross/zh.html#edition)。复核人查过日志，确认 12 小时内没有空档。新版记录了两队共同完成的拍摄，首版仍保留智利单站的 8 小时计划。
+[回放交接](https://ming-1984.github.io/WaveAcross/zh.html#edition)，或拖动时间线。10:30，两地同时拍摄。11:00，智利天亮，夏威夷继续拍到 15:00。
+
+复核人查过日志，确认 12 小时内没有空档。新版记录了两队共同完成的拍摄，首版仍保留智利单站的 8 小时计划。
 
 <img src="images/topic-brief.png" width="352" alt="组织工作区里，复核人比较首版观测计划和第二版结果">
 

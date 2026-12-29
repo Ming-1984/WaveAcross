@@ -11,7 +11,7 @@
   const shape = name => route.querySelector('.'+name);
   const pins = [
     {events:[shape('west'),shape('reply')],labels:document.querySelectorAll('.hawaii,.handoff-pin')},
-    {events:[shape('east'),shape('origin')],labels:document.querySelectorAll('.chile')}
+    {events:[shape('east'),shape('origin')],labels:document.querySelectorAll('.pin.chile,.pin.chile-slot')}
   ];
   window.drawEarth = (longitude,latitude) => {
     projection.rotate([home[0]+longitude,home[1]+latitude]);
