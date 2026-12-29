@@ -41,7 +41,8 @@ def tool_result(member, row, limit=3):
     reports = ledger._linked(member.organization_id, versions) | reports
     excerpts = []
     for report, target, quote in reports._current_origins(member.organization_id):
-        excerpts.append({"label": report.report, "text": quote["text"][:240], "room": quote["room"],
+        label = f"复测 · {report.report}" if report.claim_id else report.report
+        excerpts.append({"label": label, "text": quote["text"][:240], "room": quote["room"],
                          "href": quote["href"], **target})
         if len(excerpts) == limit:
             break

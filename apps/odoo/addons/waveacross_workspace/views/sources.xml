@@ -168,7 +168,7 @@
             <button class="btn btn-primary" name="action" value="begin">连接 Telegram 群</button>
           </form>
         </section>
-        <section t-if="can_read and not picker" class="my-4">
+        <section t-if="can_read and not picker" id="shared-records" class="my-4">
           <h2 class="h5">共享消息<t t-if="tencent or meet_enabled or zoom_enabled or teams_enabled">与纪要</t></h2>
           <p t-if="not messages" class="text-muted">还没有共享的<t t-if="tencent or meet_enabled or zoom_enabled or teams_enabled">纪要或</t>群消息。</p>
           <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
