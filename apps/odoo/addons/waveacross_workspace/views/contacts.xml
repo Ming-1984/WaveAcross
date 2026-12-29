@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+  <template id="contact_fields">
+    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+    <input type="hidden" name="version" t-att-value="data['version']"/>
+    <input type="hidden" name="meeting" t-att-value="source_meeting"/>
+  </template>
+  <template id="contacts">
+    <section id="contacts" class="my-4 border-top pt-3">
+      <t t-set="endpoint" t-value="'/my/waveacross/research/%s/%s/contact' % (organization.external_key, data['topic'])"/>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h2 class="h4 mb-0">一起讨论</h2>
+        <form method="post" t-att-action="endpoint">
+          <t t-call="waveacross_workspace.contact_fields"/>
+          <t t-if="contacts['mine']">
+            <input type="hidden" name="target" t-att-value="contacts['mine']"/>
+            <details>
+              <summary class="small">已开放交流</summary>
+              <button name="action" value="withdraw" class="btn btn-sm btn-outline-secondary mt-2">停止接收并移除收到的邀请</button>
+            </details>
+          </t>
+          <button t-else="" name="action" value="open" class="btn btn-sm btn-outline-secondary">我愿意交流</button>
+        </form>
+      </div>
+      <p t-if="not contacts['mine']" class="small text-muted mb-2">仅本组织正式成员可在本版议题上邀请「<t t-out="contacts['name']"/>」。</p>
+      <p t-if="contact_notice" class="small alert alert-warning" role="status" t-out="contact_notice"/>
+      <form t-foreach="contacts['requests']" t-as="row" method="post" t-att-action="endpoint" class="border-top py-2">
+        <t t-call="waveacross_workspace.contact_fields"/>
+        <input type="hidden" name="target" t-att-value="row['id']"/>
+        <div class="d-flex align-items-center flex-wrap gap-2 wa-contact-request">
+          <strong class="me-auto text-break" t-out="row['name']"/>
+          <t t-if="row['state']=='pending' and row['incoming']">
+            <span class="small">邀请你讨论</span>
+            <button class="btn btn-sm btn-primary" name="action" value="accept">接受邀请</button>
+            <button class="btn btn-sm btn-link" name="action" value="decline">婉拒</button>
+          </t>
+          <t t-elif="row['state']=='pending'">
+            <span class="small text-muted">等对方回应</span>
+            <button class="btn btn-sm btn-link" name="action" value="cancel">撤销邀请</button>
+          </t>
+          <t t-else="">
+            <span class="small text-muted">已接受</span>
+            <a t-if="row['room']" class="btn btn-sm btn-primary" t-attf-href="/my/waveacross/calls/{{row['room']}}"
+               t-out="'查看会后记录' if row['ended'] else '查看会议'"/>
+            <button t-else="" name="action" value="start" class="btn btn-sm btn-primary">发起组织会议</button>
+            <button name="action" value="close" class="btn btn-link btn-sm">结束交流</button>
+          </t>
+        </div>
+        <small t-if="row['state']=='accepted' and not row['ended']" class="text-muted">本组织正式成员都可加入会议、查看会议聊天。结束交流不会关闭会议。</small>
+      </form>
+      <details t-if="contacts['offers']" t-att-open="'open' if len(contacts['offers']) &lt;= 3 or request.params.get('people') else None">
+        <summary class="small text-muted mb-1"><t t-out="len(contacts['offers'])"/> 人愿意交流</summary>
+        <form t-foreach="contacts['offers']" t-as="offer" method="post" t-att-action="endpoint" class="border-top py-2">
+          <t t-call="waveacross_workspace.contact_fields"/>
+          <input type="hidden" name="target" t-att-value="offer['id']"/>
+          <div class="d-flex align-items-center gap-2 justify-content-between">
+            <strong class="text-break" t-out="offer['name']"/>
+            <button name="action" value="invite" class="btn btn-sm btn-outline-secondary flex-shrink-0">邀请交流</button>
+          </div>
+        </form>
+        <small class="text-muted">对方将收到「<t t-out="contacts['name']"/>」发来的站内邀请。</small>
+      </details>
+    </section>
+  </template>
+  <template id="contact_inbox">
+    <section t-if="contacts or more_contacts or contact_page &gt; 1" class="wa-desk-section" id="contact-inbox">
+      <h2>议题交流</h2>
+      <p t-if="not contacts" class="small">本页没有当前版本的交流。</p>
+      <a class="wa-desk-row" t-foreach="contacts" t-as="item" t-att-href="item['href']">
+        <strong><t t-out="item['name']"/> · <t t-out="item['title']"/></strong>
+        <span t-out="item['status']"/>
+      </a>
+      <nav class="d-flex gap-3" aria-label="议题交流翻页">
+        <a t-if="contact_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;contacts_page={{contact_page - 1}}#contact-inbox">上一页</a>
+        <a t-if="more_contacts" t-attf-href="?org={{organization.external_key}}&amp;contacts_page={{contact_page + 1}}#contact-inbox">下一页</a>
+      </nav>
+    </section>
+  </template>
+</odoo>

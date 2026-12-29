@@ -477,6 +477,8 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             browser.close()
             from verify_calls import verify_calls
             verify_calls(driver, base, prefix, password, a[0], b[0], screenshots)
+            from verify_contacts import verify_contacts
+            verify_contacts(driver, base, session, peer_session, a[0], b[0], screenshots)
     else:
         session.post(detail_url+"/verify", data={"csrf_token":csrf(current),"version":"2","action":"claim"}).raise_for_status()
         session.post(detail_url+"/verify", data={"csrf_token":csrf(current),"version":"2","action":"submit",

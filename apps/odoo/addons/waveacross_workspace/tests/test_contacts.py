@@ -1,0 +1,107 @@
+from odoo.exceptions import AccessError, UserError
+from odoo.tests.common import new_test_user
+
+from .test_verification import TrustedMembers
+
+
+class TestTopicContacts(TrustedMembers):
+    def setUp(self):
+        super().setUp()
+        self.one, self.two = self.members[self.first.id].sudo(), self.members[self.second.id].sudo()
+        self.model = self.env["waveacross.contact"]
+        self.data = dict(topic="alpha", version=2, current_version=2, title="Test sensors")
+
+    def act(self, member, action, target=0, **changes):
+        return self.model.with_user(member.user_id)._respond(member, dict(self.data, **changes), action, target)
+
+    def view(self, member):
+        return self.model.with_user(member.user_id)._for_topic(member, "alpha", 2)
+
+    def invite(self):
+        self.act(self.two, "open")
+        offer = self.view(self.two)["mine"]
+        self.act(self.one, "invite", offer)
+        return self.view(self.two)["requests"][0]["id"]
+
+    def test_membership_offer_and_reciprocal_visibility(self):
+        self.act(self.two, "open")
+        self.act(self.two, "open")
+        offer, = self.view(self.one)["offers"]
+        with self.assertRaises(AccessError):
+            self.model.with_user(self.first).search([])
+        with self.assertRaises(AccessError):
+            self.model.with_user(self.first)._respond(self.two, self.data, "withdraw", offer["id"])
+        for who, action, values in [(self.one, "withdraw", {}), (self.two, "invite", {}),
+                                    (self.one, "invite", {"topic": "other"}),
+                                    (self.one, "invite", {"current_version": 3}),
+                                    (self.one, "invite", {"version": 3, "current_version": 3})]:
+            with self.assertRaises(UserError):
+                self.act(who, action, offer["id"], **values)
+        self.act(self.two, "withdraw", offer["id"])
+        self.assertFalse(self.view(self.one)["offers"])
+        with self.assertRaises(UserError):
+            self.act(self.one, "invite", offer["id"])
+
+    def test_another_member_sees_availability_but_not_the_invitation(self):
+        observer = new_test_user(self.env, login="wa-observer", groups="base.group_portal")
+        third = self.trust(observer).sudo()
+        link = self.invite()
+        self.act(self.two, "accept", link)
+        room = self.act(self.one, "start", link)
+        self.assertEqual(len(self.view(third)["offers"]), 1)
+        self.assertFalse(self.view(third)["requests"])
+        self.assertFalse(self.model.with_user(observer)._visible(third, call=room))
+        with self.assertRaises(UserError):
+            self.act(third, "close", link)
+
+    def test_decline_cancel_and_repeated_request(self):
+        self.act(self.one, "open")
+        link = self.invite()
+        offer = self.view(self.two)["mine"]
+        with self.assertRaises(UserError):
+            self.act(self.one, "accept", link)
+        with self.assertRaises(UserError):
+            self.act(self.two, "invite", self.view(self.one)["mine"])
+        with self.assertRaises(UserError):
+            self.act(self.one, "start", link)
+        self.act(self.two, "decline", link)
+        self.assertFalse(self.view(self.one)["requests"])
+        with self.assertRaises(UserError):
+            self.act(self.one, "invite", offer)
+        self.act(self.two, "withdraw", offer)
+        other = self.invite()
+        self.act(self.one, "cancel", other)
+        with self.assertRaises(UserError):
+            self.act(self.two, "accept", other)
+
+    def test_room_requires_consent_and_does_not_reuse_another_call(self):
+        link = self.invite()
+        self.act(self.two, "accept", link)
+        calls = self.env["waveacross.call"].with_user(self.first)
+        another = calls._start_room(self.one, "Unrelated")
+        with self.assertRaises(UserError):
+            self.act(self.one, "start", link)
+        self.env.cr.flush()
+        another._end(self.one)
+        room = self.act(self.one, "start", link)
+        self.assertEqual(room.name, self.data["title"])
+        self.assertEqual(self.act(self.two, "start", link), room)
+        self.assertEqual(self.view(self.two)["requests"][0]["room"], room.id)
+        self.act(self.two, "close", link)
+        with self.assertRaises(UserError):
+            self.act(self.one, "start", link)
+        self.assertFalse(room.ended_at)
+
+    def test_map_counts_and_membership_loss(self):
+        self.two.user_id.name = "private@example.org"
+        link = self.invite()
+        self.assertNotIn("@", str(self.view(self.one)))
+        items = [dict(self.data)]
+        self.model.with_user(self.second)._summaries(self.two, items)
+        self.assertEqual(items[0]["contact"], {"incoming": 1})
+        self.act(self.two, "accept", link)
+        self.one.with_user(self.owner)._transition("revoke", reason="Left")
+        self.assertFalse(self.view(self.two)["requests"])
+        self.assertFalse(self.model.sudo().browse(link).exists())
+        with self.assertRaises(AccessError):
+            self.view(self.one)

@@ -35,6 +35,12 @@
 | [Teams](https://learn.microsoft.com/en-us/graph/teams-changenotifications-callrecording-and-calltranscript) | [成员级连接](../../apps/odoo/README.md#连接-microsoft-teams)使用 [MSAL](https://learn.microsoft.com/en-us/entra/msal/python/getting-started/acquiring-tokens) 和[日历视图](https://learn.microsoft.com/en-us/graph/api/user-list-calendarview?view=graph-rest-1.0)。按[入会链接](https://learn.microsoft.com/en-us/graph/api/onlinemeeting-get?view=graph-rest-1.0)匹配[转写列表](https://learn.microsoft.com/en-us/graph/api/onlinemeeting-list-transcripts?view=graph-rest-1.0)，仅在预览、确认和复核时读取[内容](https://learn.microsoft.com/en-us/graph/api/calltranscript-get?view=graph-rest-1.0)。[全量增量接口](https://learn.microsoft.com/en-us/graph/api/calltranscript-delta?view=graph-rest-1.0)不支持个人委托权限。先使用轮询，不要求租户应用级授权。隔离测试已通过，未测试真实租户或事件订阅。 |
 | 站内音视频 | 已在[站内会议](../../apps/odoo/README.md#站内音视频)中复用 Odoo Discuss 的设备预览、WebRTC、聊天和在线状态。若需要独立媒体层，对照 [LiveKit](https://docs.livekit.io/transport/encryption/) 的加密媒体与密钥分发。端到端加密的媒体需要由获准解密的参与端提供转录。不可假定录制服务或模型能直接读取音视频。 |
 
+## 从议题找到交流对象
+
+[Discord 的活动订阅](https://support.discord.com/hc/en-us/articles/4409494125719-Scheduled-Events)让成员主动表达兴趣并取消。[Slack Connect 的私信邀请](https://slack.com/help/articles/1500001422062-Use-Slack-Connect-to-start-a-DM-with-someone-at-another-company)把邀请、同意和结束对话分开。WaveAcross 采用这两个交互，范围缩到一个组织的一版议题。认领验证、出席会议、在群里发言都不会自动进入名单。
+
+[地图查询](../../apps/web/assistant-search.js)优先显示待回应的邀请，其次是已接受的邀请和仍可邀请的议题。点进议题后才看到显示名。双方另行决定是否发起组织会议，界面在开会前注明组织可见范围。尚未开放跨组织私信。
+
 ## 验收
 
 [浏览器测试](../../tests/browser/activity.cjs)覆盖两种投影、回放、减少动态效果与密集状态过期。[组织环境](../../apps/odoo/verify_portal.py)从真实登录开始，分别走通摘要和会议预览的提醒操作。测试会议、群消息及模型返回值来自隔离样本。运行方法见[测试说明](../../tests/README.md)。

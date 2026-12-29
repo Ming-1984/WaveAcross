@@ -67,6 +67,7 @@
                 <t t-out="group.name"/><small t-if="group.id in other_alerts"> · <t t-out="other_alerts[group.id]"/> 条新纪要</small>
               </a>
             </nav>
+            <t t-call="waveacross_workspace.contact_inbox"/>
             <section t-if="new_recordings" id="new-recordings" class="wa-desk-section wa-sources">
               <h2>新纪要 · 仅自己可见</h2>
               <form t-foreach="new_recordings" t-as="alert" class="wa-source-row align-items-center"
@@ -227,6 +228,7 @@
         <details class="my-3"><summary>发布版本</summary><ul class="mt-2">
           <li t-foreach="data['versions']" t-as="v"><a t-att-href="'?version=%s' % v['version'] + meeting_query">v<t t-out="v['version']"/></a> · <time t-att-datetime="v['at']" t-out="local_time(v['at'])"/> <t t-out="v['change']"/></li>
         </ul><a t-if="data['next_before']" t-att-href="'?version=%s&amp;before=%s' % (data['version'],data['next_before']) + meeting_query">更早的版本</a></details>
+        <t t-if="current" t-call="waveacross_workspace.contacts"/>
         <section class="my-4" id="verification"><h2 class="h4">验证跟进</h2>
           <div t-if="flash" t-att-class="'alert alert-' + flash[0]" role="status" t-out="flash[1]"/>
           <article t-foreach="reports" t-as="r" t-attf-id="report-{{r['id']}}" class="border-bottom py-2">
@@ -278,7 +280,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=16"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=17"></script>
       </section>
     </t>
   </template>

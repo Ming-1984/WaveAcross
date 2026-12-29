@@ -12,6 +12,7 @@ from odoo.http import request
 from odoo.tools import api_key
 from werkzeug.exceptions import BadRequest, Forbidden, NotFound, ServiceUnavailable
 
+from .contacts import member_name
 from .verification import CITATION_LABELS
 
 
@@ -78,16 +79,7 @@ def cards(org, after):
     return data
 
 
-def reminder_links(member, entries, page):
-    """Read one private page plus a lookahead. Never cache a withdrawn title."""
-    model = request.env["waveacross.followup"]
-    size = 6
-    rows = model._mine(member, limit=size + 1, offset=(page - 1) * size)
-    if page > 1 and not rows:
-        page = 1
-        rows = model._mine(member, limit=size + 1)
-    visible = rows[:size]
-    org = member.organization_id
+def current_topics(org, entries, visible):
     current = {c["topic"]: c for c in entries["items"]} if entries and entries["bound"] else {}
     missing = {r.topic for r in visible if r.topic and r.topic not in current}
     if missing and entries and entries["bound"]:
@@ -98,6 +90,40 @@ def reminder_links(member, entries, page):
             pass
         else:
             current.update((c["topic"], c) for c in data["items"])
+    return current
+
+
+def contact_links(member, entries, page):
+    model = request.env["waveacross.contact"]
+    rows = model._visible(member, inbox=True, limit=7, offset=(page - 1) * 6)
+    if page > 1 and not rows:
+        return contact_links(member, entries, 1)
+    org = member.organization_id
+    current = current_topics(org, entries, rows[:6])
+    items = []
+    for row in rows[:6]:
+        card = current.get(row.topic)
+        if not card or card["version"] != row.version:
+            continue
+        status = "等对方回应" if row.member_id == member else "待我回应"
+        if row.state == "accepted":
+            status = ("会后记录" if row.call_id.ended_at else "进入会议") if row.call_id else "已接受"
+        items.append({"href": topic_url(org, row.topic, row.version) + "#contacts",
+                      "title": card["title"], "name": member_name(row._other(member)), "status": status})
+    return items, page, len(rows) > 6
+
+
+def reminder_links(member, entries, page):
+    """Read one private page plus a lookahead. Never cache a withdrawn title."""
+    model = request.env["waveacross.followup"]
+    size = 6
+    rows = model._mine(member, limit=size + 1, offset=(page - 1) * size)
+    if page > 1 and not rows:
+        page = 1
+        rows = model._mine(member, limit=size + 1)
+    visible = rows[:size]
+    org = member.organization_id
+    current = current_topics(org, entries, visible)
     items = []
     for row in visible:
         if row.recording_id:
@@ -203,8 +229,8 @@ class ResearchWorkspace(http.Controller):
         return request.redirect("/my/waveacross/workspace?" + urlencode({"org": org}) + "#new-recordings", code=303)
 
     @http.route("/my/waveacross/workspace", type="http", auth="user", methods=["GET"], sitemap=False)
-    def workspace(self, org=None, inbox="1", reminders_page="1", **kw):
-        if not all(re.fullmatch(r"[1-9][0-9]{0,8}", n) for n in (inbox, reminders_page)):
+    def workspace(self, org=None, inbox="1", reminders_page="1", contacts_page="1", **kw):
+        if not all(re.fullmatch(r"[1-9][0-9]{0,8}", n) for n in (inbox, reminders_page, contacts_page)):
             raise BadRequest()
         memberships = request.env["waveacross.membership"]
         available = memberships._readable_organizations().sorted("name")
@@ -218,6 +244,7 @@ class ResearchWorkspace(http.Controller):
         ], order="id desc", limit=5)
         entries = None
         ongoing, reviews = [], []
+        contacts, contact_page, more_contacts = [], 1, False
         reminders, reminder_page, more_reminders = [], int(reminders_page) if selected else 1, False
         alerts = request.env["waveacross.recording.alert"]
         new_recordings = []
@@ -233,6 +260,7 @@ class ResearchWorkspace(http.Controller):
             inbox_page = min(int(inbox), max(1, (inbox_total + 4) // 5))
             new_recordings = alerts._unread(member, offset=(inbox_page - 1) * 5, limit=5)
             reminders, reminder_page, more_reminders = reminder_links(member, entries, reminder_page)
+            contacts, contact_page, more_contacts = contact_links(member, entries, int(contacts_page))
         if entries and entries["bound"]:
             current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
             verification = request.env["waveacross.verification"]
@@ -261,6 +289,7 @@ class ResearchWorkspace(http.Controller):
             "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders, "new_recordings": new_recordings, "local_time": local_time,
             "inbox_page": inbox_page, "inbox_total": inbox_total,
             "reminder_page": reminder_page, "more_reminders": more_reminders,
+            "contacts": contacts, "contact_page": contact_page, "more_contacts": more_contacts,
             "other_alerts": alerts._counts(available - selected) if len(available) > 1 else {},
         }, headers=PRIVATE)
 
@@ -304,6 +333,8 @@ class ResearchWorkspace(http.Controller):
             "source_meeting": meeting,
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
             "current": current,
+            "contacts": request.env["waveacross.contact"]._for_topic(member, topic, data["version"]) if current else None,
+            "contact_notice": request.session.pop("waveacross_contact_notice", None),
             "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
             "local_time": local_time,
             "can_claim": current and mine in (None, "released", "withdrawn"),
@@ -311,6 +342,25 @@ class ResearchWorkspace(http.Controller):
             "can_submit": current and mine in ("claimed", "returned"),
             "flash": request.session.pop("waveacross_verification_notice", None),
         }, headers=PRIVATE)
+
+    @http.route("/my/waveacross/research/<string:org>/<string:topic>/contact", type="http", auth="user",
+                methods=["POST"], csrf=True, sitemap=False)
+    def contact(self, org, topic, version, action, target="0", meeting="", **kw):
+        member = self._member(org)
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", version) or not re.fullmatch(r"[0-9]{1,10}", target):
+            raise BadRequest()
+        data = detail(member.organization_id, topic, version)
+        if data["current_version"] != data["version"]:
+            return request.make_response("议题已更新，请打开最新版。", headers=PRIVATE, status=409)
+        try:
+            with request.env.cr.savepoint():
+                room = request.env["waveacross.contact"]._respond(member, data, action, int(target))
+                if room:
+                    return request.redirect(f"/my/waveacross/calls/{room.id}?enter=1", code=303)
+        except UserError as exc:
+            request.session["waveacross_contact_notice"] = str(exc)
+        context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
+        return request.redirect(data["href"] + context + "#contacts", code=303)
 
     @http.route("/my/waveacross/research/<string:org>/<string:topic>/followup", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)
@@ -511,6 +561,7 @@ class ResearchWorkspace(http.Controller):
                 data["closedCalls"] = model.search_count([
                     ("organization_id", "=", member.organization_id.id), ("ended_at", "!=", False)])
                 data["messageRevision"] = request.env["waveacross.source"]._visible(member.organization_id)._map_revision()
+            request.env["waveacross.contact"]._summaries(member, data["items"])
             visible = {item["topic"]: item for item in data["items"]}
             for row in request.env["waveacross.followup"]._mine(member, visible):
                 visible[row.topic]["followup"] = row._display()

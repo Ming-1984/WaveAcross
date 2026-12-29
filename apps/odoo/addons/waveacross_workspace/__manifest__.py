@@ -2,11 +2,11 @@
     "name": "WaveAcross Research Workspace",
     "summary": "Member portal for meeting maps, research topics and approved source excerpts",
     "author": "WaveAcross",
-    "version": "20.0.2.0.49",
+    "version": "20.0.2.0.50",
     "license": "LGPL-3",
     "depends": ["waveacross_governance", "google_account"],
     "assets": {"mail.assets_public": ["waveacross_workspace/static/src/camera.js"]},
-    "data": ["views/navigation.xml", "views/workspace.xml", "views/sources.xml", "views/recording.xml", "views/tencent.xml", "views/meet.xml", "views/calls.xml",
+    "data": ["views/navigation.xml", "views/contacts.xml", "views/workspace.xml", "views/sources.xml", "views/recording.xml", "views/tencent.xml", "views/meet.xml", "views/calls.xml",
              "data/sources.xml", "data/calls.xml"],
     "installable": True,
 }

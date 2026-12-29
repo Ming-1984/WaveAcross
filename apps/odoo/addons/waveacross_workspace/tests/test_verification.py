@@ -20,18 +20,20 @@ class TrustedMembers(TransactionCase):
         cls.first, cls.second = account("first"), account("second")
         cls.org = cls.env["waveacross.organization"].with_user(cls.owner).create({"name":"Lab","proof":"QA"})
         cls.org.with_user(cls.reviewer)._transition("approve", "QA review")
-        memberships = cls.env["waveacross.membership"]
-        cls.members = {}
-        for actor in (cls.first, cls.second):
-            m = memberships.with_user(cls.owner)._nominate(cls.org.id, actor.login, "internal")
-            m.with_user(actor)._transition("claim")
-            m.with_user(cls.owner)._transition("business")
-            m.with_user(cls.reviewer)._transition("security")
-            m.with_user(actor)._transition("accept", policy=POLICY_VERSION)
-            with patch.object(fields.Datetime, "now", return_value=m.review_after + timedelta(seconds=1)):
-                m.with_user(cls.reviewer)._transition("promote", reason="QA time")
-            cls.members[actor.id] = m
+        cls.members = {actor.id: cls.trust(actor) for actor in (cls.first, cls.second)}
         cls.org.with_user(cls.reviewer)._transition("delegate", "Peer review", cls.second.login)
+
+    @classmethod
+    def trust(cls, actor):
+        m = cls.env["waveacross.membership"].with_user(cls.owner)._nominate(cls.org.id, actor.login, "internal")
+        m.with_user(actor)._transition("claim")
+        m.with_user(cls.org.sudo().business_reviewer_id)._transition("business")
+        m.with_user(cls.reviewer)._transition("security")
+        m.with_user(actor)._transition("accept", policy=POLICY_VERSION)
+        with patch.object(fields.Datetime, "now", return_value=m.review_after + timedelta(seconds=1)):
+            m.with_user(cls.reviewer)._transition("promote", reason="QA time")
+        return m
+
 
 
 class TestMemberVerification(TrustedMembers):

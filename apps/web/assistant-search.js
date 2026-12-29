@@ -63,6 +63,8 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
         return {list:question.startsWith('提醒我')?'schedule':'reminders'};
       if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
         return {list:'recording-actions'};
+      if(governedMap&&/^(谁愿意交流|找人讨论|交流邀请|谁想一起讨论|我的交流)[？?。]?$/.test(question))
+        return {list:'contacts'};
       const brief=briefIntent(question);if(brief)return brief;
       if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
       if(question==='查看会议')return {list:'meetings'};
@@ -102,6 +104,19 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     nearbyCache={index,at:state.t,now:NOW,rows};return rows;
   }
   function responseFor(entry){
+    if(entry.list==='contacts'){
+      const score=f=>f.contact?.incoming?3:f.contact?.accepted?2:f.contact?.available?1:0;
+      const matches=memberFindings().filter(score).sort((a,b)=>score(b)-score(a));
+      if(!matches.length)return '当前没有可联系的成员。打开一个议题，选择「我愿意交流」。';
+      const shown=entry.shown||6;
+      return matches.slice(0,shown).map(f=>{
+        const c=f.contact,link='/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
+          encodeURIComponent(f.topic)+'?version='+Number(f.version)+'&people=1#contacts';
+        const status=[c.incoming&&c.incoming+' 个邀请待回应',c.accepted&&c.accepted+' 个邀请已接受',
+          c.available&&c.available+' 人愿意交流'].filter(Boolean).join(' · ');
+        return '<a class="conv-link" target="_parent" href="'+esc(link)+'">'+esc(orgs[f.scope]+' · '+f.title)+' ›</a>'+esc(status);
+      }).join('')+(matches.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
+    }
     if(entry.list==='recording-actions'){
       if(callCards.loading)return '正在核对会议原文…';
       const limit=entry.shown||6,shown=Math.min(limit,callCards.visible||limit),rows=meetingSuggestions(shown);
