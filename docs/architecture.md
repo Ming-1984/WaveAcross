@@ -26,6 +26,12 @@ Each [meeting](../apps/odoo/addons/waveacross_workspace/calls.py) is linked to a
 
 The map uses RTC presence for current status and receives city-scale regions after consent. Closed calls are paged separately. The meeting record reads text from Discuss on demand. It does not produce an audio transcript or publish chat to MCP.
 
+## Topic invitations
+
+[Availability and invitations](../apps/odoo/addons/waveacross_workspace/contacts.py) belong to a membership and a published topic version. An invitation points to the exact offer the sender saw. PostgreSQL enforces one offer per member and one invitation per unordered pair in that version. Withdrawing an offer deletes its incoming invitations. Leaving or losing membership removes both directions.
+
+The portal checks the current publication and the actor on every response. The map gets counts per topic. Only the topic page lists volunteers, and only the two parties see their invitation. Accepting does not create a meeting. Starting one binds a new **organization-wide** Discuss room to the invitation. Closing the exchange leaves the room and its records intact. Publications and agent reads contain no contact directory.
+
 ## Linking messages to a finding
 
 The [review model](../apps/odoo/addons/waveacross_workspace/verification.py) stores a reference and revision for each cited Discuss comment or shared group message. A citation belongs to a member and a published topic version. A reviewer must be a different person. The topic page resolves the original on each read. Changed or unavailable originals suppress the text, classification and reviewer note. Accepting a citation does not change the published finding or expose the group message to MCP.

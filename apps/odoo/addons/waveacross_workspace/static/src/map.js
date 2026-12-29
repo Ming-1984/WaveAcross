@@ -16,7 +16,16 @@ const workspace = document.querySelector(".wa-workspace-entry");
 const workspaceHome = workspace?.getAttribute("href");
 function showRecordingNotice(results) {
     if (!workspace) return;
+    const invited = results.flat().filter(page => page.items.some(item => item.contact?.incoming));
     const first = results.find(([page]) => page.newRecordings > 0);
+    if (invited.length) {
+        const count = invited.flatMap(page => page.items).reduce((n, item) => n + (item.contact?.incoming || 0), 0);
+        const recordings = results.reduce((sum, [page]) => sum + page.newRecordings, 0);
+        workspace.dataset.unread = String(count + recordings);
+        workspace.setAttribute("aria-label", "工作区，" + count + " 个交流邀请待回应" + (recordings ? "，" + recordings + " 条新纪要" : ""));
+        workspace.setAttribute("href", "/my/waveacross/workspace?org=" + encodeURIComponent(invited[0].org) + "#contact-inbox");
+        return;
+    }
     if (!first) {
         workspace.removeAttribute("data-unread");
         workspace.removeAttribute("aria-label");

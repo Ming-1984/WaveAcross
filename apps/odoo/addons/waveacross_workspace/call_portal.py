@@ -6,7 +6,7 @@ from odoo import http
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from .portal import PRIVATE, ResearchWorkspace, citation_form, local_time
+from .portal import PRIVATE, ResearchWorkspace, citation_form, local_time, topic_url
 
 
 class CallPortal(http.Controller):
@@ -46,6 +46,7 @@ class CallPortal(http.Controller):
         )
         if not re.fullmatch(r"[0-9]{1,10}", before) or int(before) > 2**31:
             raise BadRequest()
+        contact = request.env["waveacross.contact"]._visible(member, call=room, limit=1)
         notes, older = room._chat(int(before))
         card = room._card(notes) if not int(before) else {}
         reminder = request.env["waveacross.followup"]._mine(member, calls=room.ids) if room.ended_at else None
@@ -58,6 +59,7 @@ class CallPortal(http.Controller):
             "waveacross_workspace.call_room",
             {
                 "room": room,
+                "contact_topic": topic_url(room.organization_id, contact.topic, contact.version) + "#contacts" if contact else "",
                 "meeting_time": start,
                 "organization": room.organization_id,
                 "inside": inside,

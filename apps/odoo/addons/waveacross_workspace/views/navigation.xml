@@ -1,7 +1,7 @@
 <odoo>
   <template id="site_navigation" inherit_id="portal.frontend_layout">
     <xpath expr="//head" position="inside">
-      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=13"/>
+      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=14"/>
     </xpath>
     <xpath expr="//header/nav" position="before">
       <t t-set="wa_path" t-value="request.httprequest.path"/>

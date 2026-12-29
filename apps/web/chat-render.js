@@ -122,6 +122,11 @@ const paintChat=(()=>{
         const due=memberReminderCount();
         if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&meetingSuggestions().length)
           shortcuts+='<button data-question="会后跟进">会后跟进</button>';
+        const contacts=memberFindings().filter(f=>f.contact);
+        if(!obj&&contacts.length&&privateHistory().at(-1)?.list!=='contacts'){
+          const count=contacts.reduce((n,f)=>n+(f.contact.incoming||0),0);
+          shortcuts+='<button data-question="谁愿意交流">'+(count?count+' 个邀请待回应':'议题交流')+'</button>';
+        }
         if(due||memberReminders().length)
           shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
       }

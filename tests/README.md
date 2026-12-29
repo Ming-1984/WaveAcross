@@ -88,6 +88,10 @@ The verifier writes test accounts, invitations and research material. It checks 
 
 The portal browser check sets seven reminders in one organization and follows both page links at 320, 390 and 1280 CSS pixels. It checks that the other organization has no reminders, withdraws all six topics on the first page and cancels the final reminder before reopening the old page. The publication reader tests cover titles beyond the first research page, current versions, withdrawals and cross-organization filtering.
 
+### Topic invitations
+
+With `--browser-check`, [two Chrome sessions](../apps/odoo/verify_contacts.py) open a topic, find a volunteer from the map, exchange an invitation, start and close a Discuss room and return from the record. The test also checks an older publication, a second organization and 320/390 px layouts. [Model tests](../apps/odoo/addons/waveacross_workspace/tests/test_contacts.py) cover third-party visibility, reciprocal invites, withdrawal, revocation and reuse of the same room.
+
 ### Slack
 
 The [SDK check](../apps/odoo/slack_events/verify.py) uses loopback HTTP and WebSocket servers. It checks two pages of joined channels, workspace and bot filters, acknowledgment only after the handler returns, history and reply requests, and HTTP 429 retry timing. [Odoo tests](../apps/odoo/addons/waveacross_workspace/tests/test_slack.py) cover owner consent, same-second edits, stale permissions, cursor recovery, partial pages, delayed responses after opt-out, replay after deletion, binding removal and disconnect.
