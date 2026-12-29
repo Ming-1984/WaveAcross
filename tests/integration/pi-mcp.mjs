@@ -1,7 +1,7 @@
 // Run from any directory. See apps/mcp/README.md for the pinned host packages.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -19,9 +19,11 @@ if (!mode) {
     const agentDir = path.join(root, '.pi', 'agent');
     try {
       mkdirSync(agentDir, { recursive: true });
+      const file = path.join(root, 'snapshot.json');
+      writeFileSync(file, readFileSync(path.join(mcpDir, 'example-studio.json')));
       const config = { mcpServers: { waveacross: {
         command: path.resolve(python),
-        args: [path.join(mcpDir, 'server.py'), path.join(mcpDir, 'example-studio.json')],
+        args: [path.join(mcpDir, 'server.py'), file],
         exposure: 'direct'
       } } };
       writeFileSync(path.join(agentDir, 'mcp.json'), JSON.stringify(config));
@@ -92,29 +94,47 @@ if (!mode) {
       const discovery = await invoke('mcp', { server: 'waveacross', search: 'list_meetings' });
       assert.match(discovery.join(' '), /waveacross_list_meetings/);
     }
+    const story = JSON.parse(readFileSync(path.join(mcpDir, '../../docs/site/zh-CN.json'), 'utf8'));
+    const file = path.join(cwd, 'snapshot.json');
+    const snapshot = JSON.parse(readFileSync(file, 'utf8'));
+    const meetings = await call('list_meetings');
+    assert.equal(meetings.length, 1);
+    assert.equal(meetings[0].title, story.topic);
+    const [match] = await call('search_topics', {query: '彗星'});
+    const [topic] = await call('get_topic', {topic_id: match.id});
+    assert.equal(topic.version, 2);
+    assert.equal(topic.finding, story.fresh);
+    assert.deepEqual(topic.versions.map(v=>v.finding), [story.old,story.fresh]);
+    assert.equal(topic.evidence_ids.length, 2);
+    for(const [i, anchor] of ['handoff', 'chile'].entries()){
+      const [excerpt] = await call('get_evidence', {evidence_id: topic.evidence_ids[i]});
+      assert.equal(excerpt.body, i ? story.line1 : story.line3);
+      assert.equal(excerpt.link, 'https://ming-1984.github.io/WaveAcross/zh.html#' + anchor);
+    }
+    assert.deepEqual(await call('get_evidence', { evidence_id: 'outside-snapshot' }), [{ available: false }]);
+    const [changes] = await call('list_changes', { after: 0, limit: 1 });
+    assert.equal(changes.items.length, 1);
+    assert.equal(changes.snapshot.snapshot_id, match.snapshot.snapshot_id);
+    const [later] = await call('list_changes', {after: changes.next_cursor});
+    assert.equal(later.items[0].change, story.reason);
+
+    // Exercise legacy pagination on a private copy without padding the public example.
+    for(let i=1;i<=4;i++) snapshot.meetings.push({...meetings[0],id:'page-'+i});
+    writeFileSync(file,JSON.stringify(snapshot));
     assert.equal((await call('list_meetings')).length, 5);
     const [firstPage] = await call('list_meetings', { limit: 3 });
     assert.equal(firstPage.result.length, 3);
     assert.equal(firstPage.has_more, true);
     assert.equal(firstPage.snapshot.generated_at, null);
     assert.equal(firstPage.snapshot.scope_id, null);
-    assert.equal(firstPage.snapshot.scope, '创业者工作室');
+    assert.equal(firstPage.snapshot.scope, '彗星观测组');
     assert.equal(firstPage.snapshot.kind, 'static_export');
     const [lastPage] = await call('list_meetings', { limit: 3, cursor: firstPage.next_cursor });
     assert.equal(lastPage.result.length, 2);
     assert.equal(lastPage.has_more, false);
     assert.equal(lastPage.next_cursor, null);
-    const [match] = await call('search_topics', { query: '内存' });
-    const [topic] = await call('get_topic', { topic_id: match.id });
-    assert.equal(topic.version, 2);
-    const [excerpt] = await call('get_evidence', { evidence_id: topic.evidence_ids[0] });
-    assert.equal(excerpt.locator, '逐字稿 · 12:40');
-    assert.match(excerpt.link, /#source\/edge%7C0$/);
-    assert.deepEqual(await call('get_evidence', { evidence_id: 'outside-snapshot' }), [{ available: false }]);
-    const [changes] = await call('list_changes', { after: 0, limit: 1 });
-    assert.equal(changes.items.length, 1);
-    assert.equal(changes.snapshot.snapshot_id, firstPage.snapshot.snapshot_id);
-    console.log(mode + ' PASS · 5 meetings · ' + match.title + ' v' + topic.version + ' · ' + excerpt.name + ' ' + excerpt.locator);
+    assert.notEqual(changes.snapshot.snapshot_id, firstPage.snapshot.snapshot_id);
+    console.log(mode + ' PASS · one meeting · two versions · both citations · 3+2 paging');
   } finally {
     await session.extensionRunner.emit({ type: 'session_shutdown', reason: 'quit' });
     session.dispose();

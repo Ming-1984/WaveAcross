@@ -23,3 +23,5 @@ An observer in Hawaii offers to film until 13:00. The Chilean team [invites the 
 [Original member map capture with English records and Chinese controls](site/pi-en.png)
 
 The observation is fictional. The screenshot shows a Pi query in an isolated Odoo workspace. The public example is read-only. Invitations and reminders stay in the test workspace. [Run your own workspace](../README.md#run-locally)
+
+[Try this observation with your own agent](../apps/mcp/README.md#试读彗星观测记录) using the [Chinese sample snapshot](../apps/mcp/example-studio.json).
