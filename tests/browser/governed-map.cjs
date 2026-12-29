@@ -698,9 +698,16 @@ async function verifyPi(newPage,origin){
   await transcript.getByText(/测试引文/).waitFor();
   await method.click();
   await transcript.getByText(/测试引文/).waitFor({state:'hidden'});
+  // The user bubble renders before Odoo resolves a topic. Wait for the
+  // negative response and the handoff to local search before the next turn.
+  const noMatch=pi.waitForResponse('**/pi/resolve',{timeout:6000});
+  const callsBefore=prompts.length;
   await ask('未命中');
+  const response=await noMatch;
+  assert.equal((await response.json()).key,null);
+  await method.waitFor({state:'hidden',timeout:6000});
   await transcript.getByText('未命中',{exact:true}).waitFor();
-  assert.ok(await method.isHidden());
+  assert.equal(prompts.length,callsBefore);
   await ask('低温情况');
   await transcript.getByText(/测试引文/).waitFor();
   await frame.locator('#fold-chat').click();
