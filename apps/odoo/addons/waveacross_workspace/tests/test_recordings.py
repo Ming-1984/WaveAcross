@@ -91,6 +91,20 @@ class TestRecordings(TrustedMembers):
         self.source._share_minutes(self.mine, ROW, "请复测")
         self.assertFalse(self.item._shared_card())
 
+    def test_map_page_stops_before_large_utf8_body_and_preserves_cursor(self):
+        later = self.source._share_minutes(self.mine, dict(ROW, id="large"), "测" * 180000)
+        last = self.source._share_minutes(self.mine, dict(ROW, id="last"), "最后一条")
+        batch = self.item | later | last
+        first = batch._map_page("test", 1000)
+        self.assertEqual(first["next"], self.item.id)
+        self.assertEqual(len(first["items"]), 1)
+        second = batch[1:]._map_page("test", 1000)
+        self.assertEqual(second["next"], later.id)
+        self.assertEqual(second["items"][0]["body"], later.body)
+        self.assertIsNone(last._map_page("test", 1000)["next"])
+        self.assertEqual((self.item | last)._map_page("test", 1)["next"], self.item.id)
+        self.assertIsNone(self.item.browse()._map_page("test", 1000)["next"])
+
     def test_snapshot_scope_reminder_and_revocation(self):
         self.assertEqual(self.item.sent_at.isoformat(), "2026-06-20T02:00:00")
         self.assertEqual(self.source._share_minutes(self.mine, ROW, "摘要"), self.item)
@@ -483,7 +497,9 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         self.assertNotIn("私人待办", detail.text)
         self.assertNotIn(KEY, detail.text)
         endpoint = "/my/waveacross/map/" + org + "/messages"
-        messages = self.url_open(endpoint).json()["items"]
+        for limit in ("0", "-1", "1001", "many"):
+            self.assertEqual(self.url_open(endpoint + "?limit=" + limit).status_code, 400)
+        messages = self.url_open(endpoint + "?limit=1000").json()["items"]
         self.assertEqual(len(messages), 1)
         self.assertTrue(messages[0]["recording"])
         self.assertNotIn("私人待办", str(messages))

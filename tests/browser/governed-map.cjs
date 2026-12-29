@@ -96,6 +96,7 @@ async function test(){
     }
     const revision=org==='alpha'?messageRevision:'';
     if(kind==='messages'){
+      assert.equal(limit,1000);
       const stamp=new Date(Date.now()-90000).toISOString();
       const items=revision&&!revision.startsWith('recording:')?[42,43].filter(id=>id>after&&id<=Number(url.searchParams.get('until'))).map(id=>({
         id,platform:'Telegram',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
