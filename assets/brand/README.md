@@ -1,5 +1,13 @@
 # WaveAcross 标志规范 1.0
 
+**全宇宙协作网络** · **The Universal Collaboration Network**
+
+让每一种智能跨越星球协作。
+
+Let all forms of intelligence collaborate across planets.
+
+口号与字标分开排版。使用场景和愿景见[长期路线](../../docs/roadmap.md#长期路线)。
+
 此目录提供 WaveAcross 的矢量母版、小尺寸标志、字标和应用图标。 [项目首页](../../README.zh-CN.md)
 
 [查看规范](Guide.html) · [编辑矢量母版](source/WaveAcross.svg) · [小尺寸母版](source/WaveAcross-small.svg) · [印刷矢量图稿](WaveAcross.pdf)

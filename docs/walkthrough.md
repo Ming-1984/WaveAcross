@@ -2,6 +2,8 @@
 
 [Project overview](../README.md) · [简体中文](walkthrough.zh-CN.md)
 
+Follow one test from a shared map to the evidence behind a revised finding. [Open the offline map](https://ming-1984.github.io/WaveAcross/WaveAcross.html) or [run the organization portal](../README.md#run-locally).
+
 ## Meeting map
 
 The selected day has six meetings. Dotted lines connect the cities listed in the calendar events. The dots along the bottom show daily activity. Darker dots indicate more discussions.
