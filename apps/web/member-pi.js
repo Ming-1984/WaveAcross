@@ -195,7 +195,12 @@ window.WaveMemberPi = (() => {
         initial = false;
         const references = evidence ? citations([...quotes,...sources])
           : latest && quotes.length ? citations(quotes.slice(0,3)) : '';
-        const label = evidence ? findingRead ? 'Pi · 判断与出处' : 'Pi · 已核对出处' : 'Pi · 当前判断';
+        let label = 'Pi · 当前判断';
+        if (evidence) {
+          label = quotes.length || sources.length
+            ? (findingRead ? 'Pi · 判断与出处' : 'Pi · 已核对出处')
+            : 'Pi · 暂无可查出处';
+        }
         rows.push(bubble('assistant',label,summary+references,latest?memberFindingButton(finding)+followupButton(finding):''));
       }
     }
