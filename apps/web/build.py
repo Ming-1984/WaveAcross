@@ -85,7 +85,7 @@ def workspace(fragments):
         "vendor/chat-ui.js", "vendor/geo.js", "vendor/ical.js", "model.js", "vendor/places.js",
         "metadata.js", "research.js", "activity.js", "atlas.js", shell + "workspace-sidebar.js", "views.js",
         "source-api.js", "official-sources.js", "source-settings.js", "workspace.js", "calendar.js",
-        "intake.js", "source-sync.js", "pages.js", "finding-detail.js", "shared.js", "agent-connection.js", "member-brief.js",
+        "intake.js", "source-sync.js", "pages.js", "finding-detail.js", "shared.js", "agent-connection.js", "member-brief.js", "call-cards.js",
         "assistant-search.js", "chat-render.js", "conversation.js", "atlas-index.js", "discovery.js", "density.js", "archive.js",
         shell + "workspace-drawer.js", "workbench.js", "receipt-agent.js", "dayline.js", "meeting-catalog.js",
         "navigation.js", "timeline-controls.js", "workspace-forms.js", "app.js", "map-controls.js",

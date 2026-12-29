@@ -88,6 +88,47 @@ class CallRecap(models.Model):
     recap_allowed = fields.Boolean(copy=False)
     recap_pending = fields.Boolean(copy=False, index=True)
     recap_refs = fields.Json(copy=False)
+    # This flag only identifies candidates. Always resolve
+    # the original messages again before showing or acting on a suggestion.
+    has_recap_action = fields.Boolean(compute="_compute_recap_action", store=True, index=True)
+
+    @api.depends("recap_refs")
+    def _compute_recap_action(self):
+        for room in self:
+            room.has_recap_action = bool((room.recap_refs or {}).get("follow"))
+
+    def _map_card(self, *, preview=False):
+        self.ensure_one()
+        if not self.ended_at or not self.recap_allowed or not self.recap_refs or not self._recap_model():
+            return None
+        card = self._card(self._chat()[0])
+        if not card.get("ai") or not (preview or card.get("follow")):
+            return None
+        follow = card.get("follow")
+        return {
+            "id": self.id,
+            "version": revision([self.id, self.recap_refs]),
+            "action": follow["text"] if follow else "",
+            "message": follow["id"] if follow else None,
+            "points": [row["text"][:120] for row in card["points"]] if preview else [],
+        }
+
+    @api.model
+    def _map_cards(self, organization, room_id, before):
+        # An individual preview may show two selected quotes. A list gets only
+        # action lines, with a bounded number of conversations resolved per page.
+        if not self._recap_model():
+            return {"items": [], "next": None}
+        domain = [("organization_id", "=", organization.id), ("ended_at", "!=", False), ("recap_allowed", "=", True)]
+        if room_id:
+            domain.append(("id", "=", room_id))
+        else:
+            domain.append(("has_recap_action", "=", True))
+            if before:
+                domain.append(("id", "<", before))
+        rooms = self.sudo().search(domain, order="id desc", limit=9)
+        items = [card for room in rooms[:8] if (card := room._map_card(preview=bool(room_id)))]
+        return {"items": items, "next": rooms[7].id if len(rooms) > 8 else None}
 
     @api.model
     def _recap_model(self):

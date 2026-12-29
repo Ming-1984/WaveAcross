@@ -22,7 +22,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     if(ref.type==='archive-source')return goButton('archive-source',item.title,item.id)+'<p>'+esc(eventClock(item))+'</p><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
     if(ref.type==='meeting'){
       const topic=item.topic&&canTopic(item.topic)?goButton('topic',datasets[item.topic].title,item.topic):'';
-      if(item.recordingId&&item.card)return goButton('preview',item.title,item.id)+recordingSummary(item);
+      if(item.recordingId&&item.card)return goButton('preview',item.title,item.id)+meetingSummary(item);
       return '<p>'+esc(locationLabel(item))+'</p><p class="chat-meeting-time">'+esc(eventClock(item))+'</p>'+goButton('preview',item.title,item.id)+topic;
     }
     if(ref.type==='receipt'||ref.type==='material'){
@@ -103,11 +103,13 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function responseFor(entry){
     if(entry.list==='recording-actions'){
-      const rows=recordingSuggestions(),shown=entry.shown||6;
-      if(!rows.length)return '当前范围内没有可查看的会后跟进建议。';
-      return 'AI 摘自共享纪要'+rows.slice(0,shown).map(m=>
-        goButton('preview',orgs[m.org[0]]+' · '+m.title,m.id)+recordingSummary(m,'actions')).join('')+
-        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
+      if(callCards.loading)return '正在核对会议原文…';
+      const limit=entry.shown||6,shown=Math.min(limit,callCards.visible||limit),rows=meetingSuggestions(shown);
+      const warning=callCards.error?'站内会议暂时无法读取。':'';
+      if(!rows.length)return warning||'当前范围内没有可查看的会后跟进建议。';
+      return 'AI 摘自会议记录'+rows.slice(0,shown).map(m=>
+        goButton('preview',orgs[m.org[0]]+' · '+m.platform+' · '+m.title,m.id)+meetingSummary(m,'actions')).join('')+warning+
+        (shown<limit?'<p role="status">正在读取更多会议…</p>':rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }
     if(entry.list==='reminders'||entry.list==='schedule'){
       if(!window.WAVEACROSS_GOVERNED_MAP)return '';

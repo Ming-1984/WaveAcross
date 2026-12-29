@@ -1,7 +1,10 @@
 from datetime import timedelta
 from unittest.mock import patch
 
+from lxml import html
+
 from odoo import fields
+from odoo.tests import HttpCase, tagged
 from odoo.exceptions import AccessError, UserError
 
 from .test_verification import TrustedMembers
@@ -125,6 +128,32 @@ class TestCalls(TrustedMembers):
         first.unlink()
         self.assertFalse(self.room._card(self.room._chat()[0]))
 
+    def test_map_cards_advance_past_edited_calls(self):
+        from ..verification import revision
+
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.env.cr.flush()
+        self.room._end(self.host)
+        rooms = []
+        for i in range(9):
+            self.room = self.model._start_room(self.host, f"Review {i}")
+            msg = self._comment("Please verify")
+            self.env.cr.flush()
+            self.room._end(self.host)
+            self.room.recap_refs = {"revision": revision(self.room._chat()[0]), "follow": msg.id, "points": []}
+            rooms.append(self.room.id)
+            if i:
+                msg.body = "Cancelled"
+        page = self.model._map_cards(self.org, 0, 0)
+        self.assertEqual(page, {"items": [], "next": rooms[1]})
+        last = self.model._map_cards(self.org, 0, page["next"])
+        self.assertEqual([card["id"] for card in last["items"]], rooms[:1])
+        self.assertFalse(last["next"])
+        params.set_bool("waveacross.call_recaps", False)
+        self.assertFalse(self.model._map_cards(self.org, rooms[0], 0)["items"])
+
     def test_cancelled_or_partial_action_cannot_be_suggested(self):
         from ..recap import select_messages
 
@@ -235,3 +264,61 @@ class TestCalls(TrustedMembers):
         self.assertTrue(current[1]["quote"])
         submitter._decide(self.peer, "trial", 2, "claim", {})
         self.assertEqual(len(submitter._for_version(self.peer, "trial", 2)), 3)
+
+
+@tagged("post_install", "-at_install")
+class TestCallCards(TrustedMembers, HttpCase):
+    def test_live_action_and_private_map_reminder(self):
+        self.first.password = "qa-only"
+        self.authenticate(self.first.login, "qa-only")
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        host = self.members[self.first.id]
+        model = self.env["waveacross.call"].with_user(self.first)
+        room = model._start_room(host, "Review")
+        org = room.organization_id.external_key
+        endpoint = f"/my/waveacross/map/{org}/call-cards"
+        path = f"/my/waveacross/calls/{room.id}"
+        messages = self.env["mail.message"].create([
+            dict(model="discuss.channel", res_id=room.channel_id.id, message_type="comment",
+                 subtype_id=self.env.ref("mail.mt_comment").id, body=body, is_internal=private)
+            for body, private in [("Observed", False), ("Please verify", False), ("Private", True)]
+        ])
+        # Deliver Discuss join notifications while the host still belongs to the channel.
+        self.env.cr.flush()
+        room._end(host)
+        self.assertFalse(self.url_open(endpoint).json()["items"])
+        with patch("answers.structured_local_chat", return_value='{"points":["Observed"],"action":"Please verify"}'):
+            model._generate_recaps()
+        for query in ("?room=-1", "?room=1&after=1", "?after=3000000000"):
+            self.assertEqual(self.url_open(endpoint + query).status_code, 400)
+        items = self.url_open(endpoint).json()["items"]
+        self.assertEqual(len(items), 1)
+        card = items[0]
+        self.assertEqual(card["action"], "Please verify")
+        self.assertEqual(card["points"], [])
+        detail = self.url_open(endpoint + f"?room={room.id}").json()
+        self.assertEqual(detail["items"], [dict(card, points=["Observed"])])
+        self.assertNotIn("Private", str(detail))
+        token = html.fromstring(self.url_open(path).content).xpath('//input[@name="csrf_token"]/@value')[0]
+
+        def save(action, scope=org, version=card["version"]):
+            return self.url_open(path + "/action", data=dict(response="json", action=action, csrf_token=token,
+                                                            org=scope, version=version))
+
+        self.assertEqual(save("day", scope="other").status_code, 404)
+        self.assertEqual(save("day", version="outdated").status_code, 409)
+        for _ in range(2):
+            self.assertTrue(save("day").json()["saved"])
+        reminders = self.env["waveacross.followup"]
+        self.assertEqual(len(reminders.with_user(self.first)._mine(host, calls=True)), 1)
+        self.assertFalse(reminders.with_user(self.second)._mine(self.members[self.second.id], calls=True))
+        messages[0].body = "Corrected"
+        self.assertFalse(self.url_open(endpoint).json()["items"])
+        self.assertEqual(save("day").status_code, 409)
+        self.assertTrue(save("clear").json()["saved"])
+        messages[1].unlink()
+        self.assertFalse(self.url_open(endpoint + f"?room={room.id}").json()["items"])
+        self.assertTrue(save("day", version="").json()["saved"])
+        self.assertTrue(save("clear", version="").json()["saved"])

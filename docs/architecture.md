@@ -22,6 +22,8 @@ An operator can manage intake on the host. Registering a portal account grants n
 
 Each [meeting](../apps/odoo/addons/waveacross_workspace/calls.py) is linked to a private Odoo Discuss group. Discuss handles device selection, media, presence, chat and call history. The [portal](../apps/odoo/addons/waveacross_workspace/call_portal.py) checks the organization's formal membership before creating a room, admitting a participant or reading its record. A channel owner cannot add an arbitrary guest. Revoking membership removes the corresponding Discuss member and RTC session. Suspending an organization or removing the host closes the room.
 
+[Discuss cards](../apps/web/call-cards.js) are resolved separately from the cached list of closed rooms. While the private assistant or a closed-room preview is open, the map rechecks the relevant organizations every 15 seconds. The [reader](../apps/odoo/addons/waveacross_workspace/recap.py) checks eight candidate rooms per page against current shareable comments. It advances past edited cards even when a page has no valid suggestions. Only the preview includes the selected points. Confirming a suggestion checks its revision again. Private reminders belong to the meeting and can still be cancelled after an edit.
+
 The map uses RTC presence for current status and receives city-scale regions after consent. Closed calls are paged separately. The meeting record reads text from Discuss on demand. It does not produce an audio transcript or publish chat to MCP.
 
 ## Linking messages to a finding

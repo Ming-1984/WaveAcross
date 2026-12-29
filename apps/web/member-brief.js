@@ -141,21 +141,33 @@ function memberReminders(){
 function memberReminderCount(){
   return memberReminders().filter(item=>item.followup.ready).length;
 }
-function recordingSummary(meeting,view="chat",link=""){
-  if(!meeting.card||!governedMap)return '';
-  const lines=meeting.body.split('\n'),scope=meeting.org[0];
-  const action=lines[meeting.card.follow]?.trim();
-  const points=view==='actions'?'':meeting.card.points.map(index=>{
-    const text=lines[index]?.trim()||'';
+function meetingSummary(meeting,view="chat",link=""){
+  if(!governedMap)return '';
+  const {callId,recordingId}=meeting,scope=meeting.org[0];
+  const card=callId?callCards.rows.get(callId):meeting.card;
+  if(!card&&!callId)return '';
+  const lines=callId?null:meeting.body.split('\n');
+  const action=callId?card?.action:lines[card.follow]?.trim();
+  const points=view==='actions'?'':(card?.points||[]).map(point=>{
+    const text=callId?point:lines[point]?.trim()||'';
     return '<p>'+esc(text.slice(0,120))+(text.length>120?'…':'')+'</p>';
   }).join('');
-  const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&r.recordingId===meeting.recordingId);
-  const button=followupButton({scope,recordingId:meeting.recordingId,version:meeting.edit,followup:reminder?.followup});
+  const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&
+    (callId?r.callId===callId:r.recordingId===recordingId));
+  const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup});
   const follow=action?'<p><strong>建议跟进</strong> · '+esc(action)+'</p>':'';
   if(view==='actions')return follow+button;
   if(view==='preview')return '<div class="recording-summary">'+follow+
     '<div class="recording-controls">'+button+link+'</div>'+points+'</div>';
   return '<section class="meeting-finding"><h2>AI 摘自共享纪要</h2>'+points+follow+button+'</section>';
+}
+function meetingSuggestions(limit=6){
+  const rows=recordingSuggestions().slice(0,limit+1);
+  for(const card of callCards.rows.values()){
+    const meeting=getMeeting('call-'+card.id);
+    if(card.action&&meeting?.closed&&meeting.org[0]===card.scope&&inScope(meeting.org))rows.push(meeting);
+  }
+  return rows.sort((a,b)=>b.start-a.start);
 }
 function recordingSuggestions(){
   if(!window.WAVEACROSS_GOVERNED_MAP)return [];
@@ -171,7 +183,7 @@ function followupButton(item){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
   const due=item.followup;
   const date=due?new Date(due.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-  const target=item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
+  const target=item.callId?' data-call-reminder="'+esc(item.callId)+'"':item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
   return '<button type="button" class="conv-link"'+target+' data-followup="'+esc(item.topic||'')+'" data-scope="'+esc(item.scope)+
     '" data-version="'+esc(item.version)+'" data-remind="'+(due?'clear':'day')+'">'+
     (due?esc((due.ready?'待跟进':'个人提醒')+' · '+date+' · 取消提醒'):'明天在站内提醒我')+'</button>';
@@ -183,11 +195,13 @@ if(window.WAVEACROSS_GOVERNED_MAP){
     const {scope,followup,version,remind}=button.dataset;
     button.disabled=true;
     try{
-      if(button.dataset.recordingReminder)
+      if(button.dataset.callReminder)
+        await parent.setCallFollowup(scope,Number(button.dataset.callReminder),version,remind);
+      else if(button.dataset.recordingReminder)
         await parent.setRecordingFollowup(scope,Number(button.dataset.recordingReminder),Number(version),remind);
       else await parent.setMemberFollowup(scope,followup,Number(version),remind);
       toast(remind==='clear'?'已取消个人提醒':'已设为明天提醒');
-    }catch{toast('未确认保存结果，请重新查看「我的提醒」。');}
+    }catch{if(button.dataset.callReminder)syncCallCards('invalidate');toast('未确认保存结果，请重新查看「我的提醒」。');}
     finally{button.disabled=false;}
   });
   setInterval(()=>{if(activeBrief&&!byId('conversation-panel').hidden)readBrief(activeBrief);},8000);

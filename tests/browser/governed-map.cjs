@@ -23,7 +23,7 @@ const data={
 const jsonType='application/json';
 const htmlType='text/html; charset=utf-8';
 async function test(){
-  let reminded=true;
+  let reminded=true,callReminded=true,actionVisible=true;
   let includeCall=false,messageRevision="",signedIn=true,delayFinding=false,lateResponse;
   const activeOrgs=new Set(orgs.map(org=>org.id));
   const bound=new Set(activeOrgs);
@@ -33,6 +33,21 @@ async function test(){
   const server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://fixture.invalid');
     const send=(status,type,body='')=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});res.end(body);};
+    if(req.method==='POST'&&url.pathname===base+'/calls/71/action'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk;});
+      req.on('end',()=>{
+        const form=new URLSearchParams(body);
+        assert.equal(form.get('org'),'alpha');
+        assert.equal(form.get('response'),'json');
+        assert.equal(form.get('action'),callReminded?'clear':'day');
+        assert.equal(form.get('version'),'rev71');
+        if(!actionVisible)return send(409,jsonType,'{"changed":true}');
+        callReminded=!callReminded;
+        send(200,jsonType,'{"saved":true}');
+      });
+      return;
+    }
     if(req.method==='POST'&&url.pathname===base+'/recordings/44'){
       let body='';
       req.on('data',chunk=>{body+=chunk;});
@@ -75,7 +90,7 @@ async function test(){
     if(url.pathname===base+'/research')return send(200,htmlType,'<h1>组织研究</h1>');
     const topic=url.pathname.match(/^\/my\/waveacross\/research\/(alpha|beta)\/common-topic$/);
     if(topic)return send(200,htmlType,'<h1>'+data[topic[1]].title+'</h1>');
-    const resource=url.pathname.match(/^\/my\/waveacross\/map\/(alpha|beta)\/(meetings|findings|messages)$/);
+    const resource=url.pathname.match(/^\/my\/waveacross\/map\/(alpha|beta)\/(meetings|findings|messages|call-cards)$/);
     if(!resource)return send(404,jsonType,'{}');
     const [,org,kind]=resource,record=data[org];
     if(!activeOrgs.has(org))return send(404,jsonType,'{}');
@@ -95,6 +110,13 @@ async function test(){
       return send(200,jsonType,JSON.stringify({items:after<revision?[item]:[],after:Math.max(after,revision),more:false,visibility:0,bound:true}));
     }
     const revision=org==='alpha'?messageRevision:'';
+    if(kind==='call-cards'){
+      assert.equal(org,'alpha');
+      const room=url.searchParams.get('room');
+      if(room)assert.equal(room,'71');
+      const items=includeCall&&actionVisible?[{id:71,version:'rev71',message:312,action:'请补充现场照片',points:room?['样机已到货']:[]}]:[];
+      return send(200,jsonType,JSON.stringify({items,next:null}));
+    }
     if(kind==='messages'){
       assert.equal(limit,1000);
       const stamp=new Date(Date.now()-90000).toISOString();
@@ -112,7 +134,7 @@ async function test(){
     const meeting=includeCall && org==='alpha' ? {
       calls:[{id:71,title:'会后回访',areas:[[580,1280]],count:0,
         at:new Date(Date.now()-120000).toISOString(),ended:new Date(Date.now()-60000).toISOString()}],
-      callReminders:{71:{title:'会后回访',...personal.followup}}
+      callReminders:callReminded?{71:{title:'会后回访',...personal.followup}}:{}
     }:{};
     const recordingReminders=revision==='recording:44'&&reminded?{44:{title:'低温启动复测',...personal.followup}}:{};
     const body=JSON.stringify({...meeting,recordingReminders,newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
@@ -342,7 +364,83 @@ async function test(){
     assert.doesNotMatch(await fm.locator('#messages').innerText(),/请补做一次启动验证/);
     assert.equal(await workspace.getAttribute("data-unread"),null);
     assert.equal(await workspace.getAttribute("href"),base+"/workspace");
+    includeCall=true;
+    messageRevision='recording:44';
+    await rec.evaluate(()=>refreshContext());
+    const callButton=fm.locator('#messages [data-call-reminder="71"]').last();
+    await callButton.waitFor();
+    const mixedAnswer=await fm.locator('#messages').innerText();
+    assert.ok(mixedAnswer.indexOf('请补做一次启动验证')>=0&&mixedAnswer.indexOf('请补做一次启动验证')<mixedAnswer.indexOf('请补充现场照片'));
+    assert.doesNotMatch(mixedAnswer,/样机已到货/);
+    await fm.locator('#fold-chat').click();
+    await callButton.waitFor({state:'detached'});
+    await fm.locator('#utterance').fill('会后跟进');
+    await fm.locator('#send-chat').click();
+    await fm.locator('#messages [data-call-reminder="71"]').last().waitFor();
+    await capture(rec,'两种会议跟进');
+    await callButton.click();
+    await fm.locator('#messages [data-call-reminder="71"][data-remind="day"]').last().waitFor();
+    await fm.locator('#messages [data-go="preview"][data-id="call-71"]').last().click();
+    const panelCall=fm.locator('#panel [data-call-reminder="71"]');
+    await fm.locator('#panel').getByText('样机已到货').waitFor();
+    assert.equal(await fm.getByRole('link',{name:'核对原文'}).getAttribute('href'),base+'/calls/71#message-312');
+    await panelCall.click();
+    await fm.locator('#panel [data-call-reminder="71"][data-remind="clear"]').waitFor();
+    await capture(rec,'会后回访');
+    // Simulate tab backgrounding. Do not keep the old quote while reopening.
+    await recFrame.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.doesNotMatch(await fm.locator('#panel').innerText(),/请补充现场照片|样机已到货/);
+    await recFrame.evaluate(()=>{
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await fm.locator('#panel').getByText('样机已到货').waitFor();
+    await panelCall.click();
+    await fm.locator('#panel [data-call-reminder="71"][data-remind="day"]').waitFor();
+    actionVisible=false;
+    await panelCall.click();
+    await fm.locator('#panel').getByText('样机已到货').waitFor({state:'detached'});
+    assert.equal(callReminded,false);
+    assert.doesNotMatch(await fm.locator('#panel').innerText(),/请补充现场照片/);
+    await closePreview.click();
+    await fm.locator('#utterance').click();
+    await callButton.waitFor({state:'detached'});
+    includeCall=false;
+    messageRevision='';
     await rec.close();
+    // The first six replies must stay put while the next page is in flight.
+    const scroll=await newPage(390);
+    const calls=Array.from({length:12},(_,i)=>({
+      id:100-i,title:'讨论 '+i,areas:[],count:0,at:new Date(Date.now()-(i+2)*60000).toISOString(),
+      ended:new Date(Date.now()-(i+1)*60000).toISOString()
+    }));
+    await scroll.route('**/map/alpha/findings',route=>route.fulfill({json:{calls,items:[]}}));
+    let release;
+    const wait=new Promise(resolve=>{release=resolve;});
+    await scroll.route('**/map/alpha/call-cards?*',async route=>{
+      const after=new URL(route.request().url()).searchParams.get('after');
+      if(after){assert.equal(after,'93');await wait;}
+      const items=(after?calls.slice(8):calls.slice(0,8)).map(({id})=>({id,version:'abc',action:'请核对 '+id}));
+      await route.fulfill({json:{items,next:after?null:93}});
+    });
+    await scroll.goto(origin+base+'/map?org=alpha');
+    const panel=scroll.frameLocator('#atlas'),list=panel.locator('#messages'),more=list.locator('[data-more-reminders]');
+    await scroll.waitForFunction(()=>window.memberMapCalls.length===12);
+    await panel.locator('#utterance').fill('会后跟进');
+    await panel.locator('#send-chat').click();
+    await more.scrollIntoViewIfNeeded();
+    const offset=await list.evaluate(e=>e.scrollTop);
+    assert.ok(offset>80);
+    await more.click();
+    await list.getByText(/正在读取更多会议/).waitFor();
+    assert.equal(await list.locator('[data-call-reminder]').count(),6);
+    release();
+    await list.locator('[data-call-reminder]').nth(11).waitFor();
+    assert.ok(Math.abs(await list.evaluate(e=>e.scrollTop)-offset)<8);
+    await scroll.close();
     activeOrgs.delete('alpha');
     await page.locator('#atlas-status').getByText(/登录状态已变化/).waitFor();
     assert.equal(await page.locator('iframe').count(),0);
@@ -372,7 +470,7 @@ async function test(){
     await page.waitForURL(origin+base+'/map');
     assert.equal(await page.locator('iframe').count(),0);
     assert.equal((await page.request.get(deep.href)).status(),403);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: recording suggestions, private reminders, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
+    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: mixed meeting actions, stale quotes, private reminders, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
   }finally{
     lateResponse?.();await browser.close();await new Promise(resolve=>server.close(resolve));
   }
