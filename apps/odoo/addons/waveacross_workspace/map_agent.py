@@ -1,5 +1,7 @@
 """Member Pi tool. The provider sees member questions and a published title. Quotes stay in Odoo."""
 import json
+import re
+import unicodedata
 from http.client import HTTPConnection, HTTPException
 from time import monotonic
 
@@ -19,9 +21,27 @@ def current(env, org):
     return member, env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
 
 
-def resolve(question, rows, semantic):
+def named_topics(question, rows):
+    def normalized(text):
+        return unicodedata.normalize("NFKC", text).strip().casefold()
+
+    text = normalized(question)
+
+    def mentioned(title):
+        # Avoid treating "AI" inside "explain" as a change of topic.
+        if not title or title not in text:
+            return False
+        if not title.isascii():
+            return True
+        return re.search(r"(?<![a-z0-9])" + re.escape(title) + r"(?![a-z0-9])", text)
+
+    return [row for row in rows if mentioned(normalized(row["title"]))]
+
+
+def resolve(question, rows, semantic, named=None):
     """Pin a unique topic before Pi receives a question. A model cannot expand the scope."""
-    named = [r for r in rows if r["title"] and r["title"] in question]
+    if named is None:
+        named = named_topics(question, rows)
     if named or not semantic:
         return named[0] if len(named) == 1 else None
     from answers import related_topic
@@ -42,7 +62,7 @@ def tool_result(member, row, limit=3):
     excerpts = []
     for report, target, quote in reports._current_origins(member.organization_id):
         label = f"复测 · {report.report}" if report.claim_id else report.report
-        excerpts.append({"label": label, "text": quote["text"][:240], "room": quote["room"],
+        excerpts.append({"report": report.id, "label": label, "text": quote["text"][:240], "room": quote["room"],
                          "href": quote["href"], **target})
         if len(excerpts) == limit:
             break
@@ -138,8 +158,17 @@ class MapAgent(http.Controller):
                 raise BadRequest()
             rows = candidates(member.organization_id, monotonic() + 8)
             semantic = matching_enabled(request.env)
+            # An unnamed follow-up stays on the pinned edition. Never rebind
+            # an expired key or run a second semantic search for a pronoun.
+            named = named_topics(question, rows)
+            if key:
+                topic = key.partition(".")[0]
+                if not any(r["topic"] == topic and reference(member, model, r) == key for r in rows):
+                    return reply({"state": "changed"}, 409)
+                if not named or (len(named) == 1 and named[0]["topic"] == topic):
+                    return reply({"key": key})
             try:
-                row = resolve(question, rows, semantic)
+                row = resolve(question, rows, semantic, named)
             except (OSError, HTTPException, ValueError, TypeError, KeyError, OverflowError):
                 return reply({"state": "unavailable"}, 503)
             with request.env.registry.cursor() as cursor:
@@ -147,7 +176,11 @@ class MapAgent(http.Controller):
                 if (actor.id != member.id or configured != model or semantic != matching_enabled(actor.env)
                         or rows != candidates(actor.organization_id, monotonic() + 8)):
                     return reply({"state": "changed"}, 409)
-                return reply({"key": reference(actor, model, row) if row else None, "tools": TOOLS})
+                if not row:
+                    # The client resolves these references against its visible directory.
+                    choices = [{"topic": r["topic"], "version": r["version"]} for r in named[:6]]
+                    return reply({"key": None, "choices": choices})
+                return reply({"key": reference(actor, model, row), "tools": TOOLS})
 
         if action not in ("read", "stream"):
             raise NotFound()

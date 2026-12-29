@@ -626,19 +626,30 @@ async function verifyPi(newPage,origin){
   const pi=await newPage(390),frame=pi.frameLocator('#atlas'),transcript=frame.locator('#messages');
   const method=frame.locator('#chat-answer-method'),send=frame.locator('#send-chat');
   const input=frame.locator('#utterance');
-  const key='trial.'+'a'.repeat(64);
-  let batch=null;
+  const key='trial.'+'a'.repeat(64),otherKey='battery.'+'b'.repeat(64);
+  const other={topic:'battery',version:3,title:'续航复盘',finding:'室温八小时'};
+  let batch=null, available=true;
+  await pi.route('**/map/alpha/findings*',async route=>{
+    const response=await route.fetch({headers:{'If-None-Match':''}});
+    const data=await response.json();
+    data.items[0].comparisons=[{report:208,call:71,canDiscuss:available}];
+    data.items.push(other);
+    await route.fulfill({json:data});
+  });
   let reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
   await pi.route('**/map/alpha/pi/resolve',async route=>{
     resolutions++;
     const request=route.request();
     assert.equal(request.method(),'POST');
-    const q=new URLSearchParams(request.postData()).get('question');
-    await route.fulfill({json:{key:q==='未命中'?null:key,tools:{read_finding:'研究判断',read_evidence:'出处'}}});
+    const params=new URLSearchParams(request.postData()),q=params.get('question');
+    if(q==='器件测量范围与续航复盘')return route.fulfill({json:{key:null,choices:[
+      {topic:'common-topic',version:2},{topic:'battery',version:3},{topic:'hidden',version:4}]}});
+    const selected=q==='未命中'?null:q.includes(other.title)?otherKey:params.get('key')||key;
+    await route.fulfill({json:{key:selected,tools:{read_finding:'研究判断',read_evidence:'出处'}}});
   });
   await pi.route('**/map/alpha/pi/stream',async route=>{
     const body=new URLSearchParams(route.request().postData());
-    assert.equal(body.get('key'),key);
+    assert.ok([key,otherKey].includes(body.get('key')));
     const questions=JSON.parse(body.get('prompts'));
     assert.ok(questions.length<=6 && questions.every(q=>typeof q==='string'));
     assert.ok(!body.has('tools')&&!body.has('model')&&!body.has('messages'));
@@ -664,6 +675,7 @@ async function verifyPi(newPage,origin){
   });
   await pi.route('**/map/alpha/pi/read',async route=>{
     const body=new URLSearchParams(route.request().postData());
+    if(body.get('key')===otherKey)return route.fulfill({json:{...other,excerpts:[]}});
     assert.equal(body.get('key'),key);
     assert.equal(body.has('question'),false);
     reads.push(body.get('tool'));
@@ -673,7 +685,7 @@ async function verifyPi(newPage,origin){
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
       next:'验证下一批样机',conditions:'使用同批电池',
       sources:evidence&&!noQuotes?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
-      excerpts:noQuotes?[]:[{label:'反例',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
+      excerpts:noQuotes?[]:[{report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
     }});
   });
   await pi.goto(origin+base+'/map?pi=1');
@@ -756,17 +768,40 @@ async function verifyPi(newPage,origin){
   // A source-only edit keeps the edition live. Refresh old turns without
   // claiming a successful evidence check or asking the model a second time.
   const sent=prompts.length;
+  const check=transcript.locator('a[href$="#report-208"]');
+  assert.match(await check.innerText(),/核对条件 · 提交人愿意交流/);
+  available=false;
+  await pi.evaluate(()=>refreshContext());
+  assert.doesNotMatch(await check.innerText(),/愿意交流/);
   noQuotes=true;
   await pi.evaluate(()=>refreshContext());
   await answers.getByText(/当前版本没有可查阅的复核引文/).waitFor();
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 暂无可查出处');
   assert.equal(await answers.locator('.reply-quote').count(),0);
+  assert.equal(await check.count(),0);
   assert.match(await answers.innerText(),/已复核/);
   noQuotes=false;
   await pi.evaluate(()=>refreshContext());
   await answers.getByText(/测试引文/).waitFor();
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 已核对出处');
   assert.equal(prompts.length,sent);
+  await ask('续航复盘结论？');
+  await transcript.getByText('室温八小时').waitFor();
+  assert.match(await frame.locator('#conversation-title').innerText(),/续航复盘/);
+  assert.deepEqual(prompts.at(-1),['续航复盘结论？']);
+  assert.equal(await transcript.getByText(/测试引文|先看依据/).count(),0);
+  await ask('依据呢？');
+  await method.filter({hasText:'新对话'}).waitFor();
+  assert.deepEqual(prompts.at(-1),['续航复盘结论？','依据呢？']);
+  const beforeChoice=prompts.length;
+  await ask('器件测量范围与续航复盘');
+  await transcript.getByText(/找到多个议题/).waitFor();
+  assert.equal(await transcript.locator('[data-open-finding]').count(),2);
+  assert.equal(await transcript.getByText(/室温八小时|测试引文/).count(),0);
+  assert.equal(prompts.length,beforeChoice);
+  await ask('器件测量范围有什么依据？');
+  await transcript.getByText(/测试引文/).waitFor();
+  assert.deepEqual(prompts.at(-1),['器件测量范围有什么依据？']);
   revoked=true;
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/暂时无法核对/).waitFor();
@@ -800,5 +835,5 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: one composer, SDK stream, stop, retry, deduplicated and mixed tools, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, SDK stream, stop, retry, deduplicated and mixed tools, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
