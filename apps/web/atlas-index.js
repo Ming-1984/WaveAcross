@@ -1,5 +1,5 @@
 /* One permission-filtered index for the map, time rail, search and drill-down. */
-let atlasRevision=0,atlasIndex=null,windowMemo=null,rangeGroups=null,archiveRows=[];
+let atlasRevision=0,atlasIndex=null,windowMemo=null,archiveRows=[];
 // IBM Carbon categorical palette for light backgrounds. Names remain visible in the legend and filters.
 const orgPalette=['#6929c4','#1192e8','#005d5d','#9f1853','#fa4d56','#570408','#198038','#002d9c','#ee538b','#b28600','#009d9a','#012749','#8a3800','#a56eff'];
 let paletteMembership=null,paletteSize=0,paletteColors=new Map();
@@ -17,7 +17,7 @@ function orgColor(id){
   }
   return paletteColors.get(id)||orgPalette[0];
 }
-function invalidateAtlas(){atlasRevision++;atlasIndex=null;windowMemo=null;rangeGroups=null;}
+function invalidateAtlas(){atlasRevision++;atlasIndex=null;windowMemo=null;}
 function projectedSource(type,key,title,start,pub,org,metadata,topic){
   if(!Number.isFinite(start)||!Number.isFinite(pub))return null;
   return {id:type+':'+key,entryType:type,sourceId:key,title,start,end:start+1,pub,org:[org],topic,
@@ -73,7 +73,7 @@ function atlasItemsInRange(){
       const planned=m.planned,actual=m.cities;
       if(planned!==actual&&((planned?.length||0)!==(actual?.length||0)||planned?.some((id,i)=>id!==actual[i])))moves.add(m.start);
     }
-    windowMemo={index,key,rows,moves:[...moves].sort((x,y)=>x-y),breaks:[...breaks].sort((x,y)=>x-y),stamp:null,items:[]};
+    windowMemo={index,key,rows,slots:new Uint32Array(rows.length),moves:[...moves].sort((x,y)=>x-y),breaks:[...breaks].sort((x,y)=>x-y),stamp:null,items:[]};
   }
   const cut=visibilityMinute();
   const selected=index.byKey.get(state.selected);
@@ -81,39 +81,19 @@ function atlasItemsInRange(){
   const stamp=d3.bisectRight(windowMemo.breaks,cut)+'/'+d3.bisectRight(windowMemo.moves,Math.min(state.t,NOW))+'/'+extra;
   if(stamp!==windowMemo.stamp){
     const items=[];
-    for(const m of windowMemo.rows){
+    for(let i=0;i<windowMemo.rows.length;i++){
+      const m=windowMemo.rows[i];
       const visible=m.id===extra?m:calendarAt(m,cut);
-      if(visible&&visible.start<b&&visible.end>a)items.push(visible);
+      if(visible&&visible.start<b&&visible.end>a){
+        windowMemo.slots[items.length]=i;
+        items.push(visible);
+      }
     }
     windowMemo.items=items;windowMemo.stamp=stamp;
   }
   return windowMemo.items;
 }
 function unknownPlaces(items){
-  if(windowMemo?.tiles?.items===items)return windowMemo.tiles.unknown;
-  if(rangeGroups?.items===items&&rangeGroups.unknown)return rangeGroups.unknown;
+  if(windowMemo?.bucketIndex?.items===items)return windowMemo.bucketIndex.unknown;
   return items.filter(m=>!places(m).length);
-}
-function aggregatePlaces(items){
-  if(rangeGroups?.items===items)return rangeGroups;
-  const nodes=new Map(),unknown=[];
-  for(let i=0;i<items.length;i++){
-    const m=items[i];
-    const spots=places(m);
-    if(!spots.length){unknown.push(m);continue;}
-    for(const id of spots){
-      if(!cities[id])continue;
-      let node=nodes.get(id);
-      if(!node){
-        if(nodes.size+1>=1800){
-          // At this density the map groups nearby coordinates into geographic cells.
-          rangeGroups={items,nodes:null};
-          return rangeGroups;
-        }
-        node={id,count:0,positions:[]};nodes.set(id,node);
-      }
-      if(node.positions.at(-1)!==i){node.count++;node.positions.push(i);}
-    }
-  }
-  rangeGroups={items,nodes:[...nodes.values()].sort((a,b)=>b.count-a.count),unknown};return rangeGroups;
 }
