@@ -90,45 +90,71 @@ def _ollama(host, path, body, limit=100000, *, timeout=35):
         client.close()
 
 
-def related_topic(text, items, *, introduction=False, deadline=None):
-    """Compare BGE-M3 scores across pages. Never substitute a more available topic."""
-    if not items or not text.strip():
-        return None
-    if introduction and (len(items) < 2 or re.search(r"还是|或者|以及|分别|两个问题|、|\bor\b", text, re.I)):
-        return None
+def _topic_scores(text, passages, deadline):
+    """Use normalized BGE-M3 embeddings. Never rank a partial batch."""
     scores = []
-    for start in range(0, len(items), 30):
-        if deadline is not None and monotonic() > deadline:
+    for start in range(0, len(passages), 30):
+        timeout = 35 if deadline is None else min(35, deadline - monotonic())
+        if timeout <= 0:
             raise TimeoutError()
-        inputs = [text[:360]] + [
-            " · ".join((item["title"][:72], item["finding"][:160], item["conditions"][:64]))
-            for item in items[start:start + 30]
-        ]
+        inputs = [text[:360], *passages[start:start + 30]]
         vectors = _ollama("summary", "/api/embed", {
             "model": "bge-m3", "input": inputs, "truncate": False,
-        }, limit=1500000, timeout=max(0.1, min(35, deadline - monotonic())) if deadline else 35)["embeddings"]
+        }, limit=1500000, timeout=timeout)["embeddings"]
         if len(vectors) != len(inputs) or not vectors[0]:
             raise ValueError("匹配结果不完整")
         scores.extend(math.sumprod(vectors[0], row) for row in vectors[1:])
     if not all(math.isfinite(score) for score in scores):
         raise ValueError("匹配结果无效")
-    # More conservative for introductions: weak matches leave the choice to the member.
-    gap = 0.06 if introduction else 0.04
+    return scores
+
+
+def _confirm_introduction(text, items, scores, index, deadline):
+    row = items[index]
+    if sum(norm(item["title"]) == norm(row["title"]) for item in items) > 1:
+        return False
+    if scores[index] >= 0.65:
+        return True
+    # English questions and Chinese titles usually have no shared words. Require
+    # the same winner on both the full cards and the closest competing titles.
+    han = r"[\u3400-\u9fff]"
+    if bool(re.search(han, text)) != bool(re.search(han, row["title"])):
+        closest = sorted(range(len(scores)), key=scores.__getitem__, reverse=True)[:3]
+        if scores[index] - scores[closest[1]] < 0.09:
+            return False
+        titles = [items[i]["title"][:72] for i in closest]
+        top, *others = _topic_scores(text, titles, deadline)
+        return top >= 0.63 and top - max(others) >= 0.08
+    source = norm(" ".join((row["title"], row["finding"], row["conditions"])))
+    terms = set(re.findall(r"[a-z0-9_-]{2,}", norm(text)))
+    terms.update(re.findall(r"(?=([\u3400-\u9fff]{2}))", norm(text)))
+    return scores[index] >= 0.60 and sum(matches(term, source) for term in terms) >= 2
+
+
+def related_topic(text, items, *, introduction=False, deadline=None):
+    """Compare scores across pages. Never substitute a more available topic."""
+    if not items or not text.strip():
+        return None
+    if introduction and (len(items) < 2 or re.search(r"还是|或者|以及|分别|两个问题|、|\b(?:or|and)\b", text, re.I)):
+        return None
+    if introduction:
+        # Strip explicit requests for help or discussion, not an open invitation to meet.
+        subject = re.sub(r"^who (?:(?:can|could) help (?:us |with )?|(?:can|could|wants to) discuss )",
+                         "", text.strip(), flags=re.I).strip(" ?")
+        if len(subject.split()) >= 3:
+            text = subject
+    passages = [
+        " · ".join((item["title"][:72], item["finding"][:160], item["conditions"][:64]))
+        for item in items
+    ]
+    scores = _topic_scores(text, passages, deadline)
+    minimum, gap = (0.50, 0.06) if introduction else (0.60, 0.04)
     best = max(scores)
-    if best < 0.60 or sum(best - score < gap for score in scores) != 1:
+    if best < minimum or sum(best - score < gap for score in scores) != 1:
         return None
     index = scores.index(best)
-    if introduction:
-        row = items[index]
-        if sum(norm(item["title"]) == norm(row["title"]) for item in items) > 1:
-            return None
-        if best < 0.65:
-            # A marginal score needs corroboration beyond a single shared word.
-            source = norm(" ".join((row["title"], row["finding"], row["conditions"])))
-            terms = set(re.findall(r"[a-z0-9_-]{2,}", norm(text)))
-            terms.update(re.findall(r"(?=([一-鿿]{2}))", norm(text)))
-            if len({term for term in terms if term and matches(term, source)}) < 2:
-                return None
+    if introduction and not _confirm_introduction(text, items, scores, index, deadline):
+        return None
     return index
 
 

@@ -55,6 +55,20 @@ class SharedAnswers(unittest.TestCase):
         rows[1]["title"] = rows[0]["title"]
         self.assertIsNone(related_topic("低温下的电池放电", rows, introduction=True))
 
+    @patch("answers._ollama")
+    def test_cross_script_topic_needs_agreement_on_titles(self, model):
+        rows = [dict(CARD,title="海水淡化"), dict(CARD,title="雨水回收")]
+        full = {"embeddings":[[1], [0.34], [0.55]]}
+        for winner, competitor, expected in [(0.68, 0.39, 1), (0.42, 0.83, None), (0.66, 0.65, None)]:
+            model.side_effect = [full, {"embeddings":[[1], [winner], [competitor]]}]
+            self.assertEqual(related_topic("Who can discuss water harvesting?", rows, introduction=True), expected)
+            self.assertEqual(model.call_args.args[2]["input"][1:], ["雨水回收", "海水淡化"])
+        model.side_effect = [full, {"embeddings":[[1], [0.70], [0.38]]}]
+        self.assertEqual(related_topic("Who can help with urban rainwater harvesting?", rows, introduction=True), 1)
+        self.assertEqual(model.call_args.args[2]["input"][0], "urban rainwater harvesting")
+        model.side_effect = [full]
+        self.assertIsNone(related_topic("Who can discuss water harvesting?", rows))
+
     def test_empty_and_ranked_search(self):
         self.assertFalse(answer_room(self.room,"海洋天气")["refs"])
         self.assertEqual(answer_room(self.room,"复测条件")["refs"],[CARD])
