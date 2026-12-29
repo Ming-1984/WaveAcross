@@ -60,3 +60,7 @@ jobs:
         run: |
           python apps/odoo/verify_portal.py --container "$PROJECT-odoo-1" --port 18979 \
             --source-db "$RUNNER_TEMP/portal/source/rooms.sqlite3" --browser-check --mcp-python "$(command -v python)"
+      - name: Restore the QA databases and compare research records
+        run: |
+          python apps/odoo/verify_restore.py --container "$PROJECT-odoo-1" --port 18979 \
+            --source-db "$RUNNER_TEMP/portal/source/rooms.sqlite3"

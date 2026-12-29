@@ -55,6 +55,8 @@ With browser checks enabled, a second step commits a handoff for one synthetic o
 
 [The Discuss check](../apps/odoo/verify_calls.py) takes a meeting quote through independent review, edits a proposed revision and checks the saved draft at 320, 390 and 1280 CSS pixels. It reloads the reviewer and submitter pages and verifies that the public finding is unchanged. [Source tests](../apps/odoo/addons/waveacross_workspace/tests/test_sources.py) cover concurrent edits, new topic versions, withdrawn evidence, stopped feeds and changes to the original message.
 
+[Database recovery](../apps/odoo/verify_restore.py) follows the browser check on a disposable QA project. Keep the test data small and stop concurrent edits. The test restores a PostgreSQL archive into a network-isolated container using the same image and compares organizations, memberships, editions and drafts. The SQLite copy stays in memory. Every frozen organization must reject writes and have a corresponding PostgreSQL ledger. This checks one recovery point. It does not restore the filestore or replay subsequent withdrawals or changes to access rights.
+
 Run the [Odoo workflow](../.github/workflows/odoo.yml) for native addon tests and the browser, HTTP and stdio checks. Its GitHub-hosted runner starts with empty volumes. To reproduce the portal check locally, use an unused project name, directory, network and port. The following commands use Bash and Docker Compose v2.
 
 ```sh
@@ -65,6 +67,7 @@ project=waveacross-governance-qa-$(date +%s)
 python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979
 python apps/odoo/verify_portal.py --container "$project-odoo-1" --port 18979 \
   --source-db "$state/source/rooms.sqlite3" --browser-check --mcp-python "$(command -v python)"
+python apps/odoo/verify_restore.py --container "$project-odoo-1" --port 18979 --source-db "$state/source/rooms.sqlite3"
 # Optional SDK test. The Feishu configuration must be empty.
 export WA_STATE_DIR="$state" WA_SOURCE_DIR="$state/source" WA_ODOO_PORT=18979
 docker compose -p "$project" -f apps/odoo/compose.yaml --profile feishu-events run \
