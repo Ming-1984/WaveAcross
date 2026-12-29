@@ -989,6 +989,40 @@ class TestSourceEvidence(SourceEvidenceFixture):
 
 @tagged("post_install", "-at_install")
 class TestConditionPortal(SourceEvidenceFixture, HttpCase):
+    def test_read_one_message_without_loading_connections_or_topic_picker(self):
+        self.first.password = "qa-original"
+        self.authenticate(self.first.login, "qa-original")
+        self.item.copy({"external_id": "10", "body": "Unrelated arrival"})
+        link = self.row._citation(self.item.id)["href"]
+        path = f"/my/waveacross/sources/cite/{self.item.id}"
+        self.assertEqual(link, path + "?original=" + self.values["revision"])
+        with patch.object(portal, "cards", side_effect=AssertionError("Should not load research catalog")):
+            response = self.url_open(link)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+        doc = html.fromstring(response.content)
+        self.assertFalse(doc.xpath('//*[@id="shared-records" or @id="cite"]'))
+        body = doc.get_element_by_id("original-message")
+        self.assertEqual(body.xpath(".//blockquote/text()"), ["Original"])
+        self.assertNotIn("Unrelated arrival", response.text)
+        self.assertNotIn("原文已更正", body.text_content())
+        self.assertEqual(body.xpath(".//a/@href"), [
+            path, f"/my/waveacross/sources?org={self.org.sudo().external_key}&before={self.item.id + 1}#message-{self.item.id}",
+        ])
+        headers = {"X-WaveAcross-Evidence": body.get("data-evidence-stamp")}
+        self.assertEqual(self.url_open(link, headers=headers).status_code, 204)
+        self.item._revise("Updated version", fields.Datetime.now())
+        self.assertEqual(self.url_open(link, headers=headers).status_code, 409)
+        current = html.fromstring(self.url_open(link).content).get_element_by_id("original-message")
+        self.assertIn("原文已更正", current.text_content())
+        self.assertEqual(current.xpath(".//blockquote/text()"), ["Updated version"])
+        new_link = self.row._citation(self.item.id)["href"]
+        self.assertNotIn("原文已更正", self.url_open(new_link).text)
+        self.item._revise("", fields.Datetime.now())
+        self.assertEqual(self.url_open(link).status_code, 404)
+        self.assertEqual(self.url_open(new_link, headers=headers).status_code, 404)
+
     def test_original_list_rechecks_only_the_anchored_page(self):
         self.first.password = "qa-original-list"
         self.authenticate(self.first.login, "qa-original-list")

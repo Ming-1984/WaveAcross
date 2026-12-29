@@ -192,7 +192,7 @@ class TestCalls(TrustedMembers, BusCase):
         current = ledger._edition(org, topic)
         self.assertEqual([e["excerpt"] for e in current["evidence"]], texts)
         for msg, entry in zip(messages, current["evidence"]):
-            self.assertTrue(entry["href"].endswith(f"#message-{msg.id}"))
+            self.assertEqual(entry["href"], self.room._citation(msg.id)["href"])
 
         def origins():
             cards = ledger._directory(org, {})["items"]
@@ -356,7 +356,7 @@ class TestCalls(TrustedMembers, BusCase):
         self.env.cr.flush()  # Deliver the new channel event before closing the room.
         self.room._end(self.host)
         quote = self.room._citation(msg.id)
-        self.assertIn(f"before={msg.id + 1}#message-{msg.id}", quote["href"])
+        self.assertEqual(quote["href"], f"/my/waveacross/calls/{self.room.id}/cite/{msg.id}?original={quote['revision']}")
         self.assertFalse(self.room._citation(private.id))
         params = {"kind": "challenge", "message": msg.id, "call": self.room.id, "revision": quote["revision"]}
         for broken in ({"kind": "arbitrary"}, {"message": private.id}, {"revision": "stale"}):
@@ -440,6 +440,34 @@ class TestCalls(TrustedMembers, BusCase):
 
 @tagged("post_install", "-at_install")
 class TestCallCards(TrustedMembers, HttpCase):
+    def test_read_one_discuss_message_only_while_shareable(self):
+        self.first.password = "qa-original"
+        self.authenticate(self.first.login, "qa-original")
+        host = self.members[self.first.id]
+        room = self.env["waveacross.call"].with_user(self.first)._start_room(host, "Comet")
+        note, private = self.env["mail.message"].create([
+            dict(model="discuss.channel", res_id=room.channel_id.id, message_type="comment",
+                 subtype_id=self.env.ref("mail.mt_comment").id, body=body, is_internal=internal)
+            for body, internal in [("First image", False), ("Internal note", True)]
+        ])
+        path = f"/my/waveacross/calls/{room.id}"
+        self.assertEqual(self.url_open(path + f"/cite/{note.id}?original=1").status_code, 404)
+        self.env.cr.flush()
+        room._end(host)
+        link = room._citation(note.id)["href"]
+        page = self.url_open(link)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("Internal note", page.text)
+        content = html.fromstring(page.content).get_element_by_id("original-message")
+        self.assertEqual(content.xpath(".//blockquote/text()"), ["First image"])
+        self.assertIn(f"{path}?before={note.id + 1}#message-{note.id}", content.xpath(".//a/@href"))
+        self.assertEqual(self.url_open(path + f"/cite/{private.id}?original=1").status_code, 404)
+        headers = {"X-WaveAcross-Evidence": content.get("data-evidence-stamp")}
+        self.assertEqual(self.url_open(link, headers=headers).status_code, 204)
+        note.body = "<p><s>First image</s> Needs review</p>"
+        self.assertEqual(self.url_open(link, headers=headers).status_code, 404)
+        self.assertEqual(self.url_open(link).status_code, 404)
+
     def test_live_action_and_private_map_reminder(self):
         self.first.password = "qa-only"
         self.authenticate(self.first.login, "qa-only")

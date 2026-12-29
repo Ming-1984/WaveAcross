@@ -210,11 +210,12 @@ class CallRecap(models.Model):
         note = self._comment_text(row)
         if not note["text"]:
             return None
+        stamp = revision([self.id, note])
         return {
             **note,
             "room": self.name,
-            "revision": revision([self.id, note]),
-            "href": f"/my/waveacross/calls/{self.id}?before={row.id + 1}#message-{row.id}",
+            "revision": stamp,
+            "href": f"/my/waveacross/calls/{self.id}/cite/{row.id}?original={stamp}",
         }
 
     def _chat(self, before=0, *, history=False):
