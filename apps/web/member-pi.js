@@ -104,11 +104,12 @@ window.WaveMemberPi = (() => {
       else rows.push({role:'waveacross-status',text:turn.status});
       return rows;
     }
-    const finding = {...row,scope:turn.scope};
+    const finding = memberFindings().find(f=>f.scope===turn.scope && f.topic===row.topic && f.version===row.version);
+    if (!finding) return [...rows,{role:'waveacross-status',text:'议题已更新，请重新查询。'}];
     const body = '<p>'+esc(row.finding)+'</p>'+
       row.excerpts.map(e=>'<blockquote class="reply-quote">'+esc(e.text)+
         '<small><a class="pi-source" target="_parent" href="'+esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a></small></blockquote>').join('');
-    rows.push(bubble('assistant','Pi · 已发布记录',body,memberFindingButton(finding)));
+    rows.push(bubble('assistant','Pi · 已发布记录',body,memberFindingButton(finding)+followupButton(finding)));
     return rows;
   }
   document.addEventListener('visibilitychange',()=>{ if(document.hidden && turn){clear();paintChat();} });
