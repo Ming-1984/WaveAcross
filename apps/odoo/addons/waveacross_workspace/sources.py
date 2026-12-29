@@ -384,8 +384,7 @@ class SourceMessage(models.Model):
         self.write({"body": body, "withdrawn": not body, "revision": revision, "edit_number": self.edit_number + 1})
         self.source_id._messages_changed(self)
         if self.source_id.auto_matching:
-            self.write({"suggested_edition_id": False, "match_basis": False,
-                        "match_due": self._match_time(self.source_id, body)})
+            self._clear_match(due=self._match_time(self.source_id, body))
         if self.recording_title:
             self.write({"card_state": False, "card_refs": False})
             self.env["waveacross.followup"].sudo().search([("recording_id", "=", self.id)]).unlink()

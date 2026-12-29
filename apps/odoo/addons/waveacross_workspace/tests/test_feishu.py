@@ -9,7 +9,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import new_test_user
 
-from .. import feishu
+from .. import feishu, measurement
 from .test_verification import TrustedMembers
 
 
@@ -117,6 +117,63 @@ class TestFeishu(FeishuFixture, TrustedMembers):
         with patch("answers.related_topic", return_value=None):
             self.messages._match_incoming()
         self.assertFalse(item.suggested_edition_id or item.match_due)
+
+    def test_measurement_abstains_on_different_specimens_and_unusable_spans(self):
+        from time import monotonic
+
+        card = {"finding": "Prototype A ran for eight hours", "conditions": "25°C"}
+        observation = '{"kind":"measured","condition":"25°C","result":"stopped"}'
+        for message in ("Prototype B stopped at 25°C", "Prototype A stopped twice and stopped again at 25°C",
+                        "Prototype A stopped at 25 °C", "A stopped at 25°C" + " " * 360):
+            with patch("answers.structured_local_chat", return_value=observation) as chat:
+                self.assertFalse(measurement.compare("fixture", message, card, monotonic() + 10))
+                self.assertLessEqual(chat.call_count, 1)
+        with patch("answers.structured_local_chat") as chat:
+            self.assertFalse(measurement.compare("", "Prototype A stopped at 25°C", card, monotonic() + 10))
+            self.assertFalse(measurement.compare("fixture", "Prototype A stopped at 25°C", card, monotonic() - 1))
+            chat.assert_not_called()
+
+    def test_measurement_only_marks_verbatim_live_evidence(self):
+        params = self.env["ir.config_parameter"]
+        params.set_bool("waveacross.topic_matching", True)
+        params.set_str("waveacross.summary_model", "fixture")
+        self.row._set_matching(True, True)
+        self.env["waveacross.publication"].with_user(self.second)._first(self.members[self.second.id], {
+            "topic": "a" * 32, "title": "样机启动", "finding": "三次均通过", "conditions": "室温",
+            "next": "复测", "confirm_publish": "yes",
+        })
+        text = "室温复测有一次失败"
+        self.push(self.event(text=text))
+        item = self.messages_for_group().ensure_one()
+        observation = '{"kind":"measured","condition":"室温","result":"一次失败"}'
+        opposite = '{"subject":"same","outcome":"challenge"}'
+        with patch("answers.related_topic", return_value=0), patch(
+            "answers.structured_local_chat", side_effect=[observation, opposite]
+        ) as local:
+            self.messages._match_incoming()
+        self.assertEqual(local.call_count, 2)
+        self.assertEqual(item.match_comparison, {"condition": [0, 2], "result": [5, 9], "hint": "challenge"})
+        self.assertFalse(self.env["waveacross.verification"].search([("source_message_id", "=", item.id)]))
+        self.assertTrue(self.messages._suggestions(self.org)[item.id]["comparison"])
+        params.set_str("waveacross.summary_model", "")
+        self.assertFalse(self.messages._suggestions(self.org)[item.id]["comparison"])
+        params.set_str("waveacross.summary_model", "fixture")
+        item._revise("低温复测有一次失败", self.now)
+        self.assertFalse(item.match_comparison)
+        self.assertFalse(self.messages._suggestions(self.org))
+        with patch("answers.related_topic", return_value=0), patch(
+            "answers.structured_local_chat", return_value=observation
+        ) as local:
+            self.messages._match_incoming()
+        local.assert_called_once()
+        self.assertFalse(self.messages._suggestions(self.org)[item.id]["comparison"])
+        item._revise("室温复测通过", self.now)
+        with patch("answers.related_topic", return_value=0), patch(
+            "answers.structured_local_chat", side_effect=TimeoutError
+        ):
+            self.messages._match_incoming()
+        self.assertFalse(item.match_due or item.match_comparison)
+        self.assertTrue(item.suggested_edition_id)
 
     def test_auto_match_retry_edit_recall_and_revocation(self):
         self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)

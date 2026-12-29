@@ -621,9 +621,15 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         self.push("低温复测失败")
         self.model._poll_telegram()
         item = self.messages.search(self.message_domain).ensure_one()
-        with patch("answers.related_topic", return_value=30) as model:
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "fixture")
+        observation = '{"kind":"measured","condition":"低温","result":"失败"}'
+        with patch("answers.related_topic", return_value=30) as model, patch(
+            "answers.structured_local_chat", return_value=observation
+        ) as local:
             self.messages._match_incoming()
         self.assertEqual(len(model.call_args.args[1]), 31)
+        local.assert_called_once()
+        self.assertEqual(local.call_args.args[3], "低温复测失败")
         self.assertIn("建议关联 · Topic 30", self.url_open(path).text)
         desk = root + "/workspace?org=" + self.org.external_key
         suggested = html.fromstring(self.url_open(desk).content).get_element_by_id("suggested-evidence")
@@ -632,9 +638,21 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         page = html.fromstring(self.url_open(href).content)
         self.assertIn("Topic 30", page.xpath("//details[@open]")[0].text_content())
         self.assertIn("条件不同", page.text_content())
+        alternatives = page.get_element_by_id("other-topics")
+        self.assertIsNone(alternatives.get("open"))
+        self.assertEqual(len(alternatives.xpath(".//form")), 30)
+        self.assertNotIn("Topic 30", alternatives.text_content())
+        self.assertIn("核对条件", suggested.text_content())
+        self.assertIn("请核对标出的原文", page.text_content())
+        self.assertEqual(page.xpath("//blockquote//mark/text()"), ["低温", "失败"])
+        self.assertEqual(page.xpath("//blockquote/p")[0].text_content(), item.body)
+        self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
         self.url_open(root + "/sources/change", data=dict(data, action="disable_matching"))
         self.assertNotIn("suggested-evidence", self.url_open(desk).text)
-        self.assertNotIn("AI 推荐", self.url_open(href).text)
+        manual = html.fromstring(self.url_open(href).content)
+        self.assertNotIn("AI 推荐", manual.text_content())
+        self.assertFalse(manual.xpath("//blockquote//mark|//details[@id='other-topics']"))
+        self.assertEqual(len(manual.xpath("//select[@name='kind']")), 30)
 
     def test_cite_message_from_older_page(self):
         self.trust_owner()

@@ -72,10 +72,10 @@ def search_cards(rows, terms, *, required=None):
     return [card for _,card in sorted(ranked,key=lambda pair:-pair[0])[:5]]
 
 
-def structured_local_chat(host, model, system, prompt, schema):
+def structured_local_chat(host, model, system, prompt, schema, *, timeout=35):
     body = dict(model=model,stream=False,format=schema,options={"temperature":0,"num_predict":400},
                 messages=[{"role":"system","content":system},{"role":"user","content":prompt}])
-    return _ollama(host, "/api/chat", body)["message"]["content"]
+    return _ollama(host, "/api/chat", body, timeout=timeout)["message"]["content"]
 
 
 def _ollama(host, path, body, limit=100000, *, timeout=35):
