@@ -72,6 +72,84 @@ class TestFeishu(FeishuFixture, TrustedMembers):
                   "binding": self.app["binding"], "event": event}
         self.model.sudo()._push_feishu(**{**params, **values})
 
+    def test_claim_ahead_of_newer_suggestions(self):
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        member = self.members[self.first.id]
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        for key, title in (("a", "彗星观测"), ("b", "采购计划")):
+            ledger._first(self.members[self.second.id], {
+                "topic": key * 32, "title": title, "finding": "初步判断", "conditions": "待核对",
+                "next": "补充数据", "confirm_publish": "yes",
+            })
+        self.env["waveacross.verification"].with_user(self.first)._decide(member, "a" * 32, 1, "claim", {})
+        with patch("answers.related_topic", side_effect=[0, 1, 1, 1, 1]):
+            for i in range(5):
+                self.push(self.event(f"om_0{i}", f"收到消息 {i}"))
+                self.messages._match_incoming()
+        inbox = self.messages.with_user(self.first)
+        matches = inbox._review_queue(member)
+        self.assertEqual([item["title"] for item in matches], ["彗星观测", "采购计划", "采购计划"])
+        self.assertEqual(inbox._review_queue(member, personal_only=True), matches[:1])
+        self.assertEqual([item["personal"] for item in matches], [True, False, False])
+        self.row._set_matching(False)
+        self.assertFalse(inbox._review_queue(member))
+
+    def test_personal_review_uses_live_claim_version_and_member_choice(self):
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        topic = "f" * 32
+        first, second = self.members[self.first.id], self.members[self.second.id]
+        self.env["waveacross.publication"].with_user(self.second)._first(second, {
+            "topic": topic, "title": "彗星观测接力", "finding": "智利只能拍八小时", "conditions": "天亮前",
+            "next": "核对交接时间", "confirm_publish": "yes",
+        })
+        self.push(self.event(text="夏威夷可以提前半小时接力"))
+        with patch("answers.related_topic", return_value=0):
+            self.messages._match_incoming()
+        item = self.messages_for_group().ensure_one()
+        def queue(user, personal=True):
+            return self.messages.with_user(user)._review_queue(self.members[user.id], personal_only=personal)
+
+        self.assertFalse(queue(self.first))
+        self.assertFalse(queue(self.first, False)[0]["personal"])
+        verify = self.env["waveacross.verification"]
+        verify.with_user(self.first)._decide(first, topic, 1, "claim", {})
+        verify.with_user(self.second)._decide(second, topic, 1, "claim", {"independent": "yes"})
+        self.assertEqual(queue(self.first)[0]["message"], item)
+        self.assertEqual(queue(self.second)[0]["message"], item)
+        with self.assertRaises(AccessError):
+            self.messages.with_user(self.second)._review_queue(first)
+        task = verify.with_user(self.first)._open_claims(first, [topic])
+        for action in ("mute_challenges", "resume_challenges"):
+            verify.with_user(self.first)._decide(first, topic, 1, action, {"record_id": task.id})
+            self.assertEqual(bool(queue(self.first, False)), action == "resume_challenges")
+            self.assertTrue(queue(self.second))
+        basis = item.match_basis
+        for _ in range(2):
+            item.with_user(self.first)._ignore_match(first, basis)
+        self.assertFalse(queue(self.first, False))
+        self.assertTrue(queue(self.second))
+        self.assertTrue(self.messages._suggestions(self.org))
+        item._revise("夏威夷交接改为 10:30", self.now)
+        self.assertFalse(queue(self.second))
+        with patch("answers.related_topic", return_value=0):
+            self.messages._match_incoming()
+        self.assertNotEqual(item.match_basis, basis)
+        item.with_user(self.first)._ignore_match(first, basis)
+        self.assertTrue(queue(self.first))
+        self.row.problem = "暂停读取"
+        self.assertFalse(queue(self.first))
+        self.row.problem = False
+        task.version = 2
+        self.assertFalse(queue(self.first))
+        self.assertTrue(queue(self.second))
+        second.with_user(self.reviewer)._transition("revoke", reason="QA")
+        with self.assertRaises(AccessError):
+            queue(self.second)
+        item._revise("", self.now)
+        self.assertFalse(queue(self.first, False))
+
     def test_auto_match_needs_consent_and_keeps_conditions_separate(self):
         self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
         self.row._set_matching(True)

@@ -4,7 +4,7 @@ from datetime import timedelta
 from http.client import HTTPException
 from time import monotonic
 
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 
 from .measurement import compare, visible_comparison
 from .verification import revision
@@ -17,12 +17,60 @@ class IncomingMatch(models.Model):
     suggested_edition_id = fields.Many2one("waveacross.publication", index="btree_not_null", copy=False)
     match_basis = fields.Char(copy=False)
     match_comparison = fields.Json(copy=False)
+    ignored_by_ids = fields.Many2many("waveacross.membership", "waveacross_ignored_match",
+                                      "message_id", "member_id", copy=False)
 
     def _clear_match(self, *, due=False):
-        self.write({"suggested_edition_id": False, "match_basis": False, "match_comparison": False, "match_due": due})
+        self.filtered("suggested_edition_id").source_id.organization_id._refresh_maps()
+        self.write({"suggested_edition_id": False, "match_basis": False, "match_comparison": False,
+                    "match_due": due, "ignored_by_ids": [Command.clear()]})
 
     @api.model
-    def _suggestions(self, org, *, messages=None, limit=None):
+    def _review_queue(self, member, *, personal_only=False):
+        """Prioritize up to three live matches for this member's active verification work."""
+        verification = self.env["waveacross.verification"]
+        verification._check_current(member)
+        if not self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"):
+            return []
+        org = member.organization_id
+        tasks = verification.sudo().search([
+            ("membership_id", "=", member.id), ("source_revision", "=", False),
+            ("state", "in", ("claimed", "pending", "returned")),
+        ])
+        if personal_only and not tasks:
+            return []
+        by_version = {(task.topic, task.version): task for task in tasks}
+        editions = self.env["waveacross.publication"].sudo().search([
+            ("organization_id", "=", org.id), ("current", "=", True), ("withdrawn", "=", False),
+            ("topic", "in", tasks.mapped("topic")),
+        ]).filtered(lambda row: (row.topic, row.version) in by_version)
+        active = editions.filtered(lambda row: not by_version[row.topic, row.version].mute_challenges)
+        visible = [("ignored_by_ids", "not in", [member.id])]
+        queue = []
+        if active:
+            matches = self._suggestions(org, limit=3, extra=visible + [("suggested_edition_id", "in", active.ids)])
+            queue.extend(dict(item, personal=True) for item in matches.values())
+        if not personal_only and len(queue) < 3:
+            other = self._suggestions(org, limit=3 - len(queue),
+                                      extra=visible + [("suggested_edition_id", "not in", editions.ids)])
+            queue.extend(dict(item, personal=False) for item in other.values())
+        return queue
+
+    def _ignore_match(self, member, basis):
+        """An old tab must not silence a corrected message, or affect anyone else's queue."""
+        self.ensure_one()
+        self.env["waveacross.verification"]._check_current(member)
+        org = member.organization_id
+        org._lock()
+        if self.id not in self._suggestions(org, messages=self):
+            return
+        current = self.sudo().try_lock_for_update()
+        if current and current.match_basis == basis:
+            current.write({"ignored_by_ids": [Command.link(member.id)]})
+            member.sudo().user_id._bus_send("waveacross/map_changed", {})
+
+    @api.model
+    def _suggestions(self, org, *, messages=None, limit=None, extra=()):
         """The caller checks membership. Re-resolve both sides without copying text."""
         if not self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"):
             return {}
@@ -30,7 +78,7 @@ class IncomingMatch(models.Model):
         sources = self.env["waveacross.source"]._visible(org).filtered("auto_matching")
         if not sources:
             return {}
-        domain = self._shared_domain(sources) + [
+        domain = self._shared_domain(sources) + list(extra) + [
             ("suggested_edition_id.organization_id", "=", org.id),
             ("suggested_edition_id.current", "=", True),
             ("suggested_edition_id.withdrawn", "=", False),
@@ -40,7 +88,8 @@ class IncomingMatch(models.Model):
         else:
             domain.append(("sent_at", ">=", fields.Datetime.now() - timedelta(days=7)))
         result = {}
-        for item in self.sudo().search(domain, limit=limit):
+        # Read a bounded window of candidates as some can fail live citation checks.
+        for item in self.sudo().search(domain, limit=limit * 4 if limit else None):
             edition = item.suggested_edition_id
             card = edition._match_card()
             quote = item.source_id._shared_quote(item)
@@ -48,6 +97,8 @@ class IncomingMatch(models.Model):
                 comparison = visible_comparison(quote["text"], card, item.match_comparison) if model else False
                 result[item.id] = {**card, "message": item, "comparison": comparison,
                                    "href": f"/my/waveacross/sources/cite/{item.id}"}
+                if limit and len(result) == limit:
+                    break
         return result
 
     @api.model
@@ -93,6 +144,7 @@ class IncomingMatch(models.Model):
         comparison = compare(model, quote["text"], card, deadline)
         self.write({"suggested_edition_id": row.id, "match_due": False,
                     "match_comparison": comparison, "match_basis": revision([quote["revision"], card])})
+        org._refresh_maps()
 
 
 class MatchEdition(models.Model):

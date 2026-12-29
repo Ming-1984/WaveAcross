@@ -32,7 +32,7 @@ const jsonType='application/json';
 const htmlType='text/html; charset=utf-8';
 async function test(){
   let reminded=true,callReminded=true,actionVisible=true;
-  let includeCall=false,messageRevision="",signedIn=true,delayFinding=false,lateResponse;
+  let reviewSuggestions=[],includeCall=false,messageRevision="",signedIn=true,delayFinding=false,lateResponse;
   const activeOrgs=new Set(orgs.map(org=>org.id));
   const bound=new Set(activeOrgs);
   let startWaiting;
@@ -169,7 +169,7 @@ async function test(){
     const recordingReminders=revision==='recording:44'&&reminded?{44:{title:'低温启动复测',...personal.followup}}:{};
     // Deliberately keep an older reference during the incremental message edit.
     const origins=[{call:71},{source:42,edit:0},{source:44,edit:3}];
-    const body=JSON.stringify({...meeting,recordingReminders,newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,origins,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
+    const body=JSON.stringify({...meeting,recordingReminders,reviewSuggestions:org==='alpha'?reviewSuggestions:[],newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,origins,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -419,6 +419,23 @@ async function test(){
     const topicLink=map.locator('#panel .event-topic');
     await topicLink.waitFor();
     assert.equal(await topicLink.getAttribute('href'),base+'/research/alpha/common-topic?version=2&people=1#contacts');
+    // A completed background match changes the member's notice without
+    // reloading the unchanged group messages or implying a reviewed challenge.
+    const desk=page.locator('.wa-workspace-entry');
+    reviewSuggestions=[{source:42,edit:0,topic:'common-topic',version:2}];
+    await page.evaluate(()=>refreshContext());
+    assert.equal(await desk.getAttribute('href'),base+'/workspace?org=alpha#suggested-evidence');
+    assert.equal(await desk.getAttribute('data-unread'),'1');
+    assert.match(await desk.getAttribute('aria-label'),/1 条与你的验证有关的群消息待核对/);
+    assert.equal(reads.filter(r=>r.kind==='messages').length,1);
+    const review=map.locator('#panel a[href$="/sources/cite/42"]');
+    await review.filter({hasText:'核对建议'}).waitFor();
+    reviewSuggestions=[{...reviewSuggestions[0],edit:1}];
+    await page.evaluate(()=>refreshContext());
+    assert.equal(await review.textContent(),'关联议题');
+    reviewSuggestions=[];
+    await page.evaluate(()=>refreshContext());
+    assert.equal(await desk.getAttribute('data-unread'),null);
     messageRevision='初稿:43';
     await page.evaluate(()=>refreshContext());
     await page.waitForFunction(()=>window.memberMapMessages.length===2);
