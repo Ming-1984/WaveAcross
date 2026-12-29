@@ -23,7 +23,13 @@ const session = await build({
   // Escape multiline strings without changing whitespace inside provider prompts.
   supported:{'template-literal':false}, outfile: sessionPath,
 });
-for (const [output, bundle] of [[path.join(vendor,'chat-ui.js'),result],[sessionPath,session]]) {
+const timestamps = path.join(vendor, 'caption-time.js');
+const captions = await build({
+  absWorkingDir: root, bundle: true, format: 'iife', target: 'es2020', minify: true,
+  stdin: {contents: "import {parseVTTTimestamp} from 'media-captions';window.parseVTTTimestamp=parseVTTTimestamp;", resolveDir: root},
+  metafile: true, outfile: timestamps,
+});
+for (const [output, bundle] of [[path.join(vendor,'chat-ui.js'),result],[sessionPath,session],[timestamps,captions]]) {
   const packages = new Set(bundle === result ? ['@picocss/pico'] : []);
   for (const input of Object.keys(bundle.metafile.inputs)) {
     const match = input.match(/^node_modules\/(?:.*\/node_modules\/)?((?:@[^/]+\/)?[^/]+)/);

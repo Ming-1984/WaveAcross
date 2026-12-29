@@ -5788,6 +5788,36 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 
 </script>
 <script>
+(()=>{var h=(s,t,e)=>()=>{if(e)throw e[0];try{return s&&(t=s(s=0)),t}catch(i){throw e=[i],i}};function n(s){let t=s.match(c);if(!t)return null;let e=t[1]?parseInt(t[1],10):0,i=parseInt(t[2],10),r=parseInt(t[3],10),a=t[4]?parseInt(t[4].padEnd(3,"0"),10):0,l=e*3600+i*60+r+a/1e3;return e<0||i<0||r<0||a<0||i>59||r>59?null:l}var p,c,u,m,o=h(()=>{p=window.VTTCue,c=/^(?:(\d{1,2}):)?(\d{2}):(\d{2})(?:\.(\d{1,3}))?$/;u={c:"span",i:"i",b:"b",u:"u",ruby:"ruby",rt:"rt",v:"span",lang:"span",timestamp:"span"},m=new Set(Object.keys(u))});o();window.parseVTTTimestamp=n;})();
+
+/* Third-party notices
+media-captions 0.0.18
+
+MIT License
+
+Copyright (c) 2023 Rahim Alwer
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
+</script>
+<script>
 const liveConfig = window.OPENMINUTES_INSTANCE || null;
 const isLive = !!liveConfig;
 const memberAtlas = window.WAVEACROSS_MEMBER_MAP === true;
@@ -12290,7 +12320,9 @@ track.addEventListener('keydown',e=>{
     }
   });
   function subtitleCues(text){
-    const timing=/^((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})(?:\s.*)?$/;
+    // Keep original offsets for selection, including repeated phrases.
+    const timing=/^(\S+)\s+-->\s+(\S+)(?:\s.*)?$/;
+    const stamp=value=>window.parseVTTTimestamp(value.replace(',','.'));
     const cues=[];
     let offset=0,block=[];
     for(const line of text.split('\n').concat('')){
@@ -12299,10 +12331,11 @@ track.addEventListener('keydown',e=>{
         if(!/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(block[0].line)){
           const header=timing.test(block[0].line.trim())?0:1;
           const times=block[header]?.line.trim().match(timing);
-          if(times&&block.length>header+1){
-            const last=block[block.length-1];
-            cues.push({at:times[1],until:times[2],start:block[header+1].offset,end:last.offset+last.line.length});
-          }
+          if(!times||block.length<=header+1)return null;
+          const from=stamp(times[1]),until=stamp(times[2]);
+          if(from===null||until===null||until<=from)return null;
+          const last=block[block.length-1];
+          cues.push({at:times[1],until:times[2],start:block[header+1].offset,end:last.offset+last.line.length});
         }
         block=[];
       }
@@ -12405,7 +12438,12 @@ track.addEventListener('keydown',e=>{
       const value=(await file.text()).replace(/\r\n?/g,'\n');
       if(!form.isConnected||input.files[0]!==file)return;
       input.value='';
-      const cues=subtitleCues(value);
+      const captions=/\.(?:vtt|srt)$/i.test(file.name);
+      const cues=captions?subtitleCues(value):[];
+      if(captions&&!cues?.length){
+        toast('未能核对字幕时间，请检查文件或粘贴原文。');
+        return;
+      }
       if(value.length>6000)chooseSourceExcerpt(form,file.name,value,cues);
       else applySourceExcerpt(form,file.name,value,0,value.length,cues);
     }catch{toast('读取失败，请粘贴文本后重试。');}

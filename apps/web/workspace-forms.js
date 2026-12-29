@@ -19,7 +19,9 @@
     }
   });
   function subtitleCues(text){
-    const timing=/^((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})\s+-->\s+((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})(?:\s.*)?$/;
+    // Keep original offsets for selection, including repeated phrases.
+    const timing=/^(\S+)\s+-->\s+(\S+)(?:\s.*)?$/;
+    const stamp=value=>window.parseVTTTimestamp(value.replace(',','.'));
     const cues=[];
     let offset=0,block=[];
     for(const line of text.split('\n').concat('')){
@@ -28,10 +30,11 @@
         if(!/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(block[0].line)){
           const header=timing.test(block[0].line.trim())?0:1;
           const times=block[header]?.line.trim().match(timing);
-          if(times&&block.length>header+1){
-            const last=block[block.length-1];
-            cues.push({at:times[1],until:times[2],start:block[header+1].offset,end:last.offset+last.line.length});
-          }
+          if(!times||block.length<=header+1)return null;
+          const from=stamp(times[1]),until=stamp(times[2]);
+          if(from===null||until===null||until<=from)return null;
+          const last=block[block.length-1];
+          cues.push({at:times[1],until:times[2],start:block[header+1].offset,end:last.offset+last.line.length});
         }
         block=[];
       }
@@ -134,7 +137,12 @@
       const value=(await file.text()).replace(/\r\n?/g,'\n');
       if(!form.isConnected||input.files[0]!==file)return;
       input.value='';
-      const cues=subtitleCues(value);
+      const captions=/\.(?:vtt|srt)$/i.test(file.name);
+      const cues=captions?subtitleCues(value):[];
+      if(captions&&!cues?.length){
+        toast('未能核对字幕时间，请检查文件或粘贴原文。');
+        return;
+      }
       if(value.length>6000)chooseSourceExcerpt(form,file.name,value,cues);
       else applySourceExcerpt(form,file.name,value,0,value.length,cues);
     }catch{toast('读取失败，请粘贴文本后重试。');}
