@@ -492,6 +492,10 @@ if (atlas) {
     });
     refresh();
     setInterval(refresh, 15000);
-    document.addEventListener("visibilitychange", refresh);
+    document.addEventListener("visibilitychange", () => {
+        // A directory request started before suspension cannot resume a Pi conversation.
+        if (document.hidden) refreshRevision++;
+        else refresh();
+    });
     window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
 }

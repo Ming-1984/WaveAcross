@@ -16,12 +16,21 @@ window.WaveMemberPi = (() => {
   }
   function sync(visible) {
     const id = scope(), s = session;
-    // Only the exact activity opened from this turn may suspend the chat.
-    // Collapsing it, leaving the tab or switching scopes still forgets it.
+    // Keep a completed turn while reading its map preview or another tab.
+    // Collapsing it or switching scopes still forgets it.
     const peeking = s?.preview && page()?.id===s.preview.id && !document.hidden &&
       !byId('conversation-panel').hidden && ['activity','preview'].includes(page()?.type);
-    if (s && (id!==s.scope || (!visible && !peeking))) clear();
-    else if (visible && s?.preview && !s.returning) {
+    const park = document.hidden && s?.record && !s.pending && !s.preview && !s.jump &&
+      !page() && !byId('conversation-panel').hidden;
+    if (s && (id!==s.scope || (!visible && !peeking && !park))) clear();
+    else if (park && !s.suspended) {
+      // The host refreshes the directory on return, then calls recheck().
+      // An earlier tool read cannot authorize the resumed conversation.
+      s.suspended=true;
+      dropResult(s);
+      s.controller.abort();
+      s.controller=new AbortController();
+    } else if (visible && s?.preview && !s.returning) {
       s.returning = true;
       void recheck();
     }
@@ -51,7 +60,7 @@ window.WaveMemberPi = (() => {
   }
   function expire(s) {
     if (session !== s) return;
-    const question = s.first || s.pending?.question;
+    const question = s.suspended ? null : s.first || s.pending?.question;
     const next = start();
     next.failed = question;
     next.status = '资料已变化或暂时无法核对，请重新查询。';
@@ -93,7 +102,7 @@ window.WaveMemberPi = (() => {
       include_sources:evidence?'1':'0',include_contacts:contacts?'1':'0'},signal);
   }
   async function ask(question) {
-    if (session?.pending || session?.jump || session?.preview || !scope()) return;
+    if (session?.suspended || session?.pending || session?.jump || session?.preview || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
     // A stopped first prompt has no completed context to follow up on.
     if (session?.choices || (session?.agent && !session.record && session.first!==question)) clear();
@@ -212,7 +221,15 @@ window.WaveMemberPi = (() => {
     if (!event || !ref.citation) return event;
     return row.excerpts.some(e=>e.href===ref.citation && challengeMatches(e,event)) ? event : null;
   }
+  // Keep only Pi's completed turns and the tool selection. Never park
+  // the actual quotes, contact availability or reminder on this session.
+  function dropResult(s) {
+    const row = s.record;
+    s.record = {topic:row.topic,version:row.version};
+    for (const key of ['contact','followup']) if (Object.hasOwn(row,key)) s.record[key]=null;
+  }
   function applyRead(s,fresh) {
+    s.suspended=false;
     if (s.preview) {
       if (!s.returning) {
         if (!checkedEvent(s.preview,fresh)) closePanel();
@@ -231,14 +248,13 @@ window.WaveMemberPi = (() => {
     // Pi keeps only prompts and tool names. Drop the response, including
     // contacts and reminders. Restore its projection from Odoo on return.
     s.preview=ref;
-    s.record={topic:fresh.topic,version:fresh.version};
-    for (const key of ['contact','followup']) if (Object.hasOwn(fresh,key)) s.record[key]=null;
+    dropResult(s);
     showTopicEvent(event);
   }
   async function recheck() {
     const s = session;
     if (s?.pending?.reads.size) s.pending.revalidate = true;
-    if (!s?.record) return;
+    if (!s?.record || document.hidden) return;
     if (s.checking) { s.checkAgain = true; return; }
     s.checking = true;
     const {record,controller} = s;
@@ -256,12 +272,12 @@ window.WaveMemberPi = (() => {
     }
   }
   function pinnedFinding() {
-    const row = session?.record;
+    const row = !session?.suspended && session?.record;
     return row && memberFindings().find(f=>f.scope===session.scope && f.topic===row.topic && f.version===row.version);
   }
   function messages(bubble) {
     const s = session, row = s.record, rows = [];
-    if (s.preview) return [{role:'waveacross-status',text:'正在核对版本和出处…'}];
+    if (s.preview || s.suspended) return [{role:'waveacross-status',text:'正在核对版本和出处…'}];
     if (s.choices) {
       const matches = memberFindings().filter(f=>f.scope===s.scope &&
         s.choices.some(c=>c.topic===f.topic && c.version===f.version));
@@ -281,8 +297,8 @@ window.WaveMemberPi = (() => {
           '" data-citation="'+esc(e.href)+'" data-scope="'+esc(finding.scope)+'" data-topic="'+esc(row.topic)+
           '" data-version="'+esc(row.version)+'">'+icon(places(event).length?'pin':'time')+
           dateLabel(event.start)+' · '+(places(event).length?'地图定位':'预览')+'</button>' : '';
-        return '<blockquote class="reply-quote">'+esc(e.text)+'<small><a class="pi-source" target="_parent" href="'+
-          esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a>'+locate+'</small></blockquote>';
+        return '<blockquote class="reply-quote">'+esc(e.text)+'<small><a class="pi-source" target="_blank" rel="noopener noreferrer" title="在新标签页查看原文" href="'+
+          esc(e.href)+'">'+esc(e.label+' · '+e.room)+' ↗</a>'+locate+'</small></blockquote>';
       });
       const sources = (row.sources || []).map(item=>'<blockquote class="reply-quote">'+esc(item.excerpt)+
         '<small>'+esc([item.name,item.locator].filter(Boolean).join(' · '))+'</small></blockquote>');
@@ -323,7 +339,7 @@ window.WaveMemberPi = (() => {
           if (findingRead && detail) summary += '<small>'+detail+'</small>';
           initial = false;
         }
-        if (row.plan_status && latest && (!personalOnly || reminder)) {
+        if (row.plan_status && latest && (personalOnly ? reminder : !row.needs_review)) {
           summary += '<p>'+esc(row.plan_status)+'</p>';
         }
         const references = evidence ? citations([...quotes,...sources])
@@ -335,8 +351,8 @@ window.WaveMemberPi = (() => {
             : 'Pi · 暂无可查出处';
         }
         if (!personalOnly && row.needs_review) {
-          label = 'Pi · 依据待复核';
-          summary += '<p class="pi-review">v'+esc(row.version)+' 的依据已不完整，请重新核对本版判断。</p>';
+          label = 'Pi · '+(row.plan_status || '依据待复核');
+          summary += '<p class="pi-review">v'+esc(row.version)+' 的部分出处已失效，请打开议题核对。</p>';
         }
         if (personalOnly) label = contacts ? 'Pi · 交流意愿' : 'Pi · 我的提醒';
         if (contacts) {
@@ -371,8 +387,7 @@ window.WaveMemberPi = (() => {
     else if (s.status) rows.push({role:'waveacross-status',text:s.status});
     return rows;
   }
-  document.addEventListener('visibilitychange',()=>{ if(document.hidden && session){clear();paintChat();} });
   window.addEventListener('pagehide',clear);
   return {sync,clear,ask,messages,recheck,preview,retry:()=>session?.failed && ask(session.failed),
-    get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.pending||session?.jump||session?.preview);}};
+    get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.jump||session?.preview);}};
 })();

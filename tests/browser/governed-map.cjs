@@ -957,7 +957,7 @@ async function verifyPi(newPage,origin){
   assert.doesNotMatch(await check.innerText(),/愿意交流/);
   earlierOnly=true;
   await wake();
-  await answers.getByText('v2 的依据已不完整，请重新核对本版判断。').waitFor({timeout:3000});
+  await answers.getByText('v2 的部分出处已失效，请打开议题核对。').waitFor({timeout:3000});
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 依据待复核');
   assert.match(await answers.innerText(),/早期记录 · 首版依据/);
   assert.doesNotMatch(await answers.innerText(),/测试引文|本版原始摘录/);
@@ -1005,6 +1005,24 @@ async function verifyPi(newPage,origin){
   await ask('器件测量范围有什么依据？');
   await transcript.getByText(/测试引文/).waitFor();
   assert.deepEqual(prompts.at(-1),['器件测量范围有什么依据？']);
+  const visibility=hidden=>pi.evaluate(hidden=>{
+    for(const doc of [document,document.querySelector('#atlas').contentDocument]) {
+      if(hidden) Object.defineProperty(doc,'hidden',{configurable:true,value:true});
+      else delete doc.hidden;
+      doc.dispatchEvent(new Event('visibilitychange'));
+    }
+  },hidden);
+  const suspendedPromptCount=prompts.length;
+  await visibility(true);
+  revoked=true;
+  await visibility(false);
+  await transcript.getByText(/暂时无法核对/).waitFor();
+  assert.equal(await transcript.getByText('器件测量范围有什么依据？').count(),0);
+  assert.equal(await transcript.locator('[data-pi-retry]').count(),0);
+  assert.equal(prompts.length,suspendedPromptCount);
+  revoked=false;
+  await ask('器件测量范围有什么依据？');
+  await transcript.getByText(/测试引文/).waitFor();
   revoked=true;
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/暂时无法核对/).waitFor();
@@ -1038,6 +1056,32 @@ async function verifyPi(newPage,origin){
   assert.equal(await locate.first().getAttribute('data-topic-event'),'call-71');
   assert.equal(await locate.last().getAttribute('data-topic-event'),'room-note:42');
   const beforePreview=prompts.length;
+  const sourceLink=transcript.locator('a.pi-source').first();
+  assert.equal(await sourceLink.getAttribute('target'),'_blank');
+  assert.match(await sourceLink.getAttribute('rel'),/noopener/);
+  // A suspended tab must not replay pre-edit data, even briefly while the
+  // directory refresh or the new tool read is still in flight.
+  await visibility(true);
+  await transcript.locator('.reply-quote').first().waitFor({state:'detached'});
+  assert.equal(await transcript.getByText('从哪次会议得知？').count(),0);
+  noQuotes=true;
+  holdRead=new Promise(resolve=>{ release=resolve; });
+  const resuming=pi.waitForRequest('**/pi/read');
+  await visibility(false);
+  await resuming;
+  await transcript.getByText('正在核对版本和出处…').waitFor();
+  await input.fill('下一问');
+  assert.ok(await send.isDisabled());
+  assert.equal(await transcript.locator('.reply-quote').count(),0);
+  release();
+  await transcript.getByText(/当前版本没有可查阅的复核引文/).waitFor();
+  assert.equal(await input.inputValue(),'下一问');
+  assert.ok(await send.isEnabled());
+  assert.equal(prompts.length,beforePreview);
+  noQuotes=false;
+  await visibility(true);
+  await visibility(false);
+  await locate.first().waitFor();
   for (const [index,text] of [[0,'会后回访'],[1,'QZ研究 初稿']]) {
     if(index) await transcript.locator('.pi-more summary').click();
     await locate.nth(index).click();
@@ -1087,7 +1131,7 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, citation previews and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
 
 async function verifyShortNames(newPage,origin){

@@ -62,8 +62,8 @@ function watchEvidence(article) {
         running = true;
         let status;
         try {
-            const response = await fetch(location.href, {
-                headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8000),
+            const response = await fetch(article.dataset.evidenceUrl || location.href, {
+                headers, mode: "same-origin", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8000),
             });
             status = response.status;
         } catch {
@@ -125,7 +125,7 @@ class MapUpdates extends Plugin {
     setup() {
         const map = document.getElementById("governed-atlas");
         const feed = document.getElementById("wa-review-feed");
-        const article = document.querySelector("article[data-evidence-stamp]");
+        const article = document.querySelector("[data-evidence-stamp]");
         if (!map && !feed && !article) return;
         // Cover commits between the first directory read and the lazy bundle starting.
         session.bus_info.last_id ??= Number((map || feed || article).dataset.busLast);

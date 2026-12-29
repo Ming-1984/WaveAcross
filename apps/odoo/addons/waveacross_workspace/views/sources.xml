@@ -168,7 +168,11 @@
             <button class="btn btn-primary" name="action" value="begin">连接 Telegram 群</button>
           </form>
         </section>
-        <section t-if="can_read and not picker" id="shared-records" class="my-4">
+        <t t-if="list_stamp and not picker" t-call="waveacross_workspace.evidence_notice"/>
+        <section t-if="can_read and not picker" id="shared-records" class="my-4"
+                 t-att-data-evidence-stamp="list_stamp"
+                 t-att-data-evidence-url="('/my/waveacross/sources?org=%s&amp;before=%s' % (selected.external_key, messages[0].id + 1)) if list_stamp else None"
+                 t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id'] if list_stamp else None">
           <h2 class="h5">共享消息<t t-if="tencent or meet_enabled or zoom_enabled or teams_enabled">与纪要</t></h2>
           <p t-if="not messages" class="text-muted">还没有共享的<t t-if="tencent or meet_enabled or zoom_enabled or teams_enabled">纪要或</t>群消息。</p>
           <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
