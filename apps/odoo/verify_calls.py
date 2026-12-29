@@ -388,10 +388,41 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     target = f"{path}/research/{org}/qa"
     before = analyst.request.get(endpoint)
     refs = [ref for i in before.json()["items"] for ref in i.get("challenges", [])]
-    assert len(refs) == 1 and "canDiscuss" not in refs[0]
+    assert len(refs) == 1 and set(refs[0]) == {"report", "call"}
+    reviewer.goto(target)
+    reviewer.locator("#contacts button[value=open]").click()
+    expect(reviewer.locator("#contacts")).to_contain_text("已开放交流")
+    changed = analyst.request.get(endpoint, headers={"If-None-Match": before.headers["etag"]})
+    assert changed.status == 200
+    suggestion, = [ref for i in changed.json()["items"] for ref in i.get("challenges", [])]
+    assert suggestion == {**refs[0], "reviewerAvailable": True}
+    analyst.evaluate("() => refreshContext()")
+    analyst.wait_for_function("window.memberMapFindings.some(f => f.challenges?.some(c => c.reviewerAvailable))")
+    candidate = analyst.context.new_page()
+    candidate.goto(f"{path}/workspace?org={org}")
+    link = candidate.locator("#challenge-inbox .wa-challenge")
+    expect(link).to_contain_text("复核人愿意交流")
+    link.click()
+    article = candidate.locator("#verification article:target")
+    expect(article).to_contain_text("复核了这条反例")
+    expect(candidate.locator("#contacts button[value=invite]")).to_have_count(0)
+    for width in (1280, 320, 390):
+        candidate.set_viewport_size({"width": width, "height": 844})
+        assert candidate.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            article.screenshot(path=str(screenshots / f"{width}-推荐复核人.png"))
     author.goto(target)
     author.locator("#contacts button[value=open]").click()
     expect(author.locator("#contacts")).to_contain_text("已开放交流")
+    # A more relevant offer must not silently redirect a previously confirmed invitation.
+    article.locator("button[value=invite_reviewer]").click()
+    expect(candidate.locator("#verification [role=status]")).to_contain_text("已变化")
+    expect(candidate.locator("#contacts button[value=cancel]")).to_have_count(0)
+    candidate.close()
+    reviewer.locator("#contacts summary").filter(has_text="已开放交流").click()
+    reviewer.locator("#contacts button[value=withdraw]").click()
+    expect(reviewer.locator("#contacts button[value=open]")).to_be_visible()
+    analyst.bring_to_front()
     analyst.evaluate("() => refreshContext()")
     analyst.wait_for_function("window.memberMapFindings.some(f => f.challenges?.some(c => c.canDiscuss))")
     entry = analyst.locator(".wa-workspace-entry")
@@ -521,6 +552,12 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     invite.click()
     expect(analyst.locator("#contacts button[value=cancel]")).to_have_count(1)
     expect(analyst.locator("button[value=read_challenge]")).to_have_count(0)
+    analyst.locator("button[value=mute_challenges]").click()
+    analyst.reload()
+    analyst.locator("button[value=resume_challenges]").click()
+    expect(analyst.locator("button[value=mute_challenges]")).to_be_visible()
+    expect(analyst.locator("button[value=read_challenge]")).to_have_count(0)
+    print("Recommendation: reviewer opted in, contributor took priority, stale recommendation refused, mute and resume passed.")
     author.reload()
     expect(author.locator("#contacts button[value=accept]")).to_have_count(1)
     author.locator("#contacts button[value=accept]").click()

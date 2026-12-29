@@ -30,7 +30,7 @@ class Challenge(models.Model):
         tasks = self.env["waveacross.verification"].sudo().search([
             ("organization_id", "=", citation.organization_id.id), ("topic", "=", citation.topic),
             ("version", "=", citation.version), ("source_revision", "=", False),
-            ("state", "in", ("claimed", "pending", "returned")),
+            ("mute_challenges", "=", False), ("state", "in", ("claimed", "pending", "returned")),
             ("membership_id.state", "=", "trusted"), ("membership_id.kind", "=", "internal"),
             ("membership_id.user_id.active", "=", True),
             ("membership_id.user_id", "not in", (citation.membership_id.user_id.id, citation.reviewer_id.id)),
@@ -41,7 +41,7 @@ class Challenge(models.Model):
     def _mine(self, member, topics=None):
         self.env["waveacross.verification"]._check_current(member)
         domain = [
-            ("task_id.membership_id", "=", member.id),
+            ("task_id.membership_id", "=", member.id), ("task_id.mute_challenges", "=", False),
             ("task_id.state", "in", ("claimed", "pending", "returned")),
             ("citation_id.state", "=", "accepted"), ("citation_id.organization_id", "=", member.organization_id.id),
             ("citation_id.report", "=", CITATION_LABELS["challenge"]), ("citation_id.source_revision", "!=", False),
@@ -79,6 +79,7 @@ class Verification(models.Model):
     reviewer_id = fields.Many2one("res.users", ondelete="restrict")
     note = fields.Char()
     lead = fields.Boolean()
+    mute_challenges = fields.Boolean(copy=False)
     # Discuss comments can be deleted, so retain their original number. Imported
     # messages keep a tombstone on withdrawal and can use a real foreign key.
     source_message_id = fields.Many2one("waveacross.source.message", ondelete="restrict", index=True)
@@ -148,12 +149,16 @@ class Verification(models.Model):
         if not rows:
             return
         unread = set(self.env["waveacross.challenge"]._mine(member, topics).citation_id.ids)
-        for row, target, _ in rows._current_origins(org):
+        origins = list(rows._current_origins(org))
+        suggestions = self.env["waveacross.contact"]._participants(
+            member, [row for row, _, _ in origins if row.id in unread], offers=offers)
+        for row, target, _ in origins:
             item = topics[row.topic]
             if row.id in unread and row.version == item["version"]:
                 ref = {"report": row.id, **target}
-                if (row.topic, row.version, row.membership_id.id) in offers:
-                    ref["canDiscuss"] = True
+                if row.id in suggestions:
+                    role = suggestions[row.id][1]
+                    ref["canDiscuss" if role == "contributor" else "reviewerAvailable"] = True
                 item.setdefault("challenges", []).append(ref)
             key = (row.topic, row.call_id.id, row.source_message_id.id)
             if key not in seen:
@@ -255,7 +260,7 @@ class Verification(models.Model):
             if stale or (r.source_revision and r.state == "withdrawn"):
                 visible = False
             output.append({"unverified": bool(stale and r.source_message_id and r.source_message_id.slack_unverified),
-                           "citation": bool(r.source_revision), "quote": quote, "stale": stale, "id": r.id, "author": r.membership_id.user_id.display_name,
+                           "muted": mine and r.mute_challenges, "citation": bool(r.source_revision), "quote": quote, "stale": stale, "id": r.id, "author": r.membership_id.user_id.display_name,
                 "report": r.report if visible else "", "locator": r.locator if visible else "",
                 "state": r.state, "note": r.note if visible else "", "mine": mine,
                 "reviewer": r.reviewer_id.display_name if visible and r.reviewer_id else "", "updated": r.write_date,
@@ -276,6 +281,17 @@ class Verification(models.Model):
         challenges = self.env["waveacross.challenge"]
         if action == "read_challenge":
             return challenges._pending(member, topic, version, values).unlink()
+        if action in ("mute_challenges", "resume_challenges"):
+            task = model.search(domain + [
+                ("id", "=", int(values.get("record_id", 0))), ("membership_id", "=", member.id),
+                ("source_revision", "=", False), ("state", "in", ("claimed", "pending", "returned")),
+            ], limit=1)
+            if not task:
+                raise UserError("验证任务已变化，请重新查看。")
+            task.mute_challenges = action == "mute_challenges"
+            if task.mute_challenges:
+                challenges.sudo().search([("task_id", "=", task.id)]).unlink()
+            return
         if action in ("claim", "release", "submit", "withdraw"):
             target = [("source_revision", "=", False)]
             if action == "withdraw" and values.get("record_id"):

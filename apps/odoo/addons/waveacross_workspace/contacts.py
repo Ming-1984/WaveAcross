@@ -70,16 +70,23 @@ class Contact(models.Model):
                              and (r.topic, r.version, r.member_id.id) not in known)
 
     @api.model
-    def _contributors(self, member, citations, *, offers=None):
-        """Only match the submitter of a live, unread counterexample to their own offer."""
+    def _participants(self, member, citations, *, offers=None):
+        """Prefer the submitter, then the independent reviewer of this exact live reference."""
         if not citations:
             return {}
         if offers is None:
             offers = self._visible(member, {r.topic for r in citations})._available(member)
-        offered = {(o.topic, o.version, o.member_id.id): o for o in offers}
-        return {r.id: offer for r in citations
-                if r.organization_id == member.organization_id
-                and (offer := offered.get((r.topic, r.version, r.membership_id.id)))}
+        by_member = {(o.topic, o.version, o.member_id.id): o for o in offers}
+        by_user = {(o.topic, o.version, o.member_id.user_id.id): o for o in offers}
+        matches = {}
+        for ref in citations:
+            if ref.organization_id != member.organization_id:
+                continue
+            if offer := by_member.get((ref.topic, ref.version, ref.membership_id.id)):
+                matches[ref.id] = (offer, "contributor")
+            elif offer := by_user.get((ref.topic, ref.version, ref.reviewer_id.id)):
+                matches[ref.id] = (offer, "reviewer")
+        return matches
 
     @api.model
     def _for_topic(self, member, topic, version):
@@ -112,7 +119,7 @@ class Contact(models.Model):
                 continue
             summary = topics[row.topic].setdefault("contact", {})
             summary[key] = summary.get(key, 0) + 1
-        return {(o.topic, o.version, o.member_id.id) for o in offers}
+        return offers
 
     @api.model
     def _respond(self, member, data, action, target=0, *, challenge=None):
@@ -135,7 +142,8 @@ class Contact(models.Model):
         elif action == "invite" and row and row in rows._available(member):
             if challenge is not None:
                 notice = self.env["waveacross.challenge"]._pending(member, topic, version, challenge)
-                if notice.citation_id.membership_id != row.member_id:
+                matches = self._participants(member, notice.citation_id, offers=rows._available(member))
+                if matches.get(notice.citation_id.id) != (row, challenge.get("role", "contributor")):
                     raise UserError("交流对象已变化，请重新核对反例。")
             row = model.create(dict(values, state="pending", offer_id=row.id, recipient_id=row.member_id.id))
             if challenge is not None:
