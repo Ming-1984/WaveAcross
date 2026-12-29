@@ -69,6 +69,74 @@ def review_result(browser, page, url, base, peer, observation, screenshots):
     expect(page.locator("#verification")).to_contain_text("已复核")
     expect(page.locator("[value=claim]")).to_have_count(0)
     print("One Discuss message submitted as the claimed test result, independently reviewed, edition unchanged.")
+    return reviewer
+
+
+def verify_conditions(browser, author, reviewer, analyst, url, root, org, call, text, screenshots):
+    """Only the active third participant gets the new comparison."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    ctx.add_cookies([{"name": "session_id", "value": analyst.cookies["session_id"], "url": root.split("/my/")[0]}])
+    viewer = ctx.new_page()
+    viewer.goto(url)
+    viewer.locator("button[value=claim]").click()
+    expect(viewer.locator("button[value=release]")).to_be_visible()
+    author.locator("#contacts button[value=open]").click()
+    expect(author.locator("#contacts summary").filter(has_text="已开放交流")).to_be_visible()
+    author.goto(f"{root}/calls/{call}")
+    author.locator(".wa-chat-line").filter(has_text=text).get_by_text("关联议题").click()
+    form = author.locator("#cite form").filter(has_text="上周样机续航复盘")
+    form.locator("select").select_option("conditions")
+    form.locator("[value=cite]").click()
+    expect(author.locator("#verification")).to_contain_text(text)
+    reviewer.goto(url)
+    report = reviewer.locator("#verification article").filter(has_text=text)
+    report.locator("[name=note]").fill("低温与室温不同，需在相同条件下复测。")
+    report.locator("[value=accept]").click()
+    expect(report).to_contain_text("补充测试条件")
+    viewer.goto(f"{root}/map?org={org}")
+    viewer.wait_for_function("window.memberMapFindings?.some(f => f.comparisons?.[0]?.canDiscuss)")
+    assert viewer.evaluate("memberMapFindings.every(f => !f.challenges?.length)")
+    entry = viewer.locator(".wa-workspace-entry")
+    expect(entry).to_have_attribute("aria-label", "工作区，1 条条件差异")
+    atlas = viewer.frame_locator("#atlas")
+    expect(atlas.locator("[data-activity=comparison]").first).to_be_visible()
+    if screenshots:
+        viewer.screenshot(path=str(screenshots / "390-地图标记.png"))
+    atlas.locator("#utterance").click()
+    atlas.get_by_role("button", name="1 条条件差异").click()
+    answer = atlas.locator("#messages")
+    expect(answer).to_contain_text("原判断仍保留")
+    expect(answer).to_contain_text("提交人愿意交流")
+    if screenshots:
+        viewer.screenshot(path=str(screenshots / "390-条件差异.png"))
+    entry.click()
+    link = viewer.locator("#challenge-inbox .wa-challenge")
+    expect(link).to_contain_text("1 条条件差异")
+    expect(link).not_to_contain_text("新反例")
+    expect(link.locator(".wa-comparison")).to_have_css("color", "rgb(49, 93, 151)")
+    for width in (320, 1280, 390):
+        viewer.set_viewport_size({"width": width, "height": 844})
+        assert viewer.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            viewer.screenshot(path=str(screenshots / f"{width}-核对条件.png"))
+    link.click()
+    article = viewer.locator("#verification article:target")
+    expect(article).to_contain_text(text)
+    expect(article).to_contain_text("核对条件")
+    expect(article).to_contain_text("愿意讨论本版议题")
+    author.goto(url)
+    expect(author.locator("#contacts button[value=accept]")).to_have_count(0)
+    if screenshots:
+        viewer.screenshot(path=str(screenshots / "390-核对原文.png"))
+    article.get_by_role("button", name="邀请一起核对").click()
+    expect(viewer.locator("#contacts button[value=cancel]")).to_be_visible()
+    author.reload()
+    expect(author.locator("#contacts button[value=accept]")).to_be_visible()
+    viewer.locator("#followup button[value=day]").click()
+    expect(viewer.locator("#followup button[value=clear]")).to_be_visible()
+    viewer.goto(f"{root}/workspace?org={org}")
+    expect(viewer.locator("#challenge-inbox")).to_have_count(0)
+    print("Condition change surfaced separately, opt-in invitation confirmed, reminder set.")
 
 
 def verify(port, container, screenshots):
@@ -109,7 +177,8 @@ def verify(port, container, screenshots):
         screenshots.mkdir(exist_ok=True, parents=True)
     with sync_playwright() as driver:
         browser = driver.chromium.launch(channel="chrome", args=["--use-fake-device-for-media-stream"])
-        ctx = browser.new_context(viewport={"width": 1280, "height": 844}, permissions=["microphone", "camera"])
+        ctx = browser.new_context(viewport={"width": 1280, "height": 844}, geolocation={"latitude": 52.52, "longitude": 13.405},
+                                  permissions=["microphone", "camera", "geolocation"])
         ctx.add_cookies([{"name": "session_id", "value": host.cookies["session_id"], "url": base}])
         page = ctx.new_page()
         page.goto(url)
@@ -121,19 +190,25 @@ def verify(port, container, screenshots):
         assert not room["ended"] and not host.get(f"{root}/map/{other}/meetings").json()["items"]
         assert str(room["id"]) == page.url.split("?")[0].split("/")[-1]
         frame = page.frame_locator("#wa-discuss")
-        frame.locator('button[title="加入频道"],button[aria-label="加入频道"],button[title="Join Channel"],button[aria-label="Join Channel"]').first.click()
-        frame.locator('button[name="disconnect"]').first.wait_for()
+        with page.expect_response(lambda r: r.url == f"{root}/calls/{room['id']}/action"
+                                  and r.request.method == "POST" and "action=area" in (r.request.post_data or "")) as area:
+            frame.locator('button[title="加入频道"],button[aria-label="加入频道"],button[title="Join Channel"],button[aria-label="Join Channel"]').first.click()
+            frame.locator('button[name="disconnect"]').first.wait_for()
+        assert area.value.ok and host.get(api + "meetings").json()["items"][0]["areas"] == [[1934, 1425]]
         frame.locator('button[title="聊天"],button[title="Chat"]').last.click()
         editor = frame.locator("textarea:visible, [contenteditable=true]:visible").last
         observation = "室温轻负载复测，连续运行七小时后断电。"
-        editor.fill(observation)
-        editor.press("Enter")
-        frame.get_by_text(observation, exact=True).first.wait_for()
+        condition = "柏林 5°C 下轻负载复测，四小时后断电。"
+        for text in (observation, condition):
+            editor.fill(text)
+            editor.press("Enter")
+            frame.get_by_text(text, exact=True).first.wait_for()
         page.once("dialog", lambda dialog: dialog.accept())
         page.get_by_role("button", name="结束会议").click()
         page.locator(".wa-record-page").wait_for()
         assert "返回交流议题" in page.content()
-        review_result(browser, page, url, base, peer, observation, screenshots)
+        reviewer = review_result(browser, page, url, base, peer, observation, screenshots)
+        verify_conditions(browser, page, reviewer, login("-analyst"), url, root, org, room["id"], condition, screenshots)
         assert host.get(api + "findings").json()["items"][0]["origins"] == [{"call": room["id"]}]
         assert host.get(api + "meetings").json()["items"][0]["ended"]
         assert values["title"] in host.get(root + "/meetings?org=" + org).text

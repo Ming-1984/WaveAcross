@@ -136,6 +136,9 @@ const paintChat=(()=>{
         const challenges=memberFindings().reduce((n,f)=>n+(f.challenges?.length||0),0);
         if(!obj&&challenges&&privateHistory().at(-1)?.list!=='challenges')
           shortcuts+='<button data-question="新反例">'+challenges+' 条新反例</button>';
+        const comparisons=memberFindings().reduce((n,f)=>n+(f.comparisons?.length||0),0);
+        if(!obj&&comparisons&&privateHistory().at(-1)?.list!=='comparisons')
+          shortcuts+='<button data-question="核对条件">'+comparisons+' 条条件差异</button>';
         if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&meetingSuggestions().length)
           shortcuts+='<button data-question="会后跟进">会后跟进</button>';
         const contacts=memberFindings().filter(f=>f.contact);

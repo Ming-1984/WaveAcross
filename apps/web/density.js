@@ -94,7 +94,7 @@ function bucketRecords(indices,index,rows){
     if(index.seen[n]===generation)continue;
     index.seen[n]=generation;count++;
     if(rows)rows.push(index.items[n]);
-    else if(rank<5)rank=Math.max(rank,index.ranks[n]);
+    else rank=Math.max(rank,index.ranks[n]);
     const membership=index.memberships[n];
     if(typeof membership==='number')weights[membership]++;
     else if(membership)for(const org of membership)weights[org]+=1/membership.length;

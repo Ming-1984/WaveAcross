@@ -460,6 +460,62 @@ class TestSourceEvidence(SourceEvidenceFixture):
         self.item._revise("Edited", self.item.revision)
         self.assertFalse(read())
 
+    def test_condition_notices_follow_the_source_and_the_claim(self):
+        reader, member = self._verifier()
+        another, peer = self._verifier("second-reader")
+        reader._decide(member, "trial", 2, "claim", {})
+        another._decide(peer, "trial", 2, "claim", {"independent": "yes"})
+        notices = self.env["waveacross.challenge"].with_user(member.user_id)
+        peer_task = another._open_claims(peer, ["trial"]).ensure_one()
+        another._decide(peer, "trial", 2, "mute_challenges", dict(record_id=peer_task.id))
+
+        def updates(model=reader, who=member, version=2):
+            card = dict(topic="trial", version=version)
+            offers = self.env["waveacross.contact"].with_user(who.user_id)._summaries(who, [card])
+            model._map_origins(who, [card], offers=offers)
+            self.assertNotIn("challenges", card)
+            return card.get("comparisons", [])
+
+        values = dict(self.values, kind="conditions")
+        self.decide(self.first, "cite", **values)
+        self.assertFalse(updates())
+        citation = self._approve(values)
+        ref = dict(report=citation.id, source=self.item.id, edit=0)
+        self.assertEqual(updates(), [ref])
+        self.assertFalse(updates(another, peer))
+        self.assertFalse(updates(version=3))
+        self.assertFalse(self.env["waveacross.followup"].with_user(member.user_id)._mine(member))
+        submitter = self.members[self.first.id]
+        contacts = self.env["waveacross.contact"].with_user(self.first)
+        data = dict(topic="trial", version=2, current_version=2)
+        contacts._respond(submitter, data, "open")
+        offer = contacts._for_topic(submitter, "trial", 2)[0]
+        self.assertEqual(updates(), [dict(ref, canDiscuss=True)])
+        payload = dict(record_id=citation.id, revision=citation.source_revision, category="条件不同")
+        with self.assertRaises(UserError):
+            reader._decide(member, "trial", 2, "read_challenge", dict(payload, category="反例"))
+        with self.assertRaises(UserError):
+            contacts.with_user(member.user_id)._respond(member, data, "invite", offer.id,
+                                                       challenge=dict(payload, revision="old"))
+        self.assertFalse(contacts._visible(submitter, inbox=True))
+        reader._decide(member, "trial", 2, "read_challenge", payload)
+        self.assertFalse(updates())
+        # A second member's review of the very same source must not reopen the notice.
+        another._decide(peer, "trial", 2, "cite", values)
+        reviewer = self.model.with_user(self.second)
+        duplicate = reviewer._to_review(self.members[self.second.id]).ensure_one()
+        self.decide(self.second, "accept", record_id=duplicate.id, category=duplicate.report,
+                    revision=duplicate.source_revision, note="Same source")
+        self.assertFalse(notices._mine(member))
+
+        self.item._revise("New conditions", self.item.revision)
+        self._approve(dict(values, revision=self.row._citation(self.item.id)["revision"]))
+        self.assertEqual(updates(), [dict(ref, edit=1, canDiscuss=True)])
+        self.item._revise(False, self.item.revision)
+        self.assertFalse(updates())
+        with self.assertRaises(UserError):
+            reader._decide(member, "trial", 2, "read_challenge", payload)
+
     def test_challenge_is_personal_and_read_is_revision_bound(self):
         reader, member = self._verifier()
         other, peer = self._verifier("independent")

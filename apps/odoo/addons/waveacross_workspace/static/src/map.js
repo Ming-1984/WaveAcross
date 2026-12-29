@@ -21,6 +21,7 @@ function showWorkspaceNotice(results) {
     const links = [
         {anchor:"contact-inbox", label:" 个交流邀请待回应", count:item => item.contact?.incoming || 0},
         {anchor:"challenge-inbox", label:" 条新反例", count:item => item.challenges?.length || 0},
+        {anchor:"challenge-inbox", label:" 条条件差异", count:item => item.comparisons?.length || 0},
         {anchor:"new-recordings", label:" 条新纪要"},
     ];
     const labels = [];
@@ -305,9 +306,13 @@ async function refreshContext() {
         window.memberMapFindings = results.flat().flatMap(page => page.items);
         window.memberChallengeEvents.clear();
         for (const item of window.memberMapFindings) {
-            for (const ref of item.challenges || []) {
-                const key = ref.call ? "call-" + ref.call : "source-" + ref.source;
-                window.memberChallengeEvents.set(item.scope + "/" + key, ref);
+            for (const list of ["challenges", "comparisons"]) {
+                for (const ref of item[list] || []) {
+                    const key = item.scope + "/" + (ref.call ? "call-" + ref.call : "source-" + ref.source);
+                    if (list === "challenges" || !window.memberChallengeEvents.has(key)) {
+                        window.memberChallengeEvents.set(key, {...ref, comparison:list === "comparisons"});
+                    }
+                }
             }
         }
         window.memberMapCalls = results.flatMap(([first]) => first.calls.concat(first.history || []));

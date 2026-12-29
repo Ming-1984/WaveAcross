@@ -108,7 +108,10 @@
               </div>
               <a t-foreach="challenges" t-as="item" class="wa-desk-topic wa-challenge" t-att-href="item['href']">
                 <strong><t t-out="item['title']"/> · v<t t-out="item['version']"/></strong>
-                <small><t t-out="item['count']"/> 条新反例</small>
+                <small>
+                  <t t-if="item['challenges']"><t t-out="item['challenges']"/> 条新反例</t>
+                  <span class="wa-comparison" t-if="item['comparisons']"><t t-out="item['comparisons']"/> 条条件差异</span>
+                </small>
                 <q t-out="item['excerpt']"/>
                 <span><t t-out="item['origin']"/> · 已复核</span>
                 <span t-if="item['role']" class="text-primary"><t t-out="'提交人' if item['role'] == 'contributor' else '复核人'"/>愿意交流 · 一起核对 ›</span>
@@ -400,9 +403,14 @@
               <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="version" t-att-value="data['version']"/><input type="hidden" name="record_id" t-att-value="r['id']"/>
               <t t-if="unread">
                 <input type="hidden" name="revision" t-att-value="r['quote']['revision']"/>
+                <input type="hidden" name="category" t-att-value="r['report']"/>
+                <p t-if="r['report'] == condition_label" class="small mb-2 text-break">
+                  <strong>核对条件</strong> · 本版适用于「<t t-out="data['conditions']"/>」。请对照原文，确认是否需要在相同条件下复测。
+                  <a href="#followup" t-out="'查看提醒' if reminder else '设置提醒'"/>
+                </p>
                 <t t-set="person" t-value="contacts['participants'].get(r['id'])"/>
                 <t t-if="person">
-                  <p class="mb-2 small text-break"><strong t-out="person['name']"/> <t t-out="'提交' if person['role'] == 'contributor' else '复核'"/>了这条反例，愿意讨论本版议题。邀请会显示你的姓名和议题，不附原文。</p>
+                  <p class="mb-2 small text-break"><strong t-out="person['name']"/> <t t-out="'提交' if person['role'] == 'contributor' else '复核'"/>了这条记录，愿意讨论本版议题。邀请会显示你的姓名和议题，不附原文。</p>
                   <input type="hidden" name="offer" t-att-value="person['id']"/>
                   <button name="action" t-att-value="'invite_' + person['role']" class="btn btn-sm btn-primary">邀请一起核对</button>
                 </t>
@@ -417,8 +425,8 @@
               <button t-elif="r['state'] == 'claimed'" name="action" value="release" class="btn btn-sm btn-outline-secondary">交回认领</button>
               <button t-else="" name="action" value="withdraw" class="btn btn-sm btn-outline-secondary">撤回我的报告</button>
               <t t-if="current and r['mine'] and (not r['citation'] or r['pending_result'])">
-                <button t-if="r['muted']" name="action" value="resume_challenges" class="btn btn-sm btn-link">恢复本版反例提醒</button>
-                <button t-else="" name="action" value="mute_challenges" class="btn btn-sm btn-link text-muted">不再提醒本版反例</button>
+                <button t-if="r['muted']" name="action" value="resume_challenges" class="btn btn-sm btn-link">恢复本版证据提醒</button>
+                <button t-else="" name="action" value="mute_challenges" class="btn btn-sm btn-link text-muted">不再提醒本版证据更新</button>
               </t>
             </form>
           </article>
@@ -447,7 +455,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=22"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=23"></script>
       </section>
     </t>
   </template>
