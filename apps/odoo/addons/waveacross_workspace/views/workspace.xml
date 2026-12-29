@@ -273,14 +273,14 @@
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title">会议地图</t>
       <link rel="stylesheet" href="/waveacross_workspace/static/src/map.css?v=3"/>
-      <section id="governed-atlas" t-att-data-csrf="request.csrf_token()" aria-label="会议地图" t-att-data-groups="groups" t-att-data-org="org_key">
+      <section id="governed-atlas" t-att-data-match="'1' if can_match else None" t-att-data-csrf="request.csrf_token()" aria-label="会议地图" t-att-data-groups="groups" t-att-data-org="org_key">
         <label class="atlas-scope" t-if="len(all_orgs) &gt; 1">组织范围 <select id="org-selector">
           <option value="">全部正式组织</option>
           <option t-foreach="all_orgs" t-as="g" t-att-value="g.external_key" t-att-selected="g.external_key == org_key or None" t-out="g.name"/>
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=17"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=18"></script>
       </section>
     </t>
   </template>

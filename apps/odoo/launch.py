@@ -150,9 +150,11 @@ def main():
     parser.add_argument("--call-recaps", action=argparse.BooleanOptionalAction, default=None,
                         help="Allow the private summary model to select excerpts from new Discuss meetings")
     parser.add_argument("--topic-matching", action=argparse.BooleanOptionalAction, default=None,
-                        help="Install local BGE-M3 for member-initiated matching of meeting and authorized group quotes to published topics")
+                        help="Enable local BGE-M3 for member questions and permitted meeting or group quotes")
     args = parser.parse_args()
-    if (args.call_recaps is not None or args.topic_matching is not None) and not args.summary_model:
+    if args.stop and args.topic_matching is not None:
+        parser.error("Change topic matching when starting the workspace")
+    if args.call_recaps is not None and not args.summary_model:
         parser.error("Specify --summary-model when changing meeting recaps")
     if args.summary_model and (args.stop or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}",args.summary_model)):
         parser.error("Use a local Ollama model name when starting the workspace")
@@ -225,7 +227,10 @@ def main():
         if not events:
             event_setting.unlink(missing_ok=True)
     model_setting = state / "summary-enabled"
-    profile = ["--profile", "summary"] if args.stop or args.summary_model or model_setting.exists() else []
+    matching_setting = state / "matching-enabled"
+    use_summary = args.summary_model or model_setting.exists()
+    use_matching = matching_setting.exists() if args.topic_matching is None else args.topic_matching
+    profile = ["--profile", "summary"] if args.stop or use_summary or use_matching else []
     action = ["stop"] if args.stop else ["up", "-d", "--wait", "--wait-timeout", "360"]
     if args.telegram_bot or args.feishu_org or args.remove_feishu_org:
         # Replacing a bind-mounted file requires a new mount. Leave PostgreSQL running.
@@ -248,20 +253,33 @@ def main():
         subprocess.run(event_command + ["up", "-d", "--build", "--force-recreate", "--no-deps", "--wait", "feishu-events"],
                        env=env, check=True)
         event_setting.touch()
-    if args.summary_model:
+    if args.summary_model or args.topic_matching is not None:
         ollama = command + ["exec", "-T", "summary", "ollama"]
-        for model in [args.summary_model] + (["bge-m3"] if args.topic_matching else []):
+        provision = [args.summary_model] if args.summary_model else []
+        if args.topic_matching:
+            provision.append("bge-m3")
+        for model in provision:
             available = subprocess.run(ollama + ["show", model], env=env, capture_output=True)
             if available.returncode:
                 subprocess.run(ollama + ["pull", model], env=env, check=True)
         shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
-        configure = f"env['ir.config_parameter'].sudo().set_str('waveacross.summary_model',{args.summary_model!r})\nenv.cr.commit()\n"
+        configure = "params = env['ir.config_parameter'].sudo()\n"
+        if args.summary_model:
+            configure += f"params.set_str('waveacross.summary_model', {args.summary_model!r})\n"
         if args.call_recaps is not None:
-            configure = f"env['ir.config_parameter'].sudo().set_bool('waveacross.call_recaps',{args.call_recaps!r})\n" + configure
+            configure += f"params.set_bool('waveacross.call_recaps', {args.call_recaps!r})\n"
         if args.topic_matching is not None:
-            configure = f"env['ir.config_parameter'].sudo().set_bool('waveacross.topic_matching',{args.topic_matching!r})\n" + configure
-        subprocess.run(command + ["exec","-T","odoo","sh","-ec",shell],input=configure,text=True,env=env,check=True)
-        model_setting.touch()
+            configure += f"params.set_bool('waveacross.topic_matching', {args.topic_matching!r})\n"
+        subprocess.run(command + ["exec", "-T", "odoo", "sh", "-ec", shell],
+                       input=configure + "env.cr.commit()\n", text=True, env=env, check=True)
+        if args.summary_model:
+            model_setting.touch()
+        if args.topic_matching:
+            matching_setting.touch()
+        elif args.topic_matching is False and matching_setting.exists():
+            if not use_summary:
+                subprocess.run(command + ["--profile", "summary", "stop", "summary"], env=env, check=True)
+            matching_setting.unlink()
     if not args.stop:
         if args.source_dir or not saved_source.exists():
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=state, delete=False) as tmp:

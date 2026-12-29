@@ -43,6 +43,12 @@
 
 热门议题使用 [Odoo 门户分页](../../apps/odoo/addons/waveacross_workspace/portal.py)。邀请排在可交流成员之前，每页合计最多八项。按 [GOV.UK 的分页建议](https://design-system.service.gov.uk/components/pagination/)保留前后页链接。链接携带议题版本和来源会议，翻页后回到交流区。
 
+### 先匹配问题，再查交流意愿
+
+在四个合成议题里检索「谁愿意一起复测低温开机失败」时，如果先过滤无人开放的议题，原先的匹配规则会把问题引到「低温电池续航」。现在[按组织匹配](../../apps/odoo/addons/waveacross_workspace/topic_search.py)会保留无人开放的「低温冷启动」。模型既不读成员名单，也不决定邀请谁。
+
+沿用 [BGE-M3](https://huggingface.co/BAAI/bge-m3) 和 [Ollama 批量嵌入](https://docs.ollama.com/capabilities/embeddings)。[找人查询的判定](../../apps/workbench/answers.py)要求至少两条可读议题，最高分不低于 0.60，领先至少 0.06。低于 0.65 时另查原文词组是否重合。阈值来自小样本试验。英语提问与中文议题缺少相同词组时可能漏掉可用的建议。用户可自行核对原文。
+
 ## 验收
 
 [浏览器测试](../../tests/browser/activity.cjs)覆盖两种投影、回放、减少动态效果与密集状态过期。[组织环境](../../apps/odoo/verify_portal.py)从真实登录开始，分别走通摘要和会议预览的提醒操作。测试会议、群消息及模型返回值来自隔离样本。运行方法见[测试说明](../../tests/README.md)。

@@ -36,6 +36,18 @@ python apps/odoo/launch.py --summary-model qwen2.5:0.5b
 
 选择「已开放交流」可以停止接收并移除由此收到的邀请。发出的邀请要单独撤销。新版本需要重新表达交流意愿。
 
+#### 按问题找人
+
+例如在地图里问「谁愿意一起复测低温开机失败？」。浏览器先查当前能读的议题。明确提到议题名时可直接查看交流人数。同名议题会分别列出组织和本版判断。只有点击「匹配 · 组织名」才会把本次问题交给站内模型。模型只比较这个组织的已发布议题。结果显示相关判断，即使暂时没有人愿意交流也保留原议题。点击标题查看可以邀请的成员。
+
+部署者可单独开启匹配。沿用当前环境的项目名、状态目录和端口。首次需要下载约 1.2 GB 的 [BGE-M3](https://ollama.com/library/bge-m3)。
+
+```powershell
+python apps/odoo/launch.py --topic-matching
+```
+
+用 `--no-topic-matching` 关闭匹配并保留模型文件。已有的摘要和会后摘录开关保持原值。没有模型时仍可按原文搜索和邀请。一个组织只有一个可读议题时直接查看原文。
+
 ### 第三方账号登录
 
 Google 登录复用 Odoo 的 OAuth 模块。在 Google Cloud 登记 Web 应用，回调地址为门户源地址加 `/auth_oauth/signin`，在 Odoo 常规设置中填入 Client ID 并启用 Google。[Odoo Google 登录](https://www.odoo.com/documentation/20.0/applications/general/auth/google.html)
@@ -78,7 +90,7 @@ GitHub 使用服务端授权码交换和 PKCE。登记 OAuth App 时，Homepage 
 
 同一成员可提交多场会议的发言，并保留自己的手写报告。系统保存消息引用、校验值、分类和审核信息。原文变化或无法读取后，重新打开议题会隐藏旧引用和复核备注。旧审核表单不能批准已变更的发言。撤回待审引用不会删除会议消息。个人 Agent 的已发布研究接口不提供会议聊天。
 
-本地议题匹配默认关闭。在启用会后摘录的启动命令中加 `--topic-matching` 会额外下载约 1.2 GB 的 [BGE-M3](https://ollama.com/library/bge-m3)。改用 `--no-topic-matching` 关闭匹配，保留模型文件。
+本地议题匹配默认关闭。可[单独启用](#按问题找人)，也可以和会后摘录一起开启。
 
 ```powershell
 python apps/odoo/launch.py --summary-model qwen2.5:0.5b --call-recaps --topic-matching

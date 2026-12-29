@@ -4,6 +4,7 @@ import json
 import math
 import re
 import unicodedata
+from time import monotonic
 from model_connection import ProviderError, SOURCE_INSTRUCTION, checked_answer, source_prompt
 
 
@@ -77,8 +78,8 @@ def structured_local_chat(host, model, system, prompt, schema):
     return _ollama(host, "/api/chat", body)["message"]["content"]
 
 
-def _ollama(host, path, body, limit=100000):
-    client = http.client.HTTPConnection(host,11434,timeout=35)
+def _ollama(host, path, body, limit=100000, *, timeout=35):
+    client = http.client.HTTPConnection(host,11434,timeout=timeout)
     try:
         client.request("POST",path,json.dumps(body).encode(),{"Content-Type":"application/json"})
         res = client.getresponse()
@@ -89,26 +90,46 @@ def _ollama(host, path, body, limit=100000):
         client.close()
 
 
-def related_topic(text, items):
-    """Rank one published page in memory. BGE-M3 via Ollama returns unit vectors."""
+def related_topic(text, items, *, introduction=False, deadline=None):
+    """Compare BGE-M3 scores across pages. Never substitute a more available topic."""
     if not items or not text.strip():
         return None
-    inputs = [text[:360]] + [
-        " · ".join((item["title"][:72], item["finding"][:160], item["conditions"][:64])) for item in items
-    ]
-    vectors = _ollama("summary", "/api/embed", {
-        "model": "bge-m3", "input": inputs, "truncate": False,
-    }, limit=1500000)["embeddings"]
-    if len(vectors) != len(inputs) or not vectors[0]:
-        raise ValueError("匹配结果不完整")
-    scores = [math.sumprod(vectors[0], row) for row in vectors[1:]]
+    if introduction and (len(items) < 2 or re.search(r"还是|或者|以及|分别|两个问题|、|\bor\b", text, re.I)):
+        return None
+    scores = []
+    for start in range(0, len(items), 30):
+        if deadline is not None and monotonic() > deadline:
+            raise TimeoutError()
+        inputs = [text[:360]] + [
+            " · ".join((item["title"][:72], item["finding"][:160], item["conditions"][:64]))
+            for item in items[start:start + 30]
+        ]
+        vectors = _ollama("summary", "/api/embed", {
+            "model": "bge-m3", "input": inputs, "truncate": False,
+        }, limit=1500000, timeout=max(0.1, min(35, deadline - monotonic())) if deadline else 35)["embeddings"]
+        if len(vectors) != len(inputs) or not vectors[0]:
+            raise ValueError("匹配结果不完整")
+        scores.extend(math.sumprod(vectors[0], row) for row in vectors[1:])
     if not all(math.isfinite(score) for score in scores):
         raise ValueError("匹配结果无效")
-    # Calibrated only for BGE-M3. A tie should not steer a reviewer.
+    # More conservative for introductions: weak matches leave the choice to the member.
+    gap = 0.06 if introduction else 0.04
     best = max(scores)
-    if best < 0.60 or sum(best - score < 0.04 for score in scores) != 1:
+    if best < 0.60 or sum(best - score < gap for score in scores) != 1:
         return None
-    return scores.index(best)
+    index = scores.index(best)
+    if introduction:
+        row = items[index]
+        if sum(norm(item["title"]) == norm(row["title"]) for item in items) > 1:
+            return None
+        if best < 0.65:
+            # A marginal score needs corroboration beyond a single shared word.
+            source = norm(" ".join((row["title"], row["finding"], row["conditions"])))
+            terms = set(re.findall(r"[a-z0-9_-]{2,}", norm(text)))
+            terms.update(re.findall(r"(?=([一-鿿]{2}))", norm(text)))
+            if len({term for term in terms if term and matches(term, source)}) < 2:
+                return None
+    return index
 
 
 def local_model(model, question, cards, *, host="127.0.0.1"):

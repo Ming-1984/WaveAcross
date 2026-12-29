@@ -9139,6 +9139,97 @@ if(window.WAVEACROSS_GOVERNED_MAP){
 
 </script>
 <script>
+/* The private map assistant searches readable topics before considering availability. */
+let contactMatch=null;
+
+function contactIntent(question){
+  if(!governedMap)return null;
+  if(/^(谁愿意交流|找人讨论|交流邀请|谁想一起讨论|我的交流)[？?。]?$/.test(question))return {list:'contacts'};
+  if(/谁(能|可以|愿意|有兴趣|想|在研究)|找(个?人|同伴|成员|.{1,24}聊)|约个?人|有(没有|没)人|想(和|跟).{0,16}(聊|交流|讨论)|\bwho (can|could|wants)\b/i.test(question))
+    return {list:'contacts',byQuestion:true};
+  return null;
+}
+
+function contactLink(f,reason=false,showStatus=true){
+  const c=f.contact||{};
+  const url='/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
+    encodeURIComponent(f.topic)+'?version='+Number(f.version)+'&people=1#contacts';
+  const status=[c.incoming&&c.incoming+' 个邀请待回应',c.accepted&&c.accepted+' 个邀请已接受',
+    c.available&&c.available+' 人愿意交流'].filter(Boolean).join(' · ');
+  const basis=reason?'<div>'+esc((f.finding||'').slice(0,96))+'</div>':'';
+  return '<a class="conv-link" target="_parent" href="'+esc(url)+'">'+esc(orgs[f.scope]+' · '+f.title)+' ›</a>'+
+    basis+(showStatus?'<small>'+esc(status||'暂无可邀请的成员 · 可在议题上开放交流')+'</small>':'');
+}
+
+function contactBasis(scope){
+  return JSON.stringify(memberFindings().filter(f=>f.scope===scope).map(f=>[f.topic,f.version]));
+}
+
+function contactResponse(entry){
+  const pos=privateHistory().indexOf(entry),topics=memberFindings();
+  const score=f=>f.contact?.incoming?3:f.contact?.accepted?2:f.contact?.available?1:0;
+  let matches,html='',showStatus=!entry.byQuestion;
+  if(!entry.byQuestion){
+    matches=topics.filter(score).sort((a,b)=>score(b)-score(a));
+    if(!matches.length)return '当前没有可联系的成员。打开一个议题，选择「我愿意交流」。';
+  }else{
+    const active=contactMatch?.entry===entry?contactMatch:null;
+    const scope=active?.scope;
+    const rows=scope?topics.filter(f=>f.scope===scope):topics;
+    const named=rows.filter(f=>entry.question.toLowerCase().includes(f.title.toLowerCase()));
+    showStatus=named.length>0;
+    const terms=searchTerms(entry.question);
+    matches=named.length?named:rows.map(f=>{
+      const text=[f.title,f.finding,f.conditions].join(' ').toLowerCase();
+      return {f,hits:terms.filter(term=>text.includes(term)).length};
+    }).filter(r=>r.hits).sort((a,b)=>b.hits-a.hits).map(r=>r.f);
+    const counts=new Map();
+    for(const f of topics)counts.set(f.scope,(counts.get(f.scope)||0)+1);
+    const possible=[...counts.keys()].filter(s=>counts.get(s)>1);
+    if(active){
+      if(active.state==='loading')return '<p role="status">正在匹配「'+esc(orgs[scope])+'」的已发布议题…</p>';
+      const current=active.basis===contactBasis(scope);
+      const item=current&&rows.find(f=>f.topic===active.match?.topic&&f.version===active.match?.version);
+      if(item)return '<strong>本地模型建议核对</strong>'+contactLink(item,true)+
+        (possible.length>1?'<button class="conv-link" data-change-match>换个组织</button>':'');
+      const reason=!current||active.state==='changed'?'议题已更新，请重新选择。':
+        active.state==='uncertain'?'没有明确的单一匹配，请核对原文。':'本地匹配暂不可用。';
+      html+='<p role="status">'+esc(reason)+'</p>';
+    }
+    if(parent.matchMemberTopic&&possible.length&&entry.question.length<=360&&!named.length){
+      const controls=possible.map(s=>
+        '<button class="conv-link" data-match-turn="'+pos+'" data-match-scope="'+esc(s)+'">匹配 · '+esc(orgs[s])+' ›</button>').join('');
+      const label='用本地模型匹配议题';
+      html+=possible.length>3?'<details class="answer-finding"><summary>'+label+'</summary>'+controls+'</details>':
+        '<small>'+label+'</small>'+controls;
+    }
+    if(!matches.length)return html+'未找到相同用词。可以换个关键词，或问「谁愿意交流」。';
+    html+='<strong>'+(named.length?'提到的议题':'原文搜索结果')+'</strong>';
+  }
+  const shown=entry.shown||6;
+  return html+matches.slice(0,shown).map(f=>contactLink(f,entry.byQuestion,showStatus)).join('')+
+    (matches.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+pos+'">查看更多</button>':'');
+}
+
+async function matchContactTopic(button){
+  const scope=button.dataset.matchScope,entry=privateHistory()[Number(button.dataset.matchTurn)];
+  if(!entry?.byQuestion||!memberFindings().some(f=>f.scope===scope))return;
+  const active=contactMatch={entry,scope,basis:contactBasis(scope),state:'loading'};
+  paintChat(true);
+  try{
+    const result=await parent.matchMemberTopic(scope,entry.question);
+    active.state=result.state;
+    active.match=result.match;
+  }catch{active.state='unavailable';}
+  if(contactMatch===active)paintChat(true);
+}
+
+</script>
+<script>
+function searchTerms(q){
+    const terms=(q.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]+/g)||[]).flatMap(s=>/[\u3400-\u9fff]/.test(s)&&s.length>2?[s,...Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2))]:[s]);
+    return [...new Set(terms)].slice(0,24);
+}
 const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText}=(()=>{
   function goButton(route,label,id=''){
     return '<button type="button" class="conv-link" data-go="'+esc(route)+'" data-id="'+esc(id)+'">'+esc(label)+' <span aria-hidden="true">›</span></button>';
@@ -9179,8 +9270,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     return goButton('topic',item.title,ref.id)+content+evidence.slice(0,3).map(e=>goButton(e.receipt?'receipt':'material',e.name+' · '+e.locator,e.receipt||e.id)).join('');
   }
   function matchObjects(q){
-    const terms=(q.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]+/g)||[]).flatMap(s=>/[\u3400-\u9fff]/.test(s)&&s.length>2?[s,...Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2))]:[s]);
-    const needles=[...new Set(terms)].slice(0,24),lower=q.toLowerCase();
+    const needles=searchTerms(q),lower=q.toLowerCase();
     const best=[];let highest=0;
     function consider(type,id,title,source,scope){
       const text=source.toLowerCase();
@@ -9204,8 +9294,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
         return {list:question.startsWith('提醒我')?'schedule':'reminders'};
       if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
         return {list:'recording-actions'};
-      if(governedMap&&/^(谁愿意交流|找人讨论|交流邀请|谁想一起讨论|我的交流)[？?。]?$/.test(question))
-        return {list:'contacts'};
+      const contact=contactIntent(question);if(contact)return contact;
       const brief=briefIntent(question);if(brief)return brief;
       if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
       if(question==='查看会议')return {list:'meetings'};
@@ -9245,19 +9334,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     nearbyCache={index,at:state.t,now:NOW,rows};return rows;
   }
   function responseFor(entry){
-    if(entry.list==='contacts'){
-      const score=f=>f.contact?.incoming?3:f.contact?.accepted?2:f.contact?.available?1:0;
-      const matches=memberFindings().filter(score).sort((a,b)=>score(b)-score(a));
-      if(!matches.length)return '当前没有可联系的成员。打开一个议题，选择「我愿意交流」。';
-      const shown=entry.shown||6;
-      return matches.slice(0,shown).map(f=>{
-        const c=f.contact,link='/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
-          encodeURIComponent(f.topic)+'?version='+Number(f.version)+'&people=1#contacts';
-        const status=[c.incoming&&c.incoming+' 个邀请待回应',c.accepted&&c.accepted+' 个邀请已接受',
-          c.available&&c.available+' 人愿意交流'].filter(Boolean).join(' · ');
-        return '<a class="conv-link" target="_parent" href="'+esc(link)+'">'+esc(orgs[f.scope]+' · '+f.title)+' ›</a>'+esc(status);
-      }).join('')+(matches.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
-    }
+    if(entry.list==='contacts')return contactResponse(entry);
     if(entry.list==='recording-actions'){
       if(callCards.loading)return '正在核对会议原文…';
       const limit=entry.shown||6,shown=Math.min(limit,callCards.visible||limit),rows=meetingSuggestions(shown);
@@ -9720,6 +9797,8 @@ byId('incoming-reply').onclick=()=>{recipient.value='room';switchAudience();utte
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&roomVisited)refreshRoom();});
 byId('convo').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-change-match')){contactMatch=null;paintChat(true);return;}
+  if(b.hasAttribute('data-match-turn')){matchContactTopic(b);return;}
   if(b.matches('[data-brief-turn],[data-brief-retry],[data-brief-generate]')){briefClick(b);return;}
   if(b.hasAttribute('data-more-reminders')){
     const entry=privateHistory()[Number(b.dataset.moreReminders)];

@@ -27,6 +27,34 @@ class SharedAnswers(unittest.TestCase):
         with self.assertRaises(ValueError):
             related_topic("复测结果", cards)
 
+    @patch("answers._ollama")
+    def test_introductions_compare_all_pages_without_participant_data(self, model):
+        rows = [dict(CARD, title=str(i), contact={"name":"private-volunteer"}) for i in range(31)]
+        first = {"embeddings": [[1]] + [[0.20]] * 29 + [[0.70]]}
+        last = {"embeddings": [[1], [0.84]]}
+        model.side_effect = [first, last]
+        self.assertEqual(related_topic("找人聊", rows, introduction=True), 30)
+        self.assertNotIn("private-volunteer", str(model.call_args_list))
+        model.side_effect = [first, {"embeddings": [[1], [0.73]]}]
+        self.assertIsNone(related_topic("找人聊", rows, introduction=True))
+        model.side_effect = [first, TimeoutError()]
+        with self.assertRaises(TimeoutError):
+            related_topic("找人聊", rows, introduction=True)
+        with self.assertRaises(TimeoutError):
+            related_topic("找人聊", rows, introduction=True, deadline=0)
+
+    @patch("answers._ollama")
+    def test_introductions_leave_uncertain_choices_to_the_member(self, model):
+        rows = [dict(CARD,title="电池续航", finding="低温下放电"), dict(CARD,title="创业研究")]
+        self.assertIsNone(related_topic("谁愿意聊低温？", rows[:1], introduction=True))
+        self.assertIsNone(related_topic("聊电池还是创业？", rows, introduction=True))
+        model.assert_not_called()
+        model.return_value = {"embeddings": [[1], [0.63], [0.17]]}
+        self.assertIsNone(related_topic("谁愿意一起复测低温开机失败？", rows, introduction=True))
+        self.assertEqual(related_topic("低温下的电池放电", rows, introduction=True), 0)
+        rows[1]["title"] = rows[0]["title"]
+        self.assertIsNone(related_topic("低温下的电池放电", rows, introduction=True))
+
     def test_empty_and_ranked_search(self):
         self.assertFalse(answer_room(self.room,"海洋天气")["refs"])
         self.assertEqual(answer_room(self.room,"复测条件")["refs"],[CARD])

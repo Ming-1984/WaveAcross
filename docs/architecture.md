@@ -32,6 +32,8 @@ The map uses RTC presence for current status and receives city-scale regions aft
 
 The portal checks the current publication and the actor on every response. The map gets counts per topic. Only the topic page lists volunteers, and only the two parties see their invitation. Accepting does not create a meeting. Starting one binds a new **organization-wide** Discuss room to the invitation. Closing the exchange leaves the room and its records intact. Publications and agent reads contain no contact directory.
 
+[Contact search](../apps/web/contact-search.js) starts in the browser. A member can submit a single question to one organization for [local matching](../apps/odoo/addons/waveacross_workspace/topic_search.py). The portal reads the entire visible directory. Ollama embeds the question with batches of 30 titles, findings and conditions. An incomplete read, an ambiguous score or a duplicate title yields no single recommendation. The portal opens a fresh cursor after inference, checks membership, settings and published versions again, and only then resolves availability. An invitation still requires an explicit action on the topic page.
+
 ## Linking messages to a finding
 
 The [review model](../apps/odoo/addons/waveacross_workspace/verification.py) stores a reference and revision for each cited Discuss comment or shared group message. A citation belongs to a member and a published topic version. A reviewer must be a different person. The topic page resolves the original on each read. Changed or unavailable originals suppress the text, classification and reviewer note. Accepting a citation does not change the published finding or expose the group message to MCP.
