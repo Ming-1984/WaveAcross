@@ -89,9 +89,14 @@ def compare(model, text, card, deadline):
 
 def highlights(text, comparison):
     """Call only after checking the original revision and current edition."""
+    # A literal substring can reverse the meaning of “did not fail”. Highlight
+    # complete clauses around both matches, including negations and qualifiers.
+    spans = (comparison["condition"], comparison["result"])
     parts = []
     cursor = 0
-    for start, end in sorted([comparison["condition"], comparison["result"]]):
-        parts.extend([(False, text[cursor:start]), (True, text[start:end])])
-        cursor = end
-    return [*parts, (False, text[cursor:])]
+    for boundary in re.finditer(r"[，,。！？!?；;\n]|[.](?=\s|$)|\Z", text):
+        end = boundary.start()
+        selected = any(start < end and stop > cursor for start, stop in spans)
+        parts.extend([(selected, text[cursor:end]), (False, boundary.group())])
+        cursor = boundary.end()
+    return [(hit, value) for hit, value in parts if value]

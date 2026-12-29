@@ -133,6 +133,18 @@ class TestFeishu(FeishuFixture, TrustedMembers):
             self.assertFalse(measurement.compare("fixture", "Prototype A stopped at 25°C", card, monotonic() - 1))
             chat.assert_not_called()
 
+    def test_highlights_preserve_qualifiers_and_negation(self):
+        for text, condition, result in (
+            ("低温下未发生失败", "低温", "失败"),
+            ("No failure at 5.5°C.", "5.5°C", "failure"),
+            ("室温下，三次启动都没有失败。", "室温", "失败"),
+        ):
+            spans = {"condition": measurement._span(text, condition), "result": measurement._span(text, result)}
+            parts = measurement.highlights(text, spans)
+            self.assertEqual("".join(s for _, s in parts), text)
+            self.assertNotIn((True, result), parts)
+            self.assertTrue(any(mark and result in value for mark, value in parts))
+
     def test_measurement_only_marks_verbatim_live_evidence(self):
         params = self.env["ir.config_parameter"]
         params.set_bool("waveacross.topic_matching", True)

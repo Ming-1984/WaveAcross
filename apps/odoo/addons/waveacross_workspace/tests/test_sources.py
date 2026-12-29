@@ -618,7 +618,7 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         button = doc.xpath('//button[@value="auto_matching"]')[0]
         data = {node.get("name"): node.get("value") for node in button.xpath('ancestor::form//input')}
         self.url_open(root + "/sources/change", data=dict(data, action="auto_matching"))
-        self.push("低温复测失败")
+        self.push("低温复测，启动失败")
         self.model._poll_telegram()
         item = self.messages.search(self.message_domain).ensure_one()
         self.env["ir.config_parameter"].set_str("waveacross.summary_model", "fixture")
@@ -629,7 +629,7 @@ class TestChannelConsent(TelegramFixture, HttpCase):
             self.messages._match_incoming()
         self.assertEqual(len(model.call_args.args[1]), 31)
         local.assert_called_once()
-        self.assertEqual(local.call_args.args[3], "低温复测失败")
+        self.assertEqual(local.call_args.args[3], "低温复测，启动失败")
         self.assertIn("建议关联 · Topic 30", self.url_open(path).text)
         desk = root + "/workspace?org=" + self.org.external_key
         suggested = html.fromstring(self.url_open(desk).content).get_element_by_id("suggested-evidence")
@@ -644,7 +644,7 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         self.assertNotIn("Topic 30", alternatives.text_content())
         self.assertIn("核对条件", suggested.text_content())
         self.assertIn("请核对标出的原文", page.text_content())
-        self.assertEqual(page.xpath("//blockquote//mark/text()"), ["低温", "失败"])
+        self.assertEqual(page.xpath("//blockquote//mark/text()"), ["低温复测", "启动失败"])
         self.assertEqual(page.xpath("//blockquote/p")[0].text_content(), item.body)
         self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
         self.url_open(root + "/sources/change", data=dict(data, action="disable_matching"))
