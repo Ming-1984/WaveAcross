@@ -1,5 +1,6 @@
 """Two browser contexts, real Odoo Discuss/WebRTC and simulated cameras, mics and cities."""
 
+import re
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -375,6 +376,41 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     atlas = analyst.frame_locator("#atlas")
     expect(atlas.locator("[data-activity=challenge]").first).to_be_visible()
     atlas.locator("#utterance").click()
+    if analyst.locator('#governed-atlas[data-pi="1"]').count():
+        method = atlas.locator("#chat-answer-method")
+        expect(method).to_have_text("问 Pi")
+        method.click()
+        atlas.locator("#utterance").fill("甲组实测的低温测试结果如何？")
+        with analyst.expect_response("**/pi/choose", timeout=65000) as selected:
+            atlas.locator("#send-chat").click()
+        assert selected.value.ok and selected.value.json().get("key"), selected.value.status
+        answer = atlas.locator("#messages")
+        expect(answer).to_contain_text("低温样机需要复测", timeout=12000)
+        expect(answer).to_contain_text(item["finding"])
+        expect(answer.locator(".reply-quote a")).to_have_attribute("href", re.compile("/calls/"))
+        for width in (1280, 320, 390):
+            analyst.set_viewport_size({"width": width, "height": 844})
+            assert answer.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+            if screenshots:
+                analyst.screenshot(path=str(screenshots / f"{width}-Pi取证.png"))
+        # Only a member click may schedule or cancel a reminder. The model cannot write.
+        reminder = answer.locator('button[data-followup="qa"]')
+        expect(reminder).to_have_attribute("data-remind", "day")
+        reminder.click()
+        expect(reminder).to_have_attribute("data-remind", "clear")
+        if screenshots:
+            analyst.screenshot(path=str(screenshots / "390-Pi确认提醒.png"))
+        reminder.click()
+        expect(reminder).to_have_attribute("data-remind", "day")
+        links = answer.locator(".topic-events summary")
+        if links.count():
+            links.click()
+        answer.locator("[data-topic-event]").filter(has_text="跨城研究讨论").click()
+        expect(atlas.locator("#panel")).to_contain_text("跨城研究讨论")
+        print("Pi Agent Core: local model selected a finding, read tool resolved a reviewed quote. Member scheduled and cleared a reminder, then opened Discuss.")
+        analyst.goto(path + "/map?org=" + org)
+        expect(atlas.locator("[data-activity=challenge]").first).to_be_visible()
+        atlas.locator("#utterance").click()
     atlas.get_by_role("button", name="1 条新反例").click()
     answer = atlas.locator("#messages")
     expect(answer).to_contain_text("查看反例")

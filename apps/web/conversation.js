@@ -75,7 +75,7 @@ function memberQueryLoading(){
 function composerState(){
   const room=recipient.value==='room',shelf=recipient.value==='shelf';
   const loading=memberQueryLoading();
-  const busy=loading||(room&&roomSending)||(shelf&&shelfBusy);
+  const busy=loading||window.WaveMemberPi?.busy||(room&&roomSending)||(shelf&&shelfBusy);
   const send=byId('send-chat'),form=byId('composer');
   send.disabled=utterance.disabled||busy||!utterance.value.trim();
   const label=loading?'正在读取共享资料':busy?(room?'正在发送…':'正在查询…'):(room?'发送给组织':shelf?'查询共享判断':'向个人助手提问');
@@ -180,6 +180,7 @@ async function refreshRoom(){
 }
 async function sendQuestion(question){
   if(!question.trim()||memberQueryLoading())return;
+  if(window.WaveMemberPi?.active)return window.WaveMemberPi.ask(question);
   const mode=recipient.value,scope=deliveryScope();
   if(mode!=='private'&&!scope)return;
   const sourceDraft=draftsByAudience;
@@ -257,6 +258,7 @@ byId('incoming-reply').onclick=()=>{recipient.value='room';switchAudience();utte
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&roomVisited)refreshRoom();});
 byId('convo').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-pi-retry')){window.WaveMemberPi?.retry();return;}
   if(b.matches('[data-topic-event],[data-event-page]')){openTopicEvent(b);return;}
   if(b.hasAttribute('data-change-match')){contactMatches.delete(privateHistory()[Number(b.dataset.changeMatch)]);paintChat(true);return;}
   if(b.hasAttribute('data-match-turn')){matchContactTopic(b);return;}

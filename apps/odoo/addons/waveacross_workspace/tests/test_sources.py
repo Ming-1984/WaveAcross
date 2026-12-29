@@ -11,7 +11,7 @@ from odoo.tests.common import new_test_user
 
 from odoo.addons.waveacross_governance.models.governance import POLICY_VERSION
 
-from .. import portal, source_portal, sources, telegram
+from .. import map_agent, portal, source_portal, sources, telegram
 from .test_verification import TrustedMembers
 
 
@@ -205,6 +205,20 @@ class TestSourceEvidence(TrustedMembers):
                     revision=values["revision"], note="Reviewed")
         return citation
 
+    def test_pi_evidence_resolves_only_live_reviewed_sources(self):
+        _, member = self._verifier()
+        def read(version=2):
+            return map_agent.tool_result(member, {"topic": "trial", "version": version})["excerpts"]
+        self.assertFalse(read())
+        self._approve(self.values)
+        self.assertEqual([e["text"] for e in read()], ["Original"])
+        self.assertFalse(read(1))
+        self.row.state = "stopped"
+        self.assertFalse(read())
+        self.row.state = "active"
+        self.item._revise("Edited", self.item.revision)
+        self.assertFalse(read())
+
     def test_challenge_is_personal_and_read_is_revision_bound(self):
         reader, member = self._verifier()
         other, peer = self._verifier("independent")
@@ -346,6 +360,67 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         member.with_user(self.owner)._transition("accept", policy=POLICY_VERSION)
         with patch.object(fields.Datetime, "now", return_value=member.sudo().review_after + timedelta(seconds=1)):
             member.with_user(self.reviewer)._transition("promote", reason="QA")
+
+    def test_pi_relevance_before_model_selection(self):
+        rows = [dict(topic=str(i), title=title, finding=title+"结论", conditions="") for i, title in
+                enumerate(["甲组实测", "客户访谈", "电池寿命"])]
+        # Even an indiscriminate provider cannot read the first record by default.
+        with patch("answers.structured_local_chat", return_value='{"read_finding":1}') as model:
+            self.assertIsNone(map_agent.choose("天气如何", rows, "fixture", False))
+            self.assertIsNone(map_agent.choose("比较甲组实测和电池寿命", rows, "fixture", False))
+            with patch("answers.related_topic", return_value=None):
+                self.assertIsNone(map_agent.choose("最近有哪几条地铁", rows, "fixture", True))
+            model.assert_not_called()
+            self.assertEqual(map_agent.choose("电池寿命的结论", rows, "fixture", False), rows[2])
+            with patch("answers.related_topic", return_value=1):
+                self.assertEqual(map_agent.choose("怎么付费", rows, "fixture", True), rows[1])
+            self.assertNotIn("甲组实测", model.call_args.args[3])
+            model.return_value = '{"read_finding":2}'
+            with self.assertRaises(ValueError):
+                map_agent.choose("甲组实测", rows, "fixture", False)
+
+    def test_pi_tool_rechecks_access_and_version(self):
+        self.trust_owner()
+        self.authenticate(self.owner.login, "qa-source-only")
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "fixture")
+        org = self.org.external_key
+        doc = html.fromstring(self.url_open("/my/waveacross/map?org=" + org).content)
+        token = doc.get_element_by_id("governed-atlas").get("data-csrf")
+        row = dict(topic="trial", version=2, title="Trial", finding="Result A", conditions="Test")
+        self.patch(map_agent, "candidates", lambda *args: [dict(row)])
+        self.patch(map_agent, "detail", lambda *args: dict(row))
+
+        def ask(action, scope=org, **data):
+            return self.url_open(f"/my/waveacross/map/{scope}/pi/{action}", data={"csrf_token":token, **data})
+
+        with patch.object(map_agent, "choose", side_effect=lambda q, rows, *args: rows[0]):
+            selected = ask("choose", question="Trial")
+        self.assertEqual(selected.status_code, 200)
+        self.assertNotIn("Result A", selected.text)
+        key = selected.json()["key"]
+        self.assertEqual(ask("read", key=key).json()["finding"], "Result A")
+        self.assertEqual(ask("read", scope="other", key=key).status_code, 404)
+        row.update(version=3, finding="Result B")
+        self.assertEqual(ask("read", key=key).status_code, 409)
+
+        def change_while_waiting(question, rows, *args):
+            row["version"] += 1
+            return rows[0]
+        with patch.object(map_agent, "choose", side_effect=change_while_waiting):
+            self.assertEqual(ask("choose", question="Trial").status_code, 409)
+        member = self.env["waveacross.membership"].search([
+            ("organization_id", "=", self.org.id), ("user_id", "=", self.owner.id)])
+        def leave_during_inference(question, rows, *args):
+            member.with_user(self.reviewer)._transition("revoke", reason="QA")
+            return rows[0]
+
+        with patch.object(map_agent, "choose", side_effect=leave_during_inference):
+            self.assertEqual(ask("choose", question="Trial").status_code, 404)
+        # HttpCase rolls back the change made inside the rejected request.
+        # Revoke as the reviewer outside it, then test the independent tool request.
+        member.invalidate_recordset()
+        member.with_user(self.reviewer)._transition("revoke", reason="QA")
+        self.assertEqual(ask("read", key=key).status_code, 404)
 
     def test_cite_message_from_older_page(self):
         self.trust_owner()

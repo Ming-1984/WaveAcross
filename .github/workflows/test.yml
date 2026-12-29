@@ -36,7 +36,7 @@ jobs:
         run: |
           npm ci --prefix apps/web/components --ignore-scripts
           node apps/web/components/bundle.mjs
-          git diff --exit-code --stat -- apps/web/vendor
+          git diff --exit-code --stat -- apps/web/vendor apps/odoo/addons/waveacross_workspace/static/lib
           python apps/web/build.py --check
       - name: Map, conversation and calendar in Chrome
         if: runner.os == 'Linux'

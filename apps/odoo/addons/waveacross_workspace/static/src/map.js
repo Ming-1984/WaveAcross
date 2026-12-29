@@ -294,6 +294,8 @@ async function refreshContext() {
             return pages;
         }));
         if (disconnected || revision !== refreshRevision) return;
+        // The directory validator does not cover every reviewed quote.
+        atlas?.contentWindow?.WaveMemberPi?.recheck();
         if (checked.size === findingPages.size && [...checked].every(([key,page]) => page === findingPages.get(key))) return;
         findingPages = checked;
         showWorkspaceNotice(results);
@@ -318,6 +320,19 @@ async function refreshContext() {
         sharedReady = results.every(([first]) => Array.isArray(first.messages));
         openRecording();
     } catch { disconnect(); }
+}
+if (mapRegion.dataset.pi === "1") {
+    window.askMemberPi = async function(scope, action, values, signal) {
+        const org = orgKey(scope);
+        const response = await fetch("/my/waveacross/map/" + org + "/pi/" + action, {
+            method: "POST", body: new URLSearchParams({...values, csrf_token: mapRegion.dataset.csrf}),
+            mode: "same-origin", redirect: "manual", cache: "no-store",
+            signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
+        });
+        if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (disconnected || !response.ok) throw new Error("资料或权限已变化，重新查询。");
+        return response.json();
+    };
 }
 if (mapRegion.dataset.match === "1") {
     window.matchMemberTopic = async function(scope, question) {

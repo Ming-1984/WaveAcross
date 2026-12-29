@@ -2,6 +2,10 @@
 
 离线工作区将地图的消息列表、输入框和工作区表单打包进 `apps/web/index.html`。使用已构建的页面无需安装 Node.js。修改页面后，在仓库根目录运行 `python apps/web/build.py --sync-brand`，再用 `python apps/web/build.py --check` 校验产物。 [项目首页](../../../README.zh-CN.md)
 
+## 成员地图的 Pi 会话
+
+成员选定单个组织后可使用部署方启用的「问 Pi」。[会话入口](pi-session.js) 直接使用 `@earendil-works/pi-agent-core` 和 `@earendil-works/pi-ai` 1.12.0，按需加载 Odoo 的 `static/lib/pi-session.js`。构建脚本将这份模块与离线消息组件分开打包，并分别写入依赖声明。Pi 1.12.0 的 MIT 许可取自[固定版本](https://github.com/earendil-works/pi/blob/v1.12.0/LICENSE)。[查询和权限路径](../../../docs/architecture.md#asking-pi-about-a-published-finding)
+
 ## 更新组件包
 
 在本目录安装锁文件中的依赖并重新生成 `../vendor/chat-ui.js`、`../vendor/pico.css` 和第三方声明，再从仓库根目录运行上述 Python 构建。
