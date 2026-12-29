@@ -989,6 +989,34 @@ class TestSourceEvidence(SourceEvidenceFixture):
 
 @tagged("post_install", "-at_install")
 class TestConditionPortal(SourceEvidenceFixture, HttpCase):
+    def test_evidence_stamp_rechecks_original_and_rejects_stale_submission(self):
+        self.env["waveacross.publication"].sudo().create(dict(
+            organization_id=self.org.id, topic="trial", version=2, current=True, withdrawn=False,
+            published_at="2026-06-12T00:00:00+00:00",
+            payload=dict(title="Comet", finding="12 hours", conditions="UTC", next="Check overlap")))
+        self.first.password = "qa-source-recheck"
+        self.authenticate(self.first.login, "qa-source-recheck")
+        url = f"/my/waveacross/sources/cite/{self.item.id}"
+        doc = html.fromstring(self.url_open(url).content)
+        stamp = doc.get_element_by_id("cite").get("data-evidence-stamp")
+        self.assertTrue(stamp)
+        headers = {"X-WaveAcross-Evidence": stamp}
+        valid = self.url_open(url, headers=headers)
+        self.assertEqual(valid.status_code, 204)
+        self.assertFalse(valid.content)
+        form, = doc.xpath('//form[.//select[@name="kind"]]')
+        self.item._revise("Corrected", fields.Datetime.now())
+        changed = self.url_open(url, headers=headers)
+        self.assertEqual(changed.status_code, 409)
+        self.assertFalse(changed.content)
+        self.assertIn("no-store", changed.headers["Cache-Control"])
+        self.assertIn("Corrected", self.url_open(url).text)
+        old = self.url_open(form.action, data=dict(form.fields, action="cite", kind="context"))
+        self.assertIn("群消息已变化或无法读取", old.text)
+        self.assertFalse(self.model.sudo().search_count([("source_message_id", "=", self.item.id)]))
+        self.item._revise("", fields.Datetime.now())
+        self.assertEqual(self.url_open(url, headers=headers).status_code, 404)
+
     def test_submit_shared_message_as_retest(self):
         self.env["waveacross.publication"].sudo().create(dict(
             organization_id=self.org.id, topic="trial", version=2, current=True, withdrawn=False,
@@ -1323,6 +1351,12 @@ class TestChannelConsent(TelegramFixture, HttpCase):
                 result = match(after)
                 self.assertEqual(len(model.call_args.args[1]), 31)
                 self.assertEqual(result.xpath("//details[@open]/summary/strong/text()"), ["Topic 30"])
+                article = result.get_element_by_id("cite")
+                check = self.url_open(path + after, headers={
+                    "X-WaveAcross-Evidence": article.get("data-evidence-stamp"),
+                    "X-WaveAcross-Extra-Topics": article.get("data-extra-topics", ""),
+                })
+                self.assertEqual(check.status_code, 204)
                 self.assertEqual(len(result.xpath("//summary/strong[text()='Topic 30']")), 1)
                 self.assertFalse(result.xpath("//select[@name='kind']/option[@selected]"))
         with patch("answers.related_topic", return_value=0):

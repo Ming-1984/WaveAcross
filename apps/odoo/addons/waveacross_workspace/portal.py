@@ -19,7 +19,7 @@ from odoo.addons.portal.controllers.portal import pager
 from .contacts import member_name
 from .measurement import highlights
 from .topic_ranking import rank_evidence
-from .verification import CITATION_LABELS, FREE_CLAIM, NOTICE_LISTS
+from .verification import CITATION_LABELS, FREE_CLAIM, NOTICE_LISTS, revision as evidence_revision
 
 
 PRIVATE = [("Cache-Control", "private, no-store")]
@@ -283,6 +283,19 @@ def evidence_candidates(org, deadline):
     return candidates(org, deadline)
 
 
+def evidence_check(stamp):
+    """A visible tab can validate the page without receiving a second copy of the evidence."""
+    current = request.httprequest.headers.get("X-WaveAcross-Evidence")
+    return request.make_response("", headers=PRIVATE, status=204 if stamp == current else 409)
+
+
+def citation_stamp(member, quote, enabled, rows):
+    # Ignore display order and UI-only decorations. Include matches from later pages.
+    visible = sorted((row["topic"], row["version"], row["title"], row["finding"], row.get("conditions"))
+                     for row in rows)
+    return evidence_revision([member.id, quote["revision"], quote["room"], enabled, visible])
+
+
 def citation_form(origin, member, message_id, after, revision):
     """Render the same member-controlled preview and review form for both origins."""
     quote = origin._citation(message_id)
@@ -293,7 +306,18 @@ def citation_form(origin, member, message_id, after, revision):
         entries = cards(org, after)
     except ServiceUnavailable:
         entries = None
-    enabled = entries and (after or len(entries["items"]) > 1) and origin._matching_enabled()
+    enabled = bool(entries and (after or len(entries["items"]) > 1) and origin._matching_enabled())
+    page_keys = {row["topic"] for row in entries["items"]} if entries else set()
+    if request.httprequest.method == "GET" and "X-WaveAcross-Evidence" in request.httprequest.headers:
+        if entries is None:
+            raise ServiceUnavailable()
+        extras = request.httprequest.headers.get("X-WaveAcross-Extra-Topics", "")
+        keys = extras.split(",") if extras else []
+        if len(keys) > 5 or not all(TOPIC.fullmatch(k) for k in keys):
+            raise BadRequest()
+        rows = list(entries["items"])
+        rows.extend(detail(org, k, 0) for k in keys if k not in page_keys)
+        return evidence_check(citation_stamp(member, quote, enabled, rows))
     mentioned = set()
     match, notice, hint = None, "", None
     if not after and entries and origin._name == "waveacross.call" and request.httprequest.method == "GET":
@@ -370,6 +394,9 @@ def citation_form(origin, member, message_id, after, revision):
         {
             "origin": origin,
             "external": origin._name == "waveacross.source",
+            "live_stamp": citation_stamp(member, quote, enabled, entries["items"]) if entries else None,
+            "extra_topics": ",".join(row["topic"] for row in entries["items"] if row["topic"] not in page_keys)
+                            if entries else "",
             "quote": quote,
             "organization": org,
             "entries": entries,
@@ -592,6 +619,12 @@ class ResearchWorkspace(http.Controller):
         member = self._member(org)
         data = detail(member.organization_id, topic, version, before)
         reports = request.env["waveacross.verification"]._for_version(member, topic, data["version"])
+        # Recheck visible evidence and reviewer access, without consuming flash
+        # notices or reconstructing unrelated contact, task and reminder forms.
+        sources = [(r["id"], r["state"], r["quote"], r["reviewable"]) for r in reports if r["citation"]]
+        live_stamp = evidence_revision([member.id, data, sources, request.env["waveacross.verification"]._may_review(member)])
+        if "X-WaveAcross-Evidence" in request.httprequest.headers:
+            return evidence_check(live_stamp)
         mine = next((r["state"] for r in reports if r["mine"] and not r["citation"]), None)
         if mine is None and any(r["mine"] and (r["pending_result"] or (
                 r["retest"] and r["state"] == "accepted" and not r["stale"])) for r in reports):
@@ -619,6 +652,7 @@ class ResearchWorkspace(http.Controller):
         can_claim = current and not data.get("plan_status") and mine in (None, "released", "withdrawn")
         prior = request.env["waveacross.verification"]._prior_claim(member, topic, data["version"]) if can_claim else None
         return request.render("waveacross_workspace.topic", {
+            "live_stamp": live_stamp,
             "prior": prior,
             "edition_stamp": ledger._stamp(data) if can_publish or prior else None,
             **people,

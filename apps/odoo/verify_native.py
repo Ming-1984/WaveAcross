@@ -307,10 +307,22 @@ def verify(port, container, screenshots):
         page.goto(cite_url)
         expect(page.locator("#cite")).to_contain_text("当前是 v2")
         expect(page.locator("#cite [name=discussion], #cite details[open]")).to_have_count(0)
+        reviewer.goto(url)
+        expect(reviewer.locator("article[data-evidence-stamp]")).to_be_visible()
+        removal = html.fromstring(peer.get(url).content).get_element_by_id("withdraw-topic")
+        hidden = {i.get("name"): i.get("value") for i in removal.xpath('.//input[@type="hidden"]')}
+        peer.post(root + "/editions/" + org, data=dict(hidden, action="withdraw_topic", confirm="yes")).raise_for_status()
+        # A transaction in a separate client invalidates both already-open pages.
+        for tab in (page, reviewer):
+            expect(tab.locator("#wa-evidence-notice")).to_be_visible(timeout=20000)
+            expect(tab.locator("article[data-evidence-stamp]")).to_have_count(0)
+            expect(tab.locator("body")).not_to_contain_text(observation)
+        expect(page.locator("#wa-evidence-notice")).to_contain_text("资料已更新")
+        expect(reviewer.locator("#wa-evidence-notice")).to_contain_text("已无法查看")
+        page.locator("#wa-evidence-notice a").first.click()
+        expect(page.locator("#cite")).to_contain_text("暂无已发布的议题")
+        print("Live Discuss citation and topic invalidated on withdrawal. The old forms were removed.")
         browser.close()
-    removal = html.fromstring(peer.get(url).content).get_element_by_id("withdraw-topic")
-    hidden = {i.get("name"): i.get("value") for i in removal.xpath('.//input[@type="hidden"]')}
-    peer.post(root + "/editions/" + org, data=dict(hidden, action="withdraw_topic", confirm="yes")).raise_for_status()
     assert host.get(digest).status_code == 404 and not host.get(api + "findings").json()["items"]
     assert "当前是 v2" not in host.get(cite_url).text
     assert "返回交流议题" not in host.get(f"{root}/calls/{room['id']}").text

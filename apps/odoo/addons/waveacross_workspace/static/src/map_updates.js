@@ -36,16 +36,101 @@ function reviewFeed(feed) {
     return refresh;
 }
 
+// Revalidate the rendered quote and decision, never replay an AI match POST.
+// Preserve open controls on unrelated events. An uncertain connection masks
+// the form until the server confirms the same version and membership.
+function watchEvidence(article) {
+    const notice = document.getElementById("wa-evidence-notice");
+    const heading = notice.querySelector("h2");
+    const reopen = notice.querySelector("a");
+    const headers = {"X-WaveAcross-Evidence": article.dataset.evidenceStamp};
+    if (article.dataset.extraTopics) headers["X-WaveAcross-Extra-Topics"] = article.dataset.extraTopics;
+    let stopped = false, running = false, pending = false, generation = 0;
+    const mask = message => {
+        article.hidden = true;
+        article.inert = true;
+        heading.textContent = message;
+        notice.hidden = false;
+    };
+    const check = async () => {
+        if (stopped || document.hidden) return;
+        if (running) {
+            pending = true;
+            return;
+        }
+        const current = generation;
+        running = true;
+        let status;
+        try {
+            const response = await fetch(location.href, {
+                headers, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8000),
+            });
+            status = response.status;
+        } catch {
+            // A connection error is not proof of revocation.
+        } finally {
+            running = false;
+        }
+        if (stopped || document.hidden) return;
+        if (current !== generation || (pending && status === 204)) {
+            pending = false;
+            return check();
+        }
+        pending = false;
+        if (status === 204) {
+            notice.hidden = true;
+            article.inert = false;
+            article.hidden = false;
+            article.style.visibility = "";
+        } else if (status === 409 || status === 0 || [401, 403, 404].includes(status)) {
+            stopped = true;
+            window.clearInterval(timer);
+            article.remove();
+            mask(status === 409 ? "资料已更新，请重新核对" : "这份资料已无法查看");
+            reopen.hidden = status !== 409;
+            (reopen.hidden ? notice.querySelector("a:last-child") : reopen).focus();
+        } else {
+            mask("暂时无法核对资料，连接恢复后会自动重试");
+            reopen.hidden = false;
+        }
+    };
+    const refresh = debounce(check, 180);
+    const cover = () => {
+        if (stopped) return;
+        generation++;
+        // Keep the article's dimensions while backgrounded to avoid losing the scroll position.
+        article.inert = true;
+        article.style.visibility = "hidden";
+    };
+    useListener(window, "pagehide", cover);
+    useListener(window, "pageshow", event => { if (event.persisted) check(); });
+    useListener(document, "visibilitychange", () => document.hidden ? cover() : check());
+    useListener(window, "online", check);
+    useListener(window, "offline", () => {
+        cover();
+        if (!stopped) {
+            mask("连接已断开，恢复后会重新核对");
+            reopen.hidden = true;
+        }
+    });
+    // Also catch changes made without a bus notification, e.g. an expired grant.
+    const timer = window.setInterval(check, 45000);
+    onWillDestroy(() => { stopped = true; refresh.cancel(); window.clearInterval(timer); });
+    return refresh;
+}
+
 class MapUpdates extends Plugin {
     bus = usePlugin(BusPlugin);
 
     setup() {
         const map = document.getElementById("governed-atlas");
         const feed = document.getElementById("wa-review-feed");
-        if (!map && !feed) return;
+        const article = document.querySelector("article[data-evidence-stamp]");
+        if (!map && !feed && !article) return;
         // Cover commits between the first directory read and the lazy bundle starting.
-        session.bus_info.last_id ??= Number((map || feed).dataset.busLast);
-        const refresh = map ? () => map.dispatchEvent(new Event("waveacross:refresh")) : reviewFeed(feed);
+        session.bus_info.last_id ??= Number((map || feed || article).dataset.busLast);
+        const refresh = article ? watchEvidence(article)
+            : map ? () => map.dispatchEvent(new Event("waveacross:refresh")) : reviewFeed(feed);
         onWillDestroy(this.bus.subscribe("waveacross/map_changed", refresh));
         useListener(this.bus, "BUS:RECONNECT", refresh);
         this.bus.start();

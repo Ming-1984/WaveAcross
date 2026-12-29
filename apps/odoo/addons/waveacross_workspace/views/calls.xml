@@ -118,7 +118,9 @@
   <template id="cite" name="关联议题">
     <t t-call="waveacross_workspace.member_layout">
       <section class="container">
-        <article class="wa-record" id="cite">
+        <t t-call="waveacross_workspace.evidence_notice"/>
+        <article class="wa-record" id="cite" t-att-data-evidence-stamp="live_stamp" t-att-data-extra-topics="extra_topics"
+                 t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id']">
           <a t-att-href="quote['href']">← 返回原文</a>
           <h1 class="mt-3">关联议题</h1>
           <t t-call="waveacross_workspace.meeting_quote"/>

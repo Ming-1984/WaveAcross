@@ -313,9 +313,18 @@
           <t t-call="waveacross_workspace.reminder_controls"/>
         </form>
   </template>
+  <template id="evidence_notice">
+    <section id="wa-evidence-notice" hidden="hidden" class="container wa-record py-4" role="status">
+      <h2 class="h5">正在核对最新资料</h2>
+      <a hidden="hidden" class="btn btn-primary mt-2" href="">重新查看</a>
+      <a class="btn btn-link mt-2" href="/my/waveacross/workspace">返回工作区</a>
+    </section>
+  </template>
   <template id="topic" name="已发布研究">
     <t t-call="waveacross_workspace.member_layout">
-      <article class="container py-4" style="max-width:52rem">
+      <t t-call="waveacross_workspace.evidence_notice"/>
+      <article class="container py-4" style="max-width:52rem" t-att-data-evidence-stamp="live_stamp"
+               t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id']">
         <a t-if="source_meeting" t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;meeting={{source_meeting}}">← 返回会议预览</a>
         <a t-else="" t-att-href="'/my/waveacross/research?org=' + organization.external_key">← <t t-out="organization.name"/>的研究</a>
         <p class="text-muted mt-4 mb-1">已发布 · v<t t-out="data['version']"/> · <time t-att-datetime="data['at']" t-out="local_time(data['at'])"/></p>
