@@ -2,7 +2,13 @@
   <template id="site_navigation" inherit_id="portal.frontend_layout">
     <xpath expr="//head" position="inside">
       <t t-if="request.session.uid and (request.httprequest.path == '/my/waveacross' or request.httprequest.path.startswith('/my/waveacross/'))">
-        <link rel="manifest" href="/waveacross_workspace/static/app/manifest.webmanifest"/>
+        <link id="wa-app-manifest" rel="manifest" href="/waveacross_workspace/static/app/manifest.webmanifest"/>
+        <!-- Chrome can offer installation before Odoo's lazy frontend bundle starts. -->
+        <script>
+          window.addEventListener("beforeinstallprompt", (event) => {
+            document.getElementById("wa-app-manifest").installPrompt = event;
+          }, { once: true });
+        </script>
         <link rel="apple-touch-icon" sizes="180x180" href="/waveacross_workspace/static/app/app-180.png"/>
         <meta name="theme-color" content="#fbfcfa"/>
       </t>

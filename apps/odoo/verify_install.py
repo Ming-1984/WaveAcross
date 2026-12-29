@@ -39,12 +39,37 @@ def verify_install(session, portal, org):
 
 
 def verify_install_ui(browser, session, base, org, screenshots):
+    check_early_offer(browser, session, base)
     # Isolate the simulated OS decision from the ordinary member browser.
     with TemporaryDirectory() as profile:
         with browser.browser_type.launch_persistent_context(
             profile, channel="chrome", viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
         ) as context:
             check_menu(context, session, base, org, screenshots)
+
+
+def check_early_offer(browser, session, base):
+    # Deliver a single install event before the lazy account menu can subscribe.
+    with browser.new_context(viewport={"width": 1280, "height": 844}) as context:
+        context.add_cookies([{"name": "session_id", "value": session.cookies["session_id"], "url": base}])
+        page = context.new_page()
+        page.set_default_timeout(12000)
+        page.add_init_script("""document.addEventListener('DOMContentLoaded', () => {
+            if (window !== window.top) return;
+            window.promptCount = 0;
+            const event = new Event('beforeinstallprompt');
+            event.prompt = async () => { window.promptCount++; return {outcome: 'dismissed'}; };
+            window.dispatchEvent(event);
+        }, {once: true})""")
+        page.goto(base + "/my/waveacross/workspace")
+        page.locator(".wa-account [data-bs-toggle=dropdown]").click()
+        button = page.locator(".wa-account .wa-install")
+        button.wait_for()
+        assert page.evaluate("window.promptCount") == 0
+        button.click()
+        button.wait_for(state="detached")
+        assert page.evaluate("window.promptCount") == 1
+        print("Member app: early browser offer remained available until clicked.")
 
 
 def check_menu(context, session, base, org, screenshots):

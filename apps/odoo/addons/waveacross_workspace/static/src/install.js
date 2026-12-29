@@ -9,6 +9,7 @@ class InstallMemberApp extends Component {
     setup() {
         this.pwa = useService("pwa");
         this.state = proxy({ hidden: isDisplayStandalone() });
+        this.earlyPrompt = document.getElementById("wa-app-manifest")?.installPrompt;
         onWillStart(async () => {
             if (!this.state.hidden && this.pwa.isSupportedOnBrowser) {
                 // Keep the install decision separate from the Odoo backend (/odoo).
@@ -23,7 +24,7 @@ class InstallMemberApp extends Component {
 
     install() {
         this.state.hidden = true;
-        return this.pwa.show();
+        return this.pwa.isAvailable ? this.pwa.show() : this.earlyPrompt.prompt();
     }
 }
 
