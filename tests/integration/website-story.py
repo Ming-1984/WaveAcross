@@ -58,14 +58,14 @@ def run_case(env, sample, lang):
     proposal = ledger._proposal(b, item=item)
     assert proposal, (lang, item.card_state, org.native_editions, bool(item._shared_card()))
     values = dict(proposal, **proposal["defaults"], confirm_publish="yes")
-    values.update(finding=sample["old"], conditions="22°C", next=sample["next"])
+    values.update(finding=sample["old"], conditions=sample["condition"], next=sample["next"])
     topic = ledger._first(b, values)
     data = env["waveacross.publication"]._edition(org, topic)
     assert data["version"] == 1 and data["finding"] == sample["old"]
     assert data["evidence"][0]["excerpt"] == sample["line1"]
     group = env["waveacross.source"].create(dict(
         organization_id=org.id, operator_id=owner.id, account="9968", username="qa_bot",
-        state="active", channel="-99068", name=sample["berlin"]))
+        state="active", channel="-99068", name=sample["hawaii"]))
     checks = env["waveacross.verification"]
     reviews = checks.with_user(reviewer)
 
@@ -115,17 +115,19 @@ def run_case(env, sample, lang):
     now = fields.Datetime.now()
     reminders._set(c, topic, "day")
     assert abs((reminders._mine(c, [topic]).due - now).total_seconds() - 86400) < 5
-    ref = cite(14, sample["line3"], "challenge")
-    assert alerts()["challenges"][0]["report"] == ref.id
+    ref = cite(14, sample["line3"], "context")
+    assert not alerts().get("challenges")
     reports = reviews._for_version(b, topic, 1)
     draft = drafts._prepare(b, data, reports)[ref.id]
     edits = {key: text for key, _, _, text in draft["sections"]}
-    edits.update(finding=sample["fresh"], change=sample["reason"], record_id=ref.id, expected=draft["token"])
+    assert not edits["finding"] and edits["change"] == sample["reason"]
+    edits.update(finding=sample["fresh"], next=sample["nextAfter"], record_id=ref.id, expected=draft["token"])
     drafts._save(b, data, edits)
     edits.update(expected=drafts._prepare(b, data, reports)[ref.id]["token"], confirm_publish="yes")
     assert drafts._publish(b, data, edits) == 2
     current = env["waveacross.publication"]._edition(org, topic)
     assert current["finding"] == sample["fresh"]
+    assert current["next"] == sample["nextAfter"] and current["change"] == sample["reason"]
     assert [e["excerpt"] for e in current["evidence"]] == [sample["line3"], sample["line1"]]
     assert env["waveacross.publication"]._edition(org, topic, 1)["finding"] == sample["old"]
     # The public snapshots show a real read_evidence result. Check the tool
@@ -133,7 +135,7 @@ def run_case(env, sample, lang):
     evidence = map_agent.tool_result(c, current, limit=6)["excerpts"]
     assert [entry["text"] for entry in evidence] == [sample["line3"], sample["line1"]]
     assert all(entry["href"] for entry in evidence)
-    print(lang, "verified meeting, conditions, invitation, 24h reminder, challenge, v1/v2 and both citations")
+    print(lang, "verified meeting, conditions, invitation, 24h reminder, supplemental log, v1/v2 and both citations")
 
 
 for lang, sample in fixtures.items():

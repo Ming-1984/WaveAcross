@@ -41,7 +41,7 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
       await page.goto(url);
       assert.equal(await page.locator('html').getAttribute('lang'),lang);
       assert.equal(await page.locator('h1').textContent(), sample.slogan);
-      assert.equal(await page.locator('form,script:not([src="story.js"]),iframe,[href*="localhost"],[href*="127.0.0.1"]').count(),0);
+      assert.equal(await page.locator('form,script:not([src="story.js"],[src="globe.js"]),iframe,[href*="localhost"],[href*="127.0.0.1"]').count(),0);
       assert.equal(await page.locator('a[href*="WaveAcross.html"]').count(),1);
       assert.equal(await page.locator('script[src="story.js"][defer]').count(),1);
       assert.equal(await page.locator('a[download]').getAttribute('href'),'WaveAcross.html');
@@ -67,57 +67,66 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
         await page.keyboard.press('Enter');
         await page.waitForURL('**#product');
         await page.locator('.records h2:focus').waitFor();
-        assert.equal(await page.locator('.records .sz blockquote').innerText(),sample.line1);
-        assert.equal(await page.locator('.records .de blockquote').innerText(),sample.line2);
+        const routeTop = async () => (await page.locator(width<=740?'.track':'.earth').boundingBox()).y;
+        const initial = await routeTop();
+        assert.equal(await page.locator('.records .chile-record blockquote').innerText(),sample.line1);
+        assert.equal(await page.locator('.records .hawaii-record blockquote').innerText(),sample.line2);
         await page.locator('.records .next').focus();
         await page.keyboard.press('Enter');
         await page.locator('.follow').waitFor();
         await page.locator('.follow h2:focus').waitFor({timeout:3000});
         assert.equal(await page.locator('.steps [aria-current="step"]').getAttribute('href'),'#followup');
         await page.keyboard.press('Tab');
-        assert.equal(await page.locator(':focus').getAttribute('href'),'#berlin');
+        assert.equal(await page.locator(':focus').getAttribute('href'),'#hawaii');
         await fits();
         assert.ok((await page.locator('.follow').innerText()).includes(sample.timing));
         await stageVisible(width,'followup',sample.date2);
-        await shot(id+'-retest');
+        const response = await routeTop();
+        await shot(id+'-handoff');
         await page.locator('.follow .next').click();
         await page.locator('.edition').waitFor();
         await fits();
         assert.equal(await page.locator('.edition blockquote').innerText(),sample.line3);
         assert.ok((await page.locator('.versions').innerText()).includes(sample.fresh));
         await stageVisible(width,'edition',sample.date3);
-        await page.locator('.answer img').evaluate(img=>img.decode());
-        const asset = width<=500 || (width>740 && width<=1100) ? 'mobile' : 'pi';
-        assert.ok((await page.locator('.answer img').evaluate(el=>el.currentSrc)).endsWith(asset+'-'+lang+'.png'));
-        assert.ok((await page.locator('.answer img').getAttribute('alt')).includes(sample.line3));
-        assert.equal(await page.locator('.versions a').first().getAttribute('href'),'#shenzhen');
-        assert.equal(await page.locator('.versions a').last().getAttribute('href'),'#retest');
+        const revised = await routeTop();
+        assert.ok(Math.max(initial,response,revised)-Math.min(initial,response,revised)<2,
+          id+' stage jump '+[initial,response,revised]);
+        assert.equal(await page.locator('.answer h3').innerText(),sample.ask);
+        assert.equal(await page.locator('.answer p').innerText(),sample.fresh);
+        assert.equal(await page.locator('.answer img').count(),0);
+        assert.ok((await page.locator('.answer a[href="#handoff"]').innerText()).includes(sample.line3));
+        assert.equal(await page.locator('.answer .original').getAttribute('href'),'pi-'+lang+'.png');
+        assert.equal(await page.locator('.versions a').first().getAttribute('href'),'#chile');
+        assert.equal(await page.locator('.versions a').last().getAttribute('href'),'#handoff');
         await shot(id+'-edition');
         if(width===390 || width===1440) {
           await page.locator('.answer').scrollIntoViewIfNeeded();
           await stageVisible(width,'edition',sample.date3);
           await shot(id+'-pi');
           await page.locator('.versions a').last().click();
-          await page.locator('#retest:focus').waitFor();
+          await page.locator('#handoff:focus').waitFor();
           await page.goBack();
           await page.waitForURL('**#edition');
         }
         await page.goBack();
         await page.locator('.follow').waitFor();
-        await page.locator('.follow a[href="#berlin"]').click();
+        await page.locator('.follow a[href="#hawaii"]').click();
         await page.locator('.records').waitFor();
         await page.locator('.story-head [href="#map"]').click();
-        for (const [city,selector] of [['berlin','.de'],['shenzhen','.sz']]) {
+        for (const [city,selector] of [['hawaii','.hawaii-record'],['chile','.chile-record']]) {
           await page.locator('.pin.'+city).click();
           await page.waitForURL('**#'+city);
           const selected = page.locator('.records '+selector);
           assert.notEqual(await selected.evaluate(el => getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
           await fits();
           await stageVisible(width,'product',sample.date2);
-          if(city==='berlin')await shot(id+'-records');
+          if(city==='hawaii')await shot(id+'-records');
           await page.locator('.story-head [href="#map"]').click();
         }
         await page.locator('.route').click();
+        await page.waitForURL('**#map');
+        await page.locator('.primary').click();
         await page.locator('.records').waitFor();
         await page.locator('.story-head [href="#map"]').click();
         await page.locator('header [href="#vision"]').click();
@@ -127,24 +136,59 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
         await page.locator('.story-head [href="#map"]').click();
         console.log(id,'pins, source, contact, edition, back, keyboard and navigation passed');
       }
+      for(const [width,height] of [[320,568],[390,844],[1024,600],[1440,900]]) {
+        await page.setViewportSize({width,height});
+        await page.locator('.primary').click();
+        await page.locator('.step-links [href="#answer"]').click();
+        await page.locator('#answer:focus').waitFor();
+        await page.locator('.answer summary').focus();
+        await page.keyboard.press('Enter');
+        const older=page.locator('.answer a[href="#chile"]');
+        await shot(lang+width+'-sources');
+        assert.ok((await older.innerText()).includes(sample.line1));
+        await page.keyboard.press('Tab');
+        assert.equal(await page.locator(':focus').getAttribute('href'),'#chile');
+        await page.keyboard.press('Enter');
+        await page.locator('#chile:focus').waitFor();
+        await page.locator('#chile .return').click();
+        await page.locator('#answer:focus').waitFor();
+        await page.locator('.answer [href="#handoff"]').click();
+        await page.locator('#handoff:focus').waitFor();
+        await page.locator('#handoff .return').click();
+        await page.locator('#answer:focus').waitFor();
+        await page.locator('.answer summary').click();
+        await page.locator('.edition .next').click();
+        await page.waitForURL('**#start');
+        await page.locator('.steps [aria-current="step"][href="#edition"]').waitFor();
+        assert.ok(await page.locator('.edition').isVisible());
+        await page.locator('#start .resume').click();
+        await page.locator('.edition h2:focus').waitFor();
+        await page.goBack();
+        await page.waitForURL('**#start');
+        await page.goBack();
+        await page.waitForURL('**#answer');
+        await page.locator('#answer:focus').waitFor();
+        await fits();
+        await page.locator('.story-head [href="#map"]').click();
+      }
       for (const [width,height] of [[568,320],[640,360],[667,375]]) {
         await page.setViewportSize({width,height});
         await page.evaluate(()=>scrollTo(0,0));
         await fits();
         const cta=await page.locator('.primary').boundingBox();
-        const pin=await page.locator('.pin.berlin').boundingBox();
-        assert.ok(pin.y>=cta.y+cta.height || pin.x>=cta.x+cta.width,'Berlin obscures the action');
+        const pin=await page.locator('.pin.hawaii').boundingBox();
+        assert.ok(pin.y>=cta.y+cta.height || pin.x>=cta.x+cta.width,'Hawaii obscures the action');
         await shot(lang+width+'-landscape');
       }
       await page.setViewportSize({width:390,height:844});
-      for (const fragment of ['berlin','shenzhen','followup','edition','retest']) {
+      for (const fragment of ['hawaii','chile','followup','edition','handoff','answer','start']) {
         await page.goto(url+'#'+fragment);
         const langLink = page.locator('.story-head a[lang]');
         await page.locator('.story-head a[href$="#'+fragment+'"]').waitFor();
         await langLink.click();
         await page.waitForURL(otherURL+'#'+fragment);
         assert.equal(await page.locator('html').getAttribute('lang'),sample.altLang);
-        const stage = ['edition','retest'].includes(fragment)?'edition':fragment==='followup'?'followup':'product';
+        const stage = ['edition','handoff','answer','start'].includes(fragment)?'edition':fragment==='followup'?'followup':'product';
         await page.locator('.steps a[aria-current="step"][href="#'+stage+'"]').waitFor();
         await langLink.click();
         await page.waitForURL(url+'#'+fragment);
@@ -155,11 +199,83 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
       await page.waitForURL(cn?'**/index.html':'**/zh.html');
       assert.equal(await page.locator('html').getAttribute('lang'),sample.altLang);
     }
+    if (shots) {
+      // Use the same wordmark, projection, labels and type as the actual page.
+      const card=await browser.newPage({viewport:{width:1200,height:630},reducedMotion:"reduce"});
+      card.setDefaultTimeout(8000);
+      await card.goto(new URL('index.html',base).href);
+      await card.addStyleTag({content: `
+        header{position:absolute;top:20px;border:0}
+        header img{width:200px;height:auto}
+        header nav,.actions,.intro,#product,.atlas figcaption{display:none}
+        .hero{height:630px;padding-top:120px}
+        h1{font-size:56px}
+        .eyebrow{font-size:18px}
+        .atlas{position:relative;top:0;margin:0 -22px;align-self:center}
+        .earth{max-width:615px}
+      `});
+      await card.screenshot({path:path.join(shots,'share.png')});
+      await card.close();
+    }
+    const landing=new URL('zh.html',base).href;
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto(landing);
+    const earth=page.locator('.route');
+    const routePath=()=>page.locator('.route .link').getAttribute('d');
+    const initial=await routePath();
+    await earth.click();
+    await page.waitForFunction(()=>typeof window.drawEarth==='function');
+    await page.mouse.wheel(0,300);
+    await page.locator('.route.turned').waitFor();
+    const turned=await routePath();
+    assert.notEqual(turned,initial);
+    assert.ok((await page.locator('.route .land').getAttribute('d')).length>100);
+    assert.equal(await page.evaluate(()=>scrollY),0);
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(d=>document.querySelector('.route .link').getAttribute('d')!==d,turned);
+    await page.keyboard.press('Escape');
+    assert.equal(await routePath(),initial);
+    assert.ok(await earth.evaluate(el=>el.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:100,cancelable:true}))));
+    const box=await earth.boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width*.75,box.y+box.height*.53,{steps:6});
+    await page.mouse.up();
+    await page.locator('.reset').click();
+    assert.equal(await routePath(),initial);
+    await page.mouse.move(10,30);
+    await page.mouse.wheel(0,210);
+    await page.waitForFunction(()=>scrollY>0);
+    const mobile=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:390,height:844}});
+    mobile.on('pageerror', e=>errors.push(e.message));
+    await mobile.goto(landing);
+    const touch=await mobile.context().newCDPSession(mobile);
+    const sphere=await mobile.locator('.route').boundingBox();
+    const swipe=async(dx,dy)=>{
+      const x=sphere.x+sphere.width/2,y=sphere.y+sphere.height/2;
+      for(let i=0;i<=5;i++)await touch.send('Input.dispatchTouchEvent',{
+        type:i?'touchMove':'touchStart',touchPoints:[{x:x+dx*i/5,y:y+dy*i/5}]
+      });
+      await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    };
+    await swipe(90,0);
+    await mobile.locator('.route.turned').waitFor({timeout:8000});
+    await mobile.locator('.reset').tap();
+    await swipe(0,-140);
+    await mobile.waitForFunction(()=>scrollY>0);
+    await mobile.close();
+    console.log('Globe wheel, keyboard, drag, touch, reset and page scrolling passed');
     const plain = await browser.newPage({javaScriptEnabled:false,viewport:{width:375,height:667}});
-    await plain.goto(new URL('zh.html#berlin',base).href);
+    await plain.goto(new URL('zh.html#hawaii',base).href);
     await plain.locator('.records .next').click();
     await plain.locator('.follow .next').click();
     await plain.locator('.edition').waitFor();
+    await plain.locator('.answer summary').click();
+    await plain.locator('.answer a[href="#chile"]').click();
+    await plain.locator('#chile .return').click();
+    await plain.locator('.answer a[href="#handoff"]').click();
+    await plain.locator('.edition .next').click();
+    assert.ok(await plain.locator('.edition').isVisible());
+    await plain.locator('#start .resume').click();
     await plain.locator('.versions a').first().click();
     await plain.locator('.records').waitFor();
     await plain.locator('#start summary').click();

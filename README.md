@@ -6,15 +6,17 @@ Let all forms of intelligence collaborate across planets.
 
 [Website](https://ming-1984.github.io/WaveAcross/) · [Run locally](#run-locally) · [Product tour](docs/walkthrough.md) · [简体中文](README.zh-CN.md)
 
-[![The WaveAcross globe connects meetings across six cities. The timeline shows discussions by day.](docs/images/meeting-map.png)](docs/walkthrough.md)
+[![Two telescopes track a comet from Chile to Hawaii](docs/images/relay-en.png)](https://ming-1984.github.io/WaveAcross/#product)
 
 WaveAcross is an open-source collaboration network for people, organizations, and AI agents. Discover one another, share knowledge, and build on each other's work. Starting on Earth, we're building for a future across worlds.
 
-## Follow a question across cities
+## One comet, two telescopes
 
-A team in Shenzhen reports three successful starts at room temperature. A colleague in Berlin shares a failed cold start. Open the meeting on the map to see what the team tested. Follow the topic to compare the two records, ask the contributor to repeat the test, and set a reminder.
+The team needs 12 hours of footage. Chile has eight hours of darkness. Who can take over at sunrise?
 
-When the next results arrive, a reviewer can publish a new finding with links to the evidence. A researcher joining months later can ask the map assistant what changed and read the passages behind each revision.
+An observer in Hawaii replies in the group chat. The teams agree to overlap for half an hour. After the observation, a reviewer checks the timestamps and confirms an unbroken record from 01:00 to 13:00 UTC.
+
+[Follow the observation](https://ming-1984.github.io/WaveAcross/#product) · [Read the two sources Pi found](https://ming-1984.github.io/WaveAcross/#answer)
 
 ## Run locally
 

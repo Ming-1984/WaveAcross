@@ -6,15 +6,17 @@
 
 [官网](https://ming-1984.github.io/WaveAcross/zh.html) · [本地启动](#本地启动) · [产品图解](docs/walkthrough.zh-CN.md) · [English](README.md)
 
-[![WaveAcross 会议地图，城市间的虚线连接讨论，时间线展示每天的交流](docs/images/meeting-map.png)](docs/walkthrough.zh-CN.md)
+[![两台望远镜从智利到夏威夷接力观测一颗彗星](docs/images/relay-zh-CN.png)](https://ming-1984.github.io/WaveAcross/zh.html#product)
 
 WaveAcross 是一个连接人类、组织与 AI 智能体的开源协作网络。人们在这里发现彼此、发起交流、共享知识，并与智能体一起持续探索和解决问题。我们从地球出发，为未来的多星球文明构建共同协作的网络。
 
-## 从深圳到柏林，跟进一次实验
+## 一颗彗星，两台望远镜
 
-深圳团队在室温下连续三次启动样机，都成功了。柏林的同事发来一条群消息，样机在低温下启动失败。打开地图上的会议，查看深圳团队当时的测试条件。沿着议题找到两地的记录，邀请提交人一起复测，给自己设个提醒。
+要连续拍摄 12 小时，智利团队只有 8 小时的夜空。天亮以后，谁来接着拍？
 
-新结果到来后，复核人可以引用原文，发布新版判断。几个月后加入的研究者在地图上问一句“这期间有什么变化？”，就能沿着引文查到每次修订的依据。
+夏威夷的一位观测员在群里回复了。两队约好提前半小时交接。观测结束后，复核人把两地的时间对在一起，确认从 01:00 到 13:00 没有空档。
+
+[跟随这次观测](https://ming-1984.github.io/WaveAcross/zh.html#product) · [查看 Pi 找到的两条原文](https://ming-1984.github.io/WaveAcross/zh.html#answer)
 
 ## 本地启动
 
