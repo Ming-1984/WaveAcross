@@ -424,10 +424,16 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
             if screenshots:
                 analyst.screenshot(path=str(screenshots / f"{width}-Pi取证.png"))
         atlas.locator("#utterance").fill("请核对出处和原文")
-        with analyst.expect_response("**/pi/read", timeout=65000) as second_tool, analyst.expect_response("**/pi/stream", timeout=65000) as followup:
+        # Refreshes can independently re-read the previous finding during inference.
+        def evidence_response(response):
+            return (response.url.endswith("/pi/read")
+                    and "tool=read_evidence" in (response.request.post_data or ""))
+
+        with analyst.expect_response(evidence_response, timeout=65000) as second_tool, analyst.expect_response("**/pi/stream", timeout=65000) as followup:
             atlas.locator("#send-chat").click()
         assert followup.value.ok and second_tool.value.ok
-        assert "tool=read_evidence" in second_tool.value.request.post_data, "Expected native evidence tool call"
+        expect(answer.locator('vaadin-message[data-chat-role="assistant"]').last).to_have_js_property(
+            "userName", "Pi · 已核对出处", timeout=12000)
         expect(answer).to_contain_text("请核对出处和原文")
         expect(answer).to_contain_text(item["finding"])
         expect(answer.locator(".reply-quote a")).to_have_attribute("href", re.compile("/calls/"))

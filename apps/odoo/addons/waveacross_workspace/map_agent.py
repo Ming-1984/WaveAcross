@@ -97,10 +97,11 @@ def provider_stream(model, row, prompts):
     tools = [{"type": "function", "function": {
         "name": name, "description": description, "parameters": {"type": "object", "properties": {}, "required": []},
     }} for name, description in TOOLS.items()]
-    messages = [{"role": "system", "content": "你是研究助手。研究相关的提问必须调用工具获取资料，其他问题回答无关。"}]
+    messages = [{"role": "system", "content": "你是研究助手。研究相关的提问必须调用工具获取资料，其他问题回答无关。"
+                                         "只按最新问题选择工具。之前的问题仅用于理解指代。"}]
     # Consecutive user messages confuse small chat templates. Mark the latest request explicitly.
     previous = "上次的问题：" + " / ".join(prompts[:-1]) + "。" if len(prompts) > 1 else ""
-    messages.append({"role": "user", "content": previous + "议题：" + row["title"][:120] + "。问题：" + prompts[-1]})
+    messages.append({"role": "user", "content": "议题：" + row["title"][:120] + "。" + previous + "当前请求：" + prompts[-1]})
     payload = dict(model=model, temperature=0, stream=True, max_tokens=256, tools=tools, messages=messages)
     conn = HTTPConnection("summary", 11434, timeout=35)
     try:
