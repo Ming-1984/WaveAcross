@@ -68,6 +68,8 @@ const paintChat=(()=>{
     byId('expand-chat').title=opened?'收起对话':'展开对话';
     byId('chat-answer-method').hidden=room||!!window.WAVEACROSS_GOVERNED_MAP;
     byId('chat-connect-source').hidden=room||!scope||!(memberAtlas?parent.WaveOfficial:liveConfig?.personalSources);
+    const pi=window.WaveMemberPi;
+    pi?.sync(opened&&!document.hidden&&!page());
     showIncoming();renderReplyContext();
     if(window.WAVEACROSS_GOVERNED_MAP&&(!opened||document.hidden||page())){
       WaveChat.render(transcript,[]);
@@ -82,7 +84,11 @@ const paintChat=(()=>{
     byId('conversation-title').textContent=room?orgs[scope]+' · 讨论室':queryTitle;
     byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?'共享资料检索 · 仅自己可见':'本机检索 · 仅自己可见';
     let messages;
-    if(recipient.value==='shelf'){
+    if(pi?.active){
+      byId('conversation-title').textContent=orgs[queryScope];
+      byId('conversation-description').textContent='本地模型 · 仅自己可见';
+      messages=pi.messages(bubble);
+    }else if(recipient.value==='shelf'){
       byId('conversation-title').textContent=(orgs[scope]||'组织')+' · 共享判断';
       const engine=window.WaveAgentConnection?.label(scope)||(isLive?(liveConfig.model?'本机 Ollama':'组织检索'):'组织默认');
       byId('conversation-description').textContent=engine+' · 仅自己可见';
@@ -123,7 +129,7 @@ const paintChat=(()=>{
     });
     const obj=refObject(contextRef);
     let shortcuts='';
-    if(recipient.value==='private'){
+    if(recipient.value==='private'&&!pi?.active){
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP){
         const due=memberReminderCount();

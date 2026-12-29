@@ -517,7 +517,9 @@ class ResearchWorkspace(http.Controller):
             raise NotFound()
         groups = [{"id": r.external_key, "name": r.name} for r in shown]
         return request.render("waveacross_workspace.map", {"all_orgs": all_orgs, "groups": json.dumps(groups),
-                              "shown": shown, "org_key": org or "", "can_match": matching_enabled(request.env)}, headers=PRIVATE)
+                              "shown": shown, "org_key": org or "", "can_match": matching_enabled(request.env),
+                              "can_ask": bool(request.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model"))},
+                              headers=PRIVATE)
 
     @http.route("/my/waveacross/atlas", type="http", auth="user", methods=["GET"], sitemap=False)
     def atlas(self, org=None, **kw):

@@ -11,6 +11,8 @@
     "build": "node bundle.mjs"
   },
   "dependencies": {
+    "@earendil-works/pi-agent-core": "1.12.0",
+    "@earendil-works/pi-ai": "1.12.0",
     "@picocss/pico": "2.1.1",
     "@vaadin/message-input": "25.4.1",
     "@vaadin/message-list": "25.4.1",

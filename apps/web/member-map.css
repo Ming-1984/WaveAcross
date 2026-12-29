@@ -4,3 +4,5 @@
 .governed-atlas #find-area{grid-column:1;grid-row:1}
 .governed-atlas #map-empty-guide a{color:var(--wa-primary);text-underline-offset:3px}
 .governed-atlas #atlas-head nav{pointer-events:auto}
+.governed-atlas .pi-source{display:inline-block;padding-block:5px;color:var(--wa-primary);text-underline-offset:3px;font-size:.85rem}
+.governed-atlas .wa-message-body .topic-events{display:block;margin-top:6px}

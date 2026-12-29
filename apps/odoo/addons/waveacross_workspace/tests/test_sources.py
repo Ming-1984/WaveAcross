@@ -11,7 +11,7 @@ from odoo.tests.common import new_test_user
 
 from odoo.addons.waveacross_governance.models.governance import POLICY_VERSION
 
-from .. import portal, source_portal, sources, telegram
+from .. import map_agent, portal, source_portal, sources, telegram
 from .test_verification import TrustedMembers
 
 
@@ -205,6 +205,20 @@ class TestSourceEvidence(TrustedMembers):
                     revision=values["revision"], note="Reviewed")
         return citation
 
+    def test_pi_evidence_resolves_only_live_reviewed_sources(self):
+        _, member = self._verifier()
+        def read(version=2):
+            return map_agent.tool_result(member, {"topic": "trial", "version": version})["excerpts"]
+        self.assertFalse(read())
+        self._approve(self.values)
+        self.assertEqual([e["text"] for e in read()], ["Original"])
+        self.assertFalse(read(1))
+        self.row.state = "stopped"
+        self.assertFalse(read())
+        self.row.state = "active"
+        self.item._revise("Edited", self.item.revision)
+        self.assertFalse(read())
+
     def test_challenge_is_personal_and_read_is_revision_bound(self):
         reader, member = self._verifier()
         other, peer = self._verifier("independent")
@@ -346,6 +360,49 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         member.with_user(self.owner)._transition("accept", policy=POLICY_VERSION)
         with patch.object(fields.Datetime, "now", return_value=member.sudo().review_after + timedelta(seconds=1)):
             member.with_user(self.reviewer)._transition("promote", reason="QA")
+
+    def test_pi_tool_rechecks_access_and_version(self):
+        self.trust_owner()
+        self.authenticate(self.owner.login, "qa-source-only")
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "fixture")
+        org = self.org.external_key
+        doc = html.fromstring(self.url_open("/my/waveacross/map?org=" + org).content)
+        token = doc.get_element_by_id("governed-atlas").get("data-csrf")
+        row = dict(topic="trial", version=2, title="Trial", finding="Result A", conditions="Test")
+        self.patch(map_agent, "candidates", lambda *args: [dict(row)])
+        self.patch(map_agent, "detail", lambda *args: dict(row))
+
+        def ask(action, scope=org, **data):
+            return self.url_open(f"/my/waveacross/map/{scope}/pi/{action}", data={"csrf_token":token, **data})
+
+        with patch.object(map_agent, "choose", side_effect=lambda q, rows, *args: rows[0]):
+            selected = ask("choose", question="Trial")
+        self.assertEqual(selected.status_code, 200)
+        self.assertNotIn("Result A", selected.text)
+        key = selected.json()["key"]
+        self.assertEqual(ask("read", key=key).json()["finding"], "Result A")
+        self.assertEqual(ask("read", scope="other", key=key).status_code, 404)
+        row.update(version=3, finding="Result B")
+        self.assertEqual(ask("read", key=key).status_code, 409)
+
+        def change_while_waiting(question, rows, *args):
+            row["version"] += 1
+            return rows[0]
+        with patch.object(map_agent, "choose", side_effect=change_while_waiting):
+            self.assertEqual(ask("choose", question="Trial").status_code, 409)
+        member = self.env["waveacross.membership"].search([
+            ("organization_id", "=", self.org.id), ("user_id", "=", self.owner.id)])
+        def leave_during_inference(question, rows, *args):
+            member.with_user(self.reviewer)._transition("revoke", reason="QA")
+            return rows[0]
+
+        with patch.object(map_agent, "choose", side_effect=leave_during_inference):
+            self.assertEqual(ask("choose", question="Trial").status_code, 404)
+        # HttpCase rolls back the change made inside the rejected request.
+        # Revoke as the reviewer outside it, then test the independent tool request.
+        member.invalidate_recordset()
+        member.with_user(self.reviewer)._transition("revoke", reason="QA")
+        self.assertEqual(ask("read", key=key).status_code, 404)
 
     def test_cite_message_from_older_page(self):
         self.trust_owner()

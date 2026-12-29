@@ -20,6 +20,10 @@ npm test --prefix tests/browser
 npm run test:calendar --prefix tests/browser
 ```
 
+The same fixture loads the shipped Pi Agent Core bundle with mock chooser and read responses. It checks explicit single-organization selection, cancellation, retry and invalidation on an unchanged directory. Native Odoo tests cover a version change, revocation during model selection, a revoked tool request and edited or disconnected sources.
+
+To run the real model path, add `--summary-model qwen2.5:0.5b` to the isolated Odoo launcher command below. The two-organization browser test then asks about a published finding after an independent review, checks the linked Discuss quote and opens its meeting preview. CI without a provisioned model exercises the fixture and native tests only.
+
 The portal fixture builds the member map with `python apps/web/build.py --member`. Set `PYTHON` to a Python executable if needed. It checks that the local credential dialog, ICS importer and workbench clients are absent. The portal test also checks the authenticated response from Odoo.
 
 The first suite covers a fresh workspace, map navigation, mock portal responses, the message composer and small screens. Activity tests check scheduled and live records, playback, clusters and reduced motion at 320, 390 and 1440 px. The calendar suite covers time zones, import revisions, cancellations, map positioning and timeline controls. Run `node tests/browser/atlas-stress.cjs` for up to 100,000 synthetic records or append `--baseline` for a short run. Measurements go to `test-results/atlas/`.

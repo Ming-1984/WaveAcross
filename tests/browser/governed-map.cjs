@@ -67,6 +67,8 @@ async function test(){
       return;
     }
     if(req.method!=='GET'){writes.push(req.method);return send(405,jsonType,'{}');}
+    if(url.pathname==='/waveacross_workspace/static/lib/pi-session.js')
+      return send(200,'text/javascript',fs.readFileSync(path.join(assets,'../lib/pi-session.js')));
     if(url.pathname.startsWith(staticRoot)){
       const name=url.pathname.slice(staticRoot.length);
       if(!['map.css','map.js'].includes(name))return send(404,htmlType);
@@ -82,7 +84,7 @@ async function test(){
         '<option value="'+g.id+'" '+(g.id===selected?'selected':'')+'>'+g.name+'</option>').join('');
       const markup=[
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-        '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-match="'+(url.searchParams.has('model')?'1':'')+'" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
+        '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-pi="'+(url.searchParams.has('pi')?'1':'')+'" data-match="'+(url.searchParams.has('model')?'1':'')+'" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
         '<header class="atlas-nav"><a class="wa-workspace-entry" href="'+base+'/workspace">工作区</a><a href="'+base+'">我的组织</a>',
         '<label>地图范围<select id="org-selector"><option value="">全部正式组织</option>'+options+'</select></label>',
         '<a href="'+base+'/research'+(selected?'?org='+selected:'')+'">组织研究</a></header><div id="atlas-status" role="status" hidden></div>',
@@ -173,6 +175,7 @@ async function test(){
     p.setDefaultTimeout(9000);p.on('pageerror',e=>errors.push(e.message));return p;
   }
   try{
+    await verifyPi(newPage,origin);
     // Only an explicit choice sends the question to the selected organization's model.
     const lookup=await newPage(320),chat=lookup.frameLocator('#atlas'),queries=[];
     let offer=true;
@@ -606,3 +609,61 @@ async function test(){
   }
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function verifyPi(newPage,origin){
+  // The real Pi runtime must call the scoped read tool, not display provider output.
+  const pi=await newPage(390),frame=pi.frameLocator('#atlas'),transcript=frame.locator('#messages');
+  const method=frame.locator('#chat-answer-method'),send=frame.locator('#send-chat');
+  let chosen=0,readCount=0,revoked=false,releasePi;
+  const held=new Promise(resolve=>{releasePi=resolve;});
+  const piKey='a'.repeat(64);
+  await pi.route('**/map/alpha/pi/choose',async route=>{
+    const body=new URLSearchParams(route.request().postData());
+    assert.equal(body.get('question'),'低温情况');
+    assert.equal(route.request().method(),'POST');
+    if(++chosen===1)await held;
+    await route.fulfill({json:{key:piKey}});
+  });
+  await pi.route('**/map/alpha/pi/read',async route=>{
+    const body=new URLSearchParams(route.request().postData());
+    assert.equal(body.get('key'),piKey);
+    assert.equal(body.has('question'),false);
+    readCount++;
+    await route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:{
+      topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
+      excerpts:[{label:'反例',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
+    }});
+  });
+  await pi.goto(origin+base+'/map?pi=1');
+  await frame.locator('#utterance').click();
+  assert.ok(await method.isHidden());
+  await pi.goto(origin+base+'/map?pi=1&org=alpha');
+  await pi.waitForFunction(()=>window.memberMapFindingsReady);
+  await frame.locator('#utterance').fill('低温情况');
+  assert.equal(chosen,0);
+  await method.click();
+  const firstQuery=pi.waitForRequest('**/pi/choose');
+  await send.click();
+  await firstQuery;
+  assert.equal(await method.innerText(),'停止');
+  await method.click();
+  releasePi();
+  assert.equal(await frame.locator('#utterance').inputValue(),'低温情况');
+  await send.click();
+  await transcript.getByText(/测试引文/).waitFor();
+  assert.equal(chosen,2);assert.equal(readCount,1);
+  assert.equal(await transcript.locator('blockquote i').count(),0);
+  revoked=true;
+  await pi.evaluate(()=>refreshContext());
+  await transcript.getByText(/暂时无法核对/).waitFor();
+  assert.equal(await transcript.getByText(/测试引文/).count(),0);
+  revoked=false;
+  await transcript.getByText('重试').click();
+  await transcript.getByText(/测试引文/).waitFor();
+  await frame.locator('#fold-chat').click();
+  await frame.locator('#utterance').click();
+  assert.equal(await transcript.getByText(/测试引文/).count(),0);
+  assert.equal(await method.innerText(),'问 Pi');
+  await pi.close();
+  console.log('Pi agent: explicit single-organization query, stop, retry, tool dispatch, revocation and close passed.');
+}

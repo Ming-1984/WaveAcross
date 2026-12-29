@@ -17,7 +17,16 @@ Three projects have different responsibilities here.
 
 * The [two pinned Pi UI modules](../apps/web/components/README.md) implement list rendering and role registration. [Upstream removed the Web UI package](https://github.com/earendil-works/pi/commit/b141e1fa2460868686ffd19c5d4ced743eee6c24). We maintain these copies under MIT and test them in the shipped page.
 * [Pi Web](https://github.com/agegr/pi-web#remote-access) is a separate coding client with access to its host. The map uses its text area and Markdown list helpers. Running its server would give a member a different set of tools from those authorized by Odoo.
-* The [Pi SDK bridge](../apps/workbench/pi-harness/session.mjs) runs in the optional local workbench. The signed-in map still uses [local search](../apps/web/assistant-search.js) over data returned by Odoo. A citation link or shortcut does not establish that a model or tool ran.
+* The [Pi SDK bridge](../apps/workbench/pi-harness/session.mjs) runs in the optional local workbench. The signed-in map defaults to [private search](../apps/web/assistant-search.js) over data returned by Odoo.
+
+### Asking Pi about a published finding
+
+With one organization selected and a local summary model configured, **问 Pi** switches the existing composer into a single-question session. The first question loads [Pi Agent Core](../apps/web/components/pi-session.js) on demand. This session exposes one read tool. It has no filesystem, shell, third-party key or write access.
+
+1. The [Odoo provider](../apps/odoo/addons/waveacross_workspace/map_agent.py) checks the member, then passes the question and bounded title, finding and conditions fields to the configured Ollama model. For directories over twelve entries it narrows by named topics or optional BGE-M3 matching. Without a clear candidate it can return no match.
+2. The model selects a record number. Odoo rechecks membership and the directory after inference, then returns a revision reference. The reference grants no permissions.
+3. Pi dispatches `read_finding`. Odoo resolves the current version, checks the member again and reads up to three reviewed quotations from the twelve most recent accepted references. It checks edits, withdrawals and the original sharing scope. The exact published finding and surviving quotations form the answer. The tool ends the turn, keeping the quotes out of the model prompt.
+4. The [member UI](../apps/web/member-pi.js) rechecks the answer on map refresh even if the directory is unchanged. Closing the panel, hiding the page or changing organizations discards the answer. Stop cancels the browser request and further tool dispatch. A running Ollama request may still finish on the server.
 
 ### Conditions for removing the remaining adapters
 
