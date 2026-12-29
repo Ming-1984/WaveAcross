@@ -36,7 +36,7 @@ class TestRecordings(TrustedMembers):
         from .. import map_agent, sources
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "Measured eight hours.\nPlease verify the cold start.", recap=True)
-        result = '{"points":["Measured eight hours."],"action":"Please verify the cold start."}'
+        result = '{"points":["1"],"action":"2"}'
         with patch("answers.structured_local_chat", return_value=result):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
@@ -123,7 +123,7 @@ class TestRecordings(TrustedMembers):
         self.source._share_minutes(self.mine, ROW, body, recap=True)
         self.assertEqual(self.item.card_state, "pending")
         generation = self.source._map_revision()
-        output = '{"points":["观察到低温启动失败。"],"action":"03:01  下一步需要复测十次。"}'
+        output = '{"points":["1"],"action":"2"}'
         with patch("answers.structured_local_chat", return_value=output) as model:
             self.item._generate_recording_cards()
             self.assertNotIn(ROW["title"], model.call_args.args[3])
@@ -171,7 +171,7 @@ class TestRecordings(TrustedMembers):
         self.assertEqual(self.item.card_state, "failed")
         self.assertFalse(self.item._shared_card())
         self.item._set_card(True)
-        with patch("answers.structured_local_chat", return_value='{"points":["请复测"],"action":"请复测"}'):
+        with patch("answers.structured_local_chat", return_value='{"action":"1"}'):
             self.item._generate_recording_cards()
         self.assertEqual(self.item._shared_card(), {"points": [], "follow": 0})
         self.source._share_minutes(self.mine, ROW, "请复测")

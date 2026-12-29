@@ -97,7 +97,7 @@ class TestCalls(TrustedMembers):
         note = self._comment("Bench observation", author_id=self.first.partner_id.id)
         self._comment("Please verify", author_id=self.first.partner_id.id)
         self.room._end(self.host)
-        with patch("answers.structured_local_chat", return_value='{"points":["Bench observation"],"action":"Please verify"}'):
+        with patch("answers.structured_local_chat", return_value='{"points":["1"],"action":"2"}'):
             self.model._generate_recaps()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -142,7 +142,7 @@ class TestCalls(TrustedMembers):
         self.room._end(self.host)
         self.assertTrue(self.room.recap_pending)
         with patch(
-            "answers.structured_local_chat", return_value='{"points":["Observed"],"action":"Please verify"}'
+            "answers.structured_local_chat", return_value='{"points":["1"],"action":"2"}'
         ) as chat:
             self.model._generate_recaps()
             self.assertNotIn("Private", chat.call_args.args[3])
@@ -159,7 +159,7 @@ class TestCalls(TrustedMembers):
         self.assertFalse(self.room._card(self.room._chat()[0]).get("ai"))
         follow.unlink()
         self.assertNotIn("Please verify", str(self.room._card(self.room._chat()[0])))
-        for result in ['{"points":["Invented"]}', '{"points":["Updated"],"action":"Invented"}', "no json"]:
+        for result in ['{"points":["Invented"]}', '{"points":["1"],"action":"2"}', "no json"]:
             self.room._queue_recap()
             with patch("answers.structured_local_chat", return_value=result):
                 self.model._generate_recaps()
@@ -194,15 +194,45 @@ class TestCalls(TrustedMembers):
         params.set_bool("waveacross.call_recaps", False)
         self.assertFalse(self.model._map_cards(self.org, rooms[0], 0)["items"])
 
+    def test_selection_uses_local_line_numbers_and_preserves_source_identity(self):
+        from ..recap import select_messages
+
+        notes = [{"id": "private-1", "text": "A1 在 25°C 运行八小时"},
+                 {"id": "private-2", "text": "A1 在 5°C 只运行四小时"},
+                 {"id": "private-3", "text": "A1 在 25°C 运行八小时"},
+                 {"id": "private-4", "text": "Please verify the load"}]
+        with patch("answers.structured_local_chat", return_value='{"points":["3","2"],"action":"4"}') as chat:
+            refs = select_messages("test", notes)
+            self.assertNotIn("private-", str(chat.call_args))
+            self.assertEqual(refs["points"], ["private-2", "private-3"])
+            self.assertEqual(refs["follow"], "private-4")
+        for raw in ('{"points":["1"],"action":"4"}', '{"points":["4"],"action":"2"}',
+                    '{"points":["-1"],"action":"4"}', '{"points":[true],"action":"4"}',
+                    '{"points":["3"],"action":null}', '{"points":["2"]}', '[]'):
+            with patch("answers.structured_local_chat", return_value=raw), self.assertRaises(ValueError):
+                select_messages("test", notes)
+
+    def test_conflicting_endings_cannot_share_a_source_reference(self):
+        from ..recap import select_messages
+
+        prefix = "A1 25°C " * 12
+        notes = [{"id": 1, "text": prefix + "通过"}, {"id": 2, "text": prefix + "未通过"}]
+        with patch("answers.structured_local_chat") as chat, self.assertRaises(ValueError):
+            select_messages("test", notes)
+        chat.assert_not_called()
+
     def test_cancelled_or_partial_action_cannot_be_suggested(self):
         from ..recap import select_messages
 
         for last in ("Cancelled", "Please verify " + "x" * 96 + " cancelled", "已完成", "无需再提交", "Completed"):
             notes = [{"text": "Please verify", "id": 1}, {"text": last, "id": 2}]
-            with patch("answers.structured_local_chat", return_value='{"points":["Please verify"]}') as chat:
+            with patch("answers.structured_local_chat", return_value='{"points":["2"]}') as chat:
                 refs = select_messages("test", notes)
                 self.assertNotIn("action", chat.call_args.args[4]["properties"])
                 self.assertIsNone(refs["follow"])
+                self.assertEqual(refs["points"], [2])
+            with patch("answers.structured_local_chat", return_value='{"points":["1"]}'), self.assertRaises(ValueError):
+                select_messages("test", notes)
 
     def test_call_reminder_is_private_and_revocable(self):
         model = self.env["waveacross.followup"].with_user(self.first)
@@ -334,7 +364,7 @@ class TestCallCards(TrustedMembers, HttpCase):
         self.env.cr.flush()
         room._end(host)
         self.assertFalse(self.url_open(endpoint).json()["items"])
-        with patch("answers.structured_local_chat", return_value='{"points":["Observed"],"action":"Please verify"}'):
+        with patch("answers.structured_local_chat", return_value='{"points":["1"],"action":"2"}'):
             model._generate_recaps()
         for query in ("?room=-1", "?room=1&after=1", "?after=3000000000"):
             self.assertEqual(self.url_open(endpoint + query).status_code, 400)
