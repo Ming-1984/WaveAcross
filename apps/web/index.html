@@ -12333,8 +12333,16 @@ track.addEventListener('keydown',e=>{
     for(const line of text.split('\n').concat('')){
       if(line.trim())block.push({line,offset});
       else if(block.length){
-        if(!/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(block[0].line)){
-          const header=timing.test(block[0].line.trim())?0:1;
+        const metadata=/^(?:WEBVTT|NOTE|STYLE|REGION)(?:\s|$)/.test(block[0].line);
+        const header=timing.test(block[0].line.trim())?0:1;
+        // A missing blank line must not attach another speaker's words to this cue.
+        for(let i=metadata?1:header+1;i<block.length;i++){
+          const text=block[i].line.trim(),arrow=text.indexOf('-->');
+          if(arrow<0)continue;
+          const end=timing.exec(text)?.[2];
+          if(stamp(text.slice(0,arrow).trim())!==null||(end&&stamp(end)!==null))return null;
+        }
+        if(!metadata){
           const times=block[header]?.line.trim().match(timing);
           if(!times||block.length<=header+1)return null;
           const from=stamp(times[1]),until=stamp(times[2]);
