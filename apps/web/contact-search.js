@@ -61,12 +61,13 @@ function contactResponse(entry){
         active.state==='uncertain'?'没有明确的单一匹配，请核对原文。':'本地匹配暂不可用。';
       html+='<p role="status">'+esc(reason)+'</p>';
     }
-    const named=rows.filter(f=>entry.question.toLowerCase().includes(f.title.toLowerCase()));
+    const question=entry.question.toLowerCase();
+    const named=rows.filter(f=>searchIncludes(question,f.title.toLowerCase(),true));
     showStatus=named.length>0;
     const terms=searchTerms(entry.question);
     matches=named.length?named:rows.map(f=>{
       const text=[f.title,f.finding,f.conditions].join(' ').toLowerCase();
-      return {f,hits:terms.filter(term=>text.includes(term)).length};
+      return {f,hits:terms.filter(term=>searchIncludes(text,term)).length};
     }).filter(r=>r.hits).sort((a,b)=>b.hits-a.hits).map(r=>r.f);
     if(parent.matchMemberTopic&&possible.length&&entry.question.length<=360&&!named.length){
       const controls=possible.map(s=>
