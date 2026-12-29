@@ -369,7 +369,7 @@ class TestSourceEvidence(TrustedMembers):
         with self.assertRaises(AccessError):
             findings()
 
-    def test_challenge_invite_requires_a_live_offer_from_the_submitter(self):
+    def test_challenge_invite_pins_participant_and_prioritizes_submitter(self):
         reader, member = self._verifier()
         reader._decide(member, "trial", 2, "claim", {})
         citation = self._approve(self.values)
@@ -386,14 +386,16 @@ class TestSourceEvidence(TrustedMembers):
 
         def suggestions():
             active = notices._mine(member).citation_id
-            return contacts._contributors(member, [r for r, _, _ in active._current_origins(self.org.sudo())])
+            return contacts._participants(member, [r for r, _, _ in active._current_origins(self.org.sudo())])
 
         other = open_offer(self.second)
-        self.assertFalse(suggestions())
+        self.assertEqual(suggestions()[citation.id], (contacts.sudo().browse(other), "reviewer"))
         with self.assertRaises(UserError):
             contacts._respond(member, data, "invite", other, challenge=payload)
         offer = open_offer(self.first)
-        self.assertEqual(suggestions()[citation.id].id, offer)
+        self.assertEqual(suggestions()[citation.id], (contacts.sudo().browse(offer), "contributor"))
+        with self.assertRaises(UserError):
+            contacts._respond(member, data, "invite", other, challenge=dict(payload, role="reviewer"))
         self.assertFalse(contacts._visible(member, inbox=True))
         for stale in [dict(payload, revision="changed"), dict(payload, record_id=0)]:
             with self.assertRaises(UserError):
@@ -401,6 +403,8 @@ class TestSourceEvidence(TrustedMembers):
         with self.assertRaises(UserError):
             contacts._respond(member, dict(data, current_version=3), "invite", offer, challenge=payload)
         contacts.with_user(self.first)._respond(self.members[self.first.id], data, "withdraw", offer)
+        self.assertEqual(suggestions()[citation.id][1], "reviewer")
+        contacts.with_user(self.second)._respond(self.members[self.second.id], data, "withdraw", other)
         self.assertFalse(suggestions())
         renewed = open_offer(self.first)
         with self.assertRaises(UserError):
@@ -411,11 +415,69 @@ class TestSourceEvidence(TrustedMembers):
         self.assertEqual(pair.recipient_id, self.members[self.first.id])
         self.assertEqual(pair.state, "pending")
         self.assertFalse(notices._mine(member))
-        self.assertFalse(contacts._contributors(member, [citation]))
+        self.assertFalse(contacts._participants(member, [citation]))
         with self.assertRaises(UserError):
             contacts._respond(member, data, "invite", renewed, challenge=payload)
         contacts.with_user(self.first)._respond(self.members[self.first.id], data, "decline", pair.id)
-        self.assertFalse(contacts._contributors(member, [citation]))
+        self.assertFalse(contacts._participants(member, [citation]))
+
+    def test_reviewer_requires_current_offer_and_unchanged_evidence(self):
+        reader, member = self._verifier()
+        reader._decide(member, "trial", 2, "claim", {})
+        citation = self._approve(self.values)
+        contacts = self.env["waveacross.contact"].with_user(member.user_id)
+        reviewer = self.members[self.second.id]
+        data = dict(topic="trial", version=2, current_version=2)
+        payload = dict(record_id=citation.id, revision=citation.source_revision, role="reviewer")
+
+        def hints():
+            items = [dict(topic="trial", version=2)]
+            offers = contacts._summaries(member, items)
+            reader._map_origins(member, items, offers=offers)
+            return items[0].get("challenges", [])
+
+        self.assertNotIn("reviewerAvailable", hints()[0])
+        other = contacts.with_user(self.second)
+        other._respond(reviewer, data, "open")
+        offer = other._for_topic(reviewer, "trial", 2)[0].id
+        self.assertEqual(hints(), [dict(report=citation.id, source=self.item.id,
+                                       edit=self.item.edit_number, reviewerAvailable=True)])
+        self.row.state = "stopped"
+        self.assertFalse(hints())
+        with self.assertRaises(UserError):
+            contacts._respond(member, data, "invite", offer, challenge=payload)
+        self.row.state = "active"
+        self.assertFalse(contacts._visible(member, inbox=True))
+        contacts._respond(member, data, "invite", offer, challenge=payload)
+        self.assertEqual(contacts._visible(member, inbox=True).ensure_one().recipient_id, reviewer)
+        self.assertFalse(hints())
+        with self.assertRaises(UserError):
+            contacts._respond(member, data, "invite", offer, challenge=payload)
+
+    def test_muting_only_affects_own_task_and_does_not_replay_old_alerts(self):
+        reader, member = self._verifier()
+        other, peer = self._verifier("other")
+        reader._decide(member, "trial", 2, "claim", {})
+        other._decide(peer, "trial", 2, "claim", {"independent": "yes"})
+        self._approve(self.values)
+        notices = self.env["waveacross.challenge"].with_user(member.user_id)
+        task = notices._mine(member).task_id
+        payload = dict(record_id=task.id)
+        with self.assertRaises(UserError):
+            other._decide(peer, "trial", 2, "mute_challenges", payload)
+        reader._decide(member, "trial", 2, "mute_challenges", payload)
+        self.assertFalse(notices._mine(member))
+        self.assertTrue(notices.with_user(peer.user_id)._mine(peer))
+        def another(number):
+            msg = self.item.copy({"external_id": str(number), "body": "New result"})
+            self._approve(dict(self.values, message=msg.id, revision=self.row._citation(msg.id)["revision"]))
+        another(20)
+        self.assertFalse(notices._mine(member))
+        reader._decide(member, "trial", 2, "resume_challenges", payload)
+        self.assertFalse(notices._mine(member))
+        another(21)
+        self.assertEqual(len(notices._mine(member)), 1)
+        self.assertEqual(len(notices.with_user(peer.user_id)._mine(peer)), 3)
 
     def test_stale_challenge_cannot_initiate_a_conversation(self):
         reader, member = self._verifier()

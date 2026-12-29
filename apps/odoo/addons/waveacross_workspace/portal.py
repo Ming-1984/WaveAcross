@@ -126,8 +126,8 @@ def matching_enabled(env):
 def topic_contacts(model, member, topic, version, page=1, meeting="", *, citations=()):
     mine, pairs, offers = model._for_topic(member, topic, version)
     # Keep a single invitation action beside the evidence that prompted it.
-    matched = model._contributors(member, citations, offers=offers)
-    suggested = {offer.id for offer in matched.values()}
+    matched = model._participants(member, citations, offers=offers)
+    suggested = {offer.id for offer, _ in matched.values()}
     offers = offers.filtered(lambda r: r.id not in suggested)
     params = {"version": version, "people": 1}
     if meeting:
@@ -140,7 +140,8 @@ def topic_contacts(model, member, topic, version, page=1, meeting="", *, citatio
     visible = (pairs + offers)[start:start + size]
     return {
         "name": member_name(member), "mine": mine.id, "pager": pages, "total": len(offers),
-        "contributors": {ref: {"id": o.id, "name": member_name(o.member_id)} for ref, o in matched.items()},
+        "participants": {ref: {"id": o.id, "role": role, "name": member_name(o.member_id)}
+                         for ref, (o, role) in matched.items()},
         "offers": [{"id": r.id, "name": member_name(r.member_id)} for r in visible if not r.recipient_id],
         "requests": [{"id": r.id, "name": member_name(r._other(member)), "state": r.state,
                       "incoming": r.recipient_id == member, "room": r.call_id.id,
@@ -175,14 +176,14 @@ def challenge_links(member, entries):
     eligible = citations.filtered(lambda r: current.get(r.topic, {}).get("version") == r.version)
     links = {}
     live = list(eligible._current_origins(org))
-    suggestions = request.env["waveacross.contact"]._contributors(member, [r for r, _, _ in live])
+    suggestions = request.env["waveacross.contact"]._participants(member, [r for r, _, _ in live])
     for row, _, quote in live:
         key = (row.topic, row.version)
         if key not in links:
             text = " ".join(quote["text"].split())
             links[key] = {
                 "title": current[row.topic]["title"], "version": row.version, "count": 0,
-                "can_discuss": row.id in suggestions,
+                "role": suggestions[row.id][1] if row.id in suggestions else None,
                 "href": topic_url(org, row.topic, row.version) + f"#report-{row.id}",
                 "origin": quote["room"], "excerpt": text[:72] + ("…" if len(text) > 72 else ""),
             }
@@ -531,6 +532,8 @@ class ResearchWorkspace(http.Controller):
                 methods=["POST"], csrf=True, website=True, sitemap=False)
     def verify(self, org, topic, version, action, meeting="", **values):
         member = self._member(org)
+        if action in ("invite_contributor", "invite_reviewer", "mute_challenges", "resume_challenges"):
+            member.organization_id._lock()
         data = detail(member.organization_id, topic, version)
         try:
             with request.env.cr.savepoint():
@@ -544,14 +547,15 @@ class ResearchWorkspace(http.Controller):
                     request.session["waveacross_saved_draft"] = ref
                     context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
                     return request.redirect(data["href"] + context + f"#report-{ref}", code=303)
-                if action in ("claim", "submit", "cite", "read_challenge") and data["version"] != data["current_version"]:
+                if action in ("claim", "submit", "cite", "read_challenge", "mute_challenges", "resume_challenges") and data["version"] != data["current_version"]:
                     raise UserError("判断已有新版，请在最新版本上提交验证。")
-                if action == "invite_contributor":
+                if action in ("invite_contributor", "invite_reviewer"):
+                    values["role"] = action.removeprefix("invite_")
                     request.env["waveacross.contact"]._respond(
                         member, data, "invite", int(values.get("offer", 0)), challenge=values)
                     return request.redirect(data["href"] + "#contacts", code=303)
                 request.env["waveacross.verification"]._decide(member, topic, data["version"], action, values)
-            if action == "read_challenge":
+            if action in ("read_challenge", "mute_challenges", "resume_challenges"):
                 return request.redirect(data["href"] + f"#report-{int(values['record_id'])}", code=303)
             notice = ("success", "已提交引用，请查看复核状态。" if action == "cite" else "验证记录已更新。")
         except UserError as exc:
