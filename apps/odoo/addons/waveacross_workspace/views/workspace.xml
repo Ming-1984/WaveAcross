@@ -1,5 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
+  <template id="first_edition">
+    <details t-if="first_form" class="my-3" id="new-topic">
+      <summary class="text-primary" t-out="'核对首版建议' if first_form.get('stamp') else '新建议题'"/>
+      <form class="my-3 wa-record" method="post" t-attf-action="/my/waveacross/editions/{{organization.external_key}}">
+        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+        <input type="hidden" name="topic" t-att-value="first_form['topic']"/>
+        <t t-if="first_form.get('stamp')">
+          <input t-foreach="('stamp', 'origin', 'kind')" t-as="key" type="hidden" t-att-name="key" t-att-value="first_form[key]"/>
+          <p class="small text-muted">请核对会议原文。引用随来源变化而隐藏，手动改写的内容将作为独立判断保留。</p>
+        </t>
+        <label t-foreach="first_form['fields']" t-as="field" class="d-block mb-3">
+          <t t-out="field[1]"/>
+          <input t-if="field[0] == 'title'" class="form-control" required="required" name="title" t-att-value="first_form.get('defaults', {}).get('title', '')" t-att-maxlength="field[2]"/>
+          <textarea t-else="" class="form-control" t-att-name="field[0]" t-out="first_form.get('defaults', {}).get(field[0], '')" required="required" t-att-maxlength="field[2]" t-att-rows="3 if field[0] == 'finding' else 2"/>
+        </label>
+        <label class="d-block mb-3"><input required="required" type="checkbox" name="confirm_publish" value="yes"/>
+          允许「<t t-out="organization.name"/>」的正式成员和获授权的 Agent 查阅</label>
+        <button type="submit" name="action" value="first" class="btn btn-primary">发布首版</button>
+      </form>
+    </details>
+  </template>
   <template id="reminder_controls">
           <span t-if="reminder" role="status"><t t-out="'待跟进' if reminder._display()['ready'] else '我的提醒'"/> · <t t-out="local_time(reminder.due)"/></span>
           <span t-else="">站内提醒我</span>
@@ -171,21 +192,7 @@
           </nav>
           <h2 class="h4" t-out="organization.name"/>
           <div t-if="edition_notice" t-att-class="'alert mt-3 alert-' + edition_notice[1]" role="status" t-out="edition_notice[2]"/>
-          <details t-if="first_form" class="my-3" id="new-topic">
-            <summary class="text-primary">新建议题</summary>
-            <form class="my-3 wa-record" method="post" t-attf-action="/my/waveacross/editions/{{organization.external_key}}">
-              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-              <input type="hidden" name="topic" t-att-value="first_form['topic']"/>
-              <label t-foreach="first_form['fields']" t-as="field" class="d-block mb-3">
-                <t t-out="field[1]"/>
-                <input t-if="field[0] == 'title'" class="form-control" required="required" name="title" t-att-maxlength="field[2]"/>
-                <textarea t-else="" class="form-control" t-att-name="field[0]" required="required" t-att-maxlength="field[2]" t-att-rows="3 if field[0] == 'finding' else 2"/>
-              </label>
-              <label class="d-block mb-3"><input required="required" type="checkbox" name="confirm_publish" value="yes"/>
-                允许「<t t-out="organization.name"/>」的正式成员和获授权的 Agent 查阅</label>
-              <button type="submit" name="action" value="first" class="btn btn-primary">发布首版</button>
-            </form>
-          </details>
+          <t t-call="waveacross_workspace.first_edition"/>
           <details class="my-3" id="agent-access" t-att-open="'open' if open_agent else None">
             <summary>个人 Agent 授权</summary>
              <p t-if="agent_key" class="my-2" role="status">已授权<span t-if="agent_key.expiration_date"> · 至 <t t-out="local_time(agent_key.expiration_date)"/></span><span t-if="legacy_key"> · 仅可读取判断列表</span></p>
@@ -275,7 +282,8 @@
               </t>
             </figcaption>
             </t>
-            <details t-if="can_publish and e.get('share_status') != 'withheld'" class="my-2 small">
+            <a t-if="e.get('from_version')" class="small" t-attf-href="?version={{e['from_version']}}#evidence">查看来源版本 v<t t-out="e['from_version']"/></a>
+            <details t-elif="can_publish and e.get('share_status') != 'withheld'" class="my-2 small">
               <summary class="text-muted">撤下摘录</summary>
               <form class="py-2" method="post" t-attf-action="/my/waveacross/editions/{{organization.external_key}}">
                 <t t-call="waveacross_workspace.edition_target"/>
@@ -319,6 +327,7 @@
                 <input type="hidden" name="meeting" t-att-value="source_meeting"/>
                 <input type="hidden" name="record_id" t-att-value="r['id']"/>
                 <input type="hidden" name="expected" t-att-value="draft['token']"/>
+                <p class="small text-muted" t-if="not draft['saved']">已用复核意见起草。请对照原判断，核对适用条件和验证计划。</p>
                 <label class="d-block mb-2" t-foreach="draft['sections']" t-as="section">
                   <t t-out="section[1]"/>
                   <textarea class="form-control" required="required" t-att-name="section[0]" t-att-maxlength="section[2]" t-att-rows="3 if section[0] == 'finding' else 2" t-out="section[3]"/>

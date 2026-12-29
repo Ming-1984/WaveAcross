@@ -261,6 +261,7 @@ class RecordingPortal(http.Controller):
             "waveacross_workspace.recording_card" if kw.get("section") == "card" else "waveacross_workspace.recording",
             {
                 "card": card, "lines": item.body.split("\n") if card else [],
+                "first_form": request.env["waveacross.publication"]._proposal(member, item=item) if card else None,
                 "pending": enabled and item.card_state == "pending",
                 "retry": enabled and mine and item.card_state == "failed",
                 "organization": org,

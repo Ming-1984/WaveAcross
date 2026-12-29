@@ -56,14 +56,15 @@ class EditionActions(models.Model):
             raise UserError("这个议题已提交，请在组织研究中查看。")
         payload = {}
         for key, label, size in FIRST_FIELDS:
-            text = values.get(key, "").strip()
+            text = values.get(key, "").replace("\r\n", "\n").strip()
             if not 0 < len(text) <= size:
                 raise UserError(f"请填写{label}，最多 {size} 字。")
             payload[key] = text
+        receipt = self._bind_proposal(member, values, payload) if {"stamp", "kind", "origin"}.intersection(values) else {}
         try:
             with self.env.cr.savepoint():
                 self.sudo().create({
-                    "organization_id": org.id, "topic": topic, "version": 1, "current": True,
+                    **receipt, "organization_id": org.id, "topic": topic, "version": 1, "current": True,
                     "withdrawn": False, "published_at": datetime.now(UTC).isoformat(), "payload": payload,
                 })
         except UniqueViolation as exc:
@@ -98,10 +99,15 @@ class EditionActions(models.Model):
         if (action != "withhold" or not 0 <= index < len(data["evidence"])
                 or data["evidence"][index].get("share_status") == "withheld"):
             raise UserError("这段摘录已不可用。")
+        if data["evidence"][index].get("from_version"):
+            raise UserError("请在原版本撤下这段摘录。")
         evidence = list(row.payload.get("evidence", []))
         marker = dict(name="本版已撤下这段共享摘录", locator="", excerpt="", share_status="withheld")
         changes = {}
-        if index == len(evidence) and row.citation_id:
+        if index == len(evidence) and row.seed_revision:
+            changes["seed_revision"] = False
+            evidence.append(marker)
+        elif index == len(evidence) and row.citation_id:
             if row._valid_link():
                 row.citation_id.write({"state": "withdrawn"})
             changes.update(citation_id=False, citation_revision=False)

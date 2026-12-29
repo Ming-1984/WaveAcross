@@ -59,6 +59,8 @@ With browser checks enabled, a second step commits a handoff for one synthetic o
 
 The [native portal test](../apps/odoo/verify_native.py) runs before the mixed-version fixture. It checks that the deployment has no publication service or source mount, then starts a Discuss room on a published edition. It checks the map, a weekly brief, a private reminder and stdio MCP reads before and after withdrawal. Use a separate empty QA project with the default launcher and no legacy flags. Omit `--source-db` when restoring this project.
 
+The [Discuss tests](../apps/odoo/addons/waveacross_workspace/tests/test_calls.py) cover stale proposals, duplicate publication and withholding. The [recording tests](../apps/odoo/addons/waveacross_workspace/tests/test_recordings.py) follow a first edition and two corrections through the ledger, map origins and digest. They replace inference and external providers with fixed responses. For a live model check, enable `--summary-model qwen2.5:0.5b --call-recaps` on the isolated portal. Start a new room, post one observation and a follow-up in Discuss, then end the call. Sign in as a separate reviewer. Check the four suggested fields, publish, follow the citation and edit the original message. Check that the old observation disappears from the topic, directory and weekly digest.
+
 Run the [Odoo workflow](../.github/workflows/odoo.yml) for native addon tests and the browser, HTTP and stdio checks. Its GitHub-hosted runner starts with empty volumes. To reproduce the portal check locally, use an unused project name, directory, network and port. The following commands use Bash and Docker Compose v2.
 
 ```sh

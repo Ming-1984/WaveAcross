@@ -88,6 +88,46 @@ class TestCalls(TrustedMembers):
         self.assertFalse(last)
         self.assertFalse(self.room._card(recent).get("ai"))
 
+    def test_reviewed_first_edition_uses_live_discuss_receipt(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.env.cr.flush()  # Deliver the Discuss membership event before ending the call.
+        self.room.recap_allowed = True
+        note = self._comment("Bench observation", author_id=self.first.partner_id.id)
+        self._comment("Please verify", author_id=self.first.partner_id.id)
+        self.room._end(self.host)
+        with patch("answers.structured_local_chat", return_value='{"points":["Bench observation"],"action":"Please verify"}'):
+            self.model._generate_recaps()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        self.assertFalse(ledger.with_user(self.first)._proposal(self.host, room=self.room))
+        form = reviewer._proposal(self.peer, room=self.room)
+        self.assertEqual(form["defaults"]["finding"], "Bench observation")
+        self.assertEqual(form["defaults"]["next"], "Please verify")
+        values = dict(form, **form["defaults"], confirm_publish="yes")
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, dict(values, stamp="changed"))
+        topic = reviewer._first(self.peer, values)
+        org = self.org.sudo()
+        first = ledger._edition(org, topic)
+        self.assertEqual(first["evidence"][0]["excerpt"], "Bench observation")
+        self.assertNotIn("Bench observation", str(ledger.search([("topic", "=", topic)]).payload))
+        self.assertFalse(reviewer._proposal(self.peer, room=self.room))
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, dict(values, topic=ledger._new_form()["topic"]))
+        note.write({"body": "Correction"})
+        view = ledger._edition(org, topic)
+        self.assertFalse(view["evidence"][0]["excerpt"])
+        self.assertNotIn("Bench observation", str(view))
+        self.assertNotIn("Please verify", str(ledger._directory(org, {})))
+        self.assertNotIn("Correction", str(view))
+        reviewer._remove_shared(self.peer, topic, 1, "withhold",
+                                dict(confirm="yes", expected=ledger._stamp(view), slot=0))
+        note.write({"body": "Bench observation"})
+        self.assertEqual(ledger._edition(org, topic)["evidence"][0]["share_status"], "withheld")
+        self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))
+
     def test_recap_is_opt_in_and_rechecks_sources(self):
         params = self.env["ir.config_parameter"]
         params.set_str("waveacross.summary_model", "test")

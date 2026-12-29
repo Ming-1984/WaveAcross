@@ -32,6 +32,80 @@ class TestRecordings(TrustedMembers):
         settings.set_str("waveacross.summary_model", "test")
         settings.set_bool("waveacross.call_recaps", True)
 
+    def test_recording_and_two_challenges_preserve_live_lineage(self):
+        from .. import sources
+        self.enable_recaps()
+        self.source._share_minutes(self.mine, ROW, "Measured eight hours.\nPlease verify the cold start.", recap=True)
+        result = '{"points":["Measured eight hours."],"action":"Please verify the cold start."}'
+        with patch("answers.structured_local_chat", return_value=result):
+            self.item._generate_recording_cards()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        org = self.org.sudo()
+        form = reviewer._proposal(self.peer, item=self.item)
+        values = dict(form, **form["defaults"], confirm_publish="yes")
+        self.item.recording_paused = True
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, values)
+        self.item.recording_paused = False
+        topic = reviewer._first(self.peer, values)
+        self.patch(sources, "configured_token", lambda: "81001:" + "x" * 28)
+        group = self.env["waveacross.source"].create({
+            "organization_id": org.id, "operator_id": self.owner.id, "account": "81001",
+            "username": "qa_bot", "state": "active", "channel": "-201", "name": "Bench",
+        })
+        checks = self.env["waveacross.verification"]
+        reviews = checks.with_user(self.second)
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+        source_rows = []
+        for version in (1, 2):
+            stamp = fields.Datetime.now()
+            msg = self.env["waveacross.source.message"].create({
+                "source_id": group.id, "external_id": str(version), "sent_at": stamp,
+                "revision": stamp, "body": f"Exception {version}",
+            })
+            source_rows.append(msg)
+            rev = group._citation(msg.id)["revision"]
+            checks.with_user(self.first)._decide(self.mine, topic, version, "cite", {
+                "source": group.id, "kind": "challenge", "message": msg.id, "revision": rev})
+            ref = reviews._to_review(self.peer).ensure_one()
+            reviews._decide(self.peer, topic, version, "accept", dict(
+                record_id=ref.id, category=ref.report, revision=rev, note=f"Limit {version}"))
+            data = ledger._edition(org, topic)
+            reports = reviews._for_version(self.peer, topic, version)
+            draft = drafts._prepare(self.peer, data, reports)[ref.id]
+            values = {key: text for key, _, _, text in draft["sections"]}
+            self.assertIn(f"Limit {version}", values["finding"])
+            values.update(expected=draft["token"], record_id=ref.id)
+            drafts._save(self.peer, data, values)
+            self.assertNotIn("Please verify", str(drafts.sudo().search([("citation_id", "=", ref.id)]).edits))
+            values.update(expected=drafts._prepare(self.peer, data, reports)[ref.id]["token"], confirm_publish="yes")
+            self.assertEqual(drafts._publish(self.peer, data, values), version + 1)
+        latest = ledger._edition(org, topic)
+        self.assertEqual([e["excerpt"] for e in latest["evidence"]],
+                         ["Exception 2", "Exception 1", "Measured eight hours."])
+        self.assertEqual([e.get("from_version") for e in latest["evidence"]], [None, 2, 1])
+        rows = ledger._directory(org, {})["items"]
+        reviews._map_origins(self.peer, rows)
+        self.assertEqual({e["source"] for e in rows[0]["origins"]}, {m.id for m in source_rows + [self.item]})
+        self.assertIn("Limit 1", latest["versions"][1]["change"])
+        with self.assertRaises(UserError):
+            reviewer._remove_shared(self.peer, topic, 3, "withhold",
+                                    dict(slot=1, confirm="yes", expected=ledger._stamp(latest)))
+        source_rows[0]._revise("Correction", stamp)
+        self.assertNotIn("Exception 1", str(ledger._edition(org, topic)))
+        second = ledger._edition(org, topic, 2)
+        self.assertNotIn("Limit 1", str(second))
+        self.assertIn("待重新核对", second["finding"])
+        self.assertNotIn("Limit 1", str(ledger._edition(org, topic)))
+        self.assertIn("Exception 2", str(ledger._edition(org, topic)))
+        self.item._revise(False, stamp)
+        group.state = "stopped"
+        hidden = str([ledger._edition(org, topic, i) for i in (1, 2, 3)] + [ledger._directory(org, {}),
+            ledger._digest(org, topic, "2020-01-01", "2099-01-01")])
+        for text in ("Limit 2", "Exception 2", "Measured eight hours", "Please verify", ROW["title"]):
+            self.assertNotIn(text, hidden)
+
     def test_confirmed_quotes_only_and_optional_actions(self):
         self.enable_recaps()
         self.assertFalse(self.item.card_state)
@@ -108,6 +182,7 @@ class TestRecordings(TrustedMembers):
         self.assertIsNone(self.item.browse()._map_page("test", 1000)["next"])
 
     def test_map_changes_combine_edits_and_appends_without_retaining_text(self):
+        self.env["ir.config_parameter"].sudo().set_bool("waveacross.call_recaps", False)
         first = self.source._map_revision()
         self.item._revise("First edit", fields.Datetime.now())
         second = self.source._map_revision()

@@ -37,6 +37,7 @@
             <p class="mb-0 text-break" t-out="lines[card['follow']]"/>
           </div>
         </div>
+        <t t-call="waveacross_workspace.first_edition"/>
         <details class="mb-3">
           <summary>共享原文</summary>
           <p class="wa-message-copy mt-2" t-out="item.body"/>

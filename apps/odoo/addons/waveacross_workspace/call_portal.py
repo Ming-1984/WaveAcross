@@ -85,6 +85,7 @@ class CallPortal(http.Controller):
                 "older": older,
                 "before": int(before),
                 "card": card,
+                "first_form": request.env["waveacross.publication"]._proposal(member, room=room) if card.get("ai") else None,
                 "reminder": reminder,
                 "recaps_enabled": room.recap_allowed and bool(room._recap_model()),
                 "can_close": member == room.host_id or member.user_id == room.organization_id.owner_id,
