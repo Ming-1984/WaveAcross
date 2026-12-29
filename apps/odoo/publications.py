@@ -184,7 +184,14 @@ def handler(path, token):
                 if any(len(values) != 1 for values in raw.values()):
                     raise ValueError("Duplicate parameter")
                 room = PublishedRoom(path, route.group(1), initialize=False)
-                payload = room.publication(route.group(2), route.group(3), {k: v[0] for k, v in raw.items()})
+                resource = route.group(2)
+                payload = room.publication(resource, route.group(3), {k: v[0] for k, v in raw.items()})
+                # Only the offline migration comparison can inspect a frozen library.
+                # Check after projection in case ownership changed during the read.
+                if resource != "meetings":
+                    with room.db() as db:
+                        if room.editions_frozen(db):
+                            return self.send_error(503, "Edition handoff in progress or completed")
             except ValueError:
                 return self.send_error(400)
             except sqlite3.Error:

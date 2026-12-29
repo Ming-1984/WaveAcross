@@ -96,13 +96,17 @@ class Room:
     def governed(db, org):
         return db.execute("SELECT 1 FROM governed_rooms WHERE org=?", (org,)).fetchone() is not None
 
+    def editions_frozen(self, db):
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='odoo_edition_owners'").fetchone():
+            return False
+        return db.execute("SELECT 1 FROM odoo_edition_owners WHERE org=?", (self.org,)).fetchone() is not None
+
     def local_editions(self, db):
         """Existing governed libraries keep their writer until the per-org handoff."""
         if not self.governed(db, self.org):
             return True
-        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='odoo_edition_owners'").fetchone():
-            if db.execute("SELECT 1 FROM odoo_edition_owners WHERE org=?", (self.org,)).fetchone():
-                return False
+        if self.editions_frozen(db):
+            return False
         return bool(db.execute("SELECT 1 FROM findings WHERE org=? LIMIT 1", (self.org,)).fetchone())
 
     def enable_governance(self):
