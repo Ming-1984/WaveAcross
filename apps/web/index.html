@@ -9333,12 +9333,14 @@ function restoreTopicEvent(transcript){
   if(index<0)return;
   const buttons=()=>[...turn.querySelectorAll('[data-topic-event]')].filter(b=>
     b.dataset.scope===ref.scope&&b.dataset.topic===ref.topic&&Number(b.dataset.version)===ref.version);
-  const first=buttons()[0],list=first?.closest('.topic-events');
+  const first=buttons().find(b=>!b.dataset.citation),list=!ref.citation&&first?.closest('.topic-events');
   if(list){
     list.open=true;
     first.parentElement.innerHTML=topicEventPage(ref,rows,index-index%4);
   }
-  const target=buttons().find(b=>b.dataset.topicEvent===ref.id);
+  const target=buttons().find(b=>b.dataset.topicEvent===ref.id&&b.dataset.citation===ref.citation);
+  const more=target?.closest('.pi-more');
+  if(more)more.open=true;
   target?.focus({preventScroll:true});
   target?.scrollIntoView({block:'nearest'});
 }
@@ -9358,12 +9360,18 @@ function openTopicEvent(button){
   }
   const m=rows.find(row=>row.id===topicEvent);
   if(!m){paintChat();toast('活动已更新，请重新查看。');return;}
+  const turn=[...transcript.querySelectorAll('vaadin-message[data-chat-role="assistant"]')].indexOf(button.closest('vaadin-message'));
+  const target={...f,turn,id:m.id,citation:button.dataset.citation};
+  if(window.WaveMemberPi?.active)return window.WaveMemberPi.preview(target);
+  topicReturn=target;
+  showTopicEvent(m);
+}
+
+function showTopicEvent(m){
   if(state.timeView==='days'){
     state.day=dayOf(m.start);
     state.t=Math.min(NOW,(state.day+1)*DAY-1);
   }
-  const turn=[...transcript.querySelectorAll('vaadin-message[data-chat-role="assistant"]')].indexOf(button.closest('vaadin-message'));
-  topicReturn={...f,turn,id:m.id};
   openAtlasItem(m.id);
 }
 
@@ -9376,7 +9384,7 @@ function challengeLink(f,ref,label){
 }
 
 function challengeMatches(ref,m){
-  return ref.call ? m.callId===ref.call :
+  return ref.call ? m.callId===ref.call : Number.isSafeInteger(ref.source)&&Number.isInteger(ref.edit)&&
     (m.recordingId===ref.source||m.entryType==='room-note'&&Number(m.sourceId)===ref.source)&&m.edit===ref.edit;
 }
 

@@ -199,7 +199,14 @@ async function test(){
     p.setDefaultTimeout(9000);p.on('pageerror',e=>errors.push(e.message));return p;
   }
   try{
+    includeCall=true;
+    messageRevision='初稿:42';
     await verifyPi(newPage,origin);
+    assert.ok(reads.some(r=>r.kind==='messages'&&r.org==='alpha'));
+    assert.ok(!reads.some(r=>r.kind==='messages'&&r.org!=='alpha'));
+    reads.length=0;
+    includeCall=false;
+    messageRevision='';
     await verifyShortNames(newPage,origin);
     // Only an explicit choice sends the question to the selected organization's model.
     const lookup=await newPage(320),chat=lookup.frameLocator('#atlas'),queries=[];
@@ -676,7 +683,7 @@ async function verifyPi(newPage,origin){
     data.items.push(other);
     await route.fulfill({json:data});
   });
-  let reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
+  let expanded=false, reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
   await pi.route('**/map/alpha/pi/resolve',async route=>{
     const request=route.request();
     assert.equal(request.method(),'POST');
@@ -738,7 +745,13 @@ async function verifyPi(newPage,origin){
       ...(body.get('tool')==='read_contacts'||body.get('include_contacts')==='1'?{contact}:{}),
       needs_review:earlierOnly,
       sources:evidence&&!withhold&&!earlierOnly?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
-      excerpts:withhold?[]:earlierOnly?[{label:'早期记录 · 首版依据',room:'筹备会',href:base+'/calls/70',text:'最初计划'}]:[{report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
+      excerpts:withhold?[]:earlierOnly?[{label:'早期记录 · 首版依据',room:'筹备会',href:base+'/calls/70',text:'最初计划'}]:[
+        {call:71,report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'},
+        ...(expanded?[
+          {source:42,edit:0,label:'首次提交',room:'柏林小组',href:base+'/sources/cite/42',text:'获准的群消息'},
+          {source:42,edit:1,label:'不同修订',room:'另一版',href:base+'/sources/cite/42',text:'与地图版本不一致'},
+          {label:'旧版',room:'另一组',href:base+'/calls/71',text:'只有相同链接'}
+        ]:[])]
     }});
   });
   await pi.goto(origin+base+'/map?pi=1');
@@ -968,6 +981,55 @@ async function verifyPi(newPage,origin){
   await frame.locator('#fold-chat').click();
   await input.click();
   assert.equal(await transcript.getByText(/测试引文/).count(),0);
+  expanded=true;
+  await sendBatch('从哪次会议得知？',[E]);
+  const locate=transcript.locator('.pi-locate');
+  const panel=frame.locator('#panel');
+  assert.equal(await locate.count(),2);
+  assert.match(await locate.first().innerText(),/地图定位/);
+  assert.equal(await locate.first().getAttribute('data-topic-event'),'call-71');
+  assert.equal(await locate.last().getAttribute('data-topic-event'),'room-note:42');
+  const beforePreview=prompts.length;
+  for (const [index,text] of [[0,'会后回访'],[1,'QZ研究 初稿']]) {
+    if(index) await transcript.locator('.pi-more summary').click();
+    await locate.nth(index).click();
+    await panel.getByText(text,{exact:!index}).first().waitFor();
+    assert.equal(await transcript.locator('.reply-quote').count(),0);
+    await panel.locator('[data-act=back]').click();
+    await locate.nth(index).waitFor();
+    assert.ok(await locate.nth(index).evaluate(el=>document.activeElement===el));
+    assert.equal(prompts.length,beforePreview);
+  }
+  await sendBatch('谁愿意核对这次会议？',[C]);
+  assert.deepEqual(prompts.at(-1),['从哪次会议得知？','谁愿意核对这次会议？']);
+  // A removed quote cannot open an old map entry even if the atlas still has a copy.
+  noQuotes=true;
+  await locate.first().click();
+  await transcript.getByText(/当前版本没有可查阅的复核引文/).waitFor();
+  assert.ok(await panel.isHidden());
+  noQuotes=false;
+  await wake();
+  await locate.first().click();
+  await panel.getByText('会后回访',{exact:true}).first().waitFor();
+  noQuotes=true;
+  await wake();
+  const notice=frame.locator('#notice').filter({hasText:'原记录已变化'});
+  await notice.waitFor();
+  assert.ok(await notice.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return box.left>=0 && box.right<=innerWidth && box.bottom<=innerHeight &&
+      Number(getComputedStyle(el).zIndex)>Number(getComputedStyle(document.querySelector('#convo')).zIndex);
+  }));
+  await transcript.getByText(/当前版本没有可查阅的复核引文/).waitFor();
+  assert.ok(await panel.isHidden());
+  noQuotes=false;
+  await wake();
+  await locate.first().click();
+  await panel.getByText('会后回访',{exact:true}).first().waitFor();
+  revoked=true;
+  await panel.locator('[data-act=back]').click();
+  await transcript.getByText(/暂时无法核对/).waitFor();
+  assert.equal(await transcript.locator('.reply-quote').count(),0);
   hold=true;
   const pending=pi.waitForRequest('**/pi/stream');
   await ask('低温情况');
@@ -977,7 +1039,7 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, citation previews and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
 
 async function verifyShortNames(newPage,origin){

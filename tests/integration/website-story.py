@@ -11,7 +11,7 @@ if "env" not in globals():
     raise SystemExit
 
 # Odoo shell payload
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 from odoo import fields
@@ -65,15 +65,24 @@ def run_case(env, sample, lang):
     assert data["evidence"][0]["excerpt"] == sample["line1"]
     group = env["waveacross.source"].create(dict(
         organization_id=org.id, operator_id=owner.id, account="9968", username="qa_bot",
-        state="active", channel="-99068", name=sample["hawaii"]))
+        state="active", channel="-99068", name=sample["hawaii"],
+        approved_by="12345", since=datetime(2026, 6, 12)))
+    bot = MagicMock(bot=group.account)
+    bot.authorized.return_value = True
     checks = env["waveacross.verification"]
     reviews = checks.with_user(reviewer)
 
     def cite(day, text, kind):
         # The final log follows the last exposure at 15:00 UTC.
         stamp = datetime(2026, 6, day, 16)
-        msg = env["waveacross.source.message"].create(dict(
-            source_id=group.id, external_id=str(day), sent_at=stamp, revision=stamp, body=text))
+        # Exercise the production map cursor and duplicate delivery, not just the citation ORM.
+        event = {"message": {"chat": {"type": "supergroup", "id": int(group.channel)},
+                             "message_id": day, "text": text, "date": int(stamp.replace(tzinfo=timezone.utc).timestamp())}}
+        group._ingest(bot, [event, event])
+        bot.authorized.assert_called_with(group.channel, group.approved_by)
+        messages = env["waveacross.source.message"]
+        msg = messages.search(messages._shared_domain(group) + [("external_id", "=", str(day))]).ensure_one()
+        assert msg.id == group.last_message and msg.sent_at == stamp and msg.edit_number == 0
         rev = group._citation(msg.id)["revision"]
         checks.with_user(author)._decide(a, topic, 1, "cite", dict(
             source=group.id, kind=kind, message=msg.id, revision=rev))

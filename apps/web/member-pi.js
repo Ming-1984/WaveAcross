@@ -15,8 +15,16 @@ window.WaveMemberPi = (() => {
     old?.controller.abort();
   }
   function sync(visible) {
-    const id = visible && scope();
-    if (session && id !== session.scope) clear();
+    const id = scope(), s = session;
+    // Only the exact activity opened from this turn may suspend the chat.
+    // Collapsing it, leaving the tab or switching scopes still forgets it.
+    const peeking = s?.preview && page()?.id===s.preview.id && !document.hidden &&
+      !byId('conversation-panel').hidden && ['activity','preview'].includes(page()?.type);
+    if (s && (id!==s.scope || (!visible && !peeking))) clear();
+    else if (visible && s?.preview && !s.returning) {
+      s.returning = true;
+      void recheck();
+    }
     method.hidden = !session;
     const text = session?.pending ? '停止' : '新对话';
     if (method.textContent !== text) method.textContent = text;
@@ -47,7 +55,8 @@ window.WaveMemberPi = (() => {
     const next = start();
     next.failed = question;
     next.status = '资料已变化或暂时无法核对，请重新查询。';
-    paintChat();
+    if (s.preview && page()?.id===s.preview.id) closePanel();
+    else paintChat();
   }
   async function connect(s,pending,{key,tools}) {
     const {researchAgent} = await import('/waveacross_workspace/static/lib/pi-session.js?v=4');
@@ -84,7 +93,7 @@ window.WaveMemberPi = (() => {
       include_sources:evidence?'1':'0',include_contacts:contacts?'1':'0'},signal);
   }
   async function ask(question) {
-    if (session?.pending || !scope()) return;
+    if (session?.pending || session?.jump || session?.preview || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
     // A stopped first prompt has no completed context to follow up on.
     if (session?.choices || (session?.agent && !session.record && session.first!==question)) clear();
@@ -191,6 +200,41 @@ window.WaveMemberPi = (() => {
       }
     }
   }
+  function preview(ref) {
+    const s=session;
+    if (!s?.record || s.pending || s.jump || s.preview || s.scope!==ref.scope) return;
+    s.jump=ref;
+    void recheck();
+  }
+  function checkedEvent(ref,row) {
+    if (row.topic!==ref.topic || row.version!==ref.version) return;
+    const event=topicEvents(ref).find(m=>m.id===ref.id);
+    if (!event || !ref.citation) return event;
+    return row.excerpts.some(e=>e.href===ref.citation && challengeMatches(e,event)) ? event : null;
+  }
+  function applyRead(s,fresh) {
+    if (s.preview) {
+      if (!s.returning) {
+        if (!checkedEvent(s.preview,fresh)) closePanel();
+        return;
+      }
+      if (checkedEvent(s.preview,fresh)) topicReturn=s.preview;
+      else toast('原记录已变化，已重新核对出处。');
+      s.preview=null;
+      s.returning=false;
+    }
+    s.record=fresh;
+    if (!s.jump) return;
+    const ref=s.jump, event=checkedEvent(ref,fresh);
+    s.jump=null;
+    if (!event) { toast('出处已变化，请重新核对。'); return; }
+    // Pi keeps only prompts and tool names. Drop the response, including
+    // contacts and reminders. Restore its projection from Odoo on return.
+    s.preview=ref;
+    s.record={topic:fresh.topic,version:fresh.version};
+    for (const key of ['contact','followup']) if (Object.hasOwn(fresh,key)) s.record[key]=null;
+    showTopicEvent(event);
+  }
   async function recheck() {
     const s = session;
     if (s?.pending?.reads.size) s.pending.revalidate = true;
@@ -200,7 +244,7 @@ window.WaveMemberPi = (() => {
     const {record,controller} = s;
     try {
       const fresh = await refreshRecord(s,controller.signal);
-      if (session===s && record===s.record && !s.checkAgain) s.record = fresh;
+      if (session===s && record===s.record && !s.checkAgain) applyRead(s,fresh);
     } catch {
       if (record===s.record && !controller.signal.aborted) expire(s);
     } finally {
@@ -217,6 +261,7 @@ window.WaveMemberPi = (() => {
   }
   function messages(bubble) {
     const s = session, row = s.record, rows = [];
+    if (s.preview) return [{role:'waveacross-status',text:'正在核对版本和出处…'}];
     if (s.choices) {
       const matches = memberFindings().filter(f=>f.scope===s.scope &&
         s.choices.some(c=>c.topic===f.topic && c.version===f.version));
@@ -227,8 +272,18 @@ window.WaveMemberPi = (() => {
     if (row) {
       const finding = pinnedFinding();
       if (!finding) return [{role:'waveacross-status',text:'议题已更新，请开始新对话。'}];
-      const quotes = row.excerpts.map(e=>'<blockquote class="reply-quote">'+esc(e.text)+
-        '<small><a class="pi-source" target="_parent" href="'+esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a></small></blockquote>');
+      const events=topicEvents(finding);
+      const linked = new Set();
+      const quotes = row.excerpts.map(e=>{
+        const event=events.find(m=>challengeMatches(e,m));
+        if (event) linked.add(event.id);
+        const locate=event ? '<button type="button" class="pi-locate" data-topic-event="'+esc(event.id)+
+          '" data-citation="'+esc(e.href)+'" data-scope="'+esc(finding.scope)+'" data-topic="'+esc(row.topic)+
+          '" data-version="'+esc(row.version)+'">'+icon(places(event).length?'pin':'time')+
+          dateLabel(event.start)+' · '+(places(event).length?'地图定位':'预览')+'</button>' : '';
+        return '<blockquote class="reply-quote">'+esc(e.text)+'<small><a class="pi-source" target="_parent" href="'+
+          esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a>'+locate+'</small></blockquote>';
+      });
       const sources = (row.sources || []).map(item=>'<blockquote class="reply-quote">'+esc(item.excerpt)+
         '<small>'+esc([item.name,item.locator].filter(Boolean).join(' · '))+'</small></blockquote>');
       function citations([first,...more]) {
@@ -295,7 +350,9 @@ window.WaveMemberPi = (() => {
           if (!personalOnly) {
             // Prefer a specific source invitation when available.
             const available = !contacts && !review && contactStatus(finding);
-            links = (available ? discuss(available) : review)+memberFindingButton(finding);
+            // Keep the activity list only when it adds events beyond these citations.
+            const extra = linked.size<events.length || (!evidence && quotes.length>3);
+            links = (available ? discuss(available) : review)+memberFindingButton(finding,undefined,extra);
           } else if (!contacts) links = memberFindingButton(finding,'查看议题 · v'+finding.version,false);
           actions = reminder ? controls+links : links+controls;
         }
@@ -310,6 +367,6 @@ window.WaveMemberPi = (() => {
   }
   document.addEventListener('visibilitychange',()=>{ if(document.hidden && session){clear();paintChat();} });
   window.addEventListener('pagehide',clear);
-  return {sync,clear,ask,messages,recheck,retry:()=>session?.failed && ask(session.failed),
-    get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!session?.pending;}};
+  return {sync,clear,ask,messages,recheck,preview,retry:()=>session?.failed && ask(session.failed),
+    get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.pending||session?.jump||session?.preview);}};
 })();
