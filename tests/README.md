@@ -20,6 +20,8 @@ npm test --prefix tests/browser
 npm run test:calendar --prefix tests/browser
 ```
 
+The portal fixture builds the member map with `python apps/web/build.py --member`. Set `PYTHON` to a Python executable if needed. It checks that the local credential dialog, ICS importer and workbench clients are absent. The portal test also checks the authenticated response from Odoo.
+
 The first suite covers a fresh workspace, map navigation, mock portal responses, the message composer and small screens. Activity tests check scheduled and live records, playback, clusters and reduced motion at 320, 390 and 1440 px. The calendar suite covers time zones, import revisions, cancellations, map positioning and timeline controls. Run `node tests/browser/atlas-stress.cjs` for up to 100,000 synthetic records or append `--baseline` for a short run. Measurements go to `test-results/atlas/`.
 
 Run `node tests/browser/atlas-distributions.cjs` to compare a city-heavy workload with 100,000 distinct coordinates. The script reports cold draw, rotation, drill-down and 11 replay steps per viewport in `distributions.json`. Compare builds serially on the same host. Activity tests also move the cursor backward across the 1,800-place grouping threshold and check zoom, calendar updates, organization filters and missing locations.

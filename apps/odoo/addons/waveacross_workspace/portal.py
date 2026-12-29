@@ -523,8 +523,7 @@ class ResearchWorkspace(http.Controller):
     def atlas(self, org=None, **kw):
         if org:
             self._member(org)
-        page = Path("/opt/waveacross/atlas.html").read_bytes()
-        page = page.replace(b"<!-- INSTANCE -->", b"<script>window.WAVEACROSS_MEMBER_MAP=true;window.WAVEACROSS_GOVERNED_MAP=true;</script>", 1)
+        page = Path("/opt/waveacross/web/member.html").read_bytes()
         return request.make_response(page, headers=PRIVATE + [("Content-Type", "text/html; charset=utf-8"),
                                                               ("Content-Security-Policy", "frame-ancestors 'self'")])
 

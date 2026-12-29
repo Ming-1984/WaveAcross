@@ -11,8 +11,13 @@ const root=path.resolve(__dirname,'../..');
 const base='/my/waveacross';
 const staticRoot='/waveacross_workspace/static/src/';
 const assets=path.join(root,'apps/odoo/addons/waveacross_workspace/static/src');
-const atlas=fs.readFileSync(path.join(root,'apps/web/index.html'),'utf8').replace('<!-- INSTANCE -->',
-  '<script>window.WAVEACROSS_MEMBER_MAP=true;window.WAVEACROSS_GOVERNED_MAP=true;</script>');
+const atlas=require('node:child_process').execFileSync(process.env.PYTHON || 'python',
+  [path.join(root,'apps/web/build.py'),'--member'], {encoding:'utf8',maxBuffer:2*1024*1024});
+assert.ok(atlas.includes('window.WAVEACROSS_GOVERNED_MAP=true'));
+for(const marker of ['agent-credentials','function restoreCalendars(','function mountReceiptAgent(',
+  'window.WaveOfficial=','function fetchSource(','function restoreAtlasArchive(']){
+  assert.ok(!atlas.includes(marker), 'Local code in member map: '+marker);
+}
 assert.ok(atlas.includes('const governedMap='),'Rebuild the atlas before testing its Odoo adapter.');
 const orgs=[{id:'alpha',name:'器件社区'},{id:'beta',name:'创业社区'}];
 const at=Math.floor((Date.now()-Date.UTC(2020,0,1))/60000)+480;
