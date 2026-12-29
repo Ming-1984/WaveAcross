@@ -1,0 +1,84 @@
+from psycopg2.errors import UniqueViolation
+
+from odoo import api, fields, models
+from odoo.exceptions import UserError
+
+from .verification import CITATION_LABELS, revision
+
+
+SECTIONS = (("finding", "修订后的判断", 1500), ("conditions", "适用条件", 300),
+            ("next", "下一次验证", 300), ("change", "变更说明", 500))
+
+
+class RevisionDraft(models.Model):
+    """Reviewers work against a specific approved challenge, never a mutable topic head."""
+    _name = "waveacross.revision.draft"
+    _description = "Private research revision"
+    _rec_name = "citation_id"
+
+    citation_id = fields.Many2one("waveacross.verification", required=True, ondelete="cascade")
+    basis = fields.Char(required=True)
+    generation = fields.Integer(required=True, default=1)
+    edits = fields.Json(required=True)
+    _unique = models.Constraint("UNIQUE(citation_id)", "此反例已有草稿。")
+
+    @api.model
+    def _prepare(self, member, data, reports):
+        """Called only with the current member's verified topic and live report projection."""
+        checks = self.env["waveacross.verification"]
+        checks._check_current(member)
+        if not checks._may_review(member) or data["version"] != data["current_version"]:
+            return {}
+        eligible = [r for r in reports if r["state"] == "accepted" and not r["mine"]
+                    and r["quote"] and r["report"] == CITATION_LABELS["challenge"]]
+        if not eligible:
+            return {}
+        drafts = {d.citation_id.id: d for d in self.sudo().search([
+            ("citation_id", "in", [r["id"] for r in eligible]),
+        ])}
+        base = [member.organization_id.id, data["topic"], data["version"], data["at"],
+                data["finding"], data["conditions"], data["next"], data["evidence"]]
+        output = {}
+        for report in eligible:
+            ref = report["id"]
+            draft = drafts.get(ref)
+            basis = revision([base, ref, report["quote"]["revision"], report["note"]])
+            saved = bool(draft and draft.basis == basis)
+            edits = draft.edits if saved else {
+                "finding": data["finding"], "conditions": data["conditions"], "next": data["next"],
+                "change": "反例复核：" + report["note"],
+            }
+            output[ref] = {
+                "saved": saved, "basis": basis, "token": revision([basis, draft.generation if draft else 0]),
+                "sections": [(key, label, size, edits[key]) for key, label, size in SECTIONS],
+            }
+        return output
+
+    @api.model
+    def _save(self, member, data, values):
+        org = member.organization_id
+        org._lock()
+        member.invalidate_recordset()
+        reports = self.env["waveacross.verification"]._for_version(member, data["topic"], data["version"])
+        ref = int(values.get("record_id", "0"))
+        proposal = self._prepare(member, data, reports).get(ref)
+        if not proposal or proposal["token"] != values.get("expected"):
+            raise UserError("草稿、版本或引用已变化，请重新核对。")
+        edits = {}
+        for key, label, size in SECTIONS:
+            text = values.get(key, "").strip()
+            if not 0 < len(text) <= size:
+                raise UserError(f"请填写{label}，最多 {size} 字。")
+            edits[key] = text
+        draft = self.sudo().search([("citation_id", "=", ref)])
+        changes = {"basis": proposal["basis"], "edits": edits}
+        if draft:
+            draft.write(dict(changes, generation=draft.generation + 1))
+        else:
+            try:
+                with self.env.cr.savepoint():
+                    self.sudo().create(dict(changes, citation_id=ref))
+            except UniqueViolation as exc:
+                raise UserError("已有人保存草稿，请刷新后继续。") from exc
+        org._log(self.env.user, "保存议题修订草稿", member, f"{data['topic']} v{data['version']} · #{ref}")
+        return ref

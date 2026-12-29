@@ -392,6 +392,8 @@ class ResearchWorkspace(http.Controller):
         meeting = meeting_id(kw.get("meeting"))
         return request.render("waveacross_workspace.topic", {
             "source_meeting": meeting,
+            "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
+            "saved_draft": request.session.pop("waveacross_saved_draft", None),
             "unread_challenges": set(request.env["waveacross.challenge"]._mine(member, [topic]).citation_id.ids) if current else set(),
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
             "current": current,
@@ -448,6 +450,11 @@ class ResearchWorkspace(http.Controller):
         data = detail(member.organization_id, topic, version)
         try:
             with request.env.cr.savepoint():
+                if action == "save_revision":
+                    ref = request.env["waveacross.revision.draft"]._save(member, data, values)
+                    request.session["waveacross_saved_draft"] = ref
+                    context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
+                    return request.redirect(data["href"] + context + f"#report-{ref}", code=303)
                 if action in ("claim", "submit", "cite", "read_challenge") and data["version"] != data["current_version"]:
                     raise UserError("判断已有新版，请在最新版本上提交验证。")
                 request.env["waveacross.verification"]._decide(member, topic, data["version"], action, values)

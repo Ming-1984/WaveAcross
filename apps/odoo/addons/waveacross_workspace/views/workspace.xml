@@ -254,6 +254,23 @@
               <t t-call="waveacross_workspace.meeting_quote"/>
             </t>
             <p t-if="not r['citation'] and r['report']" class="mb-1" t-out="r['report']"/><small t-if="r['locator']" t-out="r['locator']"/><p t-if="r['note']">复核 · <t t-out="r['reviewer']"/> · <t t-out="local_time(r['updated'])"/><br/><t t-out="r['note']"/></p>
+            <t t-set="draft" t-value="drafts.get(r['id'])"/>
+            <details t-if="draft" class="my-2" t-att-open="saved_draft == r['id'] or None">
+              <summary class="text-primary"><t t-out="'继续修订' if draft['saved'] else '起草修订'"/> · v<t t-out="data['version'] + 1"/></summary>
+              <form method="post" class="my-3" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <input type="hidden" name="version" t-att-value="data['version']"/>
+                <input type="hidden" name="meeting" t-att-value="source_meeting"/>
+                <input type="hidden" name="record_id" t-att-value="r['id']"/>
+                <input type="hidden" name="expected" t-att-value="draft['token']"/>
+                <label class="d-block mb-2" t-foreach="draft['sections']" t-as="section">
+                  <t t-out="section[1]"/>
+                  <textarea class="form-control" required="required" t-att-name="section[0]" t-att-maxlength="section[2]" t-att-rows="3 if section[0] == 'finding' else 2" t-out="section[3]"/>
+                </label>
+                <button name="action" value="save_revision" class="btn btn-primary">保存草稿</button>
+                <span class="small text-muted ms-2" role="status"><t t-if="saved_draft == r['id']">已保存 · </t>仅复核人可见</span>
+              </form>
+            </details>
             <t t-set="unread" t-value="r['quote'] and r['id'] in unread_challenges"/>
             <form t-if="unread or r['reviewable'] or (r['mine'] and r['state'] in ('claimed','pending','returned'))" method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
               <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>

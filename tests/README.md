@@ -50,6 +50,8 @@ The Pi SDK communicates with a loopback model fixture. `test:connections` checks
 The portal check ends with an edition migration rehearsal. It requires the QA container, port and mounted source database to match. The fixture includes a journal-linked organization, a withdrawn topic, a removed excerpt and two versions. Compare the current SQLite projection and Odoo detail for every version. A receipt without a matching live grant must have an empty name, location and excerpt. Its private reference survives the round trip. The Feishu tests cover a matching group and message, a changed group, a revised message and loss of access. A new transaction verifies the ledger is empty after rollback. PostgreSQL sequences can advance. The test loads the selected QA records into memory and must not be used for a production cutover.
 
 
+[The Discuss check](../apps/odoo/verify_calls.py) takes a meeting quote through independent review, edits a proposed revision and checks the saved draft at 320, 390 and 1280 CSS pixels. It reloads the reviewer and submitter pages and verifies that the public finding is unchanged. [Source tests](../apps/odoo/addons/waveacross_workspace/tests/test_sources.py) cover concurrent edits, new topic versions, withdrawn evidence, stopped feeds and changes to the original message.
+
 Run the [Odoo workflow](../.github/workflows/odoo.yml) for native addon tests and the browser, HTTP and stdio checks. Its GitHub-hosted runner starts with empty volumes. To reproduce the portal check locally, use an unused project name, directory, network and port. The following commands use Bash and Docker Compose v2.
 
 ```sh
