@@ -88,9 +88,11 @@ async function syncCatalog(full=false){
   while(catalogRead){await catalogRead;if(!full)return;}
   const read=async()=>{
     const scopes=memberAtlas?owner().orgs:['lab'];
-    const batches=await Promise.all(scopes.map(scope=>readCatalogScope(scope,full)));
+    // Odoo supplies live rooms, history and shared recordings through memberContextChanged.
+    const catalogScopes=governedMap&&parent.memberUsesCatalog?scopes.filter(parent.memberUsesCatalog):scopes;
+    const batches=await Promise.all(catalogScopes.map(scope=>readCatalogScope(scope,full)));
     if(governedMap){
-      byId('map-empty-guide').querySelector('span').textContent=!scopes.length?'加入组织后，这里会显示共享会议':batches.length&&batches.every(b=>b.bound===false)
+      byId('map-empty-guide').querySelector('span').textContent=!scopes.length?'加入组织后，这里会显示共享会议':batches.length===scopes.length&&batches.every(b=>b.bound===false)
         ?'所选组织的研究库尚未连接':'还没有共享到地图的会议';
     }
     let changed=false;

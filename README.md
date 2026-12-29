@@ -26,7 +26,7 @@ python apps/odoo/launch.py
 
 Open [WaveAcross on localhost](http://127.0.0.1:18875/). On the first run, the launcher downloads the container images and prints the path to the initial administrator password file. The interface is in Simplified Chinese. Users register individually and join organizations by invitation. [Organization setup](apps/odoo/README.md)
 
-To try just the map, open `apps/web/index.html` in a browser and import an ICS calendar. Events with recognized locations appear on the map. To bring meeting notes or group messages into an organization, configure a source in the [local workbench](apps/workbench/README.md).
+To try just the map, open `apps/web/index.html` in a browser and import an ICS calendar. Events with recognized locations appear on the map. To share meeting notes or group messages, open Sources in the [organization portal](apps/odoo/README.md).
 
 ## Deployment and maintenance
 

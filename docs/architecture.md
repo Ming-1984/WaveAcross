@@ -32,9 +32,17 @@ One composer serves both search and the organization’s local model. When a que
 
 Use a single agent session for streaming, stop, retry, history, model choice and tool results. Keep local search for quick lookup and offline fallback. Before offering provider keys or a personal harness to portal members, verify each tool request against current organization membership and source access. Require confirmation for external delivery. On desktop and mobile, exercise a cited answer, the meeting link, a confirmed reminder, a change of organization and loss of access while a request is pending.
 
+## Organization meetings
+
+A fresh deployment runs Odoo and PostgreSQL. The [legacy Compose override](../apps/odoo/compose.legacy.yaml) adds a read-only catalog for an existing SQLite source. The base deployment has no publication service, catalog credential or source mount.
+
+For organizations created after this upgrade, [Discuss](../apps/odoo/addons/waveacross_workspace/calls.py) supplies the room ID, host, channel and timestamps. The map reads live rooms with the current topic list and pages through closed rooms by descending ID. Shared recordings stay on the permission-checked message feed. The browser skips the workbench poll for these organizations, including in a mixed map.
+
+Starting a discussion on a current edition pins the original version. The association is distinct from reviewed evidence. A title match never links a meeting. A weekly brief includes up to eight meetings in the reader’s time zone, including live, reviewed recording references. Personal invitation links are visible only to their participants. Withdrawing the topic removes the link and the brief. The underlying organization meeting keeps its own retention and access rules.
+
 ## Edition migration
 
-The [Odoo edition ledger](../apps/odoo/addons/waveacross_workspace/publication.py) owns all topics for new organizations from creation. Upgrades preserve the existing store. An older organization can start in Odoo if the bound catalog has no publication history, or switch as a unit after a verified handoff. A withdrawal marker counts as an edition. The [portal reader](../apps/odoo/addons/waveacross_workspace/edition_reader.py) never falls back to SQLite for a missing topic or version in that organization. Map cards, member links, reminders, Pi, MCP and weekly briefs read the same ledger. Meeting lists and the meeting portion of a brief still use the private catalog. The workbench can publish for an existing governed library only while it has history and has not been frozen. The offline workspace remains separate.
+The [Odoo edition ledger](../apps/odoo/addons/waveacross_workspace/publication.py) owns all topics for new organizations from creation. Upgrades preserve the existing store. An older organization can start in Odoo if the bound catalog has no publication history, or switch as a unit after a verified handoff. A withdrawal marker counts as an edition. The [portal reader](../apps/odoo/addons/waveacross_workspace/edition_reader.py) never falls back to SQLite for a missing topic or version in that organization. Map cards, member links, reminders, Pi, MCP and weekly briefs read the same ledger. The meeting store has an independent cutover flag. Existing organizations retain their private catalog even after an edition handoff. The workbench can publish for an existing governed library only while it has history and has not been frozen. The offline workspace remains separate.
 
 [Reviewer actions](../apps/odoo/addons/waveacross_workspace/edition_actions.py) lock the organization and recheck membership before writing. A first edition records the reviewer's statement without a source excerpt. The form supplies a unique topic ID so repeating a submission cannot create a second edition. Withholding an excerpt preserves its position in that edition. Withdrawing the entire topic adds a marker, makes earlier versions private and invalidates member links. Neither action recalls an exported file.
 
@@ -56,8 +64,8 @@ Run `python apps/web/build.py --sync-brand` after changing the master PNG files 
 
 ## From meeting to finding
 
-1. A source sends the workbench a meeting record or message. The [source journal](../apps/workbench/source_journal.py) tracks revisions and withdrawals. An optional Pi process can propose a draft.
-2. The operator reviews the evidence and publishes a finding. The [publication service](../apps/odoo/publications.py) reads the source directory through a read-only mount on an internal Compose network.
+1. A member starts a Discuss call or shares an approved excerpt through an organization source. The portal checks the current grant and source revision when resolving a citation.
+2. A reviewer publishes an edition. On older installations the [publication service](../apps/odoo/publications.py) can also serve historical material from the workbench [source journal](../apps/workbench/source_journal.py) over an internal Compose network.
 3. The [governance addon](../apps/odoo/addons/waveacross_governance/) checks organization membership. The [workspace addon](../apps/odoo/addons/waveacross_workspace/) presents approved material and records verification work. Each live MCP request goes through the portal.
 4. Withdrawing a finding or revoking access affects subsequent live reads. An exported file remains readable by its holder. Treat exports as disclosures.
 

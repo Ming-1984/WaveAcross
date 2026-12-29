@@ -12,6 +12,46 @@ class TestPublicationImport(TrustedMembers):
                         payload=dict(title="Temperature", finding="Repeat", conditions="5°C", next="Test"),
                         legacy_audit={"reviewer": "private", "task": {"draft": "private"}, "history": []})
 
+    def test_discussion_scope_history_and_withdrawal(self):
+        from datetime import timedelta
+        from ..portal import published
+        org = self.org.sudo()
+        self.assertTrue(org.native_meetings)
+        member, reviewer = self.members[self.first.id], self.members[self.second.id]
+        ledger = self.ledger.with_user(self.second)
+        topic = ledger._first(reviewer, dict(self.row["payload"], topic=ledger._new_form()["topic"],
+                                             confirm_publish="yes"))
+        calls = self.env["waveacross.call"].with_user(self.first)
+        with self.assertRaises(UserError):
+            calls._start_room(member, "", topic=topic, version=2)
+        with self.assertRaises(AccessError):
+            calls._start_room(reviewer, "", topic=topic, version=1)
+        room = calls._start_room(member, "", topic=topic, version=1)
+        self.assertEqual(room, calls._start_room(member, "", topic=topic, version=1))
+        start = room.create_date
+        until = start + timedelta(days=1)
+        row = {"call": room.id, "title": room.name}
+        self.assertEqual(calls._weekly(member, topic, start, until)["meetings"], [row])
+        self.assertFalse(calls._weekly(member, topic, start - timedelta(days=1), start)["meetings"])
+        self.assertFalse(calls._history(org, 0, 1)[0])
+        self.assertEqual(calls._history(org, 0, 1, include_active=True)[0], room)
+        room._end(member)
+        unrelated = calls._start_room(member, room.name)
+        with self.assertRaises(UserError):
+            calls._start_room(member, "", topic=topic, version=1)
+        newest, cursor = calls._history(org, 0, 1, include_active=True)
+        self.assertEqual(newest, unrelated)
+        self.assertEqual(calls._history(org, cursor, 1, include_active=True), (room, None))
+        items = published(org, "findings")["items"]
+        calls._agenda_links(org, items)
+        self.assertEqual(items[0]["discussions"], [room.id])
+        self.assertEqual(calls._weekly(member, topic, start, until)["meetings"], [row])
+        params = dict(confirm="yes", expected=ledger._stamp(self.ledger._edition(org, topic)))
+        ledger._remove_shared(reviewer, topic, 1, "withdraw_topic", params)
+        self.assertFalse(calls._weekly(member, topic, start, until)["meetings"])
+        self.assertFalse(published(org, "findings")["items"])
+        self.assertNotIn("Temperature", str(room._snapshot()))
+
     def test_native_first_edition_and_withdrawal(self):
         from ..portal import published
         from werkzeug.exceptions import NotFound

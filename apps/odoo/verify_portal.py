@@ -38,9 +38,9 @@ else:
 items = []
 for title in (('研究甲','研究乙') if pre_upgrade else ('研究丙',)):
     org = env['waveacross.organization'].with_user(owner).create({'name':title, 'proof':'隔离验收项目'})
-    if pre_upgrade:
+    if pre_upgrade and not native:
         # These two fixtures represent pre-upgrade organizations with SQLite editions.
-        env.cr.execute("UPDATE waveacross_organization SET native_editions=false WHERE id=%s", [org.id])
+        env.cr.execute("UPDATE waveacross_organization SET native_editions=false, native_meetings=false WHERE id=%s", [org.id])
         org.invalidate_recordset()
     org.with_user(reviewer)._transition('approve','核验项目负责人')
     m = env['waveacross.membership'].with_user(owner)._nominate(org.id,person.login,'internal')
@@ -215,8 +215,8 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
     print("Edition handoff: receipt check, frozen legacy writer, saved draft, approved v3, return to Discuss and retained v2 passed.")
 
 
-def seed(container, prefix, password, pre_upgrade):
-    code = f"pre_upgrade={pre_upgrade!r}\nprefix={prefix!r}\npassword={password!r}\n" + SEED
+def seed(container, prefix, password, pre_upgrade, *, native=False):
+    code = f"native={native!r}\npre_upgrade={pre_upgrade!r}\nprefix={prefix!r}\npassword={password!r}\n" + SEED
     result = subprocess.run(["docker", "exec", "-i", container, "sh", "-ec",
                              'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'],
                             input=code.encode(), stdout=subprocess.PIPE, check=True)

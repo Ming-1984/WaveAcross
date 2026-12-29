@@ -65,7 +65,7 @@ def temporary_postgres(image):
 
 def snapshot(container, *options):
     statements = [f"SELECT row_to_json(t)::text FROM waveacross_{table} t ORDER BY id;"
-                  for table in ("organization", "membership", "publication", "revision_draft")]
+                  for table in ("organization", "membership", "publication", "revision_draft", "call", "followup")]
     return docker("exec", container, "psql", *options, "-XAtq", "-v", "ON_ERROR_STOP=1",
                   "-U", "odoo", "-d", "waveacross", "-c", "\n".join(statements))
 
@@ -77,7 +77,7 @@ def verify(port, path, container):
     if docker("inspect", "--format", label, source).decode().strip() != project:
         raise ValueError("The database container must belong to the same QA project")
     image = docker("inspect", "--format", "{{.Image}}", source).decode().strip()
-    frozen = frozen_libraries(path)
+    frozen = frozen_libraries(path) if path is not None else set()
     original = snapshot(source)
     with temporary_postgres(image) as target:
         archive = docker("exec", source, "pg_dump", "-Fc", "--no-owner", "--no-acl", "-U", "odoo", "waveacross")
@@ -90,13 +90,13 @@ def verify(port, path, container):
                            JOIN waveacross_publication p ON o.id=p.organization_id""")
         if not frozen.issubset(owners.decode().splitlines()):
             raise ValueError("A frozen organization has no restored ledger")
-    print(f"Restored QA organizations, memberships, editions and drafts agree. {len(frozen)} libraries remain frozen.")
+    print(f"Restored QA organizations, memberships, editions, drafts, meetings and reminders agree. {len(frozen)} libraries remain frozen.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, required=True)
-    parser.add_argument("--source-db", type=Path, required=True)
+    parser.add_argument("--source-db", type=Path, help="Omit only for native-only QA")
     parser.add_argument("--container", required=True)
     args = parser.parse_args()
     verify(args.port, args.source_db, args.container)

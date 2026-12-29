@@ -2,6 +2,8 @@
 const mapRegion = document.getElementById("governed-atlas");
 const groups = JSON.parse(mapRegion.dataset.groups);
 const selected = mapRegion.dataset.org;
+const nativeGroups = new Set(groups.filter(group => group.native).map(group => group.id));
+window.memberUsesCatalog = scope => !nativeGroups.has(orgKey(scope));
 const allowed = new Set(groups.map(group => group.id));
 const atlas = document.getElementById("atlas");
 const notice = document.getElementById("atlas-status");
@@ -253,7 +255,7 @@ async function pastCalls(org, count, previous) {
     const rows = [];
     let before = 0;
     do {
-        const page = await get(org, 'calls', '?after=' + before);
+        const page = await get(org, nativeGroups.has(org) ? 'meetings' : 'calls', '?history=1&limit=200&after=' + before);
         for (const row of page.items) rows.push({...row, scope:'group:' + org});
         if (page.next && before && page.next >= before) throw new Error("通话分页状态无效。");
         before = page.next;

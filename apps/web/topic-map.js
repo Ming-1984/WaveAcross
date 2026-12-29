@@ -15,6 +15,7 @@ function topicIndex(){
   }
   for(const f of memberFindings()){
     byTopic.set(key(f.scope,f.topic),{f,rows:new Map()});
+    for(const id of f.discussions||[])connect(f,index.byKey.get('call-'+id));
     for(const origin of f.origins||[]){
       if(origin.call)connect(f,index.byKey.get('call-'+origin.call));
       if(origin.source){
@@ -49,7 +50,7 @@ function topicEventButton(f,m){
   const when=dayInput(m.start)+(m.allDay?' 全天':' '+clock(m.start)+' UTC+8');
   return '<button type="button" class="topic-event" data-topic-event="'+esc(m.id)+'" data-topic="'+esc(f.topic)+
     '" data-scope="'+esc(f.scope)+'" data-version="'+esc(f.version)+'">'+icon(venue?'pin':'time')+
-    '<span>'+esc(m.title)+'<small>'+esc(when+' · '+(venue||'查看日期'))+'</small></span></button>';
+    '<span>'+esc(m.title)+'<small>'+esc(when+' · '+(venue||m.platform||'查看日期'))+'</small></span></button>';
 }
 
 function topicEventPage(f,rows,start=0){

@@ -53,15 +53,23 @@ function briefMarkup(entry){
   if(!records.length)html+='<p>所选时段没有发布新判断。</p>';
   if(data.clipped)html+='<p>显示本期最近六次发布。</p>';
   const latest=records.at(-1);
+  const topic=refObject(ref);
+  const ids=new Set(data.meetings.map(m=>m.call?'call-'+m.call:m.recording?'recording-'+m.recording:'org-meeting-'+m.id));
+  const meetings=topic?topicEvents(topic).filter(m=>ids.has(m.id)):[];
   if(latest){
     const shown=new Set(active.answer?.passages.filter(p=>p.version===latest.version).map(p=>p.text));
     if(!shown.has(latest.finding))html+='<p><strong>期末判断</strong></p>'+markdownText(latest.finding);
     if(latest.change&&!shown.has(latest.change))html+='<p>变更说明 · '+esc(latest.change)+'</p>';
     if(latest.conditions)html+='<p>适用条件 · '+esc(latest.conditions)+'</p>';
     if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
+  }
+  if(meetings.length){
+    if(meetings.length>1)html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
+    for(const m of meetings)html+=topicEventButton(topic,m);
+  }
+  if(latest){
     html+=briefVersion(ref,latest);
-    const current=refObject(ref);
-    if(current?.version===latest.version)html+=followupButton(current);
+    if(topic?.version===latest.version)html+=followupButton(topic);
     const dateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone:data.timezone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
     html+='<details class="brief-history"><summary>版本与出处 · '+records.length+'</summary>';
     for(const r of [...records].reverse()){
@@ -71,13 +79,6 @@ function briefMarkup(entry){
       html+=briefVersion(ref,r)+'</section>';
     }
     html+='</details>';
-  }
-  const topic=refObject(ref);
-  const ids=new Set(data.meetings.map(m=>m.id));
-  const meetings=topic?topicEvents(topic).filter(m=>ids.has(m.catalogId)):[];
-  if(meetings.length){
-    html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
-    for(const m of meetings)html+=topicEventButton(topic,m);
   }
   return html;
 }

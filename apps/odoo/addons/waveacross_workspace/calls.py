@@ -19,6 +19,9 @@ class Call(models.Model):
     organization_id = fields.Many2one(related="host_id.organization_id", store=True, index=True)
     channel_id = fields.Many2one("discuss.channel", required=True, ondelete="restrict")
     name = fields.Char(required=True)
+    # Only explicit organization-wide meetings have a public agenda. Contact
+    # invitations keep their own two-party association on waveacross.contact.
+    agenda_id = fields.Many2one("waveacross.publication", index="btree_not_null", ondelete="restrict")
     ended_at = fields.Datetime(index=True)
     areas = fields.Json(default=list)
     _room = models.Constraint("UNIQUE(channel_id)", "该频道已关联会议。")
@@ -38,13 +41,25 @@ class Call(models.Model):
             raise AccessError("仅本组织正式成员可使用会议。")
 
     @api.model
-    def _start_room(self, member, title):
+    def _start_room(self, member, title, *, topic="", version=0):
         org = member.organization_id
         org._lock()
         member.invalidate_recordset()
         self._require(member, org)
         existing = self.sudo().search([("host_id", "=", member.id), ("ended_at", "=", False)], limit=1)
+        agenda = self.env["waveacross.publication"].sudo()
+        if topic:
+            agenda = agenda.search([
+                ("organization_id", "=", org.id), ("topic", "=", topic), ("version", "=", version),
+                ("current", "=", True), ("withdrawn", "=", False),
+            ], limit=1)
+            if not org.native_meetings or not agenda:
+                raise UserError("议题已变化，请刷新后重试。")
+            # Keep the meeting title independent of the retractable publication.
+            title = "议题讨论"
         if existing:
+            if topic and existing.agenda_id != agenda:
+                raise UserError("请先结束正在主持的会议。")
             return existing
         name = checked_text(title, "会议名称", 100)
         channel = (
@@ -55,6 +70,7 @@ class Call(models.Model):
         room = self.sudo().create(
             {
                 "host_id": member.id,
+                "agenda_id": agenda.id,
                 "channel_id": channel.id,
                 "name": name,
                 "recap_allowed": bool(self._recap_model()),
@@ -116,12 +132,57 @@ class Call(models.Model):
         return self.sudo().search([("organization_id", "=", org.id), ("ended_at", "=", False)])
 
     @api.model
-    def _history(self, org, before, size):
-        domain = [("organization_id", "=", org.id), ("ended_at", "!=", False)]
+    def _history(self, org, before, size, *, include_active=False):
+        domain = [("organization_id", "=", org.id)]
+        if not include_active:
+            domain.append(("ended_at", "!=", False))
         if before:
             domain.append(("id", "<", before))
         rooms = self.sudo().search(domain, order="id desc", limit=size + 1)
         return rooms[:size], rooms[size - 1].id if len(rooms) > size else None
+
+    @api.model
+    def _agenda_links(self, org, items):
+        # Callers supply only current, readable topics, not invitation metadata.
+        topics = {item["topic"]: item for item in items}
+        if not org.native_meetings or not topics:
+            return
+        rooms = self.sudo().search([
+            ("organization_id", "=", org.id), ("agenda_id.organization_id", "=", org.id),
+            ("agenda_id.topic", "in", list(topics)),
+        ])
+        for room in rooms:
+            topics[room.agenda_id.topic].setdefault("discussions", []).append(room.id)
+
+    @api.model
+    def _weekly(self, member, topic, start, until):
+        # Use the same membership and live source checks as the map. Never join
+        # by name, include unrelated recordings or reveal a private invitation.
+        org = member.organization_id
+        head = self.env["waveacross.publication"].sudo()._directory(org, {"topics": topic})["items"]
+        if not head:
+            return {"meetings": [], "more_meetings": False}
+        self.env["waveacross.verification"]._map_origins(member, head)
+        self.env["waveacross.contact"]._summaries(member, head, include_calls=True)
+        links = head[0].get("origins", [])
+        window = [("create_date", ">=", start), ("create_date", "<", until)]
+        rooms = self.sudo().search([
+            ("organization_id", "=", org.id), *window,
+            "|", ("id", "in", [r["call"] for r in links if r.get("call")]),
+            "&", ("agenda_id.organization_id", "=", org.id), ("agenda_id.topic", "=", topic),
+        ], order="create_date desc, id desc", limit=9)
+        rows = [(r.create_date, {"call": r.id, "title": r.name}) for r in rooms]
+        sources = [r["source"] for r in links if r.get("source")]
+        if sources:
+            visible = self.env["waveacross.source"]._visible(org)
+            messages = self.env["waveacross.source.message"].sudo()
+            recordings = messages.search(messages._shared_domain(visible) + [
+                ("id", "in", sources), ("recording_title", "!=", False),
+                ("sent_at", ">=", start), ("sent_at", "<", until),
+            ], order="sent_at desc, id desc", limit=9)
+            rows.extend((r.sent_at, {"recording": r.id, "title": r.recording_title}) for r in recordings)
+        rows.sort(key=lambda item: item[0], reverse=True)
+        return {"meetings": [entry for _, entry in rows[:8]], "more_meetings": len(rows) > 8}
 
     def _snapshot(self):
         self.ensure_one()
