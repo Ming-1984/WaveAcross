@@ -100,7 +100,8 @@
   </template>
   <template id="meeting_quote">
     <blockquote class="wa-recap mt-2 mb-3">
-      <p class="mb-2 text-break" style="white-space:pre-wrap" t-out="quote['text']"/>
+      <t t-set="segments" t-value="quote.get('parts') or [(False, quote['text'])]"/>
+      <p class="mb-2 text-break" style="white-space:pre-wrap"><t t-foreach="segments" t-as="part"><mark t-if="part[0]" t-out="part[1]"/><t t-else="" t-out="part[1]"/></t></p>
       <a class="small text-break" t-att-href="quote['href']"><t t-out="quote['room']"/> · <t t-out="local_time(quote['at'])"/> ↗</a>
     </blockquote>
   </template>
@@ -121,33 +122,50 @@
               <button class="btn btn-outline-primary">用本地 AI 匹配本页议题</button>
             </form>
             <p t-if="notice" role="status" t-out="notice"/>
-            <form t-foreach="entries['items']" t-as="card" method="post" class="py-3 border-top"
-                  t-attf-action="/my/waveacross/research/{{organization.external_key}}/{{card['topic']}}/verify">
-              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-              <input type="hidden" t-att-name="'source' if external else 'call'" t-att-value="origin.id"/>
-              <input type="hidden" name="message" t-att-value="quote['id']"/>
-              <input type="hidden" name="revision" t-att-value="quote['revision']"/>
-              <input type="hidden" name="version" t-att-value="card['version']"/>
-              <details t-att-open="'open' if card == match or len(entries['items']) == 1 else None">
-                <summary>
-                  <strong t-out="card['title']"/> · v<t t-out="card['version']"/>
-                  <span t-if="card == match" role="status" class="ms-2">AI 推荐</span>
-                </summary>
-                <p t-if="card.get('conditions')" class="small mb-1 mt-2">适用条件 · <t t-out="card['conditions']"/></p>
-                <p class="mt-2"><t t-out="card['finding']"/> <a class="small" t-att-href="card['href']">查看议题</a></p>
-                <div class="d-flex flex-wrap gap-2">
-                <select class="form-select w-auto" name="kind" required="required" aria-label="证据类型">
-                  <option value="">选择类型</option>
-                  <option t-foreach="labels" t-as="key" t-att-value="key" t-out="labels[key]"/>
-                </select>
-                <button class="btn btn-primary" name="action" value="cite">提交复核</button>
-                </div>
-              </details>
-            </form>
-            <a t-if="entries['next']" t-attf-href="?after={{entries['next']}}">更多议题</a>
+            <t t-foreach="[match] if match else entries['items']" t-as="card">
+              <t t-call="waveacross_workspace.citation_choice"/>
+            </t>
+            <details t-if="match and len(entries['items']) > 1" class="py-3 border-top" id="other-topics">
+              <summary>改选其他议题</summary>
+              <t t-foreach="entries['items'][1:]" t-as="card">
+                <t t-call="waveacross_workspace.citation_choice"/>
+              </t>
+              <a t-if="entries['next']" t-attf-href="?after={{entries['next']}}">更多议题</a>
+            </details>
+            <a t-elif="entries['next']" t-attf-href="?after={{entries['next']}}">更多议题</a>
           </t>
         </article>
       </section>
     </t>
+  </template>
+  <template id="citation_choice">
+    <form method="post" class="py-3 border-top"
+          t-attf-action="/my/waveacross/research/{{organization.external_key}}/{{card['topic']}}/verify">
+      <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+      <input type="hidden" t-att-name="'source' if external else 'call'" t-att-value="origin.id"/>
+      <input type="hidden" name="message" t-att-value="quote['id']"/>
+      <input type="hidden" name="revision" t-att-value="quote['revision']"/>
+      <input type="hidden" name="version" t-att-value="card['version']"/>
+      <details t-att-open="'open' if card == match or len(entries['items']) == 1 else None">
+        <summary>
+          <strong t-out="card['title']"/> · v<t t-out="card['version']"/>
+          <span t-if="card == match" role="status" class="ms-2">AI 推荐</span>
+        </summary>
+        <p t-if="card.get('conditions')" class="small mb-1 mt-2">适用条件 · <t t-out="card['conditions']"/></p>
+        <p class="mt-2"><t t-out="card['finding']"/> <a class="small" t-att-href="card['href']">查看议题</a></p>
+        <p t-if="card == match and hint" class="small mb-2" role="status">
+          <t t-if="hint == 'check'">请核对标出的原文与议题的适用条件。</t>
+          <t t-elif="hint == 'challenge'">疑似反例，请核对测试对象与条件。</t>
+          <t t-else="">结果可能支持原判断，请核对标出的原文。</t>
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+          <select class="form-select w-auto" name="kind" required="required" aria-label="证据类型">
+            <option value="">选择类型</option>
+            <option t-foreach="labels" t-as="key" t-att-value="key" t-out="labels[key]"/>
+          </select>
+          <button class="btn btn-primary" name="action" value="cite">提交复核</button>
+        </div>
+      </details>
+    </form>
   </template>
 </odoo>

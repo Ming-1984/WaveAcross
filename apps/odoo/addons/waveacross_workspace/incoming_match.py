@@ -6,6 +6,7 @@ from time import monotonic
 
 from odoo import api, fields, models
 
+from .measurement import compare
 from .verification import revision
 
 
@@ -15,15 +16,17 @@ class IncomingMatch(models.Model):
     match_due = fields.Datetime(index="btree_not_null", copy=False)
     suggested_edition_id = fields.Many2one("waveacross.publication", index="btree_not_null", copy=False)
     match_basis = fields.Char(copy=False)
+    match_comparison = fields.Json(copy=False)
 
-    def _clear_match(self):
-        self.write({"suggested_edition_id": False, "match_basis": False, "match_due": False})
+    def _clear_match(self, *, due=False):
+        self.write({"suggested_edition_id": False, "match_basis": False, "match_comparison": False, "match_due": due})
 
     @api.model
     def _suggestions(self, org, *, messages=None, limit=None):
         """The caller checks membership. Re-resolve both sides without copying text."""
         if not self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"):
             return {}
+        model = self.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
         sources = self.env["waveacross.source"]._visible(org).filtered("auto_matching")
         if not sources:
             return {}
@@ -42,7 +45,9 @@ class IncomingMatch(models.Model):
             card = edition._match_card()
             quote = item.source_id._shared_quote(item)
             if card and quote and revision([quote["revision"], card]) == item.match_basis:
-                result[item.id] = {**card, "message": item, "href": f"/my/waveacross/sources/cite/{item.id}"}
+                comparison = item.match_comparison if model else False
+                result[item.id] = {**card, "message": item, "comparison": comparison,
+                                   "href": f"/my/waveacross/sources/cite/{item.id}"}
         return result
 
     @api.model
@@ -78,13 +83,16 @@ class IncomingMatch(models.Model):
             ("organization_id", "=", org.id), ("current", "=", True), ("withdrawn", "=", False),
         ], order="topic")
         choices = [(row, card) for row in editions if (card := row._match_card())]
-        index = related_topic(quote["text"], [card for _, card in choices], deadline=monotonic() + 35) if choices else None
+        deadline = monotonic() + 35
+        index = related_topic(quote["text"], [card for _, card in choices], deadline=deadline) if choices else None
         if index is None:
             self._clear_match()
             return
         row, card = choices[index]
+        model = self.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
+        comparison = compare(model, quote["text"], card, deadline)
         self.write({"suggested_edition_id": row.id, "match_due": False,
-                    "match_basis": revision([quote["revision"], card])})
+                    "match_comparison": comparison, "match_basis": revision([quote["revision"], card])})
 
 
 class MatchEdition(models.Model):

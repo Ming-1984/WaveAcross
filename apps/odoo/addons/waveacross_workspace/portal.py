@@ -16,6 +16,7 @@ from werkzeug.exceptions import BadRequest, Forbidden, NotFound, ServiceUnavaila
 from odoo.addons.portal.controllers.portal import pager
 
 from .contacts import member_name
+from .measurement import highlights
 from .verification import CITATION_LABELS
 
 
@@ -229,7 +230,7 @@ def citation_form(origin, member, message_id, after, revision):
     except ServiceUnavailable:
         entries = None
     enabled = entries and len(entries["items"]) > 1 and origin._matching_enabled()
-    match, notice = None, ""
+    match, notice, hint = None, "", None
     if (not after and entries and origin._name == "waveacross.source" and origin.auto_matching
             and request.httprequest.method == "GET"):
         messages = request.env["waveacross.source.message"]
@@ -243,6 +244,10 @@ def citation_form(origin, member, message_id, after, revision):
             else:
                 match = dict(suggestion, href=topic_url(org, key, suggestion["version"]))
             items.insert(0, match)
+            comparison = suggestion["comparison"]
+            if comparison and match["version"] == suggestion["version"]:
+                hint = comparison["hint"]
+                quote["parts"] = highlights(quote["text"], comparison)
     if request.httprequest.method == "POST" and entries and entries["items"]:
         if not enabled or revision != quote["revision"]:
             return request.redirect(request.httprequest.path, code=303)
@@ -283,6 +288,7 @@ def citation_form(origin, member, message_id, after, revision):
             "labels": CITATION_LABELS,
             "matching": enabled,
             "match": match,
+            "hint": hint,
             "notice": notice,
             "local_time": local_time,
         },

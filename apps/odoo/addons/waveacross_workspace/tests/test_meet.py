@@ -292,12 +292,13 @@ class TestMeetPortal(MeetSetup, HttpCase):
         org = self.org.sudo().external_key
         model = self.env["waveacross.source"].with_user(self.first)
         alerts = self.env["waveacross.recording.alert"].with_user(self.first)
-        now = fields.Datetime.now()
         source = model._connect_meet(mine, "qa-refresh")
         source._watch(mine, True)
+        # Opening the first alert exercises the inclusive subscription boundary.
+        now = source.watch_since
         other = model.sudo().create({
             "organization_id": mine.organization_id.id, "membership_id": mine.id, "operator_id": self.first.id,
-            "account": "1" * 48, "provider": "tencent", "name": "腾讯会议", "state": "active", "watch_since": now,
+            "account": "1" * 48, "provider": "tencent", "name": "腾讯会议", "state": "active", "watch_since": now - timedelta(minutes=7),
         })
         row = alerts.sudo().create({"source_id": source.id, "external_id": CONFERENCE, "recorded_at": now,
                                     "title": "Google Meet · 60 分钟"})

@@ -73,7 +73,7 @@
                 <input type="hidden" name="source" t-att-value="source.id"/>
                 <details>
                   <summary class="small">本地 AI 匹配 · <t t-out="'已关闭' if not matching or not source.matching_allowed else '自动' if source.auto_matching else '手动'"/></summary>
-                  <p t-if="matching and automatic" class="small my-2">本机将新收或改动的群消息与本组织议题比较。成员确认后才提交复核。</p>
+                  <p t-if="matching and automatic" class="small my-2">本机匹配新消息和改动。启用摘要模型后会标出实测条件与结果。成员确认后才提交复核。</p>
                   <div class="d-flex flex-wrap gap-2">
                     <button t-if="matching and automatic and not source.auto_matching" class="btn btn-outline-primary btn-sm" name="action" value="auto_matching">自动匹配新消息</button>
                     <button t-if="matching and (not source.matching_allowed or source.auto_matching)" class="btn btn-outline-secondary btn-sm" name="action" value="allow_matching">仅手动匹配</button>
