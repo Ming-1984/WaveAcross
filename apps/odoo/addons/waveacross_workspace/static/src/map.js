@@ -88,6 +88,7 @@ function disconnect(accessChanged = false) {
     if (disconnected) return;
     finishOpening();
     disconnected = true;
+    document.getElementById("atlas-contacts")?.close();
     allowed.clear();
     findingPages.clear();
     showWorkspaceNotice([]);
@@ -303,6 +304,7 @@ async function refreshContext() {
         if (disconnected || revision !== refreshRevision) return;
         // The directory validator does not cover every reviewed quote.
         atlas?.contentWindow?.WaveMemberPi?.recheck();
+        if (document.getElementById("atlas-contacts")?.open) mapRegion.dispatchEvent(new Event("waveacross:contacts"));
         if (checked.size === findingPages.size && [...checked].every(([key,page]) => page === findingPages.get(key))) return;
         findingPages = checked;
         showWorkspaceNotice(results);

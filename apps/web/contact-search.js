@@ -23,13 +23,13 @@ function contactUrl(f,meeting){
 function contactStatus(f){
   const c=f.contact||{};
   return [c.incoming&&c.incoming+' 个邀请待回应',c.outgoing&&c.outgoing+' 个邀请已发出',c.accepted&&c.accepted+' 个邀请已接受',
-    c.available&&c.available+' 人愿意交流'].filter(Boolean).join(' · ');
+    c.available&&c.available+' 人愿意交流',!c.available&&!c.incoming&&!c.outgoing&&!c.accepted&&c.mine&&'你已开放交流'].filter(Boolean).join(' · ');
 }
 
 function contactLink(f,reason=false,showStatus=true){
   const url=contactUrl(f),status=contactStatus(f);
   const basis=reason?'<div>'+esc((f.finding||'').slice(0,96))+'</div>':'';
-  return '<a class="conv-link" target="_parent" href="'+esc(url)+'">'+esc(orgs[f.scope]+' · '+f.title)+' ›</a>'+
+  return '<a class="conv-link" data-contacts="" aria-haspopup="dialog" target="_parent" href="'+esc(url)+'">'+esc(orgs[f.scope]+' · '+f.title)+' ›</a>'+
     basis+(showStatus?'<small>'+esc(status||'暂无可邀请的成员 · 可在议题上开放交流')+'</small>':'')+topicMapLinks(f);
 }
 
@@ -39,7 +39,8 @@ function contactBasis(scope){
 
 function contactResponse(entry){
   const pos=privateHistory().indexOf(entry),topics=memberFindings();
-  const score=f=>f.contact?.incoming?3:f.contact?.accepted?2:f.contact?.available?1:0;
+  const score=f=>f.contact?.incoming?5:f.contact?.accepted?4:f.contact?.outgoing?3:
+    f.contact?.available?2:f.contact?.mine?1:0;
   let matches,html='',showStatus=!entry.byQuestion;
   if(!entry.byQuestion){
     matches=topics.filter(score).sort((a,b)=>score(b)-score(a));

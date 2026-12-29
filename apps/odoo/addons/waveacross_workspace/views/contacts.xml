@@ -7,6 +7,10 @@
   </template>
   <template id="contacts">
     <section id="contacts" class="my-4 border-top pt-3">
+      <t t-if="request.params.get('people') == 'panel'">
+        <small class="text-muted"><t t-out="organization.name"/> · v<t t-out="data['version']"/></small>
+        <h2 class="h5 mt-1 mb-3"><a t-att-href="data['href']" t-out="data['title']"/></h2>
+      </t>
       <t t-set="endpoint" t-value="'/my/waveacross/research/%s/%s/contact' % (organization.external_key, data['topic'])"/>
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h2 class="h4 mb-0">一起讨论</h2>
@@ -22,7 +26,7 @@
           <button t-else="" name="action" value="open" class="btn btn-sm btn-outline-secondary">我愿意交流</button>
         </form>
       </div>
-      <p t-if="not contacts['mine']" class="small text-muted mb-2">仅本组织正式成员可在本版议题上邀请「<t t-out="contacts['name']"/>」。</p>
+      <p t-if="not contacts['mine']" class="small text-muted mb-2">开放后，本组织正式成员可以邀请你讨论本版议题。</p>
       <p t-if="contact_notice" class="small alert alert-warning" role="status" t-out="contact_notice"/>
       <form t-foreach="contacts['requests']" t-as="row" method="post" t-att-action="endpoint" class="border-top py-2">
         <t t-call="waveacross_workspace.contact_fields"/>
@@ -48,7 +52,7 @@
         </div>
         <small t-if="row['state']=='accepted' and not row['ended']" class="text-muted">本组织正式成员都可加入会议、查看会议聊天。结束交流不会关闭会议。</small>
       </form>
-      <a t-foreach="contacts['participants']" t-as="ref" t-attf-href="#report-{{ref}}"
+      <a t-foreach="contacts['participants']" t-as="ref" t-attf-href="{{data['href'] if request.params.get('people') == 'panel' else ''}}#report-{{ref}}"
          class="d-block py-2 text-break">与 <t t-out="ref_value['name']"/> 核对原文</a>
       <details t-if="contacts['offers']" t-att-open="'open' if contacts['total'] &lt;= 3 or request.params.get('people') else None">
         <summary class="small text-muted mb-1"><t t-out="contacts['total']"/> 人愿意交流</summary>

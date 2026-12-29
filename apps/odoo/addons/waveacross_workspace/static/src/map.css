@@ -3,3 +3,19 @@
 #atlas-status {position:absolute;z-index:2;top:15%;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 32px);padding:.6rem 1rem;color:#334940;border:1px solid #d7dcda;border-radius:8px;background:white;box-shadow:0 3px 12px #10291b12}
 .atlas-scope {padding:.35rem clamp(16px,4vw,56px);font-size:.82rem;color:#42594f;background:#fbfcfa}
 .atlas-scope select {max-width:55vw;border:1px solid #ccd7d1;border-radius:.4rem;padding:.3rem;color:inherit;background:white;font:inherit}
+
+#atlas-contacts {
+    width:min(460px,calc(100vw - 24px));max-width:none;max-height:85dvh;
+    padding:20px;margin:auto;border:1px solid #d7e1dc;border-radius:18px;
+    color:#192722;background:white;box-shadow:0 16px 64px #10291b24;
+    overflow-wrap:anywhere;overscroll-behavior:contain;
+}
+#atlas-contacts::backdrop {background:#10291b47}
+#atlas-contacts .btn-close {position:absolute;right:12px;top:12px;padding:12px}
+#atlas-contacts .wa-people {max-height:calc(85dvh - 90px);overflow:auto;overscroll-behavior:contain}
+#atlas-contacts #contacts > small:first-child {display:block;margin-right:42px}
+#atlas-contacts [role=status]:not(:empty) {margin:0 30px 12px 0;color:#165a48}
+#atlas-contacts #contacts {margin:0!important;padding:0!important;border:0!important}
+#atlas-contacts h2 a {color:inherit}
+#atlas-contacts details form > div {flex-wrap:wrap}
+#atlas-contacts details form strong {min-width:0}
