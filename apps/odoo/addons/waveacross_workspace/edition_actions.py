@@ -104,9 +104,14 @@ class EditionActions(models.Model):
         evidence = list(row.payload.get("evidence", []))
         marker = dict(name="本版已撤下这段共享摘录", locator="", excerpt="", share_status="withheld")
         changes = {}
-        if index == len(evidence) and row.seed_revision:
-            changes["seed_revision"] = False
-            evidence.append(marker)
+        payload = dict(row.payload, evidence=evidence)
+        slots = list(payload.get("seed_slots", [True]))
+        if row.seed_revision and len(evidence) <= index < len(evidence) + len(slots):
+            slots[index - len(evidence)] = False
+            payload["seed_slots"] = slots
+            if not any(slots):
+                changes["seed_revision"] = False
+                evidence.extend([marker] * len(slots))
         elif index == len(evidence) and row.citation_id:
             if row._valid_link():
                 row.citation_id.write({"state": "withdrawn"})
@@ -114,5 +119,5 @@ class EditionActions(models.Model):
             evidence.append(marker)
         else:
             evidence[index] = marker
-        row.write(dict(changes, payload=dict(row.payload, evidence=evidence)))
+        row.write(dict(changes, payload=payload))
         org._log(member.user_id, "撤下议题摘录", member, f"{topic} v{version} · #{index + 1}")

@@ -47,10 +47,12 @@ def tool_result(member, row, limit=3):
             break
     if len(excerpts) < limit:
         for _, source in ledger._meeting_sources(member.organization_id, versions):
-            quote = source["evidence"]
-            if not any(item["href"] == quote["href"] for item in excerpts):
-                excerpts.append({"label": "首版依据", "text": quote["excerpt"], "room": quote["name"],
-                                 "href": quote["href"], **source["target"]})
+            for quote in source["evidence"]:
+                if quote and not any(item["href"] == quote["href"] for item in excerpts):
+                    excerpts.append({"label": "首版依据", "text": quote["excerpt"], "room": quote["name"],
+                                     "href": quote["href"], **source["target"]})
+                    if len(excerpts) == limit:
+                        break
     return {**row, "excerpts": excerpts}
 
 

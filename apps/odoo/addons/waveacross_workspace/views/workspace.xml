@@ -8,7 +8,7 @@
         <input type="hidden" name="topic" t-att-value="first_form['topic']"/>
         <t t-if="first_form.get('stamp')">
           <input t-foreach="('stamp', 'origin', 'kind')" t-as="key" type="hidden" t-att-name="key" t-att-value="first_form[key]"/>
-          <p class="small text-muted">请核对会议原文。引用随来源变化而隐藏，手动改写的内容将作为独立判断保留。</p>
+          <p class="small text-muted">原文变更后，引用会隐藏。你改写的判断将独立保留。</p>
         </t>
         <label t-foreach="first_form['fields']" t-as="field" class="d-block mb-3">
           <t t-out="field[1]"/>
@@ -247,7 +247,7 @@
         <a t-if="source_meeting" t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;meeting={{source_meeting}}">← 返回会议预览</a>
         <a t-else="" t-att-href="'/my/waveacross/research?org=' + organization.external_key">← <t t-out="organization.name"/>的研究</a>
         <p class="text-muted mt-4 mb-1">已发布 · v<t t-out="data['version']"/> · <time t-att-datetime="data['at']" t-out="local_time(data['at'])"/></p>
-        <h1 t-out="data['title']"/><p class="lead" t-out="data['finding']"/>
+        <h1 t-out="data['title']"/><p class="lead wa-message-copy" t-out="data['finding']"/>
         <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
         <form t-if="current" id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-3"
               t-att-action="'/my/waveacross/research/%s/%s/followup' % (organization.external_key,data['topic'])">

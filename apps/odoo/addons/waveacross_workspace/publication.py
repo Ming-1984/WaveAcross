@@ -139,7 +139,12 @@ class Publication(models.Model):
         self.ensure_one()
         items = [self._excerpt(self.organization_id, item) for item in self.payload.get("evidence", [])]
         if self.seed_revision:
-            items.append(seed["evidence"] if seed else dict(name="", locator="", excerpt="", source_status="unknown"))
+            for index, visible in enumerate(self.payload.get("seed_slots", [True])):
+                if not visible:
+                    items.append(dict(name="", locator="", excerpt="", share_status="withheld"))
+                else:
+                    items.append(seed["evidence"][index] if seed else
+                                 dict(name="", locator="", excerpt="", source_status="unknown"))
         report = self.citation_id
         if report:
             quote = report._live_quote() if self._valid_link() else None
