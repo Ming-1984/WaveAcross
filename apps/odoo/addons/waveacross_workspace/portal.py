@@ -533,12 +533,23 @@ class ResearchWorkspace(http.Controller):
             live = {r["id"] for r in reports if r["quote"]}
             citations = request.env["waveacross.challenge"]._mine(member, [topic]).citation_id
             unread = {r.id: r for r in citations if r.id in live}
+        people = {
+            "organization": member.organization_id, "data": data, "source_meeting": meeting,
+            "contacts": topic_contacts(request.env["waveacross.contact"], member, topic, data["version"],
+                                       page, meeting, citations=unread.values()) if current else None,
+        }
+        if kw.get("people") == "panel":
+            if not current:
+                return request.make_response("", headers=PRIVATE, status=409)
+            return request.render("waveacross_workspace.contacts", {
+                **people, "contact_notice": None,
+            }, headers=PRIVATE)
         can_claim = current and mine in (None, "released", "withdrawn")
         prior = request.env["waveacross.verification"]._prior_claim(member, topic, data["version"]) if can_claim else None
         return request.render("waveacross_workspace.topic", {
             "prior": prior,
             "edition_stamp": ledger._stamp(data) if can_publish or prior else None,
-            "source_meeting": meeting,
+            **people,
             "can_publish": can_publish,
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
             "open_draft": kw.get("draft"),
@@ -548,10 +559,8 @@ class ResearchWorkspace(http.Controller):
             "condition_label": CITATION_LABELS["conditions"],
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
             "current": current,
-            "contacts": topic_contacts(request.env["waveacross.contact"], member, topic, data["version"],
-                                       page, meeting, citations=unread.values()) if current else None,
             "contact_notice": request.session.pop("waveacross_contact_notice", None),
-            "organization": member.organization_id, "data": data, "reports": reports, "status_names": STATUS,
+            "reports": reports, "status_names": STATUS,
             "local_time": local_time,
             "can_claim": can_claim,
             "other_work": any(not r["mine"] and (r["pending_result"] or (
@@ -576,7 +585,11 @@ class ResearchWorkspace(http.Controller):
                 if room:
                     return request.redirect(f"/my/waveacross/calls/{room.id}?enter=1", code=303)
         except UserError as exc:
+            if kw.get("response") == "json":
+                return request.make_json_response({"message": str(exc)}, headers=PRIVATE, status=409)
             request.session["waveacross_contact_notice"] = str(exc)
+        if kw.get("response") == "json":
+            return request.make_json_response({"saved": True}, headers=PRIVATE)
         context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
         return request.redirect(data["href"] + context + "#contacts", code=303)
 
@@ -835,7 +848,8 @@ class ResearchWorkspace(http.Controller):
             if data["items"]:
                 model = request.env["waveacross.call"]
                 model._agenda_links(member.organization_id, data["items"])
-                offers = request.env["waveacross.contact"]._summaries(member, data["items"], include_calls=True)
+                offers = request.env["waveacross.contact"]._summaries(
+                    member, data["items"], include_calls=True, personal=True)
                 request.env["waveacross.verification"]._map_origins(member, data["items"], offers=offers)
             visible = {item["topic"]: item for item in data["items"]}
             for row in request.env["waveacross.followup"]._mine(member, visible):

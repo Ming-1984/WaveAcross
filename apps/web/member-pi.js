@@ -298,7 +298,7 @@ window.WaveMemberPi = (() => {
         const ref = refs?.find(r=>row.excerpts.some(e=>e.report===r.report));
         if (ref) { review = challengeLink(finding,ref,label); break; }
       }
-      const discuss = text => '<a class="conv-link" target="_parent" href="'+esc(contactUrl(finding))+'">'+esc(text)+' ›</a>';
+      const discuss = text => '<a class="conv-link" data-contacts="" aria-haspopup="dialog" target="_parent" href="'+esc(contactUrl(finding))+'">'+esc(text)+' ›</a>';
       const history = s.agent.state.messages.slice(0,s.completed);
       const batch = new Set();
       let initial = true;
@@ -339,13 +339,15 @@ window.WaveMemberPi = (() => {
         if (contacts) {
           // Never freeze someone's availability in an old turn.
           const status = latest && contactStatus(row);
-          const text = status || (row.contact?.mine ? '你已开放交流' : '本版暂无可邀请的成员');
+          const text = status || '本版暂无可邀请的成员';
           summary += discuss(latest ? text+' · 一起讨论' : '查看当前交流意愿');
         }
         let actions = '';
         if (latest) {
           const target = reminder ? {...finding,followup:row.followup} : finding;
-          const controls = personalOnly && !reminder ? '' : followupButton(target,true);
+          // After sending an invitation, offer the same private reminder without another model turn.
+          const waiting = contacts && row.contact?.outgoing;
+          const controls = personalOnly && !reminder && !waiting ? '' : followupButton(target,true);
           let links = '';
           if (!personalOnly) {
             // Prefer a specific source invitation when available.

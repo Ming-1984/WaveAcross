@@ -30,6 +30,8 @@ def verify_contacts(driver, base, session, peer_session, org, other, screenshots
         token = member.locator('#contacts input[name=csrf_token]').first.input_value()
         stale = member.request.post(topic + "/contact", form={"csrf_token": token, "action": "open", "version": 1})
         assert stale.status == 409
+        assert member.request.get(topic + "?version=1&people=panel").status == 409
+        assert peer.request.get(f"{root}/research/{other}/qa?version=2&people=panel").status == 404
         member.locator("#contacts button[value=open]").click()
         expect(member.locator("#contacts")).to_contain_text("已开放交流")
 
@@ -63,6 +65,11 @@ def verify_contacts(driver, base, session, peer_session, org, other, screenshots
             expect(back_link).to_contain_text("1 人愿意交流")
             assert "&meeting=" in back_link.get_attribute("href")
             check_layout(peer, "#atlas", "会议与交流")
+            back_link.click()
+            expect(peer.locator("#atlas-contacts #contacts")).to_contain_text("研究成员")
+            assert peer.locator("#contacts input[name=meeting]").first.input_value()
+            peer.keyboard.press("Escape")
+            expect(back_link).to_be_focused()
             atlas.locator("#panel [data-act=back]").click()
             expect(target).to_be_visible()
         atlas.locator("#utterance").fill("谁愿意交流")
@@ -70,11 +77,18 @@ def verify_contacts(driver, base, session, peer_session, org, other, screenshots
         link = atlas.locator('#messages a[href*="#contacts"]').last
         expect(link).to_be_visible()
         check_layout(peer, "#atlas", "地图找人")
+        map_url = peer.url
         link.click()
-        expect(peer.locator("#contacts")).to_contain_text("研究成员")
+        expect(peer.locator("#atlas-contacts #contacts")).to_contain_text("研究成员")
+        assert "研究成员" not in atlas.locator("#messages").inner_text()
+        assert peer.url == map_url
         check_layout(peer, "#contacts", "议题交流")
         peer.locator("#contacts button[value=invite]").click()
         expect(peer.locator("#contacts")).to_contain_text("等对方回应")
+        assert peer.url == map_url
+        peer.locator("#atlas-contacts .btn-close").click()
+        expect(peer.locator("#atlas-contacts #contacts")).to_have_count(0)
+        expect(atlas.locator("#messages")).to_contain_text("1 个邀请已发出")
         member.goto(root + "/workspace?org=" + other)
         expect(member.locator("#contact-inbox")).to_have_count(0)
         member.goto(root + "/map")

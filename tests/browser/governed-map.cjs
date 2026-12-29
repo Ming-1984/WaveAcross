@@ -94,7 +94,7 @@ async function test(){
       return send(200,'text/javascript',fs.readFileSync(path.join(assets,'../lib/pi-session.js')));
     if(url.pathname.startsWith(staticRoot)){
       const name=url.pathname.slice(staticRoot.length);
-      if(!['map.css','map.js'].includes(name))return send(404,htmlType);
+      if(!['map.css','map.js','map_contacts.js'].includes(name))return send(404,htmlType);
       return send(200,name.endsWith('.css')?'text/css':'text/javascript',fs.readFileSync(path.join(assets,name)));
     }
     if(url.pathname==='/favicon.ico')return send(204,'image/x-icon');
@@ -112,7 +112,8 @@ async function test(){
         '<label>地图范围<select id="org-selector"><option value="">全部正式组织</option>'+options+'</select></label>',
         '<a href="'+base+'/research'+(selected?'?org='+selected:'')+'">组织研究</a></header><div id="atlas-status" role="status" hidden></div>',
         visible.length?'<iframe id="atlas" title="组织会议地图与时间线"></iframe>':'<p>取得正式成员权限后即可查看地图。</p>',
-        '<script src="'+staticRoot+'map.js"></script></body></html>'
+        '<dialog id="atlas-contacts"><button class="btn-close" autofocus>返回地图</button><div role="status"></div><div class="wa-people"></div></dialog>',
+        '<script src="'+staticRoot+'map_contacts.js"></script><script src="'+staticRoot+'map.js"></script></body></html>'
       ].join('');
       return send(200,htmlType,markup);
     }
@@ -872,6 +873,41 @@ async function verifyPi(newPage,origin){
   assert.equal(await people.getAttribute('href'),base+'/research/alpha/common-topic?version=2&people=1#contacts');
   assert.match(await people.innerText(),/2 人愿意交流/);
   assert.equal(await answers.last().locator('[data-remind]').count(),0);
+  // Names stay in the portal. Rechecking an offer never sends a second invitation.
+  const modal=pi.locator('#atlas-contacts'), invited=[], startUrl=pi.url();
+  let offerVisible=true;
+  await pi.route('**/research/alpha/common-topic?version=2&people=panel',route=>route.fulfill({
+    contentType:'text/html',body:'<section id="contacts">'+(offerVisible?
+      '<form method="post" action="'+base+'/research/alpha/common-topic/contact"><input name="version" value="2">'+
+      '<input name="target" value="401"><strong>观测员甲</strong><button name="action" value="invite">邀请交流</button></form>':
+      '暂无可邀请的成员')+'</section>'}));
+  await pi.route('**/research/alpha/common-topic/contact',async route=>{
+    invited.push(route.request().postData());
+    offerVisible=false;
+    await route.fulfill({status:409,json:{message:'交流意愿已变化。'}});
+  });
+  await people.click();
+  await modal.getByText('观测员甲').waitFor({timeout:5000});
+  assert.equal(pi.url(),startUrl);
+  assert.equal(await transcript.getByText('观测员甲').count(),0);
+  assert.equal(invited.length,0);
+  await modal.getByText('邀请交流').click();
+  await modal.getByText('暂无可邀请的成员').waitFor({timeout:5000});
+  assert.equal(invited.length,1);
+  assert.match(invited[0],/name="action"\s+invite/);
+  assert.equal(await modal.getByText('观测员甲').count(),0);
+  await pi.keyboard.press('Escape');
+  await modal.waitFor({state:'hidden'});
+  await pi.waitForFunction(()=>!document.querySelector('#atlas-contacts #contacts'));
+  assert.equal(pi.url(),startUrl);
+  const beforeRefresh=prompts.length;
+  contact={outgoing:1};
+  await pi.evaluate(()=>document.getElementById('governed-atlas').dispatchEvent(new Event('waveacross:refresh')));
+  await answers.last().getByText(/1 个邀请已发出/).waitFor({timeout:5000});
+  assert.equal(await answers.last().locator('[data-remind]').count(),3);
+  assert.equal(prompts.length,beforeRefresh);
+  assert.deepEqual(writes,['hour','clear']);
+  contact={available:2};
   assert.deepEqual(await sendBatch('谁愿意交流？',[C]),[C]);
   assert.equal(await answers.getByText(/2 人愿意交流/).count(),1);
   assert.deepEqual(await sendBatch('Who can help? Show my reminders and sources.',[C,R,E]),[C,E,R]);
