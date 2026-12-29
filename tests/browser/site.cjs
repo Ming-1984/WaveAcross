@@ -32,7 +32,7 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
         assert.equal(await cities.count(),2);
         for (const city of await cities.all()) {
           const box = await city.boundingBox();
-          assert.ok(box && box.y>=-1 && box.y+box.height<=page.viewportSize().height+1,
+          assert.ok(box && box.x>=-1 && box.x+box.width<=width+1 && box.y>=-1 && box.y+box.height<=page.viewportSize().height+1,
             lang+' '+width+' '+stage+' '+await city.innerText()+' '+JSON.stringify(box));
         }
         assert.ok((await route.innerText()).includes(date));
@@ -100,6 +100,25 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
         assert.equal(await page.locator('.versions a').first().getAttribute('href'),'#chile');
         assert.equal(await page.locator('.versions a').last().getAttribute('href'),'#handoff');
         await shot(id+'-edition');
+        const slider=page.getByRole('slider',{name:sample.scrub});
+        const checkTime=async (time,station,label)=>{
+          assert.equal(await slider.getAttribute('aria-valuetext'),time+' UTC · '+label);
+          assert.equal(await page.locator('main').getAttribute('data-station'),station);
+          const active=await page.locator('.route :is(.origin,.reply)').evaluateAll(rings=>
+            rings.map(ring=>getComputedStyle(ring).opacity==='1'));
+          assert.deepEqual(active,[station==='hawaii'||station==='both',station==='chile'||station==='both']);
+          await stageVisible(width,'edition',sample.date3);
+        };
+        await checkTime('10:30','both',sample.shared);
+        await slider.press('ArrowRight');
+        await checkTime('11:00','hawaii',sample.second);
+        await slider.press('End');
+        await checkTime('15:00','done',sample.complete);
+        await slider.press('Home');
+        await checkTime('03:00','chile',sample.first);
+        const bar=await page.locator('.intervals').boundingBox();
+        await page.mouse.click(bar.x+bar.width*0.625,bar.y+bar.height/2);
+        await checkTime('10:30','both',sample.shared);
         if(width===390 || width===1440) {
           await page.locator('.answer').scrollIntoViewIfNeeded();
           await stageVisible(width,'edition',sample.date3);
@@ -273,11 +292,31 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
     await mobile.waitForFunction(()=>scrollY>0);
     await mobile.close();
     console.log('Globe wheel, keyboard, drag, touch, reset and page scrolling passed');
+    const replay=await browser.newPage({viewport:{width:390,height:844}});
+    await replay.goto(new URL('zh.html#edition',base).href);
+    const play=replay.locator('.playback button');
+    await play.click();
+    await replay.locator('main[data-station="chile"]').waitFor();
+    await play.click();
+    assert.equal(await play.innerText(),'继续');
+    await play.click();
+    for (const station of ['both','hawaii','done']) {
+      await replay.locator('main[data-station="'+station+'"]').waitFor({timeout:5000});
+    }
+    assert.equal(await play.innerText(),'回放');
+    await play.click();
+    await replay.locator('.steps a[href="#followup"]').click();
+    await replay.locator('#followup:visible').waitFor();
+    assert.equal(await play.evaluate(button=>button.classList.contains('playing')),false);
+    await replay.close();
+    console.log('Observation clock, pause, resume and navigation passed');
     const plain = await browser.newPage({javaScriptEnabled:false,viewport:{width:375,height:667}});
     await plain.goto(new URL('zh.html#hawaii',base).href);
     await plain.locator('.records .next').click();
     await plain.locator('.follow .next').click();
     await plain.locator('.edition').waitFor();
+    assert.equal(await plain.locator('.timeline :is(input,button):visible').count(),0);
+    assert.ok((await plain.locator('.timeline').innerText()).includes('10:30–11:00'));
     await plain.locator('.answer summary').click();
     await plain.locator('.answer a[href="#chile"]').click();
     await plain.locator('#chile .return').click();

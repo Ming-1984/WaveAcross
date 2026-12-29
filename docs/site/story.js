@@ -102,3 +102,59 @@ globe.addEventListener('keydown',e=>{
 reset.addEventListener('click',()=>{restore();globe.focus({preventScroll:true});});
 window.addEventListener('hashchange',restore);
 atlas.classList.add('interactive');
+
+// The two observing windows share one UTC clock. Hold each handoff
+// milestone long enough to read, irrespective of the length of its slot.
+const timeline = document.querySelector('.timeline');
+const scrub = timeline.querySelector('input');
+const control = timeline.querySelector('button');
+const phase = timeline.querySelector('.phase');
+const clock = timeline.querySelector('.clock');
+const main = document.querySelector('main');
+const stops = [Number(scrub.min),630,660,Number(scrub.max)];
+let timer;
+function showTime() {
+  const minute = scrub.valueAsNumber;
+  const station = minute < stops[1] ? 'chile' : minute < stops[2] ? 'both'
+    : minute < stops[3] ? 'hawaii' : 'done';
+  main.dataset.station = station;
+  clock.textContent = new Date(minute*60000).toISOString().slice(11,16);
+  phase.textContent = phase.dataset[station];
+  scrub.setAttribute('aria-valuetext',clock.textContent+' UTC · '+phase.textContent);
+}
+function pause(resume=true) {
+  clearInterval(timer);
+  timer = null;
+  control.classList.remove('playing');
+  control.dataset.action = resume ? 'resume' : 'play';
+  control.textContent = control.dataset[control.dataset.action];
+}
+control.addEventListener('click',()=>{
+  if (timer) return pause();
+  if (control.dataset.action!=='resume') scrub.value = scrub.min;
+  showTime();
+  control.classList.add('playing');
+  control.textContent = control.dataset.pause;
+  timer = setInterval(()=>{
+    scrub.value = stops.find(t=>t>scrub.valueAsNumber) ?? scrub.max;
+    showTime();
+    if (scrub.value===scrub.max) pause(false);
+  },1800);
+});
+scrub.addEventListener('input',()=>{
+  pause(scrub.value!==scrub.max);
+  showTime();
+});
+function stopPlayback() { if (timer) pause(); }
+window.addEventListener('hashchange',()=>{
+  if (location.hash==='#edition') {
+    scrub.value = scrub.defaultValue;
+    showTime();
+    pause(false);
+  } else stopPlayback();
+});
+window.addEventListener('pagehide',stopPlayback);
+document.addEventListener('visibilitychange',stopPlayback);
+showTime();
+scrub.hidden=false;
+timeline.querySelector('.playback').hidden=false;

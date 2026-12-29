@@ -16,7 +16,7 @@ WaveAcross 是一个连接人类、组织与 AI 智能体的开源协作网络�
 
 夏威夷的一位观测员在群里回复了。两队约好提前半小时交接。观测结束后，复核人把两地的时间对在一起，确认从 03:00 到 15:00 没有空档。
 
-[跟随这次观测](https://ming-1984.github.io/WaveAcross/zh.html#product) · [查看 Pi 找到的两条原文](https://ming-1984.github.io/WaveAcross/zh.html#answer)
+[回放两地交接](https://ming-1984.github.io/WaveAcross/zh.html#edition) · [查看 Pi 找到的两条原文](https://ming-1984.github.io/WaveAcross/zh.html#answer)
 
 ## 本地启动
 

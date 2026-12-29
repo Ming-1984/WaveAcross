@@ -61,8 +61,9 @@
 </svg>
 </div>
 <a class="pin hawaii" style="{{hawaiiPoint}}" href="#hawaii"><b>{{hawaii}}</b><span class="initial">{{date2}} · {{hawaiiStatus}}</span><span class="agreed">{{date2}} · {{response}}</span></a>
-<a class="pin handoff-pin revised" style="{{hawaiiPoint}}" href="#handoff"><b>{{hawaii}}</b>{{date3}} · {{handoffStatus}}</a>
+<a class="pin handoff-pin revised" style="{{hawaiiPoint}}" href="#handoff"><b>{{hawaii}}</b>{{date3}} · 10:30–15:00</a>
 <a class="pin chile" style="{{chilePoint}}" href="#chile"><b>{{chile}}</b>{{date1}} · {{chileStatus}}</a>
+<a class="pin chile-slot revised" style="{{chilePoint}}" href="#handoff"><b>{{chile}}</b>{{date3}} · 03:00–11:00</a>
 </div>
 </figure>
 <section id="product" tabindex="-1" aria-label="{{pathLabel}}">
@@ -70,8 +71,9 @@
 <div class="story-head"><a href="#map">↑ {{view}}</a><span>{{sample}}</span><a href="{{other}}" lang="{{altLang}}">{{language}}</a></div>
 <nav class="track" aria-label="{{cityLabel}}">
 <a href="#chile"><b>{{chile}} · {{date1}}</b>{{chileStatus}}</a>
+<a href="#handoff" class="chile-slot revised"><b>{{chile}} · {{date3}}</b>03:00–11:00</a>
 <a href="#hawaii"><b>{{hawaii}} · {{date2}}</b><span class="initial">{{hawaiiStatus}}</span><span class="agreed">{{response}}</span></a>
-<a href="#handoff" class="revised"><b>{{hawaii}} · {{date3}}</b>{{handoffStatus}}</a>
+<a href="#handoff" class="revised"><b>{{hawaii}} · {{date3}}</b>10:30–15:00</a>
 </nav>
 <nav aria-label="{{pathLabel}}" class="steps">
 <a href="#product"><small>01</small>{{records}}</a>
@@ -99,7 +101,14 @@
 <article class="edition" id="edition">
 <h2 tabindex="-1">{{update}}</h2>
 <figure class="timeline" aria-label="{{trackTitle}}">
-<div class="intervals"><span>{{chile}}</span><span>{{hawaii}}</span></div>
+<div class="playback" hidden>
+<button type="button" data-play="{{play}}" data-pause="{{pause}}" data-resume="{{resume}}">{{play}}</button>
+<span class="clock"></span>
+<span class="phase" data-chile="{{first}}" data-both="{{shared}}" data-hawaii="{{second}}" data-done="{{complete}}"></span>
+</div>
+<div class="intervals"><span>{{chile}}</span><span>{{hawaii}}</span>
+<input type="range" min="180" max="900" step="30" value="630" aria-label="{{scrub}}" hidden>
+</div>
 <div class="marks"><time>03:00</time><time>10:30</time><time>15:00</time></div>
 <figcaption>{{overlap}} · UTC</figcaption>
 </figure>

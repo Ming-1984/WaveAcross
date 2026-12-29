@@ -16,7 +16,7 @@ The team needs 12 hours of footage. Chile has eight hours of darkness. Who can t
 
 An observer in Hawaii replies in the group chat. The teams agree to overlap for half an hour. After the observation, a reviewer checks the timestamps and confirms an unbroken record from 03:00 to 15:00 UTC.
 
-[Follow the observation](https://ming-1984.github.io/WaveAcross/#product) · [Read the two sources Pi found](https://ming-1984.github.io/WaveAcross/#answer)
+[Replay the handoff](https://ming-1984.github.io/WaveAcross/#edition) · [Read the two sources Pi found](https://ming-1984.github.io/WaveAcross/#answer)
 
 ## Run locally
 
