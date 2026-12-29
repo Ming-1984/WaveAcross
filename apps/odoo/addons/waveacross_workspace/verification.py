@@ -137,13 +137,14 @@ class Verification(models.Model):
             ("organization_id", "=", org.id), ("state", "=", "accepted"),
             ("topic", "in", list(topics)), ("source_revision", "!=", False),
         ]).filtered(lambda r: r.version == topics[r.topic]["version"])
+        rows |= self.env["waveacross.publication"].sudo()._linked(org, {k: v["version"] for k, v in topics.items()})
         if not rows:
             return
         unread = set(self.env["waveacross.challenge"]._mine(member, topics).citation_id.ids)
         seen = set()
         for row, target, _ in rows._current_origins(org):
             item = topics[row.topic]
-            if row.id in unread:
+            if row.id in unread and row.version == item["version"]:
                 item.setdefault("challenges", []).append({"report": row.id, **target})
             key = (row.topic, row.call_id.id, row.source_message_id.id)
             if key not in seen:

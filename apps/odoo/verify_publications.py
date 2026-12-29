@@ -52,14 +52,19 @@ def references(db, reader, rows):
     return bool(linked)
 
 
-def snapshot(path):
+def snapshot(path, only=None):
     from publications import PublishedRoom
 
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
         selected, referenced = [], set()
+        locked = set()
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='odoo_edition_owners'").fetchone():
+            locked = {k for k, in db.execute("SELECT org FROM odoo_edition_owners")}
         for key, in db.execute("SELECT org FROM governed_rooms ORDER BY org"):
+            if (only and key != only) or (not only and key in locked):
+                continue
             rows = editions(db, key)
             if rows:
                 reader = PublishedRoom(path, key, initialize=False)
@@ -75,14 +80,15 @@ CHECK = """
 import sys
 from odoo import SUPERUSER_ID, api
 pool = registry()
-batches = json.load(sys.stdin)
+activate, batches = json.load(sys.stdin)
 counts = dict(organizations=0, versions=0, withdrawn=0, pending=0, linked=0, hidden=0)
 with pool.cursor() as cr:
     try:
         env = api.Environment(cr, SUPERUSER_ID, {})
         model = env["waveacross.publication"]
-        if model.search_count([]):
-            raise ValueError("Use an empty rehearsal ledger")
+        before = model.search_count([])
+        if activate and len(batches) != 1:
+            raise ValueError("Activate one organization at a time")
         for key, rows, expected in batches:
             org = env["waveacross.organization"].search([("external_key","=",key)])
             if len(org) != 1:
@@ -120,11 +126,16 @@ with pool.cursor() as cr:
             counts["organizations"] += 1
             counts["withdrawn"] += sum(row["withdrawn"] for row in actual)
             counts["versions"] += sum(not row["withdrawn"] for row in actual)
+        if activate:
+            if counts["pending"] or counts["linked"]:
+                raise ValueError("Live receipts require separate authorization")
+            org._log(env.user, "迁入议题版本", note=str(len(actual)))
+            cr.commit()
     finally:
         cr.rollback()
 with pool.cursor() as cr:
-    if api.Environment(cr, SUPERUSER_ID, {})["waveacross.publication"].search_count([]):
-        raise ValueError("Rollback failed")
+    if api.Environment(cr, SUPERUSER_ID, {})["waveacross.publication"].search_count([]) != before + (len(actual) if activate else 0):
+        raise ValueError("Unexpected ledger size after import")
 print(json.dumps(counts))
 """
 
@@ -149,6 +160,44 @@ def check_qa(port, source_path, container):
     return project
 
 
+def freeze(path, org):
+    """Close the SQLite write path before importing. Leave it closed on ambiguous PG outcomes."""
+    with closing(sqlite3.connect(path, timeout=8)) as db, db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM governed_rooms WHERE org=?", (org,)).fetchone():
+            raise ValueError("Unknown organization")
+        rows = editions(db, org)
+        if not rows or any("journal_seq" in e for row in rows if row["payload"]
+                           for e in row["payload"].get("evidence", [])):
+            raise ValueError("Only receipt-independent editions are eligible for this handoff")
+        db.execute("CREATE TABLE IF NOT EXISTS odoo_edition_owners(org TEXT PRIMARY KEY)")
+        for table in ("findings", "finding_versions"):
+            for action, keys in (("INSERT", "NEW.org"), ("DELETE", "OLD.org"), ("UPDATE", "OLD.org, NEW.org")):
+                db.execute(f"""CREATE TRIGGER IF NOT EXISTS migrated_{table}_{action}
+                    BEFORE {action} ON {table}
+                    WHEN EXISTS(SELECT 1 FROM odoo_edition_owners WHERE org IN ({keys}))
+                    BEGIN SELECT RAISE(ABORT, 'Edit this organization in Odoo'); END""")
+        db.execute("INSERT INTO odoo_edition_owners VALUES (?)", (org,))
+
+
+def handoff(port, path, container, org):
+    """Pin one newly seeded QA organization. Never switch any other workspace."""
+    check_qa(port, path, container)
+    freeze(path, org)
+    selected, _ = snapshot(path, only=org)
+    if len(selected) != 1:
+        raise ValueError("Missing frozen organization")
+    run_import(container, selected, activate=True)
+
+
+def run_import(container, selected, activate=False):
+    program = Path(__file__).with_name("event_db.py").read_text(encoding="utf-8") + CHECK
+    run = subprocess.run(["docker", "exec", "-i", container, "python3", "-B", "-c", program],
+                         input=json.dumps([activate, selected]).encode(), stdout=subprocess.PIPE, check=True)
+    return json.loads(run.stdout)
+
+
 def rehearse(port, path, container, *, linked_org=None, eligible=None):
     check_qa(port, path, container)
     selected, referenced = snapshot(path)
@@ -162,10 +211,7 @@ def rehearse(port, path, container, *, linked_org=None, eligible=None):
             raise ValueError("Missing withdrawal or redaction fixture")
     if not selected:
         raise ValueError("No eligible governed rooms to compare")
-    program = Path(__file__).with_name("event_db.py").read_text(encoding="utf-8") + CHECK
-    run = subprocess.run(["docker", "exec", "-i", container, "python3", "-B", "-c", program],
-                         input=json.dumps(selected).encode(), stdout=subprocess.PIPE, check=True)
-    counts = json.loads(run.stdout)
+    counts = run_import(container, selected)
     print(f"Edition rehearsal: {counts['organizations']} organizations, {counts['versions']} versions, "
           f"{counts['withdrawn']} withdrawals checked in PostgreSQL including masked detail, then rolled back. "
           f"{counts['linked']} linked, {counts['hidden']} unresolved slots masked. "

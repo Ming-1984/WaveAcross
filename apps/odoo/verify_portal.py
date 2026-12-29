@@ -141,6 +141,70 @@ def verify_reminder_pages(page, session, portal, room, other_org, screenshots, l
     print("Reminder pages, withdrawn titles, organization scope and expired last page passed.")
 
 
+def verify_handoff(port, source_path, container, org, base, reviewer, screenshots):
+    """Use only this run's synthetic records, after exercising live journal reads and withdrawal."""
+    import sqlite3
+    from playwright.sync_api import expect, sync_playwright
+    from verify_publications import handoff
+
+    try:
+        handoff(port, source_path, container, org)
+    except ValueError as exc:
+        assert "receipt-independent" in str(exc)
+    else:
+        raise AssertionError("Live receipt was not held back")
+    room = Room(source_path, org)
+    room.save_finding({"topic": "qa", "version": 2, "withhold_excerpt": 1}, reviewer="隔离复核")
+    handoff(port, source_path, container, org)
+    try:
+        room.save_finding({"topic": "qa", "version": 2, "withdraw": True})
+    except sqlite3.IntegrityError as exc:
+        assert "Edit this organization in Odoo" in str(exc)
+    else:
+        raise AssertionError("Legacy writer accepted a change")
+
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="chrome")
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        context.add_cookies([{"name":"session_id", "value":reviewer.cookies["session_id"], "url":base}])
+        page = context.new_page()
+        url = base + "/my/waveacross/research/" + org + "/qa"
+        page.goto(url)
+        report = page.locator("#verification article").filter(has_text="低温样机需要复测")
+        # The evidence changed since the previous save. Recheck the new proposal.
+        report.get_by_text("起草修订", exact=False).click()
+        expect(report.locator("[name=finding]")).to_have_value("低温结果仍需复测")
+        update = "复测结果仅适用于室温，低温场景需补充数据"
+        report.locator("[name=finding]").fill(update)
+        report.locator("[name=conditions]").fill("室温")
+        report.locator("[name=next]").fill("对照低温与室温下的启动记录")
+        report.locator("[value=save_revision]").click()
+        report.get_by_text("发布到组织", exact=True).click()
+        report.locator("[name=confirm_publish]").check()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(report.locator("[value=publish_revision]")).to_be_visible()
+        if screenshots:
+            page.set_viewport_size({"width": 390, "height": 1050})
+            page.screenshot(path=str(screenshots / "390-确认发布.png"), full_page=True)
+            page.set_viewport_size({"width": 390, "height": 844})
+        report.locator("[value=publish_revision]").click()
+        expect(page.locator("p.lead").first).to_have_text(update)
+        expect(page.locator("#evidence")).to_contain_text("低温样机需要复测")
+        expect(page.locator("#verification")).to_contain_text("已发布 v3")
+        for width in (320, 390, 1280):
+            page.set_viewport_size({"width": width, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if screenshots:
+                page.screenshot(path=str(screenshots / f"{width}-修订已发布.png"), full_page=True)
+        page.locator("#evidence a").click()
+        expect(page.locator(".wa-chat-line:target")).to_contain_text("低温样机需要复测")
+        page.goto(url + "?version=2")
+        expect(page.locator("p.lead").first).to_have_text("低温结果仍需复测")
+        expect(page.locator("button[value=publish_revision]")).to_have_count(0)
+        browser.close()
+    print("Edition handoff: receipt check, frozen legacy writer, saved draft, approved v3, return to Discuss and retained v2 passed.")
+
+
 def verify(port, source_path, container, mcp_python, screenshots, browser_check=False):
     project = check_qa(port, source_path, container)
     prefix, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(30)
@@ -526,6 +590,12 @@ async def test():
             res=await session.call_tool('list_published_research',{})
             assert not res.isError and res.structuredContent['items'][0]['title'] == '甲组实测'
             detail=await session.call_tool('get_topic',{'topic':'qa'})
+            if sys.argv[2:] == ['revised']:
+                assert not detail.isError and detail.structuredContent['version']==3
+                assert detail.structuredContent['versions'][1]['version']==2
+                latest=await session.call_tool('get_evidence',{'topic':'qa','version':3})
+                assert latest.structuredContent['evidence'][0]['excerpt']=='低温样机需要复测'
+                return
             assert not detail.isError and detail.structuredContent['version']==2 and detail.structuredContent['versions'][1]['version']==1
             evidence=await session.call_tool('get_evidence',{'topic':'qa','version':2})
             assert not evidence.isError
@@ -567,6 +637,27 @@ asyncio.run(test())
     assert session.get(research+"/"+b[0]+"/qa").status_code==404
     changed = session.get(map_findings_b, headers=previous_b)
     assert changed.status_code == 200 and changed.json()["items"] == []
+    # Alpha still depends on the live receipt journal. Beta must round-trip
+    # a redacted excerpt, two published versions and its prior withdrawal.
+    beta = Room(source_path, b[0])
+    beta.save_finding(dict(card, topic="ledger"))
+    beta.save_finding(dict(card, topic="ledger", version=2, change="再次复核", finding="已完成复测"))
+    beta.save_finding(dict(topic="ledger", version=1, withhold_excerpt=0), reviewer="QA")
+    rehearse(port, source_path, container, linked_org=a[0], eligible=b[0])
+    if browser_check:
+        verify_handoff(port, source_path, container, a[0], base, peer_session, screenshots)
+        changed = session.get(map_findings_a, headers=previous_a, timeout=10)
+        assert changed.status_code == 200
+        head = changed.json()["items"][0]
+        assert head["version"] == 3 and head["origins"][0]["call"]
+        assert query(a, key_a).json()["items"][0]["version"] == 3
+        report = session.get(digest_url, timeout=10).json()
+        assert [row["version"] for row in report["records"]] == [1, 2, 3]
+        assert report["records"][-1]["evidence"][0]["excerpt"] == "低温样机需要复测"
+        assert {m["id"] for m in report["meetings"]} == {earlier["id"], joined_cards[0]}
+        if mcp_python:
+            subprocess.run([str(mcp_python), "-c", client, str(adapter), "revised"], env=env, check=True, timeout=60)
+        print("Published revision: map origin, weekly digest, meetings and scoped Agent see v3.")
     session.post(portal + "/action", data={"csrf_token":csrf(session.get(portal)), "form":"membership",
                  "action":"leave", "record_id":a[1]}).raise_for_status()
     assert session.get(research, params={"org":a[0]}).status_code == 404
@@ -586,13 +677,6 @@ asyncio.run(test())
     session.post(base + "/web/session/logout", data={"csrf_token":csrf(session.get(portal)),
                  "redirect":"/my/waveacross"}, timeout=10).raise_for_status()
     assert "/web/login" in session.get(research).url
-    # Alpha still depends on the live receipt journal. Beta must round-trip
-    # a redacted excerpt, two published versions and its prior withdrawal.
-    beta = Room(source_path, b[0])
-    beta.save_finding(dict(card, topic="ledger"))
-    beta.save_finding(dict(card, topic="ledger", version=2, change="再次复核", finding="已完成复测"))
-    beta.save_finding(dict(topic="ledger", version=1, withhold_excerpt=0), reviewer="QA")
-    rehearse(port, source_path, container, linked_org=a[0], eligible=b[0])
     print("Verified Odoo login, two organizations, map and versioned source excerpts, member verification and independent review, scoped Agent keys, publication withdrawal and membership revocation.")
 
 

@@ -31,6 +31,20 @@ def device_identifier():
 
 
 def published(org, resource, params=None):
+    if resource.startswith(("findings", "digests/")):
+        ledger = org.env["waveacross.publication"].sudo()
+        if ledger._owns(org):
+            if resource == "findings":
+                return ledger._directory(org, params or {})
+            kind, topic = resource.split("/", 1)
+            if kind == "findings":
+                return ledger._read_topic(org, topic, params or {})
+            data = ledger._digest(org, topic, **params)
+            return {**data, **_legacy(org, "meetings/" + topic, params)}
+    return _legacy(org, resource, params)
+
+
+def _legacy(org, resource, params):
     path = "/v1/organizations/%s/%s" % (org.external_key, resource)
     if params:
         path += "?" + urlencode(params)
@@ -392,6 +406,7 @@ class ResearchWorkspace(http.Controller):
         meeting = meeting_id(kw.get("meeting"))
         return request.render("waveacross_workspace.topic", {
             "source_meeting": meeting,
+            "can_publish": request.env["waveacross.publication"].sudo()._owns(member.organization_id),
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
             "saved_draft": request.session.pop("waveacross_saved_draft", None),
             "unread_challenges": set(request.env["waveacross.challenge"]._mine(member, [topic]).citation_id.ids) if current else set(),
@@ -450,6 +465,11 @@ class ResearchWorkspace(http.Controller):
         data = detail(member.organization_id, topic, version)
         try:
             with request.env.cr.savepoint():
+                if action == "publish_revision":
+                    version = request.env["waveacross.revision.draft"]._publish(member, data, values)
+                    context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
+                    request.session["waveacross_verification_notice"] = ("success", f"已发布 v{version}。")
+                    return request.redirect(topic_url(member.organization_id, topic, version) + context, code=303)
                 if action == "save_revision":
                     ref = request.env["waveacross.revision.draft"]._save(member, data, values)
                     request.session["waveacross_saved_draft"] = ref

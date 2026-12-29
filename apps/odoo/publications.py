@@ -66,18 +66,29 @@ class PublishedRoom(Room):
                 records.append({**{key:payload.get(key,"") for key in ("title","finding","conditions","next","change")},
                                 "version":row["version"], "at":row["at"], "evidence":evidence,
                                 "baseline":row is baseline})
-            meetings = []
-            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meeting_cards'").fetchone():
-                def minute(stamp):
-                    return int((stamp.timestamp()-1577836800)//60)+480
-                meetings = [dict(r) for r in db.execute("""SELECT id,json_extract(card,'$.title') AS title
-                    FROM meeting_cards WHERE org=? AND json_extract(card,'$.topic')=?
-                    AND json_extract(card,'$.start')>=? AND json_extract(card,'$.start')<?
-                    ORDER BY json_extract(card,'$.start') DESC,id LIMIT 9""",
-                    (self.org, topic, minute(start), minute(until)))]
-        return {"records": records, "clipped": clipped, "meetings": meetings[:8], "more_meetings":len(meetings)>8}
+            return {"records": records, "clipped": clipped, **self._meetings(db, topic, start, until)}
+
+    def _meetings(self, db, topic, start, until):
+        meetings = []
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meeting_cards'").fetchone():
+            def minute(stamp):
+                return int((stamp.timestamp()-1577836800)//60)+480
+            meetings = [dict(r) for r in db.execute("""SELECT id,json_extract(card,'$.title') AS title
+                FROM meeting_cards WHERE org=? AND json_extract(card,'$.topic')=?
+                AND json_extract(card,'$.start')>=? AND json_extract(card,'$.start')<?
+                ORDER BY json_extract(card,'$.start') DESC,id LIMIT 9""",
+                (self.org, topic, minute(start), minute(until)))]
+        return {"meetings": meetings[:8], "more_meetings": len(meetings) > 8}
 
     def publication(self, resource, topic, params):
+        if resource == "meetings" and topic:
+            if set(params) != {"start", "until"}:
+                raise ValueError("Invalid meeting range")
+            start, until = (datetime.fromisoformat(params[key]) for key in ("start", "until"))
+            if not start.tzinfo or not until.tzinfo or not 0 < (until-start).total_seconds() <= 8*86400:
+                raise ValueError("Invalid meeting range")
+            with self.db() as db:
+                return self._meetings(db, topic, start, until) if self.governed(db, self.org) else None
         if resource == "digests":
             return self.digest(topic, params)
         with self.db() as db:

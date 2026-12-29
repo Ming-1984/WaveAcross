@@ -33,6 +33,26 @@ class TestPublicationImport(TrustedMembers):
         with self.assertRaises(AccessError):
             self.ledger.with_user(self.reviewer)._load_editions(self.org, [])
 
+    def test_directory_cursor_and_tombstone(self):
+        from ..portal import published
+        from werkzeug.exceptions import BadRequest, NotFound
+        org = self.org.sudo()
+        self.ledger._load_editions(org, [dict(self.row, topic=f"topic-{i:02}") for i in range(31)] + [
+            dict(self.row, topic="gone", withdrawn=True, payload=False, legacy_audit=False)])
+        first = published(org, "findings")
+        self.assertEqual(len(first["items"]), 30)
+        self.assertEqual(first["next"], "topic-29")
+        self.assertEqual(published(org, "findings", {"after": first["next"]})["items"][0]["topic"], "topic-30")
+        cards = published(org, "findings", {"topics": "gone,topic-01"})
+        self.assertEqual(cards["items"], [{"topic": "topic-01", "version": 2, "title": "Temperature"}])
+        self.assertNotIn("private", str(first))
+        with self.assertRaises(BadRequest):
+            published(org, "findings", {"after": "bad/"})
+        with self.assertRaises(NotFound):
+            published(org, "findings/gone")
+        with self.assertRaises(BadRequest):
+            published(org, "findings/topic-01", {"version": "-1"})
+
     def test_no_partial_org_or_stale_restore(self):
         gone = dict(self.row, withdrawn=True, payload=False, legacy_audit=False)
         earlier = dict(self.row, version=1, current=False)
