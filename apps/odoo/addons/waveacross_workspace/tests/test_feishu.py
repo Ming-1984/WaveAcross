@@ -201,6 +201,19 @@ class TestFeishu(FeishuFixture, TrustedMembers):
             self.assertFalse(measurement.different_values(text, dict(card, conditions="5°C"), match))
             self.assertFalse(measurement.different_values(text, card, dict(match, hint="check")))
 
+    def test_changed_condition_cannot_hide_a_different_device(self):
+        from time import monotonic
+
+        card = dict(finding="S24 uses at most 200 mA.", conditions="standby")
+        text = "In standby S25 used 220 mA."
+        saved = dict(hint="check", condition=measurement._span(text, "standby S25"),
+                     result=measurement._span(text, "220 mA"))
+        self.assertFalse(measurement.visible_comparison(text, card, saved))
+        with patch("answers.structured_local_chat") as ask:
+            self.assertFalse(measurement.compare("fixture", text, card, monotonic() + 10))
+            ask.assert_not_called()
+        self.assertEqual(measurement.visible_comparison(text.replace("S25", "S24"), card, saved), saved)
+
     def test_model_agreement_does_not_classify_evidence(self):
         from time import monotonic
 

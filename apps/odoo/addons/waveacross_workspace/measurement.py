@@ -84,6 +84,16 @@ def _identifiers(text):
     )}
 
 
+def _same_codes(text, card):
+    # A model may include the specimen code in its extracted condition.
+    # Compare codes on the full sources even when those conditions differ.
+    def codes(value):
+        return {token for token in _identifiers(value)
+                if token[0].isalpha() and any(c.isdecimal() for c in token)}
+
+    return codes(card["finding"] + " " + card["conditions"]) == codes(text)
+
+
 # Compare literal values only, not what a qualifier or a change of unit means.
 # A single amount on either side is required. Preserve case (mW and MW differ).
 _UNIT = re.compile(_GAP + r"([a-zA-Z]+|[%％]|[\u4e00-\u9fff]{1,4})(?![a-zA-Z0-9\u4e00-\u9fff/²³])")
@@ -114,7 +124,7 @@ def different_values(text, card, comparison):
 
 def visible_comparison(text, card, comparison):
     """Recheck recorded offsets without trusting an older model's verdict."""
-    if not comparison or text.rstrip().endswith(("?", "？")):
+    if not comparison or text.rstrip().endswith(("?", "？")) or not _same_codes(text, card):
         return False
     start, end = comparison["result"]
     try:
@@ -134,7 +144,7 @@ def visible_comparison(text, card, comparison):
 def compare(model, text, card, deadline):
     """Keep only offsets and a review hint. Never infer a contradiction across conditions."""
     if (not model or len(text) > 360 or text.rstrip().endswith(("?", "？")) or not card["conditions"]
-            or len(card["conditions"]) > 64 or len(card["finding"]) > 160):
+            or len(card["conditions"]) > 64 or len(card["finding"]) > 160 or not _same_codes(text, card)):
         return False
     try:
         # The original finding would prime smaller models to invent its condition here.
