@@ -591,6 +591,7 @@ class ResearchWorkspace(http.Controller):
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
             "open_draft": kw.get("draft"),
             "changes": ledger.sudo()._previous_changes(member.organization_id, data),
+            "watch": ledger._watch_state(member, data) if current else None,
             "contribution": current and bool(ledger._contributions(member, topic=topic)),
             "unread_challenges": unread.keys(),
             "condition_label": CITATION_LABELS["conditions"],
@@ -656,6 +657,11 @@ class ResearchWorkspace(http.Controller):
         data = detail(member.organization_id, topic, version)
         try:
             with request.env.cr.savepoint():
+                if action in ("watch_edition", "unwatch_edition"):
+                    request.env["waveacross.publication"]._set_watch(
+                        member, topic, data["version"], action == "watch_edition")
+                    context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
+                    return request.redirect(data["href"] + context + "#next-test", code=303)
                 if action == "read_contribution":
                     request.env["waveacross.publication"]._read_contribution(member, topic, data["version"])
                     context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""

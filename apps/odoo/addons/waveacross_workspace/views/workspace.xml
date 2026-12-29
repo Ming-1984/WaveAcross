@@ -75,7 +75,7 @@
       <h2>群消息 · 建议关联</h2>
       <div t-foreach="suggestions" t-as="item">
         <a class="wa-desk-topic wa-challenge" t-att-href="item['href']">
-          <strong><t t-if="item['personal']">我的验证 · </t><t t-out="item['title']"/></strong>
+          <strong><t t-if="item.get('watching')">我关注的版本 · </t><t t-elif="item['personal']">我的验证 · </t><t t-out="item['title']"/></strong>
           <small t-if="item['comparison']" t-out="{'check': '核对条件', 'challenge': '疑似反例', 'review': '核对结果', 'values': '核对数值'}[item['comparison']['hint']]"/>
           <small t-else="">核对 ›</small>
           <t t-if="item['comparison'] and item['comparison'].get('values')">
@@ -356,6 +356,15 @@
           </t>
           <a href="#submit-test">手动填写结果</a>
         </div>
+        <form t-if="watch" id="edition-watch" method="post" class="d-flex gap-2 flex-wrap align-items-center mb-3"
+              t-attf-action="/my/waveacross/research/{{organization.external_key}}/{{data['topic']}}/verify">
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="version" t-att-value="data['version']"/>
+          <input type="hidden" name="meeting" t-att-value="source_meeting"/>
+          <button t-if="watch == 'watching'" name="action" value="unwatch_edition" class="btn btn-sm btn-outline-secondary">取消关注本版</button>
+          <button t-else="" name="action" value="watch_edition" class="btn btn-sm btn-outline-primary">关注本版</button>
+          <small class="text-muted">在地图和工作区优先查看近 7 天的相关群消息。发布新版后自动结束。</small>
+        </form>
         <details t-if="current and data.get('plan_status') and not reminder" class="mb-3 small">
           <summary>设置个人提醒</summary>
           <t t-call="waveacross_workspace.topic_reminder"/>
@@ -534,7 +543,7 @@
         <div class="wa-people"/>
       </dialog>
       <script src="/waveacross_workspace/static/src/map_contacts.js?v=1"></script>
-      <script src="/waveacross_workspace/static/src/map.js?v=28"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=29"></script>
       </section>
     </t>
   </template>

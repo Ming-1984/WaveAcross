@@ -2,7 +2,7 @@
 from datetime import UTC, datetime
 
 import source_readers as readers
-from odoo import api, fields, models
+from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
 from .verification import CITATION_LABELS
@@ -227,7 +227,7 @@ class Publication(models.Model):
         completed = previous.version + 1 if payload.get("plan_closed") else previous.payload.get("last_completed")
         if completed:
             payload["last_completed"] = completed
-        previous.write({"current": False, "contribution_unread": False})
+        previous.write({"current": False, "contribution_unread": False, "watch_member_ids": [Command.clear()]})
         previous.flush_recordset(["current"])
         row = self.create({
             "organization_id": org.id, "topic": previous.topic, "version": previous.version + 1,
