@@ -129,7 +129,7 @@
             <form t-if="matching and not match and not notice" method="post" class="mb-3">
               <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
               <input type="hidden" name="revision" t-att-value="quote['revision']"/>
-              <button class="btn btn-outline-primary">用本地 AI 匹配本页议题</button>
+              <button class="btn btn-outline-primary">用本地 AI 匹配组织议题</button>
             </form>
             <p t-if="notice" role="status" t-out="notice"/>
             <t t-foreach="[match] if match else entries['items']" t-as="card">
@@ -160,6 +160,7 @@
       <details t-att-open="'open' if card == match or (not notice and len(entries['items']) == 1) else None">
         <summary>
           <strong t-out="card['title']"/> · v<t t-out="card['version']"/>
+          <span t-if="card['topic'] in mentioned" class="ms-2 text-muted">原文提及</span>
           <span t-if="card == match" role="status" class="ms-2"
                 t-out="'本次会议议题' if card.get('started_version') else 'AI 推荐'"/>
         </summary>

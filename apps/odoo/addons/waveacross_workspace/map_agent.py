@@ -1,7 +1,5 @@
 """Member Pi tool. The provider sees member questions and a published title. Quotes stay in Odoo."""
 import json
-import re
-import unicodedata
 from http.client import HTTPConnection, HTTPException
 from time import monotonic
 
@@ -9,9 +7,8 @@ from odoo import api, http
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound, ServiceUnavailable
 
-from .portal import PRIVATE, TOPIC, ResearchWorkspace, detail, matching_enabled, visible_evidence
-from .topic_ranking import rank, worker_cache
-from .topic_search import candidates
+from .portal import PRIVATE, TOPIC, ResearchWorkspace, candidates, detail, matching_enabled, visible_evidence
+from .topic_ranking import named_topics, rank, worker_cache
 from .verification import revision
 
 
@@ -20,23 +17,6 @@ def current(env, org):
     if not member:
         raise NotFound()
     return member, env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
-
-
-def named_topics(question, rows):
-    def normalized(text):
-        return unicodedata.normalize("NFKC", text).strip().casefold()
-
-    text = normalized(question)
-
-    def mentioned(title):
-        # Avoid treating "AI" inside "explain" as a change of topic.
-        if not title or title not in text:
-            return False
-        if not title.isascii():
-            return True
-        return re.search(r"(?<![a-z0-9])" + re.escape(title) + r"(?![a-z0-9])", text)
-
-    return [row for row in rows if mentioned(normalized(row["title"]))]
 
 
 def resolve(org, question, rows, semantic, named=None):

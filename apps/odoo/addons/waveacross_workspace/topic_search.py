@@ -6,24 +6,8 @@ from odoo import http
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound, ServiceUnavailable
 
-from .portal import PRIVATE, ResearchWorkspace, cards, matching_enabled
+from .portal import PRIVATE, ResearchWorkspace, candidates, matching_enabled
 from .topic_ranking import rank
-
-
-def candidates(org, deadline):
-    """Match across the complete directory or give no suggestion."""
-    result, after = [], ""
-    while True:
-        if monotonic() > deadline:
-            raise ServiceUnavailable()
-        page = cards(org, after)
-        for row in page["items"]:
-            result.append({k: row[k] for k in ("topic", "version", "title", "finding", "conditions")})
-        if not page["next"]:
-            return result
-        if page["next"] <= after:
-            raise ServiceUnavailable()
-        after = page["next"]
 
 
 class TopicSearch(http.Controller):
