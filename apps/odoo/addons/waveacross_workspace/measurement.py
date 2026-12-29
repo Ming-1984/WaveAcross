@@ -80,7 +80,9 @@ def compare(model, text, card, deadline):
                           outcome=["unknown", "support", "challenge"])
             if answer["subject"] != "same" or answer["outcome"] == "unknown":
                 return False
-            hint = answer["outcome"]
+            # Agreement is unreliable with negation or a change of specimen.
+            # A reviewer determines the evidence type from the original text.
+            hint = "challenge" if answer["outcome"] == "challenge" else "review"
         return {"condition": condition, "result": result, "hint": hint}
     except (HTTPException, OSError, KeyError, TypeError, ValueError, OverflowError):
         # Extraction is optional. Keep the independently ranked topic.

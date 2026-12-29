@@ -156,7 +156,7 @@
         <p t-if="card == match and hint" class="small mb-2" role="status">
           <t t-if="hint == 'check'">请核对标出的原文与议题的适用条件。</t>
           <t t-elif="hint == 'challenge'">疑似反例，请核对测试对象与条件。</t>
-          <t t-else="">结果可能支持原判断，请核对标出的原文。</t>
+          <t t-else="">请核对测试对象是否相同，再对照原文判断结果。</t>
         </p>
         <div class="d-flex flex-wrap gap-2">
           <select class="form-select w-auto" name="kind" required="required" aria-label="证据类型">

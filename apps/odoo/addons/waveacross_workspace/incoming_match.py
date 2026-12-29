@@ -46,6 +46,9 @@ class IncomingMatch(models.Model):
             quote = item.source_id._shared_quote(item)
             if card and quote and revision([quote["revision"], card]) == item.match_basis:
                 comparison = item.match_comparison if model else False
+                if comparison and comparison.get("hint") == "support":
+                    # Old automated suggestions only. Never alter submitted evidence.
+                    comparison = dict(comparison, hint="review")
                 result[item.id] = {**card, "message": item, "comparison": comparison,
                                    "href": f"/my/waveacross/sources/cite/{item.id}"}
         return result
