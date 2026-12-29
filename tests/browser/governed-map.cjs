@@ -157,7 +157,7 @@ async function test(){
       });
       return send(200,jsonType,JSON.stringify({items,revision,next:null}));
     }
-    const personal=org==='alpha' ?{followup:{at:new Date(0).toISOString(),ready:true}}:{};
+    const personal=org==='alpha' ?{followup:{at:new Date(0).toISOString(),when:"1970-01-01 08:00+08:00",ready:true}}:{};
     const meeting=includeCall && org==='alpha' ? {
       calls:[{id:71,title:'会后回访',areas:[[580,1280]],count:0,
         at:new Date(Date.now()-120000).toISOString(),ended:new Date(Date.now()-60000).toISOString()}],
@@ -318,7 +318,7 @@ async function test(){
     await map.locator('#send-chat').click();
     const reminder=map.locator('a[href$="/calls/71#followup"]').first();
     await reminder.waitFor();
-    assert.match(await reminder.innerText(),/会后回访/);
+    assert.match(await reminder.innerText(),/会后回访.*1970-01-01 08:00[+]08:00/);
     includeCall=false;
     await page.evaluate(()=>refreshContext());
     await reminder.waitFor({state:'detached'});

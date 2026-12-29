@@ -40,6 +40,24 @@ class TestMemberVerification(TrustedMembers):
     def decide(self, actor, action, **data):
         self.env["waveacross.verification"].with_user(actor)._decide(self.members[actor.id], "trial", 2, action, data)
 
+    def test_reminder_duration_across_dst_and_profile_change(self):
+        reminders = self.env["waveacross.followup"].with_user(self.first)
+        member = self.members[self.first.id]
+        self.first.tz = "America/New_York"
+        for start, expected in [
+            ("2026-03-07 14:00:00", "2026-03-08 10:00-04:00"),
+            ("2026-10-31 13:00:00", "2026-11-01 08:00-05:00"),
+        ]:
+            stamp = fields.Datetime.to_datetime(start)
+            with patch.object(fields.Datetime, "now", return_value=stamp):
+                reminders._set(member, "trial", "day")
+                row = reminders._mine(member).ensure_one()
+                self.assertEqual(row.due, stamp + timedelta(hours=24))
+                self.assertEqual(row.with_context(tz="Asia/Shanghai")._display()["when"], expected)
+        self.first.tz = "Asia/Shanghai"
+        self.assertEqual(row._display()["when"], "2026-11-01 21:00+08:00")
+        self.assertEqual(row._display()["at"], "2026-11-01T13:00:00Z")
+
     def test_private_reminder_deadline_scope_and_revocation(self):
         reminders = self.env["waveacross.followup"].with_user(self.first)
         member, other = self.members[self.first.id], self.members[self.second.id]

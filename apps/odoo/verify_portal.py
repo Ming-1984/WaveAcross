@@ -428,7 +428,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
                 member_frame.locator("#messages").get_by_text("AI 摘要",exact=True).wait_for(timeout=55000)
             if screenshots:
                 browser_page.screenshot(path=str(screenshots/"390-议题变化小结.png"))
-            member_frame.locator("#messages").get_by_role("button", name="明天在站内提醒我").click()
+            member_frame.locator("#messages").get_by_role("button", name="24 小时后在站内提醒我").click()
             member_frame.locator('#quick-actions [data-question="我的提醒"]').click()
             member_frame.locator("#messages").get_by_role("button",name="取消提醒").last.click()
             member_frame.locator("#messages").get_by_text("当前范围内没有个人提醒。", exact=True).wait_for()
@@ -464,9 +464,14 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
                 screenshots.mkdir(parents=True, exist_ok=True)
                 frame.get_by_role("button",name="查看议题与共享证据").wait_for()
                 browser_page.screenshot(path=str(screenshots/"390-正式成员会议预览.png"))
-            frame.get_by_role("button",name="明天在站内提醒我").click(timeout=25000)
-            frame.get_by_role("button",name="取消提醒").wait_for()
+            frame.get_by_role("button",name="24 小时后在站内提醒我").click(timeout=25000)
+            reminder_label = frame.get_by_role("button",name="取消提醒").inner_text(timeout=25000)
+            deadline = reminder_label.split(" · ")[1]
+            assert deadline[-6] in "+-" and deadline[-3] == ":", deadline
+            if screenshots:
+                browser_page.screenshot(path=str(screenshots/"390-地图提醒.png"))
             frame.get_by_role("button",name="查看议题与共享证据").click(timeout=25000)
+            browser_page.locator("#followup").get_by_text(deadline, exact=False).wait_for()
             browser_page.locator("#followup").get_by_role("button",name="取消提醒").click()
             browser_page.locator("#followup").get_by_text("站内提醒我").wait_for()
             browser_page.get_by_text("获准摘录：低温出现一次失败。").wait_for()

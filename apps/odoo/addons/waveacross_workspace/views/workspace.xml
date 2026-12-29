@@ -22,11 +22,12 @@
     </details>
   </template>
   <template id="reminder_controls">
-          <span t-if="reminder" role="status"><t t-out="'待跟进' if reminder._display()['ready'] else '我的提醒'"/> · <t t-out="local_time(reminder.due)"/></span>
+          <t t-set="due" t-value="reminder and reminder._display()"/>
+          <span t-if="due" role="status"><t t-out="'待跟进' if due['ready'] else '我的提醒'"/> · <t t-out="due['when']"/></span>
           <span t-else="">站内提醒我</span>
           <button class="btn btn-sm btn-outline-secondary" name="action" value="hour">1 小时后</button>
-          <button class="btn btn-sm btn-outline-secondary" name="action" value="day">明天</button>
-          <button class="btn btn-sm btn-outline-secondary" name="action" value="week">一周后</button>
+          <button class="btn btn-sm btn-outline-secondary" name="action" value="day">24 小时后</button>
+          <button class="btn btn-sm btn-outline-secondary" name="action" value="week">7 天后</button>
           <button t-if="reminder" class="btn btn-sm btn-link" name="action" value="clear">取消提醒</button>
   </template>
   <template id="research_entry" inherit_id="waveacross_governance.portal_governance">

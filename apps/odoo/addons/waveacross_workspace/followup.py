@@ -73,4 +73,8 @@ class Followup(models.Model):
 
     def _display(self):
         self.ensure_one()
-        return {"at": self.due.isoformat() + "Z", "ready": self.due <= fields.Datetime.now()}
+        # Use the account zone on every surface, even if the browser is travelling.
+        zone = self.membership_id.user_id.tz or "UTC"
+        local = fields.Datetime.context_timestamp(self.with_context(tz=zone), self.due)
+        return {"at": self.due.isoformat() + "Z", "ready": self.due <= fields.Datetime.now(),
+                "when": local.isoformat(sep=" ", timespec="minutes")}

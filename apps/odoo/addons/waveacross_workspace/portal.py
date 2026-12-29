@@ -214,7 +214,7 @@ def reminder_links(member, entries, page):
             href = topic_url(org, row.topic, card["version"])
         else:
             continue
-        items.append({**row._display(), "href": href + "#followup", "title": title, "when": local_time(row.due)})
+        items.append({**row._display(), "href": href + "#followup", "title": title})
     return items, page, len(rows) > size
 
 
