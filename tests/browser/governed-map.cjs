@@ -121,7 +121,7 @@ async function test(){
       if(url.searchParams.get('previous')==='初稿:43'&&revision==='修订:43'){
         const stamp=new Date(Date.now()-90000).toISOString();
         return send(200,jsonType,JSON.stringify({revision,items:[
-          {id:42,platform:'Telegram',name:'柏林小组',body:'QZ研究 修订\n地点：柏林',at:stamp,revision:stamp}
+          {id:42,edit:1,platform:'Telegram',name:'柏林小组',body:'QZ研究 修订\n地点：柏林',at:stamp,revision:stamp}
         ]}));
       }
       return send(200,jsonType,'{"reset":true}');
@@ -130,7 +130,7 @@ async function test(){
       assert.equal(limit,1000);
       const stamp=new Date(Date.now()-90000).toISOString();
       const items=revision&&!revision.startsWith('recording:')?[42,43].filter(id=>id>after&&id<=Number(url.searchParams.get('until'))).map(id=>({
-        id,platform:'Telegram',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
+        id,edit:0,platform:'Telegram',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
         at:stamp,revision:stamp
       })):[];
       if(revision==='recording:44'&&after<44)items.push({
@@ -146,7 +146,9 @@ async function test(){
       callReminders:callReminded?{71:{title:'会后回访',...personal.followup}}:{}
     }:{};
     const recordingReminders=revision==='recording:44'&&reminded?{44:{title:'低温启动复测',...personal.followup}}:{};
-    const body=JSON.stringify({...meeting,recordingReminders,newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
+    // Deliberately keep an older reference during the incremental message edit.
+    const origins=[{call:71},{source:42,edit:0},{source:44,edit:3}];
+    const body=JSON.stringify({...meeting,recordingReminders,newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,origins,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -169,6 +171,17 @@ async function test(){
     // Only an explicit choice sends the question to the selected organization's model.
     const lookup=await newPage(320),chat=lookup.frameLocator('#atlas'),queries=[];
     let offer=true;
+    await lookup.route('**/map/*/meetings*',route=>{
+      const url=new URL(route.request().url()),org=url.pathname.split('/').at(-2);
+      const after=Number(url.searchParams.get('after'));
+      const rows=Array.from({length:6},(_,i)=>{
+        const start=at-5-i*1440;
+        return {id:data[org].id+i,revision:i+1,published:start-10,seen:start-10,
+          card:{title:data[org].name+i,start,end:start+60,kind:'scheduled',
+            cities:i?[data[org].city]:[],join:'',topic:'boot'}};
+      });
+      return route.fulfill({json:{items:rows.slice(after),after:6,more:false,visibility:0,bound:true}});
+    });
     await lookup.route('**/map/*/findings',route=>{
       const org=new URL(route.request().url()).pathname.split('/').at(-2);
       return route.fulfill({json:{items:[
@@ -197,9 +210,47 @@ async function test(){
     await messages.getByText('1 人愿意交流',{exact:true}).waitFor();
     assert.doesNotMatch(await messages.innerText(),/电池|创业社区/);
     assert.deepEqual(queries,[base+'/map/alpha/match']);
+    const trail=messages.locator('.topic-events');
+    await trail.getByText('关联活动 · 6').click();
+    assert.equal(await trail.locator('[data-topic-event]').count(),4);
+    await trail.getByText('下一页').click();
+    assert.equal(await trail.locator('[data-topic-event]').count(),2);
+    assert.doesNotMatch(await trail.innerText(),/创业者复盘会议|深圳/);
+    assert.ok(await trail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    for(const [id,venue] of [[46,'柏林'],[41,'查看日期']]){
+      if(id===41)await trail.getByText('上一页').click();
+      const target=trail.locator('[data-topic-event="org-meeting-'+id+'"]');
+      assert.ok((await target.innerText()).includes(venue));
+      await target.click();
+      const panel=chat.locator('#panel');
+      await panel.getByText(data.alpha.name+(id-41),{exact:true}).waitFor();
+      assert.equal(await panel.locator('.event-topic').getAttribute('href'),
+        base+'/research/alpha/boot?version=1&people=1&meeting='+id+'#contacts');
+      await panel.locator('[data-act=back]').click();
+      await target.waitFor();
+      assert.ok(await target.evaluate(el=>document.activeElement===el));
+    }
+    const atlasFrame=lookup.frames().find(f=>f!==lookup.mainFrame());
+    assert.deepEqual(await atlasFrame.evaluate(()=>{
+      const topic=memberFindings().find(f=>f.topic==='boot'&&f.scope==='group:alpha');
+      switchTimeline('replay');
+      const cut=atlasIndexForScope().byKey.get('org-meeting-45').pub-1;
+      goDay(dayOf(cut),1);
+      setCursor(cut);
+      return topicEvents(topic).map(m=>m.id);
+    }),['org-meeting-46']);
+    await messages.locator('[data-topic-event="org-meeting-46"]').waitFor();
+    assert.equal(await messages.locator('[data-topic-event]').count(),1);
+    await atlasFrame.evaluate(()=>switchTimeline('days'));
+    await trail.getByText('关联活动 · 6').waitFor();
     offer=false;
     await lookup.evaluate(()=>refreshContext());
     await messages.getByText(/暂无可邀请/).waitFor();
+    await trail.locator('summary').click();
+    await trail.locator('[data-topic-event]').first().click();
+    await chat.locator('#panel [data-act=close]').waitFor();
+    assert.equal(await chat.locator('#panel .event-topic').count(),0);
+    await chat.locator('#panel [data-act=close]').click();
     await chat.locator('#utterance').fill('谁愿意聊低温开机');
     await chat.locator('#send-chat').click();
     await choose.click();
@@ -341,6 +392,9 @@ async function test(){
     await map.locator('#map-query').fill('QZ研究');
     await map.locator('[data-item="room-note:42"]').first().click();
     await map.getByRole('heading',{name:'柏林小组'}).waitFor();
+    const topicLink=map.locator('#panel .event-topic');
+    await topicLink.waitFor();
+    assert.equal(await topicLink.getAttribute('href'),base+'/research/alpha/common-topic?version=2&people=1#contacts');
     messageRevision='初稿:43';
     await page.evaluate(()=>refreshContext());
     await page.waitForFunction(()=>window.memberMapMessages.length===2);
@@ -348,6 +402,7 @@ async function test(){
     messageRevision='修订:43';
     await page.evaluate(()=>refreshContext());
     await map.getByText('QZ研究 修订 地点：柏林',{exact:true}).first().waitFor();
+    assert.equal(await topicLink.count(),0);
     assert.equal(reads.filter(r=>r.kind==='messages'||r.kind==='changes').at(-1).kind,'changes');
     assert.deepEqual(await page.evaluate(()=>window.memberMapMessages.map(row=>row.id)),[42,43]);
     // An edit can land after the directory read but before the first full page.
@@ -400,6 +455,7 @@ async function test(){
     await fm.locator('#send-chat').click();
     await fm.locator('[data-id="recording-44"]').first().click();
     const detail=fm.getByRole('link',{name:'纪要与提醒'});
+    assert.match(await fm.locator('#panel .event-topic').innerText(),/器件测量范围/);
     assert.equal(await detail.getAttribute('href'),base+'/recordings/44');
     await fm.locator('#panel [data-remind="day"]').click();
     await fm.locator('#panel [data-remind="clear"]').waitFor();
@@ -448,6 +504,7 @@ async function test(){
     await callButton.click();
     await fm.locator('#messages [data-call-reminder="71"][data-remind="day"]').last().waitFor();
     await fm.locator('#messages [data-go="preview"][data-id="call-71"]').last().click();
+    assert.match(await fm.locator('#panel .event-topic').innerText(),/器件测量范围/);
     const panelCall=fm.locator('#panel [data-call-reminder="71"]');
     await fm.locator('#panel').getByText('样机已到货').waitFor();
     assert.equal(await fm.getByRole('link',{name:'核对原文'}).getAttribute('href'),base+'/calls/71#message-312');
@@ -537,7 +594,7 @@ async function test(){
     await page.waitForURL(origin+base+'/map');
     assert.equal(await page.locator('iframe').count(),0);
     assert.equal((await page.request.get(deep.href)).status(),403);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: scoped topic suggestions, mixed meeting actions, stale quotes, private reminders, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
+    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: scoped topic suggestions, paged event return, replay, reviewed sources, mixed meeting actions, stale quotes, private reminders, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
   }finally{
     lateResponse?.();await browser.close();await new Promise(resolve=>server.close(resolve));
   }

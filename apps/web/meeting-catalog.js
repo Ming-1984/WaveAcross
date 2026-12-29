@@ -171,12 +171,12 @@ function catalogPreview(m){
     if(m.card){
       return panelFrame(heading+' · AI 摘选','<div class="recording-preview">'+title(m.title)+
         '<div class="recording-meta">'+esc(shownOrg(m)+' · '+m.platform)+'<br>'+esc(eventClock(m))+
-        '<br>'+esc(venue)+'</div>'+meetingSummary(m,'preview',link)+'</div>');
+        '<br>'+esc(venue)+'</div>'+eventTopicLinks(m)+meetingSummary(m,'preview',link)+'</div>');
     }
     const content='<p>'+esc(excerpt.slice(0,180)).replace(/\n/g,'<br>')+(excerpt.length>180?'…':'')+'</p>';
     return panelFrame(heading,title(m.title)+'<div class="meta">'+esc(shownOrg(m)+(isMeet?'':' · '+m.platform))+
       (hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(eventClock(m))+
-      '<small>'+esc(venue)+'</small></div>'+content+actions(link));
+      '<small>'+esc(venue)+'</small></div>'+content+eventTopicLinks(m)+actions(link));
   }
   if(m.callId){
     if(m.closed){
@@ -187,18 +187,18 @@ function catalogPreview(m){
       return panelFrame('站内会议'+(card?' · AI 摘选':''),
         '<div class="recording-preview">'+title(m.title)+'<div class="recording-meta">'+
         esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+
-        meetingSummary(m,'preview',link)+'</div>');
+        eventTopicLinks(m)+meetingSummary(m,'preview',link)+'</div>');
     }
     const link='<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+
       button('catalog-call',m.id,'打开入会预览',true);
     return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
       esc(phase(m))+'</div><div class="preview-when">'+esc(eventClock(m))+
-      '<small>'+esc(locationLabel(m))+'</small></div>'+actions(link));
+      '<small>'+esc(locationLabel(m))+'</small></div>'+eventTopicLinks(m)+actions(link));
   }
   const item=catalogCards.get(m.catalogId);
   const card=governedMap&&m.catalogTopic&&memberFindings().find(f=>f.scope===m.org[0]&&f.topic===m.catalogTopic);
   const summary=card?'<section class="meeting-finding"><h2>议题进展 · v'+esc(card.version)+'</h2><p>'+
-    esc(card.finding)+'</p>'+(card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+followupButton(card)+'</section>':'';
+    esc(card.finding)+'</p>'+(card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+eventTopicLinks(m)+followupButton(card)+'</section>':'';
   const url=httpsLink(m.joinUrl),links=[
     m.catalogTopic?button('catalog-topic',m.catalogTopic,'查看议题与共享证据',true):'',
     url?'<a class="secondary" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">打开会议邀请 ↗</a>':''];

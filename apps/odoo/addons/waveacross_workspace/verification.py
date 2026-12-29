@@ -2,6 +2,7 @@ import hashlib
 import json
 
 from odoo import api, fields, models
+from odoo.fields import Domain
 from odoo.exceptions import AccessError, UserError
 from psycopg2.errors import UniqueViolation
 
@@ -76,6 +77,43 @@ class Verification(models.Model):
     @api.model
     def _withdraw_source(self, domain):
         self.sudo().search(domain + [("state", "in", ("pending", "returned"))]).write({"state": "withdrawn"})
+
+    @api.model
+    def _map_origins(self, member, items):
+        """Project only current reviewed references. Read each source family as a batch."""
+        self._check_current(member)
+        topics = {item["topic"]: item for item in items}
+        org = member.organization_id
+        rows = self.sudo().search([
+            ("organization_id", "=", org.id), ("state", "=", "accepted"),
+            ("topic", "in", list(topics)), ("source_revision", "!=", False),
+        ]).filtered(lambda r: r.version == topics[r.topic]["version"])
+        messages = rows.mapped("source_message_id")
+        calls = rows.mapped("call_id").filtered(lambda c: c.organization_id == org and c.ended_at)
+        quotes = {}
+        if messages:
+            sources = self.env["waveacross.source"]._visible(org)
+            for msg in messages.search(messages._shared_domain(sources) + [("id", "in", messages.ids)]):
+                quotes[msg.id] = msg.source_id._shared_quote(msg)
+        comments = {}
+        if calls:
+            domain = calls._comment_domain() & Domain("id", "in", rows.mapped("message_number"))
+            comments = {m.id: m for m in self.env["mail.message"].sudo().search(domain)}
+        seen = set()
+        for row in rows:
+            if row.call_id:
+                if row.call_id not in calls:
+                    continue
+                quote = row.call_id._shared_quote(comments.get(row.message_number))
+                target = {"call": row.call_id.id}
+            else:
+                msg = row.source_message_id
+                quote = quotes.get(msg.id)
+                target = {"source": msg.id, "edit": msg.edit_number}
+            key = (row.topic, row.call_id.id, row.source_message_id.id)
+            if quote and quote["revision"] == row.source_revision and key not in seen:
+                topics[row.topic].setdefault("origins", []).append(target)
+                seen.add(key)
 
     def _live_quote(self):
         self.ensure_one()

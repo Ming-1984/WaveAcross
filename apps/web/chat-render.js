@@ -106,7 +106,10 @@ const paintChat=(()=>{
     }
     if(lastTranscript!==markup){
       const settled=WaveChat.render(transcript,markup);lastTranscript=markup;
-      if(!keepPosition&&(near||force))Promise.resolve(settled).then(()=>{
+      if(topicReturn)Promise.resolve(settled).then(()=>{
+        if(topicReturn&&lastTranscript===markup&&!page())restoreTopicEvent(transcript);
+      });
+      else if(!keepPosition&&(near||force))Promise.resolve(settled).then(()=>{
         if(lastTranscript!==markup||byId('conversation-panel').hidden)return;
         const lastAnswer=transcript.querySelector('vaadin-message[data-chat-role="assistant"]:last-child');
         if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){

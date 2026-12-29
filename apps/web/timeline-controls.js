@@ -42,10 +42,18 @@ function updateRail(){
 byId('map-search').onclick=focusAtlasSearch;
 byId('map-search').innerHTML=icon('search');
 byId('expand-chat').innerHTML=icon('agent');byId('expand-chat').title='展开或收起对话';
+let assistantCursor=null;
 function update(){
   if(typeof syncConversationScope==="function")syncConversationScope();
   paintOrgChoices();drawMap();updateRail();
   renderMapContext();
+  if(governedMap){
+    const cursor=state.timeView==='replay'?visibilityMinute():null;
+    if(cursor!==assistantCursor){
+      assistantCursor=cursor;
+      if(!page()&&!byId('conversation-panel').hidden)paintChat(false,true);
+    }
+  }
 }
 function stopPlay(){if(timer!==null)clearInterval(timer);timer=null;state.playing=false;byId('play').innerHTML=icon('play');byId('play').setAttribute('aria-label','播放时间线');}
 function setCursor(t){

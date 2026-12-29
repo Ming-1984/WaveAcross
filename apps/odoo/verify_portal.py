@@ -334,8 +334,8 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             member_frame.locator("#utterance").fill("甲组实测最近有什么变化？")
             member_frame.locator("#send-chat").click()
             member_frame.locator("#messages").get_by_text("低温结果仍需复测",exact=True).wait_for()
-            brief_meeting=member_frame.locator("#messages").get_by_role("link",name="甲组复测讨论")
-            assert brief_meeting.get_attribute("href").endswith("meeting="+str(earlier["id"]))
+            brief_meeting=member_frame.locator("#messages").get_by_role("button",name="甲组复测讨论").last
+            assert brief_meeting.get_attribute("data-topic-event") == "org-meeting-"+str(earlier["id"])
             assert member_frame.locator("#messages [data-open-finding][data-version='1']").count()>0
             if brief["can_generate"]:
                 member_frame.locator("#messages").get_by_text("AI 摘要",exact=True).wait_for(timeout=55000)
@@ -346,9 +346,13 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             member_frame.locator("#messages").get_by_role("button",name="取消提醒").last.click()
             member_frame.locator("#messages").get_by_text("当前范围内没有个人提醒。", exact=True).wait_for()
             browser_page.unroute("**/my/waveacross/atlas*")
+            before_preview = browser_page.url
             brief_meeting.click()
             member_frame.get_by_role("button", name="查看议题与共享证据").wait_for(timeout=25000)
-            assert "meeting="+str(earlier["id"]) in browser_page.url
+            assert browser_page.url == before_preview
+            member_frame.locator("#panel").get_by_text("甲组复测讨论", exact=True).wait_for()
+            member_frame.locator('#panel [data-act="close"]').click()
+            brief_meeting.wait_for()
             failure="**/my/waveacross/map/*/meetings*"
             browser_page.route(failure,lambda route:route.fulfill(status=503,body="Unavailable"))
             browser_page.reload()

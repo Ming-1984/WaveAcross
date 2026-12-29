@@ -49,6 +49,22 @@ def verify_contacts(driver, base, session, peer_session, org, other, screenshots
         expect(atlas.locator("#messages")).to_contain_text("提到的议题")
         expect(atlas.locator("#messages")).to_contain_text("1 人愿意交流")
         expect(atlas.locator("#messages [data-match-turn]")).to_have_count(0)
+        events = atlas.locator("#messages .topic-events").first
+        events.locator("summary").click()
+        target = events.get_by_role("button", name="甲组复测讨论")
+        expect(target).to_contain_text("柏林")
+        for width in (1280, 390):
+            peer.set_viewport_size({"width": width, "height": 844})
+            target.scroll_into_view_if_needed()
+            assert events.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            check_layout(peer, "#atlas", "议题活动")
+            target.click()
+            back_link = atlas.locator("#panel .event-topic")
+            expect(back_link).to_contain_text("1 人愿意交流")
+            assert "&meeting=" in back_link.get_attribute("href")
+            check_layout(peer, "#atlas", "会议与交流")
+            atlas.locator("#panel [data-act=back]").click()
+            expect(target).to_be_visible()
         atlas.locator("#utterance").fill("谁愿意交流")
         atlas.locator("#send-chat").click()
         link = atlas.locator('#messages a[href*="#contacts"]').last

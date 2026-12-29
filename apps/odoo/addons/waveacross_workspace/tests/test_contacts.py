@@ -52,6 +52,10 @@ class TestTopicContacts(TrustedMembers):
         self.assertEqual(len(self.view(third)["offers"]), 1)
         self.assertFalse(self.view(third)["requests"])
         self.assertFalse(self.model.with_user(observer)._visible(third, call=room))
+        for member in (self.one, self.two, third):
+            items = [{"topic": "alpha", "version": 2}]
+            self.model.with_user(member.user_id)._summaries(member, items, include_calls=True)
+            self.assertEqual(items[0].get("origins", []), [] if member == third else [{"call": room.id}])
         with self.assertRaises(UserError):
             self.act(third, "close", link)
 
