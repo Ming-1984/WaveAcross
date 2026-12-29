@@ -293,6 +293,21 @@
         <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
         <p t-if="not current" class="small">正在查看历史版本。<a t-attf-href="?version={{data['current_version']}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['current_version']"/> 的验证计划</a></p>
         <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
+        <details t-if="changes" id="edition-changes" class="mb-4">
+          <summary class="text-primary">与 v<t t-out="data['version'] - 1"/> 对比 · <t t-out="'、'.join([line[0] for line in changes])"/></summary>
+          <div class="wa-delta" t-foreach="changes" t-as="line">
+            <div>
+              <small class="text-muted">v<t t-out="data['version'] - 1"/> · <t t-out="line[0]"/></small>
+              <p class="wa-value" t-out="line[1]"/>
+            </div>
+            <div>
+              <strong>v<t t-out="data['version']"/> · <t t-out="line[0]"/></strong>
+              <p class="wa-value" t-out="line[2]"/>
+            </div>
+          </div>
+          <a class="small" t-attf-href="?version={{data['version'] - 1}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['version'] - 1"/> 全文</a>
+        </details>
+        <p t-elif="changes == []" class="small text-muted">与 v<t t-out="data['version'] - 1"/> 相比，判断、适用条件和验证计划未变。</p>
         <t t-if="prior" t-call="waveacross_workspace.claim_test"/>
         <div t-if="can_submit" class="d-flex flex-wrap gap-3 mb-3">
           <t t-if="mine == 'claimed'">
@@ -368,9 +383,9 @@
             </t>
             <p t-if="not r['citation'] and r['report']" class="mb-1" t-out="r['report']"/><small t-if="r['locator']" t-out="r['locator']"/><p t-if="r['note']">复核 · <t t-out="r['reviewer']"/> · <t t-out="local_time(r['updated'])"/><br/><t t-out="r['note']"/></p>
             <t t-set="draft" t-value="drafts.get(r['id'])"/>
-            <details t-if="draft" class="my-2" t-att-open="saved_draft == r['id'] or None">
+            <details t-if="draft" class="wa-draft my-2" t-att-open="open_draft == str(r['id']) or None">
               <summary class="text-primary"><t t-out="'继续修订' if draft['saved'] else ('补充测试条件' if draft['scope'] else '起草修订')"/> · v<t t-out="data['version'] + 1"/></summary>
-              <form method="post" class="my-3" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+              <form method="post" class="wa-revision mt-2 mb-3" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                 <input type="hidden" name="version" t-att-value="data['version']"/>
                 <input type="hidden" name="meeting" t-att-value="source_meeting"/>
@@ -380,16 +395,25 @@
                   <small class="text-muted">保留 v<t t-out="data['version']"/> 的判断和适用条件</small>
                   <p class="mb-1" t-out="data['finding']"/>
                   <span class="small" t-out="data['conditions']"/>
-                  <div class="small text-muted mt-2" t-if="data['next']">原计划 · <t t-out="data['next']"/></div>
                 </div>
-                <p t-elif="not draft['saved']" class="small text-muted">已用复核意见起草。请对照原判断，核对适用条件和验证计划。</p>
-                <label class="d-block mb-2" t-foreach="draft['sections']" t-as="section">
-                  <t t-out="section[1]"/>
-                  <textarea class="form-control" required="required" t-att-name="section[0]" t-att-maxlength="section[2]" t-att-rows="3 if section[0] == 'finding' else 2" t-out="section[3]"/>
-                </label>
+                <div t-foreach="draft['sections']" t-as="section" t-att-class="'wa-delta' if section[0] != 'change' else 'py-2'">
+                  <div t-if="section[0] != 'change'">
+                    <small class="text-muted">v<t t-out="data['version']"/> · <t t-out="section[1]"/></small>
+                    <p class="wa-value" t-out="data[section[0]]"/>
+                  </div>
+                  <label class="d-block">
+                    <strong class="d-block mb-1">v<t t-out="data['version'] + 1"/> · <t t-out="section[1]"/></strong>
+                    <textarea class="form-control" required="required" t-att-name="section[0]" t-att-maxlength="section[2]" t-att-rows="3 if section[0] == 'finding' else 2" t-out="section[3]"/>
+                  </label>
+                </div>
                 <button name="action" value="save_revision" class="btn btn-primary">保存草稿</button>
-                <span class="small text-muted ms-2" role="status"><t t-if="saved_draft == r['id']">已保存 · </t>仅复核人可见</span>
-                <details t-if="can_publish and draft['saved']" class="border-top mt-3 pt-2">
+                <span class="small text-muted ms-2" role="status">
+                  <t t-if="draft['saved']">
+                    <span class="wa-saved">已保存 · </span>
+                    <span class="wa-unsaved" hidden="hidden">修改未保存 · </span>
+                  </t>仅复核人可见
+                </span>
+                <details t-if="can_publish and draft['saved']" class="wa-publish border-top mt-3 pt-2">
                   <summary>发布到组织</summary>
                   <p class="small my-2">组织成员和获授权的 Agent 可查看本版内容和引用。原版本保留。</p>
                   <label class="d-block mb-2"><input type="checkbox" name="confirm_publish" value="yes"/> 已核对保存的内容和出处</label>

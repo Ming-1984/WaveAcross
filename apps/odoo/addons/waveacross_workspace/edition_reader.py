@@ -4,6 +4,8 @@ import re
 from odoo import api, models
 from werkzeug.exceptions import BadRequest, NotFound
 
+from .revision_draft import SECTIONS
+
 
 class EditionReader(models.Model):
     _inherit = "waveacross.publication"
@@ -51,6 +53,23 @@ class EditionReader(models.Model):
         if not result:
             raise NotFound()
         return result
+
+    @api.model
+    def _previous_changes(self, org, data):
+        """The caller has opened this edition. Resolve its predecessor under the same scope."""
+        if data["version"] <= 1:
+            return None
+        previous = self.search([
+            ("organization_id", "=", org.id), ("topic", "=", data["topic"]),
+            ("version", "=", data["version"] - 1), ("withdrawn", "=", False),
+        ], limit=1)
+        if not previous:
+            return None
+        # The payload may contain an inherited field, or an expired reference.
+        # Use the same live projection as the edition page, never the stored text.
+        prior, _ = previous._content()
+        return [(label, prior[key], data[key]) for key, label, _ in SECTIONS
+                if key != "change" and prior[key] != data[key]]
 
     @api.model
     def _digest(self, org, topic, start, until):

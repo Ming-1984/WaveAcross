@@ -6,7 +6,7 @@ from odoo.exceptions import UserError
 from .verification import CITATION_LABELS, revision
 
 
-SECTIONS = (("finding", "修订后的判断", 1500), ("conditions", "适用条件", 300),
+SECTIONS = (("finding", "判断", 1500), ("conditions", "适用条件", 300),
             ("next", "下一次验证", 300), ("change", "变更说明", 500))
 
 

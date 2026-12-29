@@ -212,7 +212,7 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     review.locator('button[value="accept"]').click()
     expect(review).to_contain_text("已复核")
     draft = review.locator("details").filter(has_text="起草修订")
-    draft.locator("summary").click()
+    expect(draft.locator("[name=change]")).to_be_visible()
     expect(review.locator("[name=change]")).to_have_value("反例复核：已在会议中核对，需补充低温数据")
     original = peer.locator("p.lead").first.inner_text()
     proposal = "待补充低温数据，暂不推广到低温场景"
