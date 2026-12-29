@@ -268,6 +268,33 @@ class Verification(models.Model):
         return output
 
     @api.model
+    def _prior_claim(self, member, topic, version):
+        """Only unsubmitted work can move. Reports stay on the edition reviewed."""
+        self._check_current(member)
+        return self.sudo().search([
+            ("membership_id", "=", member.id), ("topic", "=", topic), ("version", "<", version),
+            ("source_revision", "=", False), ("state", "=", "claimed"),
+        ], order="version desc", limit=1)
+
+    @api.model
+    def _continue_claim(self, member, data, values):
+        # Caller reads the latest edition under the organization lock. Reuse
+        # normal claim/release guards and audit both transitions atomically.
+        topic, version = data["topic"], data["version"]
+        previous = self._prior_claim(member, topic, version)
+        if (not previous or str(previous.id) != values.get("previous")
+                or version != data["current_version"]
+                or self.env["waveacross.publication"]._stamp(data) != values.get("expected")):
+            raise UserError("认领、版本或出处已变化，请核对后再继续。")
+        with self.env.cr.savepoint():
+            self._decide(member, topic, version, "claim", values)
+            self._decide(member, topic, previous.version, "release", {})
+            if values.get("remind") == "day":
+                reminders = self.env["waveacross.followup"]
+                if not reminders._mine(member, [topic]):
+                    reminders._set(member, topic, "day")
+
+    @api.model
     def _decide(self, member, topic, version, action, values):
         org = member.organization_id
         org._lock()

@@ -151,7 +151,7 @@ def verify_reminder_pages(page, session, portal, room, other_org, screenshots, l
     print("Reminder pages, withdrawn titles, organization scope and expired last page passed.")
 
 
-def verify_handoff(port, source_path, container, org, base, reviewer, screenshots):
+def verify_handoff(port, source_path, container, org, base, reviewer, screenshots, prefix, password):
     """Use only this run's synthetic records, after exercising live journal reads and withdrawal."""
     import sqlite3
     from playwright.sync_api import expect, sync_playwright
@@ -211,6 +211,30 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
         page.goto(url + "?version=2")
         expect(page.locator("p.lead").first).to_have_text("低温结果仍需复测")
         expect(page.locator("button[value=publish_revision]")).to_have_count(0)
+
+        # Follow the independent verifier from the pre-handoff v2 claim.
+        analyst = browser.new_page(viewport={"width": 390, "height": 844}, locale="zh-CN")
+        analyst.goto(base + "/web/login")
+        analyst.locator("input[name=login]").fill(prefix + "-analyst")
+        analyst.locator("input[name=password]").fill(password)
+        analyst.locator('form[action*="/web/login"] button[type=submit]').first.click()
+        analyst.wait_for_url("**/my/waveacross/map*")
+        analyst.goto(base + "/my/waveacross/workspace?org=" + org)
+        analyst.locator('a[href$="/qa?version=3#next-test"]').click()
+        expect(analyst.locator("p.lead").first).to_have_text(update)
+        expect(analyst.locator("input[name=remind]")).not_to_be_checked()
+        analyst.locator("input[name=remind]").check()
+        assert analyst.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            analyst.screenshot(path=str(screenshots / "390-继续复测.png"))
+        analyst.locator("button[value=continue_claim]").click()
+        expect(analyst.locator("#verification")).to_contain_text("已转到 v3")
+        expect(analyst.locator("#followup button[value=clear]")).to_be_visible()
+        analyst.locator('a[href="#submit-test"]').click()
+        expect(analyst.locator("#submit-test textarea")).to_be_visible()
+        analyst.goto(url + "?version=2")
+        expect(analyst.locator("#verification button[value=release]")).to_have_count(0)
+        print("The original verifier moved to v3, confirmed a personal reminder and opened the report form.")
         browser.close()
     print("Edition handoff: receipt check, frozen legacy writer, saved draft, approved v3, return to Discuss and retained v2 passed.")
 
@@ -674,7 +698,7 @@ asyncio.run(test())
     beta.save_finding(dict(topic="ledger", version=1, withhold_excerpt=0), reviewer="QA")
     rehearse(port, source_path, container, linked_org=a[0], eligible=b[0])
     if browser_check:
-        verify_handoff(port, source_path, container, a[0], base, peer_session, screenshots)
+        verify_handoff(port, source_path, container, a[0], base, peer_session, screenshots, prefix, password)
         changed = session.get(map_findings_a, headers=previous_a, timeout=10)
         assert changed.status_code == 200
         head = changed.json()["items"][0]
