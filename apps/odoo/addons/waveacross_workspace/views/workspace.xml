@@ -278,7 +278,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=12"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=13"></script>
       </section>
     </t>
   </template>

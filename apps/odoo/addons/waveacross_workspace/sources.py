@@ -162,7 +162,8 @@ class Source(models.Model):
         if not self:
             return ""
         generation = ".".join(self.sorted("id").mapped("message_revision"))
-        return f"{generation}:{max(self.mapped('last_message'))}"
+        recaps = bool(self.env["waveacross.call"]._recap_model())
+        return f"{generation}.{int(recaps)}:{max(self.mapped('last_message'))}"
 
     def _messages_changed(self):
         self.write({"message_revision": secrets.token_hex(12)})
@@ -304,6 +305,7 @@ class SourceMessage(models.Model):
         self.write({"body": body, "withdrawn": not body, "revision": revision, "edit_number": self.edit_number + 1})
         self.source_id._messages_changed()
         if self.recording_title:
+            self.write({"card_state": False, "card_refs": False})
             self.env["waveacross.followup"].sudo().search([("recording_id", "=", self.id)]).unlink()
         self.env["waveacross.verification"]._withdraw_source([("source_message_id", "=", self.id)])
 

@@ -1,5 +1,13 @@
 #menu.menu-btn{width:auto;height:33px;border-radius:20px;padding:0 12px;gap:3px;display:inline-flex;align-items:center;font-size:12px;white-space:nowrap}
 #menu svg{width:13px;height:13px}
+.panelbody .recording-preview h1{font-size:1.18rem;line-height:1.35;overflow-wrap:anywhere;margin:0 0 8px}
+.recording-meta{font-size:.85rem;line-height:1.55;color:var(--wa-muted);overflow-wrap:anywhere}
+.recording-summary{margin-top:10px;border-top:1px solid var(--wa-edge);line-height:1.55}
+.panelbody .recording-summary p{margin-block:8px;font-size:.95rem;overflow-wrap:anywhere}
+.recording-controls{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--wa-edge);padding-block:2px 8px}
+.recording-controls .conv-link{border:0;padding:0;background:transparent;font-weight:600;color:var(--wa-primary);min-height:38px;text-align:start}
+.recording-controls a.primary{font-size:.875rem;padding:8px 12px;margin:0;white-space:nowrap}
+.recording-controls button[data-remind="clear"]{font-size:.84rem;flex:1 0 130px}
 .meeting-finding{margin-block:16px;padding-block:14px;border-block:1px solid var(--wa-edge);line-height:1.55}
 .meeting-finding h2{font-size:14px;margin:0 0 6px;color:var(--wa-muted)}
 .meeting-finding p{margin:6px 0;overflow-wrap:anywhere;white-space:pre-line}

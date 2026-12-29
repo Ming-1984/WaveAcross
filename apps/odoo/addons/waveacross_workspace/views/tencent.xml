@@ -55,6 +55,7 @@
                 <t t-if="preview['at']">
                   <p class="small">确认已获准分享。正式成员可在地图查看标题、时间和纪要正文，并引用到议题。</p>
                   <input type="hidden" name="choice" t-att-value="preview['digest']"/>
+                  <t t-call="waveacross_workspace.recording_opt_in"/>
                   <button class="btn btn-primary" name="action" value="share">共享纪要到「<t t-out="selected.name"/>」</button>
                 </t>
                 <p t-else="">腾讯会议未提供录制时间，仅可预览。</p>

@@ -23,6 +23,7 @@ const data={
 const jsonType='application/json';
 const htmlType='text/html; charset=utf-8';
 async function test(){
+  let reminded=true;
   let includeCall=false,messageRevision="",signedIn=true,delayFinding=false,lateResponse;
   const activeOrgs=new Set(orgs.map(org=>org.id));
   const bound=new Set(activeOrgs);
@@ -32,6 +33,19 @@ async function test(){
   const server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://fixture.invalid');
     const send=(status,type,body='')=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});res.end(body);};
+    if(req.method==='POST'&&url.pathname===base+'/recordings/44'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk;});
+      req.on('end',()=>{
+        const form=new URLSearchParams(body);
+        assert.equal(form.get('org'),'alpha');
+        assert.equal(form.get('edit'),'3');
+        assert.equal(form.get('action'),reminded?'clear':'day');
+        reminded=!reminded;
+        send(200,jsonType,'{"saved":true}');
+      });
+      return;
+    }
     if(req.method!=='GET'){writes.push(req.method);return send(405,jsonType,'{}');}
     if(url.pathname.startsWith(staticRoot)){
       const name=url.pathname.slice(staticRoot.length);
@@ -88,7 +102,8 @@ async function test(){
         at:stamp,revision:stamp
       })):[];
       if(revision==='recording:44'&&after<44)items.push({
-        id:44,recording:true,platform:'腾讯会议',name:'低温启动复测',body:'地点：深圳、柏林\n补做一次启动验证',at:stamp,revision:stamp
+        id:44,recording:true,edit:3,card:{points:[1],follow:2},platform:'腾讯会议',name:'低温启动复测',
+        body:'地点：深圳、柏林\n一次失败\n请补做一次启动验证',at:stamp,revision:stamp
       });
       return send(200,jsonType,JSON.stringify({items,revision,next:null}));
     }
@@ -98,7 +113,7 @@ async function test(){
         at:new Date(Date.now()-120000).toISOString(),ended:new Date(Date.now()-60000).toISOString()}],
       callReminders:{71:{title:'会后回访',...personal.followup}}
     }:{};
-    const recordingReminders=revision==='recording:44'?{44:{title:'低温启动复测',...personal.followup}}:{};
+    const recordingReminders=revision==='recording:44'&&reminded?{44:{title:'低温启动复测',...personal.followup}}:{};
     const body=JSON.stringify({...meeting,recordingReminders,newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
@@ -283,11 +298,22 @@ async function test(){
     assert.equal(await workspace.getAttribute("data-unread"),"2");
     assert.equal(await workspace.getAttribute("href"),base+"/workspace?org=alpha#new-recordings");
     const fm=rec.frameLocator('#atlas');
+    await fm.locator('#utterance').fill('会后跟进');
+    await fm.locator('#send-chat').click();
+    const suggestion=fm.locator('#messages [data-recording-reminder="44"]');
+    await suggestion.waitFor();
+    assert.match(await fm.locator('#messages').innerText(),/请补做一次启动验证/);
+    await suggestion.click();
+    await fm.locator('#messages [data-remind="day"]').waitFor();
+    assert.equal(reminded,false);
     await fm.locator('#utterance').fill('低温启动复测');
     await fm.locator('#send-chat').click();
     await fm.locator('[data-id="recording-44"]').first().click();
     const detail=fm.getByRole('link',{name:'纪要与提醒'});
     assert.equal(await detail.getAttribute('href'),base+'/recordings/44');
+    await fm.locator('#panel [data-remind="day"]').click();
+    await fm.locator('#panel [data-remind="clear"]').waitFor();
+    assert.equal(reminded,true);
     const recFrame=rec.frames().find(f=>f!==rec.mainFrame());
     const visibleCities=()=>recFrame.waitForFunction(()=>{
       const m=atlasIndexForScope().byKey.get('recording-44');
@@ -307,6 +333,12 @@ async function test(){
     await rec.evaluate(()=>refreshContext());
     await rec.waitForFunction(()=>!window.memberMapMessages.length&&!window.memberCallReminders.length);
     await detail.waitFor({state:'detached'});
+    const closePreview=fm.getByRole('button',{name:'关闭面板'});
+    if(await closePreview.isVisible())await closePreview.click();
+    await fm.locator('#utterance').click();
+    await fm.locator('#messages').getByText(/当前范围内没有可查看的会后跟进建议/).waitFor();
+    await suggestion.waitFor({state:'detached'});
+    assert.doesNotMatch(await fm.locator('#messages').innerText(),/请补做一次启动验证/);
     assert.equal(await workspace.getAttribute("data-unread"),null);
     assert.equal(await workspace.getAttribute("href"),base+"/workspace");
     await rec.close();
@@ -339,7 +371,7 @@ async function test(){
     await page.waitForURL(origin+base+'/map');
     assert.equal(await page.locator('iframe').count(),0);
     assert.equal((await page.request.get(deep.href)).status(),403);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: read-only, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
+    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: recording suggestions, private reminders, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
   }finally{
     lateResponse?.();await browser.close();await new Promise(resolve=>server.close(resolve));
   }

@@ -209,7 +209,8 @@ class MeetPortal(http.Controller):
                         return redirect(f"{kind}已变化，请重新预览。")
                     request.session[key] = {"row": row, "source": source.id, "digest": digest, "until": time.time() + 600}
                     ai = request.env["waveacross.call"]._recap_model()
-                    values.update(notes=notes, row=row, choice=digest, ai=bool(ai))
+                    recap = action in ("preview", "alert") or kw.get("recap") == "yes"
+                    values.update(notes=notes, row=row, choice=digest, ai=bool(ai), recap=recap)
                     if action == "share":
                         selected = set(request.httprequest.form.getlist("quote"))
                         quotes = [note for i, note in enumerate(notes) if str(i) in selected]
@@ -217,7 +218,7 @@ class MeetPortal(http.Controller):
                             raise UserError("请选择 1 至 3 段内容。")
                         if provider == "teams" and not values["include_venues"]:
                             row = dict(row, venues=[])
-                        item = source._share_minutes(member, row, excerpt(quotes))
+                        item = source._share_minutes(member, row, excerpt(quotes), recap=recap)
                         item.meet_entries = [note["id"] for note in quotes]
                         request.session.pop(key, None)
                         return request.redirect(f"/my/waveacross/recordings/{item.id}", code=303)

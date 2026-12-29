@@ -94,6 +94,10 @@ The [SDK check](../apps/odoo/slack_events/verify.py) uses loopback HTTP and WebS
 
 To check a real installation, use a [dedicated internal app](../apps/odoo/README.md#连接-slack-频道) and two consenting test channels. Connect one channel to organization A. Send distinct text to each. A member should find only the selected message in A and neither message in B. Edit it, submit the updated quote for review, then delete the original. Verify that the map and review both stop showing the text. With recovery enabled, stop only the Slack worker. Post a new message and reply, edit another and delete a previously quoted message. Restart the worker. Check the new text and edit against Slack. Record any reply restrictions. A missing quote must stay hidden without being marked deleted solely on the basis of a missing history row. Verify that nothing predating consent appears. Disable recovery and confirm live events still arrive. Remove the bot and check the next directory refresh.
 
+### Shared meeting cards
+
+The [recording tests](../apps/odoo/addons/waveacross_workspace/tests/test_recordings.py) cover consent, queued withdrawal, invalid model replies, reprocessing, changed excerpts, reminder scope and membership loss. The [governed map test](browser/governed-map.cjs) uses the bundled map and simulated HTTP. It cancels a reminder from the assistant, recreates it on the meeting preview and checks the old suggestion after withdrawal. The Odoo tests separately exercise the HTTP responses for a stale edit, another organization and a valid reminder.
+
 ### Microsoft Teams
 
 Append `--teams` to the disposable portal launch command. The [addon tests](../apps/odoo/addons/waveacross_workspace/tests/test_teams.py) run the official MSAL client with local discovery and token responses. They cover scope selection, the account cache, calendar filtering, a recurring join link, pagination boundaries, throttling, private alerts, quote changes and consent expiry. CI checks the optional imports before the tests.

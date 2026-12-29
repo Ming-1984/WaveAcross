@@ -268,13 +268,27 @@ window.setMemberFollowup = async function(scope, topic, version, action) {
         item.scope === scope && item.topic === topic && item.version === version)) {
         throw new Error("议题已变化，请重新打开。");
     }
-    const body = new URLSearchParams({csrf_token: mapRegion.dataset.csrf, version, action, response: 'json'});
-    const response = await fetch('/my/waveacross/research/'+org+'/'+encodeURIComponent(topic)+'/followup',
+    await saveReminder('/my/waveacross/research/'+org+'/'+encodeURIComponent(topic)+'/followup', {version, action});
+};
+window.setRecordingFollowup = async function(scope, id, edit, action) {
+    const org = orgKey(scope);
+    if (disconnected || !Number.isSafeInteger(id) || !window.memberMapMessages.some(row =>
+        row.recording && row.id === id && row.scope === scope && row.edit === edit)) {
+        throw new Error("纪要已变化，请重新打开。");
+    }
+    await saveReminder('/my/waveacross/recordings/'+id, {org, edit, action});
+};
+async function saveReminder(url, values) {
+    const body = new URLSearchParams({csrf_token: mapRegion.dataset.csrf, ...values, response: 'json'});
+    const response = await fetch(url,
         {method:'POST', body, redirect:'error', mode:'same-origin', signal:AbortSignal.timeout(12000)});
-    if (response.status === 404) { disconnect(true); throw new Error("议题不可用。"); }
+    if (response.status === 404 || response.status === 409) {
+        await refreshContext();
+        throw new Error("内容已变化。");
+    }
     if (!response.ok || !(await response.json()).saved) throw new Error("请刷新后检查提醒。");
     await refreshContext();
-};
+}
 if (atlas) {
     waitingForFrame=true;
     atlas.setAttribute("aria-busy","true");
