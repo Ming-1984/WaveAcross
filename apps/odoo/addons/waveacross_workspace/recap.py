@@ -177,8 +177,11 @@ class CallRecap(models.Model):
         lower = body.lower()
         if any(token in lower for token in ("<s", "<del", "line-through")):
             root = html.fragment_fromstring(body, create_parent=True)
-            removed = {el for el in root.iterdescendants() if el.tag in ("s", "del", "strike")
-                       or "line-through" in el.get("style", "").lower()}
+            removed = {
+                el for el in root.iterdescendants()
+                if el.tag in ("s", "del", "strike") or "line-through" in el.get("style", "").lower()
+                or "text-decoration-line-through" in el.get("class", "").split()
+            }
             if removed:
                 for boundary in root.iter('br', 'p', 'li'):
                     if boundary.getnext() is not None or boundary.tail:

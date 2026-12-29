@@ -92,6 +92,7 @@ class TestCalls(TrustedMembers):
         special = [
             "<p><s>已通过</s> 需复测</p>", "<del>测试成功</del>", "<strike>Retest now</strike>",
             '<p><span style="text-decoration: line-through">Failed</span></p>',
+            '<p class="text-decoration-line-through">取消</p>',
             "<p>Did <s><strong>not</strong> yet</s> pass</p>",
         ]
         removed = [self._comment(body) for body in special]
