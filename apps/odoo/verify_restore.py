@@ -1,9 +1,15 @@
 """Check one recovery point after the browser test on a disposable QA project."""
 import argparse
 from contextlib import closing, contextmanager
+import hashlib
+import io
+import json
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
+import tarfile
+from tempfile import TemporaryDirectory
 import time
 
 from verify_publications import check_qa
@@ -70,6 +76,41 @@ def snapshot(container, *options):
                   "-U", "odoo", "-d", "waveacross", "-c", "\n".join(statements))
 
 
+def attachments(container, *options):
+    sql = """SELECT json_build_array(id, store_fname, file_size, checksum)
+             FROM ir_attachment WHERE store_fname IS NOT NULL ORDER BY id"""
+    rows = docker("exec", container, "psql", *options, "-XAtq", "-v", "ON_ERROR_STOP=1",
+                  "-U", "odoo", "-d", "waveacross", "-c", sql)
+    return [json.loads(row) for row in rows.splitlines()]
+
+
+def restore_files(archive, rows):
+    # Restore only regular objects referenced by this QA database. Never unpack arbitrary paths.
+    if not rows:
+        raise ValueError("No file-backed attachments in the QA database")
+    with TemporaryDirectory() as directory, tarfile.open(fileobj=io.BytesIO(archive)) as store:
+        restored = {}
+        for _, name, size, checksum in rows:
+            if not re.fullmatch(r"[0-9a-f]{2}/[0-9a-f]{40}", name):
+                raise ValueError("Unexpected attachment storage path")
+            if name not in restored:
+                try:
+                    member = store.getmember("./" + name)
+                except KeyError:
+                    raise ValueError("Missing attachment in QA filestore backup") from None
+                if not member.isfile() or member.size != size:
+                    raise ValueError("Invalid attachment in QA filestore backup")
+                path = Path(directory) / name
+                path.parent.mkdir(exist_ok=True)
+                with store.extractfile(member) as data:
+                    path.write_bytes(data.read())
+                # Match Odoo's ir.attachment content identifier.
+                restored[name] = (path.stat().st_size, hashlib.sha1(path.read_bytes(), usedforsecurity=False).hexdigest())
+            if restored[name] != (size, checksum):
+                raise ValueError("Restored attachment differs from the QA database")
+        return len(restored)
+
+
 def verify(port, path, container):
     project = check_qa(port, path, container)
     source = project + "-db-1"
@@ -79,12 +120,19 @@ def verify(port, path, container):
     image = docker("inspect", "--format", "{{.Image}}", source).decode().strip()
     frozen = frozen_libraries(path) if path is not None else set()
     original = snapshot(source)
+    index = attachments(source)
     with temporary_postgres(image) as target:
         archive = docker("exec", source, "pg_dump", "-Fc", "--no-owner", "--no-acl", "-U", "odoo", "waveacross")
+        files = docker("exec", container, "tar", "-C", "/var/lib/odoo/filestore/waveacross", "-cf", "-", ".")
         docker("exec", "-i", target, "pg_restore", "-h", "/tmp", "-U", "odoo", "-d", "waveacross",
                "--no-owner", "--no-acl", "--exit-on-error", data=archive)
         if not original or snapshot(target, "-h", "/tmp") != original or original != snapshot(source):
             raise ValueError("Research records changed during backup or restore")
+        restored = attachments(target, "-h", "/tmp")
+        if index != restored or index != attachments(source):
+            raise ValueError("Attachment index changed during backup or restore")
+        count = restore_files(files, restored)
+        print(f"Restored {count} distinct files for {len(restored)} QA attachments.")
         owners = docker("exec", target, "psql", "-h", "/tmp", "-U", "odoo", "-d", "waveacross", "-XAtq", "-c",
                         """SELECT DISTINCT o.external_key FROM waveacross_organization o
                            JOIN waveacross_publication p ON o.id=p.organization_id""")
