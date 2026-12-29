@@ -117,6 +117,10 @@ The [map reader](../apps/odoo/addons/waveacross_workspace/static/src/map.js) req
 
 [Group intake](../apps/odoo/addons/waveacross_workspace/sources.py) keeps the latest authorized text in PostgreSQL. The organization owner can allow local topic matching per connection. A member selects a message to compare with the current page of topics. The portal checks consent, membership, the message revision and the candidate list again after model inference. No embeddings are stored.
 
+The [topic ranker](../apps/odoo/addons/waveacross_workspace/topic_ranking.py) reuses BGE-M3 vectors for ten minutes within an Odoo worker. Each caller supplies the current authorized candidates. The key includes the database, organization, topic, edition, exact passage hash and [Ollama model digest](https://docs.ollama.com/api/tags). A correction changes the key. A withdrawn candidate drops out of scoring immediately. A model change during inference or a partial response prevents a recommendation.
+
+The Odoo LRU holds up to 1,024 passage vectors per process (8 MiB of numeric data plus keys and container overhead). Expired vectors can occupy memory until eviction or process exit. Queries, participant details, raw passages and ranking results stay out of this cache. The first lookup in each worker still pays the full embedding cost.
+
 When an owner enables automatic matching, the member workspace prioritizes live matches for the editions the member is verifying. The map receives at most three references with message and edition versions. Suggested links stay separate from reviewed citations. The Odoo bus carries an empty change signal. The workspace requests the same server-rendered suggestion list again under the current membership. Dismissing a match hides it only for that member until the source changes.
 
 ## Where to change a connector

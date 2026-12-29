@@ -112,6 +112,8 @@ python apps/odoo/launch.py --topic-matching
 
 用 `--no-topic-matching` 关闭匹配并保留模型文件。已有的摘要和会后摘录开关保持原值。没有模型时仍可按原文搜索和邀请。一个组织只有一个可读议题时直接查看原文。
 
+群消息自动匹配、手动关联、地图提问和找人交流共用本机的议题向量。每次先按组织权限读取候选，再按版本、内容和模型核对可复用的向量。每个 Odoo 进程最多保留 1,024 条，十分钟内可复用。首次查询、切换进程或模型更新后会重新计算。该缓存不保存提问、群消息原文或匹配结果。Ollama 需要提供 [模型版本](https://docs.ollama.com/api/tags) 和 [向量接口](https://docs.ollama.com/api/embed)。
+
 ### 第三方账号登录
 
 Google 登录复用 Odoo 的 OAuth 模块。在 Google Cloud 登记 Web 应用，回调地址为门户源地址加 `/auth_oauth/signin`，在 Odoo 常规设置中填入 Client ID 并启用 Google。[Odoo Google 登录](https://www.odoo.com/documentation/20.0/applications/general/auth/google.html)

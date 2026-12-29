@@ -14,6 +14,71 @@ class SharedAnswers(unittest.TestCase):
         self.room.findings.return_value=[CARD]
 
     @patch("answers._ollama")
+    def test_worker_reuses_only_current_edition_vectors(self, model):
+        cache, inputs = {}, []
+        digest = "a" * 64
+
+        def local(host, path, body, **kw):
+            if path == "/api/tags":
+                return {"models": [{"model": "bge-m3:latest", "digest": digest}]}
+            query, *texts = body["input"]
+            inputs.append(body["input"])
+            return {"embeddings": [[1, 0] if query == "private" else [0, 1]] +
+                    [[1, 0] if t.startswith("Alpha") else [0, 1] for t in texts]}
+
+        model.side_effect = local
+        a = dict(CARD, title="Alpha", meeting_excerpt="Dawn")
+        b = dict(CARD, topic="t2", title="Beta")
+
+        def match(rows, query="private", scope=("db", 1)):
+            return related_topic(query, rows, cache=(cache, scope))
+
+        self.assertEqual(match([a, b]), 0)
+        self.assertEqual(match([b, a]), 1)
+        self.assertEqual(match([a, b], "other"), 1)
+        self.assertIsNone(match([b]))  # the winner was withdrawn
+        self.assertEqual(match([dict(a, version=2), b]), 0)
+        self.assertEqual(match([dict(a, meeting_excerpt="Dusk"), b]), 0)
+        self.assertEqual([len(batch) for batch in inputs], [3, 1, 1, 1, 2, 2])
+        for text in ("private", "Alpha", "Dawn", "Dusk"):
+            self.assertNotIn(text, str(cache))
+        match([a, b], scope=("db", 2))
+        match([a, b], scope=("other", 1))
+        digest = "b" * 64
+        match([a, b])
+        with patch("answers.monotonic", return_value=10**12):
+            match([a, b])
+        self.assertEqual([len(batch) for batch in inputs[-4:]], [3, 3, 3, 3])
+
+    @patch("answers._embedding_revision")
+    @patch("answers._ollama")
+    def test_warm_ranking_never_picks_a_partial_or_mixed_model_result(self, model, revision):
+        cache = ({}, ("db", 1))
+        rows = [dict(CARD, topic=str(i), title=str(i)) for i in range(31)]
+        revision.return_value = "one"
+        first = {"embeddings": [[1], [0.8]] + [[0.2]] * 29}
+        model.side_effect = [first, TimeoutError()]
+        with self.assertRaises(TimeoutError):
+            related_topic("query", rows, cache=cache)
+        model.side_effect = [{"embeddings": [[1], [0.95]]}]
+        self.assertEqual(related_topic("query", rows, cache=cache), 30)
+        self.assertEqual(len(model.call_args.args[2]["input"]), 2)
+        revision.side_effect = ["one", "two"]
+        model.side_effect = [{"embeddings": [[1]]}]
+        with self.assertRaises(ValueError):
+            related_topic("query", rows, cache=cache)
+        revision.side_effect = None
+        revision.return_value = "two"
+        model.side_effect = [{"embeddings": [[1], [float("nan")]]}]
+        with self.assertRaises(ValueError):
+            related_topic("query", rows[:1], cache=cache)
+        model.side_effect = [{"embeddings": [[1], [1]]}]
+        self.assertEqual(related_topic("query", rows[:1], cache=cache), 0)
+        self.assertEqual(len(model.call_args.args[2]["input"]), 2)
+        with self.assertRaises(TimeoutError):
+            related_topic("query", rows, cache=cache, deadline=0)
+
+    @patch("answers._ollama")
     def test_local_topic_match_abstains_and_sends_only_visible_fields(self, model):
         cards = [dict(CARD, title="会议", evidence="hidden"), dict(CARD, title="复测")]
         model.return_value = {"embeddings": [[1, 0], [0, 1], [1, 0]]}

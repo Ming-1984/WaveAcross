@@ -7,6 +7,7 @@ from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound, ServiceUnavailable
 
 from .portal import PRIVATE, ResearchWorkspace, cards, matching_enabled
+from .topic_ranking import rank
 
 
 def candidates(org, deadline):
@@ -43,12 +44,10 @@ class TopicSearch(http.Controller):
             raise BadRequest()
         if not matching_enabled(request.env):
             return reply("off")
-        from answers import related_topic
-
         deadline = monotonic() + 40
         try:
             rows = candidates(member.organization_id, deadline)
-            choice = related_topic(question, rows, introduction=True, deadline=deadline)
+            choice = rank(member.organization_id, question, rows, introduction=True, deadline=deadline)
         except (OSError, HTTPException, ValueError, TypeError, OverflowError, KeyError, ServiceUnavailable):
             return reply("unavailable", status=503)
 
