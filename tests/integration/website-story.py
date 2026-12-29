@@ -73,8 +73,9 @@ def run_case(env, sample, lang):
     reviews = checks.with_user(reviewer)
 
     def cite(day, text, kind):
-        # The final log follows the last exposure at 15:00 UTC.
-        stamp = datetime(2026, 6, day, 16)
+        # Log the handoff half an hour after the final exposure. Both the UTC
+        # story and the UTC+8 member map should show the same observing day.
+        stamp = datetime(2026, 6, day, 15, 30)
         # Exercise the production map cursor and duplicate delivery, not just the citation ORM.
         event = {"message": {"chat": {"type": "supergroup", "id": int(group.channel)},
                              "message_id": day, "text": text, "date": int(stamp.replace(tzinfo=timezone.utc).timestamp())}}
@@ -83,6 +84,7 @@ def run_case(env, sample, lang):
         messages = env["waveacross.source.message"]
         msg = messages.search(messages._shared_domain(group) + [("external_id", "=", str(day))]).ensure_one()
         assert msg.id == group.last_message and msg.sent_at == stamp and msg.edit_number == 0
+        assert (msg.sent_at + timedelta(hours=8)).date() == stamp.date()
         rev = group._citation(msg.id)["revision"]
         checks.with_user(author)._decide(a, topic, 1, "cite", dict(
             source=group.id, kind=kind, message=msg.id, revision=rev))
