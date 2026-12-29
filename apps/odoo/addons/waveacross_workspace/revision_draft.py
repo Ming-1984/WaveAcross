@@ -10,6 +10,11 @@ SECTIONS = (("finding", "修订后的判断", 1500), ("conditions", "适用条�
             ("next", "下一次验证", 300), ("change", "变更说明", 500))
 
 
+def reviewed_changes(note):
+    """The reviewer has confirmed a counterexample, not a replacement theory."""
+    return {"finding": "原判断需限定适用范围。" + note, "change": "反例复核：" + note}
+
+
 class RevisionDraft(models.Model):
     """Reviewers work against a specific approved challenge, never a mutable topic head."""
     _name = "waveacross.revision.draft"
@@ -44,12 +49,15 @@ class RevisionDraft(models.Model):
             draft = drafts.get(ref)
             basis = revision([base, ref, report["quote"]["revision"], report["note"]])
             saved = bool(draft and draft.basis == basis)
-            edits = draft.edits if saved else {
-                "finding": data["finding"], "conditions": data["conditions"], "next": data["next"],
-                "change": "反例复核：" + report["note"],
-            }
+            suggestion = reviewed_changes(report["note"])
+            edits = dict(suggestion, conditions=data["conditions"], next=data["next"])
+            if saved:
+                # A null is an approved live review and an empty string inherits
+                # a source-bound field. Neither stores the original wording.
+                edits.update({k: v for k, v in draft.edits.items() if v})
             output[ref] = {
                 "saved": saved, "basis": basis, "token": revision([basis, draft.generation if draft else 0]),
+                "suggestion": suggestion,
                 "sections": [(key, label, size, edits[key]) for key, label, size in SECTIONS],
             }
         return output
@@ -70,6 +78,16 @@ class RevisionDraft(models.Model):
             if not 0 < len(text) <= size:
                 raise UserError(f"请填写{label}，最多 {size} 字。")
             edits[key] = text
+        ledger = self.env["waveacross.publication"].sudo()
+        head = ledger.search([("organization_id", "=", org.id), ("topic", "=", data["topic"]),
+                              ("current", "=", True)], limit=1)
+        if head and (head.withdrawn or head.version != data["version"]):
+            raise UserError("判断已有新版，请在最新版本上修订。")
+        for key, text in edits.items():
+            if proposal["suggestion"].get(key) == text:
+                edits[key] = None
+            elif head and key in ("conditions", "next") and head.payload.get(key) == "" and data[key] == text:
+                edits[key] = ""
         draft = self.sudo().search([("citation_id", "=", ref)])
         return ref, draft, proposal, edits
 

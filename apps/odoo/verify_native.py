@@ -52,7 +52,7 @@ def verify(port, container, screenshots):
     assert host.get(api + "meetings?limit=0").status_code == 400
     form = html.fromstring(peer.get(root + "/research?org=" + org).content).get_element_by_id("new-topic")
     values = {el.get("name"): el.get("value") for el in form.xpath('.//input[@type="hidden"]')}
-    values.update(title="低温续航复测", finding="室温下连续运行八小时", conditions="轻负载",
+    values.update(title="上周低温续航复盘", finding="室温下连续运行八小时", conditions="轻负载",
                   next="核对低温样本", action="first", confirm_publish="yes")
     posted = peer.post(root + "/editions/" + org, data=values)
     assert posted.ok and values["title"] in posted.text
@@ -101,6 +101,8 @@ def verify(port, container, screenshots):
                 if (events.length !== 1 || events[0].callId !== topic.discussions[0]) return false;
                 return document.documentElement.scrollWidth <= innerWidth;
             }""")
+            assert frame.evaluate("""title => !memberShortcut(title + '的会议原文和出处是什么？')
+                && memberShortcut(title + '本周有什么变化？').period === 'this-week'""", values["title"])
             frame.locator("#utterance").fill(values["title"] + "最近有什么变化？")
             frame.locator("#send-chat").click()
             event = frame.locator(f"""#messages [data-topic-event="call-{room['id']}"]""")

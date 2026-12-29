@@ -183,7 +183,7 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
         report = page.locator("#verification article").filter(has_text="低温样机需要复测")
         # The evidence changed since the previous save. Recheck the new proposal.
         report.get_by_text("起草修订", exact=False).click()
-        expect(report.locator("[name=finding]")).to_have_value("低温结果仍需复测")
+        expect(report.locator("[name=finding]")).to_have_value("原判断需限定适用范围。已在会议中核对，需补充低温数据")
         update = "复测结果仅适用于室温，低温场景需补充数据"
         report.locator("[name=finding]").fill(update)
         report.locator("[name=conditions]").fill("室温")

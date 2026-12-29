@@ -21,7 +21,7 @@ class EditionReader(models.Model):
             if len(keys) > 30 or not all(re.fullmatch(r"[A-Za-z0-9_-]{1,100}", k) for k in keys):
                 raise BadRequest()
             rows = self.search(domain + [("topic", "in", keys)], order="topic")
-            return {"items": [dict(topic=r.topic, version=r.version, title=r.payload["title"]) for r in rows]}
+            return {"items": [dict(topic=r.topic, version=r.version, title=r._content()[0]["title"]) for r in rows]}
         after = params.get("after", "")
         if not re.fullmatch(r"[A-Za-z0-9_-]{0,100}", after):
             raise BadRequest()
@@ -31,8 +31,9 @@ class EditionReader(models.Model):
             groupby=["topic"], aggregates=["version:min"]))
         items = []
         for row in rows[:30]:
-            card = {k: row.payload[k] for k in ("title", "finding", "conditions", "next")}
-            states = [e.get("share_status") or e.get("source_status", "") for e in row._evidence()]
+            card, seed = row._content()
+            card.pop("change")
+            states = [e.get("share_status") or e.get("source_status", "") for e in row._evidence(seed)]
             if any(states):
                 card["source_states"] = ",".join(states)
             items.append(dict(card, topic=row.topic, version=row.version, at=row.published_at, first_version=first[row.topic]))
@@ -61,7 +62,7 @@ class EditionReader(models.Model):
         baseline = self.search(domain + [("published_at", "<", start)], order="version desc", limit=1) if recent else self
         records = []
         for row in baseline | recent[:6].sorted("version"):
-            content = {k: row.payload.get(k, "") for k in ("title", "finding", "conditions", "next", "change")}
-            evidence = [{k: e[k] for k in ("name", "locator", "excerpt")} for e in row._evidence() if e.get("excerpt")]
+            content, seed = row._content()
+            evidence = [{k: e[k] for k in ("name", "locator", "excerpt")} for e in row._evidence(seed) if e.get("excerpt")]
             records.append(dict(content, evidence=evidence, version=row.version, at=row.published_at, baseline=row == baseline))
         return {"records": records, "clipped": len(recent) > 6}

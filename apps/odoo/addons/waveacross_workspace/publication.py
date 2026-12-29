@@ -135,9 +135,11 @@ class Publication(models.Model):
             values.append(dict(data, organization_id=org.id))
         return self.create(values)
 
-    def _evidence(self):
+    def _evidence(self, seed):
         self.ensure_one()
         items = [self._excerpt(self.organization_id, item) for item in self.payload.get("evidence", [])]
+        if self.seed_revision:
+            items.append(seed["evidence"] if seed else dict(name="", locator="", excerpt="", source_status="unknown"))
         report = self.citation_id
         if report:
             quote = report._live_quote() if self._valid_link() else None
@@ -155,9 +157,12 @@ class Publication(models.Model):
 
     @api.model
     def _linked(self, org, versions):
-        rows = self.search([("organization_id", "=", org.id), ("topic", "in", list(versions)),
-                            ("current", "=", True), ("citation_id", "!=", False)])
-        return rows.filtered(lambda r: versions[r.topic] == r.version and r._valid_link()).citation_id
+        heads = self.search([("organization_id", "=", org.id), ("topic", "in", list(versions)),
+                             ("current", "=", True), ("withdrawn", "=", False)])
+        visible = heads.filtered(lambda r: versions[r.topic] == r.version)
+        rows = self.search([("organization_id", "=", org.id), ("topic", "in", visible.mapped("topic")),
+                            ("citation_id", "!=", False), ("withdrawn", "=", False)], order="version desc")
+        return rows.filtered(lambda r: r.version <= versions[r.topic] and r._valid_link()).citation_id
 
     @api.model
     def _advance(self, member, data, citation, edits):
@@ -173,6 +178,7 @@ class Publication(models.Model):
             "organization_id": org.id, "topic": previous.topic, "version": previous.version + 1,
             "current": True, "withdrawn": False, "published_at": datetime.now(UTC).isoformat(),
             "payload": dict(edits, title=previous.payload["title"]),
+            "seed_id": previous.seed_id.id or (previous.id if previous.seed_call_id or previous.seed_recording_id else False),
             "citation_id": citation.id, "citation_revision": citation.source_revision,
         })
         org._log(member.user_id, "发布议题修订", member, f"{row.topic} v{row.version} · #{citation.id}")
@@ -197,11 +203,22 @@ class Publication(models.Model):
         if not row:
             return None
         recent = self.search(scope + ([("version", "<", before)] if before else []), order="version desc", limit=31)
+        content, seed = row._content()
+        evidence = row._evidence(seed)
+        # Older live citations stay attached to their original edition. Never
+        # duplicate their text or change the index used to withhold an excerpt.
+        if row.version > 1:
+            prior = self.search(scope + [("version", "<", row.version), "|",
+                                         ("citation_id", "!=", False), ("seed_revision", "!=", False)],
+                                order="version desc")
+            for earlier in prior:
+                for item in earlier._evidence(seed):
+                    if item.get("href"):
+                        evidence.append(dict(item, from_version=earlier.version))
         return {
             "topic": topic, "version": row.version, "current_version": head.version, "at": row.published_at,
-            **{k: row.payload.get(k, "") for k in ("title", "finding", "conditions", "next", "change")},
-            "evidence": row._evidence(),
-            "versions": [{"version": r.version, "at": r.published_at, "change": r.payload.get("change", "")}
+            **content, "evidence": evidence,
+            "versions": [{"version": r.version, "at": r.published_at, "change": r.payload.get("change") or r._reviewed_fields().get("change", "")}
                          for r in recent[:30]],
             "next_before": recent[29].version if len(recent) > 30 else None,
         }
