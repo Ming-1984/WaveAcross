@@ -9737,7 +9737,7 @@ const paintChat=(()=>{
     let shortcuts='';
     if(recipient.value==='private'&&!pi?.active){
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
-      if(window.WAVEACROSS_GOVERNED_MAP){
+      if(window.WAVEACROSS_GOVERNED_MAP&&!memberQueryLoading()){
         const due=memberReminderCount();
         const challenges=memberFindings().reduce((n,f)=>n+(f.challenges?.length||0),0);
         if(!obj&&challenges&&privateHistory().at(-1)?.list!=='challenges')

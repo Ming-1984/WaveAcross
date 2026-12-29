@@ -452,9 +452,21 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
         answer.locator("[data-topic-event]").filter(has_text="跨城研究讨论").click()
         expect(atlas.locator("#panel")).to_contain_text("跨城研究讨论")
         print("Pi Agent Core: local model selected a finding, read tool resolved a reviewed quote. Member scheduled and cleared a reminder, then opened Discuss.")
-        analyst.goto(path + "/map?org=" + org)
-        expect(atlas.locator("[data-activity=challenge]").first).to_be_visible()
-        atlas.locator("#utterance").click()
+    # Force the findings to arrive before the meeting catalogue. Shortcuts
+    # must become actionable at the same point as a typed question.
+    pending = []
+    catalog = f"{path}/map/{org}/meetings*"
+    analyst.route(catalog, lambda route: pending.append(route))
+    analyst.goto(path + "/map?org=" + org)
+    analyst.wait_for_function("window.memberMapFindings?.some(f => f.challenges?.length)")
+    atlas.locator("#utterance").click()
+    expect(atlas.locator("#messages")).to_contain_text("正在读取共享会议")
+    expect(atlas.locator("#quick-actions [data-question]")).to_have_count(0)
+    assert pending
+    analyst.unroute(catalog)
+    for route in pending:
+        route.continue_()
+    expect(atlas.locator("[data-activity=challenge]").first).to_be_visible()
     atlas.get_by_role("button", name="1 条新反例").click()
     answer = atlas.locator("#messages")
     expect(answer).to_contain_text("查看反例")
