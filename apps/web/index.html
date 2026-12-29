@@ -8952,15 +8952,23 @@ function briefMarkup(entry){
   if(!records.length)html+='<p>所选时段没有发布新判断。</p>';
   if(data.clipped)html+='<p>显示本期最近六次发布。</p>';
   const latest=records.at(-1);
+  const topic=refObject(ref);
+  const ids=new Set(data.meetings.map(m=>m.call?'call-'+m.call:m.recording?'recording-'+m.recording:'org-meeting-'+m.id));
+  const meetings=topic?topicEvents(topic).filter(m=>ids.has(m.id)):[];
   if(latest){
     const shown=new Set(active.answer?.passages.filter(p=>p.version===latest.version).map(p=>p.text));
     if(!shown.has(latest.finding))html+='<p><strong>期末判断</strong></p>'+markdownText(latest.finding);
     if(latest.change&&!shown.has(latest.change))html+='<p>变更说明 · '+esc(latest.change)+'</p>';
     if(latest.conditions)html+='<p>适用条件 · '+esc(latest.conditions)+'</p>';
     if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
+  }
+  if(meetings.length){
+    if(meetings.length>1)html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
+    for(const m of meetings)html+=topicEventButton(topic,m);
+  }
+  if(latest){
     html+=briefVersion(ref,latest);
-    const current=refObject(ref);
-    if(current?.version===latest.version)html+=followupButton(current);
+    if(topic?.version===latest.version)html+=followupButton(topic);
     const dateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone:data.timezone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
     html+='<details class="brief-history"><summary>版本与出处 · '+records.length+'</summary>';
     for(const r of [...records].reverse()){
@@ -8970,13 +8978,6 @@ function briefMarkup(entry){
       html+=briefVersion(ref,r)+'</section>';
     }
     html+='</details>';
-  }
-  const topic=refObject(ref);
-  const ids=new Set(data.meetings.map(m=>m.id));
-  const meetings=topic?topicEvents(topic).filter(m=>ids.has(m.catalogId)):[];
-  if(meetings.length){
-    html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
-    for(const m of meetings)html+=topicEventButton(topic,m);
   }
   return html;
 }
@@ -9185,6 +9186,7 @@ function topicIndex(){
   }
   for(const f of memberFindings()){
     byTopic.set(key(f.scope,f.topic),{f,rows:new Map()});
+    for(const id of f.discussions||[])connect(f,index.byKey.get('call-'+id));
     for(const origin of f.origins||[]){
       if(origin.call)connect(f,index.byKey.get('call-'+origin.call));
       if(origin.source){
@@ -9219,7 +9221,7 @@ function topicEventButton(f,m){
   const when=dayInput(m.start)+(m.allDay?' 全天':' '+clock(m.start)+' UTC+8');
   return '<button type="button" class="topic-event" data-topic-event="'+esc(m.id)+'" data-topic="'+esc(f.topic)+
     '" data-scope="'+esc(f.scope)+'" data-version="'+esc(f.version)+'">'+icon(venue?'pin':'time')+
-    '<span>'+esc(m.title)+'<small>'+esc(when+' · '+(venue||'查看日期'))+'</small></span></button>';
+    '<span>'+esc(m.title)+'<small>'+esc(when+' · '+(venue||(m.callId?m.platform:'查看日期')))+'</small></span></button>';
 }
 
 function topicEventPage(f,rows,start=0){
@@ -11743,9 +11745,11 @@ async function syncCatalog(full=false){
   while(catalogRead){await catalogRead;if(!full)return;}
   const read=async()=>{
     const scopes=memberAtlas?owner().orgs:['lab'];
-    const batches=await Promise.all(scopes.map(scope=>readCatalogScope(scope,full)));
+    // Odoo supplies live rooms, history and shared recordings through memberContextChanged.
+    const catalogScopes=governedMap&&parent.memberUsesCatalog?scopes.filter(parent.memberUsesCatalog):scopes;
+    const batches=await Promise.all(catalogScopes.map(scope=>readCatalogScope(scope,full)));
     if(governedMap){
-      byId('map-empty-guide').querySelector('span').textContent=!scopes.length?'加入组织后，这里会显示共享会议':batches.length&&batches.every(b=>b.bound===false)
+      byId('map-empty-guide').querySelector('span').textContent=!scopes.length?'加入组织后，这里会显示共享会议':batches.length===scopes.length&&batches.every(b=>b.bound===false)
         ?'所选组织的研究库尚未连接':'还没有共享到地图的会议';
     }
     let changed=false;

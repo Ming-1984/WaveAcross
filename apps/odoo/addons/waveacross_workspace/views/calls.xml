@@ -16,7 +16,7 @@
       </details>
       <a t-else="" class="btn btn-primary" t-attf-href="/my/waveacross/calls/{{hosting.id}}?enter=1">返回我主持的会议</a>
       <a t-foreach="calls" t-as="call" class="wa-desk-row" t-attf-href="/my/waveacross/calls/{{call.id}}">
-        <strong t-out="call.name"/>
+        <strong t-out="call.agenda_id.payload['title'] if call.agenda_id and call.agenda_id.current and not call.agenda_id.withdrawn and call.agenda_id.organization_id == organization else call.name"/>
         <span t-if="call.ended_at">会后记录 · <t t-out="local_time(call.create_date)"/></span>
         <span t-elif="call._participants()"><t t-out="len(call._participants())"/> 人在线 · 加入</span>
         <span t-else="">等待入会</span>

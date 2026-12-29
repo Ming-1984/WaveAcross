@@ -55,7 +55,9 @@ With browser checks enabled, a second step commits a handoff for one synthetic o
 
 [The Discuss check](../apps/odoo/verify_calls.py) takes a meeting quote through independent review, edits a proposed revision and checks the saved draft at 320, 390 and 1280 CSS pixels. It reloads the reviewer and submitter pages and verifies that the public finding is unchanged. [Source tests](../apps/odoo/addons/waveacross_workspace/tests/test_sources.py) cover concurrent edits, new topic versions, withdrawn evidence, stopped feeds and changes to the original message.
 
-[Database recovery](../apps/odoo/verify_restore.py) follows the browser check on a disposable QA project. Keep the test data small and stop concurrent edits. The test restores a PostgreSQL archive into a network-isolated container using the same image and compares organizations, memberships, editions and drafts. The SQLite copy stays in memory. Every frozen organization must reject writes and have a corresponding PostgreSQL ledger. This checks one recovery point. It does not restore the filestore or replay subsequent withdrawals or changes to access rights.
+[Database recovery](../apps/odoo/verify_restore.py) follows the browser check on a disposable QA project. Keep the test data small and stop concurrent edits. The test restores a PostgreSQL archive into a network-isolated container using the same image and compares organizations, memberships, editions, drafts, meetings and follow-ups. The SQLite copy stays in memory. Every frozen organization must reject writes and have a corresponding PostgreSQL ledger. This checks one recovery point. It does not restore the filestore or replay subsequent withdrawals or changes to access rights.
+
+The [native portal test](../apps/odoo/verify_native.py) runs before the mixed-version fixture. It checks that the deployment has no publication service or source mount, then starts a Discuss room on a published edition. It checks the map, a weekly brief, a private reminder and stdio MCP reads before and after withdrawal. Use a separate empty QA project with the default launcher and no legacy flags. Omit `--source-db` when restoring this project.
 
 Run the [Odoo workflow](../.github/workflows/odoo.yml) for native addon tests and the browser, HTTP and stdio checks. Its GitHub-hosted runner starts with empty volumes. To reproduce the portal check locally, use an unused project name, directory, network and port. The following commands use Bash and Docker Compose v2.
 
@@ -64,7 +66,7 @@ python -m pip install -r apps/mcp/requirements.txt -r tests/integration/requirem
 export WA_SUBNET_PREFIX=10.239.201
 state=$(mktemp -d)
 project=waveacross-governance-qa-$(date +%s)
-python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979
+python apps/odoo/launch.py --project "$project" --state-dir "$state" --port 18979 --legacy-publications
 python apps/odoo/verify_portal.py --container "$project-odoo-1" --port 18979 \
   --source-db "$state/source/rooms.sqlite3" --browser-check --mcp-python "$(command -v python)"
 python apps/odoo/verify_restore.py --container "$project-odoo-1" --port 18979 --source-db "$state/source/rooms.sqlite3"

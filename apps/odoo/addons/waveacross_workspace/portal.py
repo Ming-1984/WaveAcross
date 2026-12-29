@@ -40,6 +40,8 @@ def published(org, resource, params=None):
             if kind == "findings":
                 return ledger._read_topic(org, topic, params or {})
             data = ledger._digest(org, topic, **params)
+            if org.native_meetings:
+                return data
             return {**data, **_legacy(org, "meetings/" + topic, params)}
     return _legacy(org, resource, params)
 
@@ -531,7 +533,10 @@ class ResearchWorkspace(http.Controller):
         if not re.fullmatch(r"[0-9]{1,19}", after) or int(after) >= 2**63:
             raise BadRequest()
         rows, next_url, unavailable, bound = [], "", False, False
-        if selected:
+        if selected and selected.native_meetings:
+            # The call list and shared recordings below are the native directory.
+            bound = True
+        elif selected:
             key = selected.external_key
             try:
                 batch = published(selected, "meetings", {"after": after, "limit": 60})
@@ -562,6 +567,7 @@ class ResearchWorkspace(http.Controller):
             minutes = minutes.search_fetch(domain, ["source_id", "recording_title", "sent_at"], order="id desc", limit=6)
         return request.render("waveacross_workspace.shared_meetings", {
             "minutes": minutes[:5], "more_minutes": len(minutes) > 5, "older_minutes": bool(int(minutes_before)),
+            "call_notice": request.session.pop("waveacross_call_notice", None),
             "hosting": active.filtered(lambda row: row.host_id.user_id.id == request.env.uid),
             "recaps_enabled": bool(model._recap_model()),
             "calls": active | history, "older": older, "local_time": local_time,
@@ -575,7 +581,7 @@ class ResearchWorkspace(http.Controller):
         shown = all_orgs.filtered(lambda r: r.external_key == org) if org else all_orgs
         if org and not shown:
             raise NotFound()
-        groups = [{"id": r.external_key, "name": r.name} for r in shown]
+        groups = [{"id": r.external_key, "name": r.name, "native": bool(r.native_meetings)} for r in shown]
         return request.render("waveacross_workspace.map", {"all_orgs": all_orgs, "groups": json.dumps(groups),
                               "shown": shown, "org_key": org or "", "can_match": matching_enabled(request.env),
                               "can_ask": bool(request.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model"))},
@@ -604,6 +610,10 @@ class ResearchWorkspace(http.Controller):
         data = published(member.organization_id, "digests/"+topic, {
             "start":start.astimezone(timezone.utc).isoformat(), "until":until.astimezone(timezone.utc).isoformat(),
         })
+        if member.organization_id.native_meetings:
+            data.update(request.env["waveacross.call"]._weekly(
+                member, topic, start.astimezone(timezone.utc).replace(tzinfo=None),
+                until.astimezone(timezone.utc).replace(tzinfo=None)))
         data["timezone"] = zone.key
         data["range_label"] = f"{start:%Y-%m-%d} 至 {until-timedelta(days=1):%Y-%m-%d} · {zone.key}"
         return data
@@ -638,12 +648,16 @@ class ResearchWorkspace(http.Controller):
     @http.route("/my/waveacross/map/<string:org>/<string:resource>", type="http", auth="user", methods=["GET"], sitemap=False)
     def map_data(self, org, resource, after="", limit="100", **kw):
         member = self._member(org)
-        if resource == "meetings":
+        if resource == "meetings" and not member.organization_id.native_meetings:
             data = published(member.organization_id, "meetings", {"after": after or "0", "limit": limit})
-        elif resource == "calls":
+        elif resource in ("calls", "meetings"):
             if not re.fullmatch(r"[0-9]{1,10}", after or "0") or int(after or "0") >= 2**31:
                 raise BadRequest()
-            history, cursor = request.env["waveacross.call"]._history(member.organization_id, int(after or "0"), 200)
+            if not re.fullmatch(r"[1-9][0-9]{0,3}", limit) or int(limit) > 1000:
+                raise BadRequest()
+            history, cursor = request.env["waveacross.call"]._history(
+                member.organization_id, int(after or "0"), min(200, int(limit)),
+                include_active=resource == "meetings" and kw.get("history") != "1")
             data = {"items": [room._snapshot() for room in history], "next": cursor}
         elif resource == "call-cards":
             room = kw.get("room", "")
@@ -688,6 +702,8 @@ class ResearchWorkspace(http.Controller):
                     ("organization_id", "=", member.organization_id.id), ("ended_at", "!=", False)])
                 data["messageRevision"] = request.env["waveacross.source"]._visible(member.organization_id)._map_revision()
             if data["items"]:
+                model = request.env["waveacross.call"]
+                model._agenda_links(member.organization_id, data["items"])
                 request.env["waveacross.verification"]._map_origins(member, data["items"])
                 request.env["waveacross.contact"]._summaries(member, data["items"], include_calls=True)
             visible = {item["topic"]: item for item in data["items"]}

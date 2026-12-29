@@ -141,7 +141,7 @@ print(json.dumps(counts))
 
 
 def check_qa(port, source_path, container):
-    if not container.startswith("waveacross-governance-qa") or not source_path.is_file():
+    if not container.startswith("waveacross-governance-qa") or (source_path is not None and not source_path.is_file()):
         raise ValueError("Use a disposable WaveAcross QA container and its existing source database")
 
     def inspect_container(name):
@@ -153,6 +153,15 @@ def check_qa(port, source_path, container):
     if not project.startswith("waveacross-governance-qa") or not any(
             entry["HostPort"] == str(port) and entry["HostIp"] == "127.0.0.1" for entry in bindings):
         raise ValueError("The supplied port is not the QA container's loopback endpoint.")
+    if source_path is None:
+        services = subprocess.check_output([
+            "docker", "ps", "-a", "--filter", "label=com.docker.compose.project=" + project,
+            "--format", '{{.Label "com.docker.compose.service"}}',
+        ], text=True).splitlines()
+        if "publications" in services or any(m["Destination"] in ("/source", "/run/secrets/publication_service")
+                                             for m in server["Mounts"]):
+            raise ValueError("Expected a native deployment without a legacy service or mount")
+        return project
     mounts = inspect_container(project+"-publications-1")["Mounts"]
     source_mount = next(Path(m["Source"]) for m in mounts if m["Destination"] == "/source")
     if not source_path.samefile(source_mount/"rooms.sqlite3"):

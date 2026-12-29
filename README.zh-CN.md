@@ -28,7 +28,7 @@ python apps/odoo/launch.py
 
 打开[本机 WaveAcross](http://127.0.0.1:18875/)。首次启动会下载镜像，并显示初始管理员密码文件的路径。个人可以自行注册，加入组织需要邀请。[组织部署说明](apps/odoo/README.md)
 
-只体验地图时，用浏览器打开克隆目录中的 `apps/web/index.html` 即可。导入 ICS 日历后，有可识别地点的会议会出现在地图上。要把会议纪要或群聊材料接入组织，请在[本机工作台](apps/workbench/README.md)配置来源。
+只体验地图时，用浏览器打开克隆目录中的 `apps/web/index.html` 即可。导入 ICS 日历后，有可识别地点的会议会出现在地图上。要向组织共享会议纪要或群聊材料，请在[组织门户](apps/odoo/README.md)配置来源。
 
 ## 部署与维护
 

@@ -26,6 +26,7 @@
           <a t-foreach="organizations" t-as="group" t-attf-href="/my/waveacross/meetings?org={{group.external_key}}{{'&amp;new=1' if request.params.get('new') == '1' else ''}}" t-att-aria-current="'true' if group == organization else None" t-out="group.name"/>
         </nav>
         <p t-elif="organization" class="text-muted" t-out="organization.name"/>
+        <p t-if="call_notice" class="alert alert-warning" role="status" t-out="call_notice"/>
         <t t-call="waveacross_workspace.call_list"/>
         <p t-if="not organization">加入组织后可以查看共享会议。<a href="/my/waveacross">查看组织邀请</a></p>
         <p t-elif="unavailable" role="status">暂时无法读取会议。<a href="">重新读取</a></p>
@@ -248,6 +249,14 @@
           <input type="hidden" name="meeting" t-att-value="source_meeting"/>
           <t t-call="waveacross_workspace.reminder_controls"/>
         </form>
+        <form t-if="current and organization.native_meetings" method="post" id="topic-discussion" action="/my/waveacross/calls" class="mb-3">
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="org" t-att-value="organization.external_key"/>
+          <input type="hidden" name="topic" t-att-value="data['topic']"/>
+          <input type="hidden" name="version" t-att-value="data['version']"/>
+          <button class="btn btn-outline-primary" type="submit">发起议题讨论</button>
+          <small class="text-muted ms-2">本组织正式成员可加入并查看聊天</small>
+        </form>
         <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
         <section t-if="data['evidence'] or not reports" class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
           <p t-if="not data['evidence']" class="text-muted">此版本没有随判断发布的摘录。</p>
@@ -371,7 +380,7 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
-      <script src="/waveacross_workspace/static/src/map.js?v=21"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=22"></script>
       </section>
     </t>
   </template>

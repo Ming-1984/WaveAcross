@@ -1,0 +1,24 @@
+# Existing workbench installations only. No SQLite mount in the Odoo process.
+services:
+  odoo:
+    depends_on:
+      publications: {condition: service_started}
+    networks: [publications]
+    secrets: [publication_service]
+  publications:
+    image: odoo:20.0@sha256:839a056252415d56c130ac520c2fdb0cca2d851ad6c9d5f5eccce94f047aa5be
+    entrypoint: ["python3", "-B", "/opt/read/publications.py"]
+    volumes:
+      - ./publications.py:/opt/read/publications.py:ro
+      - ../workbench/room.py:/opt/read/room.py:ro
+      - ../workbench/catalog.py:/opt/read/catalog.py:ro
+      - ${WA_SOURCE_DIR:?}:/source:ro
+    secrets: [publication_service]
+    networks: [publications]
+
+networks:
+  publications:
+    internal: true
+    ipam: {config: [{subnet: "${WA_SUBNET_PREFIX:-10.239.181}.16/28"}]}
+secrets:
+  publication_service: {file: "${WA_STATE_DIR:?}/publications.secret"}

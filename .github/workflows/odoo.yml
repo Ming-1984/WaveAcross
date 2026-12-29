@@ -27,9 +27,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r apps/mcp/requirements.txt -r tests/integration/requirements.txt
-      - name: Start a fresh portal on the disposable runner
+      - name: Verify the portal without a publication service or SQLite
         run: |
-          python apps/odoo/launch.py --project "$PROJECT" --state-dir "$RUNNER_TEMP/portal" --port 18979 --teams
+          export WA_SUBNET_PREFIX=10.239.207
+          native=waveacross-governance-qa-native
+          python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981
+          python apps/odoo/verify_native.py --container "$native-odoo-1" --port 18981
+          python apps/odoo/verify_restore.py --container "$native-odoo-1" --port 18981
+          python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981 --stop
+      - name: Start the mixed-version migration fixture
+        run: |
+          python apps/odoo/launch.py --project "$PROJECT" --state-dir "$RUNNER_TEMP/portal" --port 18979 --teams --legacy-publications
       - name: Run native addon tests
         run: |
           docker exec "$PROJECT-odoo-1" python3 -c 'import msal, webvtt'

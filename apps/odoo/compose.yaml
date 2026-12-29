@@ -18,7 +18,6 @@ services:
     image: &odoo-image odoo:20.0@sha256:839a056252415d56c130ac520c2fdb0cca2d851ad6c9d5f5eccce94f047aa5be
     depends_on:
       db: {condition: service_healthy}
-      publications: {condition: service_started}
     entrypoint: ["python3", "-B", "/opt/waveacross/start_odoo.py"]
     environment:
       PYTHONPATH: /opt/waveacross/python${WA_TEAMS_PATH:-}
@@ -36,8 +35,8 @@ services:
       - ../../assets/brand/png/wordmark-black.png:/opt/waveacross/wordmark.png:ro
       - ${WA_STATE_DIR:?}/web:/opt/waveacross/web:ro
       - filestore:/var/lib/odoo
-    secrets: [database, master, administrator, publication_service, telegram_bot, feishu_apps]
-    networks: [database, publications, web]
+    secrets: [database, master, administrator, telegram_bot, feishu_apps]
+    networks: [database, web]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8069/web/login', timeout=8).close()"]
       interval: 5s
@@ -103,17 +102,6 @@ services:
     secrets: [database]
     networks: [database, web]
 
-  publications:
-    image: *odoo-image
-    entrypoint: ["python3", "-B", "/opt/read/publications.py"]
-    volumes:
-      - ./publications.py:/opt/read/publications.py:ro
-      - ../workbench/room.py:/opt/read/room.py:ro
-      - ../workbench/catalog.py:/opt/read/catalog.py:ro
-      - ${WA_SOURCE_DIR:?}:/source:ro
-    secrets: [publication_service]
-    networks: [publications]
-
   summary:
     image: ollama/ollama:0.6.8@sha256:50ab2378567a62b811a2967759dd91f254864c3495cbe50576bd8a85bc6edd56
     profiles: [summary]
@@ -126,9 +114,6 @@ networks:
   database:
     internal: true
     ipam: {config: [{subnet: "${WA_SUBNET_PREFIX:-10.239.181}.0/28"}]}
-  publications:
-    internal: true
-    ipam: {config: [{subnet: "${WA_SUBNET_PREFIX:-10.239.181}.16/28"}]}
   web:
     ipam: {config: [{subnet: "${WA_SUBNET_PREFIX:-10.239.181}.32/28"}]}
 volumes:
@@ -143,4 +128,3 @@ secrets:
   database: {file: "${WA_STATE_DIR:?}/database.secret"}
   master: {file: "${WA_STATE_DIR:?}/master.secret"}
   administrator: {file: "${WA_STATE_DIR:?}/administrator.secret"}
-  publication_service: {file: "${WA_STATE_DIR:?}/publications.secret"}

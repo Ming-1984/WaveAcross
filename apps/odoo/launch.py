@@ -14,7 +14,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
-def prepare(directory):
+def prepare(directory, legacy=False):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix" and directory.stat().st_mode & 0o077:
         raise ValueError("Use an owner-only state directory (mode 0700)")
@@ -23,7 +23,7 @@ def prepare(directory):
         path = directory / name
         if not path.exists():
             path.touch(mode=0o444 if os.name == "posix" else 0o600)
-    for key in ("pg_admin", "database", "master", "administrator", "publications"):
+    for key in ("pg_admin", "database", "master", "administrator") + (("publications",) if legacy else ()):
         path = directory / (key + ".secret")
         if path.exists():
             if len(path.read_bytes().strip()) < 32:
@@ -131,6 +131,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, default=Path.home() / ".waveacross" / "governance")
     parser.add_argument("--source-dir", type=Path, help="Directory containing the WaveAcross rooms.sqlite3 to publish from")
+    parser.add_argument("--legacy-publications", action="store_true", help="Initialize the optional SQLite bridge for migration tests")
     parser.add_argument("--port", type=int, default=18875)
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
@@ -161,7 +162,14 @@ def main():
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project) or not 1 <= args.port <= 65535:
         parser.error("Invalid compose project or port")
     state = args.state_dir.resolve()
-    prepare(state)
+    saved_source = state / "publication-source.txt"
+    remembered = Path(saved_source.read_text(encoding="utf-8").strip()) if saved_source.is_file() else None
+    configured = args.source_dir or remembered
+    source = configured.resolve() if configured else state / "source"
+    legacy = bool(configured or args.legacy_publications or (source / "rooms.sqlite3").is_file())
+    if configured and not args.stop and not (source / "rooms.sqlite3").is_file():
+        parser.error("The configured legacy source must contain rooms.sqlite3")
+    prepare(state, legacy)
     if args.tencent_meeting and not args.stop:
         install_tmeet(state / "tools")
     if args.slack_org or args.remove_slack_org:
@@ -180,18 +188,7 @@ def main():
         if not re.fullmatch(r"[1-9][0-9]{4,19}:[A-Za-z0-9_-]{20,128}", token):
             parser.error("Invalid Telegram bot token format.")
         replace_secret(state / "telegram.bot", token)
-    saved_source = state / "publication-source.txt"
-    remembered = Path(saved_source.read_text(encoding="utf-8").strip()) if saved_source.is_file() else None
-    configured = args.source_dir or remembered
-    source = configured.resolve() if configured else state / "source"
-    # Preserve existing installations and keep isolated QA projects on their own source.
-    if not configured and not (source / "rooms.sqlite3").is_file() and args.project == "waveacross-governance" and state == (Path.home() / ".waveacross/governance").resolve():
-        if os.environ.get("OM_ROOM_DB"):
-            parser.error("Select the workbench's dedicated rooms.sqlite3 directory with --source-dir")
-        source = Path.home() / ".openminutes"
-    if configured and not (source / "rooms.sqlite3").is_file():
-        parser.error("--source-dir must contain an existing rooms.sqlite3")
-    if not configured:
+    if args.legacy_publications and not args.stop and not configured:
         source.mkdir(mode=0o755, exist_ok=True)
         if not (source / "rooms.sqlite3").exists():
             sys.path.insert(0, str(HERE.parent / "workbench"))
@@ -214,6 +211,8 @@ def main():
     env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
     env["WA_TEAMS_PATH"] = teams_path(state / "tools", args.teams and not args.stop)
     command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
+    if legacy:
+        command += ["-f", str(HERE / "compose.legacy.yaml")]
     slack_apps = json.loads((state / "slack.apps").read_text(encoding="utf8") or "{}")
     env["WA_SLACK_BINDINGS"] = json.dumps({org: app["binding"] for org, app in slack_apps.items()})
     slack_command = command + ["--profile", "slack-events"]
@@ -249,7 +248,7 @@ def main():
     if args.telegram_bot or args.feishu_org or args.remove_feishu_org:
         # Replacing a bind-mounted file requires a new mount. Leave PostgreSQL running.
         action.extend(["--force-recreate", "--no-deps", "odoo"])
-        subprocess.run(command + profile + ["up", "-d", "--wait", "db", "publications"] +
+        subprocess.run(command + profile + ["up", "-d", "--wait", "db"] + (["publications"] if legacy else []) +
                        (["summary"] if profile else []), env=env, check=True)
     subprocess.run(command + profile + action, env=env, check=True)
     if args.slack_org or args.remove_slack_org:
@@ -295,7 +294,7 @@ def main():
                 subprocess.run(command + ["--profile", "summary", "stop", "summary"], env=env, check=True)
             matching_setting.unlink()
     if not args.stop:
-        if args.source_dir or not saved_source.exists():
+        if legacy and (args.source_dir or not saved_source.exists()):
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=state, delete=False) as tmp:
                 tmp.write(str(source))
             os.replace(tmp.name, saved_source)
