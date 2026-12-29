@@ -77,6 +77,7 @@ class TestTopicContacts(TrustedMembers, BusCase):
             model="discuss.channel", res_id=room.channel_id.id, message_type="comment",
             subtype_id=self.env.ref("mail.mt_comment").id, body="Both observatories confirmed the overlap.",
         ))
+        self.env.cr.flush()  # Dispatch the channel event before closing it in the next request.
         room._end(self.one)
         params = dict(kind="context", message=msg.id, call=room.id, revision=room._citation(msg.id)["revision"])
         manual = self.env["waveacross.verification"].with_user(self.first)
