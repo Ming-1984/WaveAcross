@@ -3,6 +3,7 @@ import argparse
 import base64
 from pathlib import Path
 import re
+import sys
 
 root = Path(__file__).resolve().parent
 project = root.parents[1]
@@ -70,25 +71,33 @@ def inline_scripts(names):
     return "\n".join(blocks)
 
 
-def workspace(fragments):
+def workspace(fragments, *, member=False):
     template = standalone((root / "frame.html").read_text(encoding="utf-8"), fragments)
-    connections = (root/"agent-connection.html").read_text(encoding="utf-8")
+    connections = "" if member else (root/"agent-connection.html").read_text(encoding="utf-8")
     template = template.replace("<!-- AGENT CONNECTION -->", connections)
     shell = "../odoo/addons/waveacross_workspace/static/src/"
+    def local(*names):
+        return () if member else names
+
+    if member:
+        template = template.replace("<!-- INSTANCE -->", (
+            "<script>window.WAVEACROSS_MEMBER_MAP=true;window.WAVEACROSS_GOVERNED_MAP=true;</script>"
+        ))
     style = inline_styles([
         *component_styles, "style.css", "pages.css", "conversation.css", "experience.css", "atlas-scale.css",
-        shell + "workspace-sidebar.css", "work-layout.css", "detail-layout.css", "source-connectors.css",
-        "dayline.css", "agent-connection.css",
+        *local(shell + "workspace-sidebar.css"), "member-map.css" if member else "work-layout.css",
+        "detail-layout.css", *local("source-connectors.css"),
+        "dayline.css", *local("agent-connection.css"),
     ])
     # Classic scripts keep file:// usable without a module server. Bind controls before startup.
     scripts = [
-        "vendor/chat-ui.js", "vendor/geo.js", "vendor/ical.js", "model.js", "vendor/places.js",
+        "vendor/chat-ui.js", "vendor/geo.js", *local("vendor/ical.js"), "model.js", "vendor/places.js",
         "metadata.js", "research.js", "activity.js", "atlas.js", shell + "workspace-sidebar.js", "views.js",
-        "source-api.js", "official-sources.js", "source-settings.js", "workspace.js", "calendar.js",
-        "intake.js", "source-sync.js", "pages.js", "finding-detail.js", "shared.js", "agent-connection.js", "member-brief.js", "call-cards.js",
-        "topic-map.js", "contact-search.js", "assistant-search.js", "chat-render.js", "conversation.js", "atlas-index.js", "discovery.js", "density.js", "archive.js",
-        shell + "workspace-drawer.js", "workbench.js", "receipt-agent.js", "dayline.js", "meeting-catalog.js",
-        "navigation.js", "timeline-controls.js", "workspace-forms.js", "app.js", "map-controls.js",
+        *local("source-api.js", "official-sources.js", "source-settings.js", "workspace.js", "calendar.js"),
+        "intake.js", *local("source-sync.js"), "pages.js", "finding-detail.js", "shared.js", *local("agent-connection.js"), "member-brief.js", "call-cards.js",
+        "topic-map.js", "contact-search.js", "assistant-search.js", "chat-render.js", "conversation.js", "atlas-index.js", "discovery.js", "density.js", *local("archive.js"),
+        *local(shell + "workspace-drawer.js", "workbench.js", "receipt-agent.js"), "dayline.js", "meeting-catalog.js",
+        "navigation.js", "timeline-controls.js", *local("workspace-forms.js"), "app.js", "map-controls.js",
     ]
     rules = (project/"apps/workbench/source_signals.json").read_text(encoding="utf-8")
     code = inline_scripts(scripts).replace("/* SOURCE_RULES */null", rules.strip())
@@ -99,8 +108,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sync-brand", action="store_true", help="Refresh page branding and member app icons")
     parser.add_argument("--check", action="store_true", help="Verify the bundle and all brand slots without writing")
+    parser.add_argument("--member", action="store_true", help="Write the Odoo member map to stdout")
     args = parser.parse_args()
     fragments = brand_fragments()
+    if args.member:
+        if args.check or args.sync_brand:
+            parser.error("--member builds only the member map")
+        sys.stdout.buffer.write(workspace(fragments, member=True).encode("utf-8"))
+        return
     outputs = {root / "index.html": workspace(fragments)}
     if args.sync_brand or args.check:
         pages = ["tests/browser/legacy/entry.html", "apps/workbench/unlock.html", "tests/browser/legacy/standalone-member.html", "apps/mcp/topic-card.html"]

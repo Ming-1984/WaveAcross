@@ -183,6 +183,10 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
         assert newcomer.get(research, params={"org":a[0]}, timeout=8).status_code == 404
     signed_in = session.post(login, data={"csrf_token":csrf(session.get(login)), "login":prefix, "password":password}, timeout=30)
     assert signed_in.url == portal + "/map"
+    atlas = session.get(portal + "/atlas", params={"org":a[0]}, timeout=10)
+    atlas.raise_for_status()
+    assert b"window.WAVEACROSS_GOVERNED_MAP=true" in atlas.content
+    assert b'agent-credentials' not in atlas.content and b"function restoreCalendars(" not in atlas.content
     verify_install(session, portal, a[0])
     assert session.get(base + "/").url == signed_in.url
     sources = portal + "/sources"

@@ -197,6 +197,20 @@ def main():
             sys.path.insert(0, str(HERE.parent / "workbench"))
             from room import Room
             Room(source / "rooms.sqlite3", "local")
+    if not args.stop:
+        # Publish only complete builds. Docker mounts the directory so upgrades
+        # see the replacement even when the Odoo container stays up.
+        atlas = state / "web" / "member.html"
+        page = subprocess.check_output([sys.executable, str(HERE.parent / "web/build.py"), "--member"])
+        atlas.parent.mkdir(exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=atlas.parent, delete=False) as output:
+            output.write(page)
+        staged = Path(output.name)
+        try:
+            staged.chmod(0o644)
+            staged.replace(atlas)
+        finally:
+            staged.unlink(missing_ok=True)
     env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
     env["WA_TEAMS_PATH"] = teams_path(state / "tools", args.teams and not args.stop)
     command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]

@@ -4,7 +4,7 @@ WaveAcross runs on a single host. The [Compose project](../apps/odoo/compose.yam
 
 | Entry point | Responsibility | Persistent state |
 | --- | --- | --- |
-| [apps/web](../apps/web/) | Offline map, time line, search and calendar import. The portal and workbench serve the same [HTML bundle](../apps/web/index.html) with different adapters. | Browser storage for the offline workspace |
+| [apps/web](../apps/web/) | Offline map, time line, search and calendar import. The offline workspace and workbench use [index.html](../apps/web/index.html). The [same builder](../apps/web/build.py) emits a smaller map for Odoo. | Browser storage for the offline workspace |
 | [apps/workbench](../apps/workbench/README.md) · 127.0.0.1:8842 | Source authorization, ingestion, draft review and publication | Local SQLite database and provider credentials |
 | [apps/odoo](../apps/odoo/README.md) · 127.0.0.1:18875 | Odoo 20 Community, membership, invitations, publication access and verification reports | PostgreSQL 17 and Odoo filestore volumes |
 | [apps/mcp](../apps/mcp/README.md) · stdio | Two read-only clients, one for live organization queries and one for a user-exported snapshot | The caller holds a scoped credential or a local file |
@@ -24,6 +24,12 @@ Three projects have different responsibilities here.
 Use a single agent session for streaming, stop, retry, history, model choice and tool results. Keep local search for quick lookup and offline fallback. Before offering provider keys or a personal harness to portal members, verify each tool request against current organization membership and source access. Require confirmation for external delivery. On desktop and mobile, exercise a cited answer, the meeting link, a confirmed reminder, a change of organization and loss of access while a request is pending.
 
 Move versioned publications to Odoo before retiring the SQLite publication reader. Compare IDs, revisions, citations, snapshots and withdrawals before and after import. Rehearse backup and restore. An acknowledged counterexample must leave the published version intact until a reviewer approves a new draft.
+
+## Member map build
+
+The [launcher](../apps/odoo/launch.py) builds the member page before starting Compose. It atomically replaces `web/member.html` under the deployment state directory. Odoo mounts that directory read-only. The authenticated atlas route checks membership and serves those bytes. Running the build alone grants no access to organization data.
+
+Both maps use the same projections, timeline, search, meeting previews and message list. The member build excludes the ICS reader, local archive, workbench forms, personal credential dialog, local source clients and draft agent. The Odoo workspace manages its own connections. The shell still supplies the shared icon set. To update an existing deployment, rerun the launcher with the original project, state directory, port and network prefix.
 
 ## Installed member app
 
