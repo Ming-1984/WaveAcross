@@ -191,6 +191,7 @@ async function test(){
   }
   try{
     await verifyPi(newPage,origin);
+    await verifyShortNames(newPage,origin);
     // Only an explicit choice sends the question to the selected organization's model.
     const lookup=await newPage(320),chat=lookup.frameLocator('#atlas'),queries=[];
     let offer=true;
@@ -935,4 +936,34 @@ async function verifyPi(newPage,origin){
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
   console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+}
+
+async function verifyShortNames(newPage,origin){
+  const page=await newPage(390),chat=page.frameLocator('#atlas');
+  await page.route('**/map/alpha/findings*',route=>route.fulfill({json:{bound:true,items:[
+    {topic:'ai',title:'AI',finding:'短标题判断',version:1,contact:{available:7}},
+    {topic:'comet',title:'Comet Watch',finding:'接力观测',version:1},
+    {topic:'art',title:'Art',finding:'艺术展',version:1,contact:{available:3}},
+    {topic:'quarter',title:'Q1',finding:'季度总结',version:1,contact:{available:5}},
+  ]}}));
+  await page.goto(origin+base+'/map?org=alpha');
+  await page.waitForFunction(()=>window.memberMapFindings?.some(f=>f.topic==='ai'));
+  const answers=chat.locator('#messages vaadin-message[data-chat-role="assistant"]');
+  async function lookup(question){
+    await chat.locator('#utterance').fill(question);
+    await chat.locator('#send-chat').click();
+    await chat.locator('#messages').getByText(question,{exact:true}).waitFor();
+    return answers.last().innerText();
+  }
+  for(const q of ['explain','air ticket','tomorrow at 4','Who can explain this?','Who can help with earth?']){
+    assert.doesNotMatch(await lookup(q),/短标题判断|Comet Watch|人愿意交流|提到的议题/,q);
+  }
+  assert.match(await lookup('关于AI？'),/短标题判断/);
+  assert.match(await lookup('谁愿意聊AI？'),/7 人愿意交流/);
+  assert.match(await lookup('Who can discuss Art?'),/3 人愿意交流/);
+  assert.match(await lookup('Comet Wat'),/接力观测/);
+  assert.doesNotMatch(await lookup('谁愿意交流Q10？'),/5 人愿意交流|提到的议题/);
+  assert.match(await lookup('谁愿意交流（q1）？'),/5 人愿意交流/);
+  console.log('Local topic search: whole short names, mixed Chinese, punctuation and longer fragments passed.');
+  await page.close();
 }

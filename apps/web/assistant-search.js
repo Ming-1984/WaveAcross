@@ -1,3 +1,10 @@
+// Match AI as a whole token in Chinese and English questions. Longer
+// fragments can still suggest candidates without counting as a named topic.
+function searchIncludes(text,term,title=false){
+  if(!term||!text.includes(term))return false;
+  if((!title&&term.length>2)||!/^[a-z0-9]+$/.test(term))return true;
+  return text.match(/[a-z0-9]+/g).includes(term);
+}
 function searchTerms(q){
     const terms=(q.toLowerCase().match(/[a-z0-9]+|[\u3400-\u9fff]+/g)||[]).flatMap(s=>/[\u3400-\u9fff]/.test(s)&&s.length>2?[s,...Array.from({length:s.length-1},(_,i)=>s.slice(i,i+2))]:[s]);
     return [...new Set(terms)].slice(0,24);
@@ -48,7 +55,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
     function consider(type,id,title,source,scope){
       const text=source.toLowerCase();
       const exact=lower===title.toLowerCase();
-      const score=(exact?1000:lower.includes(title.toLowerCase())?100:0)+needles.reduce((n,t)=>n+Number(text.includes(t)),0);
+      const score=(exact?1000:searchIncludes(lower,title.toLowerCase(),true)?100:0)+needles.reduce((n,t)=>n+Number(searchIncludes(text,t)),0);
       if(!score||score<highest)return;
       if(score>highest){best.length=0;highest=score;}
       if(best.length<4)best.push({type,id,scope});
