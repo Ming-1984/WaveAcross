@@ -102,6 +102,28 @@ async function verifyPlayback(page){
       await page.evaluate(()=>{NOW+=21;state.t=NOW;drawMap();});
       assert.deepEqual(await states(),[]);
       assert.equal(await page.locator('#atlas .activity-flow').count(),0);
+      // Bring the same two-city meeting near both poles, under the header
+      // and the composer. A visible aggregate must still open all 180 records.
+      const blocked=await page.evaluate(()=>{
+        state.proj='globe';drawMap();
+        const failures=[];
+        for(const tilt of [58,-18,-78]){
+          state.rot=[-114,tilt];drawMap();
+          const targets=atlas.querySelectorAll('g[data-hit]');
+          if(!targets.length)failures.push('missing '+tilt);
+          for(const target of targets){
+            const b=target.querySelector('circle').getBoundingClientRect();
+            const hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+            if(b.top<byId('atlas-head').getBoundingClientRect().bottom||
+              b.bottom>byId('composer').getBoundingClientRect().top||
+              !target.contains(hit)||target.querySelector('.cluster-count')?.textContent!=='180')
+              failures.push([tilt,target.getAttribute('aria-label'),hit?.id]);
+          }
+        }
+        state.proj='flat';drawMap();
+        return failures;
+      });
+      assert.deepEqual(blocked,[]);
       await verifyPlayback(page);
       // A due reminder must not hide reviewed evidence in the same cluster.
       assert.deepEqual(await page.evaluate(()=>{
