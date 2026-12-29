@@ -70,14 +70,8 @@ $env:OM_HARNESS_PORT='8844'
 python apps/workbench/server.py --open
 ```
 
-**同一服务上的多个成员**。分别运行个人桥并选择不同端口，用下列账号绑定配置代替默认入口。先执行 `python apps/workbench/membership.py --org research list` 获取成员 ID。管理者 ID 为 `local-owner`。例中两个账号 ID 和组织键均需替换成自己的值。设置中的名称来自登记表，端口只由服务配置读取。org 省略时该成员在其已加入组织中均可使用此连接。
+个人桥只供这台电脑的工作台操作者使用。成员账号、组织邀请和 Agent 访问权限在 [Odoo 门户](../odoo/README.md) 管理。本机登记的模型不会自动提供给组织成员。
 
-```powershell
-Remove-Item Env:OM_HARNESS_PORT -ErrorAction SilentlyContinue
-$env:OM_HARNESSES='[{"id":"lin-pi","label":"林的 Pi","port":8844,"actor":"account-A","org":"research"},{"id":"zhou-agent","label":"周的 Agent","port":8845,"actor":"account-B","org":"research"}]'
-python apps/workbench/server.py --open
-```
+自带程序若已提供 `POST /v1/chat/completions`，可登记为独立回环端口并使用该程序的模型 ID 与个人 bearer。它会收到 system、user 两条消息，回答正文应为含有 `answer` 和可核对的 `citations` 的 JSON 对象。Pi 桥实际运行官方编码 Agent SDK，复用其个人模型与登录，每问启用独立内存会话，关闭项目指令、文件工具、命令工具和扩展。个人 Pi Web 主动读取已准许的 WaveAcross 资料另有[只读 MCP](../mcp/README.md)。
 
-自带程序若已提供 `POST /v1/chat/completions`，可登记为独立回环端口并使用该程序的模型 ID 与个人 bearer。它会收到 system、user 两条消息，回答正文应为含有 `answer` 和可核对的 `citations` 的 JSON 对象。Pi 桥实际运行官方编码 Agent SDK，复用其个人模型与登录，每问启用独立内存会话，关闭项目指令、文件工具、命令工具和扩展。成员电脑与组织服务不在同一台机器时，可使用管理员按成员分配的 [OpenSSH 远程转发](pi-harness/remote.md)，接入仍由已登记的组织端回环端口完成。个人 Pi Web 主动读取已准许的 WaveAcross 资料另有[只读 MCP](../mcp/README.md)。
-
-**复现接入测试**。安装上述可选 Pi 依赖后，运行 `python -B apps/workbench/pi-harness/check.py`。它启动两个真实 Pi SDK bridge，并以隔离的流式模型响应验证账号、组织、不同端口、引用和密钥边界。已有独立 npm 安装目录可作为脚本的第一个参数传入。OpenAI 和 Anthropic 协议单测检查固定官方地址、凭据头、请求体和响应解析，未使用真实付费账号。
+**复现接入测试**。安装上述可选 Pi 依赖后，运行 `python -B apps/workbench/pi-harness/check.py`。该测试只在临时库启动兼容客户端、两个 Pi SDK 桥和隔离的流式模型，检查旧账号、组织、端口和引用边界。它不验证 Odoo 成员接入个人桥。已有独立 npm 安装目录可作为脚本的第一个参数传入。OpenAI 和 Anthropic 协议单测检查固定官方地址、凭据头、请求体和响应解析，未使用真实付费账号。

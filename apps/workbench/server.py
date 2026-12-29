@@ -19,8 +19,6 @@ from answers import answer_room
 from model_connection import HarnessRoutes, PersonalConnection, ProviderError
 from owner_entry import OwnerEntry, reopen
 from pi_runtime import RuntimeInstaller
-from membership import Memberships
-from member_signin import MemberSignIn
 from official_sources import VendorCLI
 from official_review import OfficialReview
 from member_access import coverage_state, snapshot as member_snapshot
@@ -37,7 +35,8 @@ def main():
     serve()
 
 
-def serve(legacy_assets=None):
+def serve(test_handler=None):
+    """Start the operator service. Only isolated browser tests supply a handler."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8842)
     parser.add_argument("--open",action="store_true",help="Open the local owner workspace in the default browser")
@@ -45,10 +44,10 @@ def serve(legacy_assets=None):
     args = parser.parse_args()
     conf = dict(os.environ)
     org_id = conf.get("OM_ORG_ID","local")
-    mode = "local" if legacy_assets is not None else "odoo"
+    mode = "local" if test_handler is not None else "odoo"
     if conf.get("OM_MEMBERSHIP_MODE", mode) != mode:
         parser.error("成员登录已统一到 Odoo。请移除旧 OM_MEMBERSHIP_MODE 设置再启动。")
-    if legacy_assets is not None:
+    if test_handler is not None:
         from tempfile import gettempdir
         if not conf.get("OM_ROOM_DB") or Path(gettempdir()).resolve() not in default_path().resolve().parents:
             parser.error("兼容性测试需要临时数据库与随机端口。")
@@ -57,7 +56,7 @@ def serve(legacy_assets=None):
             if reopen(args.port,default_path(),org_id,mode,print_link=args.link):return
         except (ValueError,OSError,sqlite3.Error,KeyError,http.client.HTTPException) as exc:
             parser.error(f"无法打开此工作区：{exc}")
-    if legacy_assets is not None and args.port:
+    if test_handler is not None and args.port:
         parser.error("兼容性测试只能监听随机端口。")
     room = Room(default_path(),org_id)
     entry=OwnerEntry(room)
@@ -84,8 +83,6 @@ def serve(legacy_assets=None):
     with room.db() as db:
         governed = room.governed(db, room.org)
     standalone = mode == "local" and not governed
-    memberships = Memberships(room, conf.get("OM_ORG_NAME")) if standalone else None
-    signin = MemberSignIn(room) if standalone else None
     official = VendorCLI(room)
     portal = None
     if not standalone:
@@ -93,7 +90,9 @@ def serve(legacy_assets=None):
         if not 1 <= portal_port <= 65535:
             parser.error("OM_ODOO_PORT 无效")
         portal = f"http://127.0.0.1:{portal_port}/my/waveacross"
-    organization = memberships.organization if standalone else conf.get("OM_ORG_NAME") or "本机工作台"
+    organization = conf.get("OM_ORG_NAME") or "本机工作台"
+    if standalone:
+        organization, wrap = test_handler(room, conf.get("OM_ORG_NAME"))
     agent_portal = None
     if portal:
         agent_query = {"connect": "agent"}
@@ -102,8 +101,8 @@ def serve(legacy_assets=None):
         agent_portal = portal + "/research?" + urlencode(agent_query) + "#agent-access"
     meta = json.dumps(dict(topic=topic, topicConfigured=bool(conf.get("OM_TOPIC")), keywords=keys, scope=scope, organization=organization, operator=operator, catalog=True, personalSources=not governed, memberships=standalone, membershipMode="local" if standalone else "odoo", governancePortal=portal, governanceAgentPortal=agent_portal, model=bool(conf.get("OM_OLLAMA_MODEL"))), ensure_ascii=True).replace("<","\\u003c")
     workspace_bundle=Path(__file__).resolve().parents[1]/"web"/"index.html"
-    def workspace_page(member=False):
-        config="window.WAVEACROSS_MEMBER_MAP=true;" if member else "window.OPENMINUTES_INSTANCE="+meta
+    def workspace_page():
+        config = "window.OPENMINUTES_INSTANCE=" + meta
         return workspace_bundle.read_bytes().replace(b"<!-- INSTANCE -->",("<script>"+config+"</script>").encode(),1)
     feed = Feed(conf, journal=SourceJournal(room, conf),connections=connections)
     receipt_agent=ReceiptAgent(feed,room,connections.binding,PiProfileBridge(conf))
@@ -129,18 +128,7 @@ def serve(legacy_assets=None):
             scope_header = self.headers.get("X-WaveAcross-Org")
             selected = unquote(scope_header) if scope_header else None
             if authorization:
-                if not standalone:return None
-                if authorization=="Session member":
-                    account=self.browser_member()
-                    if account and selected and any(g["id"]==selected for g in memberships.groups(account["id"])):
-                        return {**account,"kind":"person","account":account["id"],"org":selected}
-                    return None
-                if not authorization.startswith("Bearer "):
-                    return None
-                token = authorization[7:]
-                if token.startswith("wa-member-"):
-                    return memberships.principal(token,selected) if selected else None
-                return room.principal(token) if selected in (None,org_id) else None
+                return None
             if selected not in (None,org_id):
                 return None
             origin = self.headers.get("Origin")
@@ -157,28 +145,6 @@ def serve(legacy_assets=None):
             if not entry or not secrets.compare_digest(entry.value,owner_cookie):
                 return None
             return {"id":"local-owner","kind":"person","name":operator}
-
-        def account(self):
-            if not standalone:return None
-            header=self.headers.get("Authorization","")
-            if header=="Session member":return self.browser_member()
-            if self.valid_host() and header.startswith("Bearer wa-member-"):
-                return memberships.account(header[7:])
-
-        def member_cookie(self):
-            return "wa_member_"+str(self.server.server_port)
-
-        def member_ticket(self):
-            jar=SimpleCookie()
-            try:jar.load(self.headers.get("Cookie",""))
-            except CookieError:return ""
-            item=jar.get(self.member_cookie())
-            return item.value if item else ""
-
-        def browser_member(self):
-            if not standalone or not self.valid_host() or self.headers.get("Sec-Fetch-Site")=="cross-site":return None
-            if self.command!="GET" and self.headers.get("Origin")!="http://"+self.headers["Host"]:return None
-            return signin.account(self.member_ticket())
 
         def request_room(self, actor):
             return Room(room.path,actor["org"],initialize=False) if actor.get("org") else room
@@ -235,50 +201,8 @@ def serve(legacy_assets=None):
                 except (ValueError,TypeError,KeyError,OSError) as exc:
                     detail=str(exc) if type(exc) is ValueError else "未能完成来源操作，请重试。"
                     return self.respond(json.dumps({"error":detail}).encode(),"application/json",400)
-            if self.path in ("/auth/login","/auth/create-account","/auth/activate","/auth/invitation","/auth/logout"):
-                if not standalone or not self.valid_host() or self.headers.get("Origin")!="http://"+self.headers["Host"]:
-                    return self.send_error(403)
-                try:
-                    data=self.read_object()
-                    if self.path=="/auth/invitation":
-                        account=self.browser_member()
-                        if not account:return self.send_error(403)
-                        with room.db() as db:return self.send_object(signin.invitation(db,data.get("invite"),account["id"]))
-                    if self.path=="/auth/logout":
-                        signin.logout(self.member_ticket())
-                        session,age="",0
-                    else:
-                        existing=None
-                        if self.path=="/auth/activate":
-                            header=self.headers.get("Authorization","")
-                            if not header.startswith("Bearer wa-member-") or not self.account():return self.send_error(403)
-                            existing=header[7:]
-                        session=signin.authenticate(data,register=self.path=="/auth/create-account",existing=existing)
-                        age=signin.lifetime
-                    self.send_response(204)
-                    self.send_header("Set-Cookie",f"{self.member_cookie()}={session}; Max-Age={age}; HttpOnly; SameSite=Strict; Path=/")
-                    self.send_header("Cache-Control","no-store")
-                    self.end_headers()
-                    return
-                except ImportError:
-                    return self.respond(json.dumps({"error":"本机服务缺少 Werkzeug，请管理员安装登录依赖。"}).encode(),"application/json",503)
-                except (ValueError,TypeError) as exc:
-                    return self.respond(json.dumps({"error":str(exc)}).encode(),"application/json",400)
-            if self.path=="/api/browser-access":
-                if not standalone:return self.send_error(403)
-                if not self.valid_host() or self.headers.get("Origin")!="http://"+self.headers["Host"] or self.headers.get("Authorization"):
-                    return self.send_error(403)
-                try:
-                    data=self.read_object()
-                    if data=={"action":"start"}:
-                        request=entry.start()
-                        Thread(target=webbrowser.open,args=(f"http://127.0.0.1:{self.server.server_port}/approve#{request['id']}",),daemon=True).start()
-                        return self.send_object(request)
-                    result=entry.check(data,(self.actor(write=True) or {}).get("id")=="local-owner")
-                    if data.get("action")=="poll" and result["state"]=="approved":return self.owner_session()
-                    return self.send_object(result)
-                except PermissionError:return self.send_error(403)
-                except ValueError as exc:return self.respond(json.dumps({"error":str(exc)},ensure_ascii=False).encode(),"application/json",400)
+            if self.path.startswith(("/auth/", "/api/member-", "/api/memberships/")) or self.path == "/api/browser-access":
+                return self.send_error(403)
             if self.path == "/api/owner":
                 if not self.valid_host() or self.headers.get("Origin") != "http://"+self.headers["Host"]:
                     return self.send_error(403)
@@ -295,42 +219,6 @@ def serve(legacy_assets=None):
                     if bootstrap and time.monotonic() < bootstrap_deadline and secrets.compare_digest(bootstrap,supplied):bootstrap=None
                     elif not entry.consume_local_link(supplied):return self.send_error(403)
                 return self.owner_session()
-            if self.path in ("/api/memberships/join","/api/memberships/leave"):
-                account=self.account()
-                if not account:
-                    return self.send_error(403)
-                try:
-                    data=self.read_object()
-                    if self.path.endswith("/join") and set(data)=={"invite"}:
-                        group=memberships.join(account["id"],data["invite"])
-                    elif self.path.endswith("/leave") and set(data)=={"org"} and isinstance(data["org"],str):
-                        group=data["org"]
-                        memberships.leave(account["id"],group)
-                    else:
-                        raise ValueError("请求格式无效")
-                except PermissionError:
-                    return self.send_error(403)
-                except (ValueError,TypeError):
-                    return self.send_error(400)
-                return self.send_object({"org":group,"organizations":memberships.groups(account["id"])})
-            if self.path in ("/api/member-account","/api/member-invite","/api/member-remove"):
-                actor=self.actor(write=True)
-                if not standalone or not actor or actor["id"]!="local-owner":
-                    return self.send_error(403)
-                try:
-                    data=self.read_object()
-                    if self.path.endswith("-invite") and not data:
-                        return self.send_object(memberships.invite())
-                    if self.path.endswith("-account") and set(data)=={"name"} and isinstance(data["name"],str):
-                        return self.send_object(memberships.issue(data["name"]))
-                    if self.path.endswith("-remove") and set(data)=={"account"} and isinstance(data["account"],str):
-                        memberships.leave(data["account"],org_id)
-                        return self.send_object({"removed":True})
-                    return self.send_error(400)
-                except PermissionError:
-                    return self.send_error(403)
-                except (ValueError,TypeError):
-                    return self.send_error(400)
             if self.path == "/api/meetings":
                 actor = self.actor(write=True)
                 if not actor:
@@ -482,32 +370,19 @@ def serve(legacy_assets=None):
                 return self.send_error(403)
             if self.path=="/api/workspace-instance":
                 return self.send_object({"instance":entry.instance,"membershipMode":"local" if standalone else "odoo"})
-            if self.path=="/auth/me":
-                account=self.browser_member()
-                return self.send_object({"name":account["name"] if account else None,"separateJoin":standalone})
-            if self.path=="/approve" and not standalone:return self.send_error(410)
-            if self.path=="/approve":return self.respond((legacy_assets/"entry.html").read_bytes(),"text/html; charset=utf-8")
+            if self.path == "/auth/me":
+                return self.send_object({"name": None, "separateJoin": False})
+            if self.path in ("/approve", "/member-map.js", "/member-account.js", "/member-signin.js"):
+                return self.send_error(410)
+            if self.path in ("/member-atlas", "/api/session", "/api/member-directory"):
+                return self.send_error(403)
             if self.path == "/unlock":
                 return self.respond(Path(__file__).with_name("unlock.html").read_bytes(),"text/html; charset=utf-8")
             if self.path == "/finding-detail.js":
                 return self.respond((Path(__file__).resolve().parents[1]/"web"/"finding-detail.js").read_bytes(),
                                     "text/javascript; charset=utf-8")
-            if self.path == "/member-atlas":
-                if not standalone:return self.send_error(403)
-                return self.respond(workspace_page(member=True),"text/html; charset=utf-8")
             if self.path == "/official-sources.js":
                 return self.respond((Path(__file__).resolve().parents[1]/"web/official-sources.js").read_bytes(),"text/javascript; charset=utf-8")
-            if self.path in ("/member-map.js", "/member-account.js", "/member-signin.js"):
-                if not standalone:return self.send_error(410)
-                return self.respond((legacy_assets/self.path[1:]).read_bytes(), "text/javascript; charset=utf-8")
-            if self.path == "/api/session":
-                account=self.account()
-                if account:
-                    return self.send_object({"kind":"account","name":account["name"],"organizations":memberships.groups(account["id"])})
-                actor=self.actor()
-                if actor and self.headers.get("Authorization"):
-                    return self.send_object({"kind":"grant","name":actor["name"],"organizations":[{"id":org_id,"name":organization}]})
-                return self.send_error(403)
             route = urlsplit(self.path)
             if route.path == "/oauth/tencent/return":
                 # Land on our own site before resuming the Strict administrator cookie.
@@ -543,19 +418,16 @@ def serve(legacy_assets=None):
                     return self.redirect("/#map")
                 return self.redirect("/map")
             if route.path == "/" and not self.headers.get("Authorization") and not self.actor():
-                if portal:return self.redirect(portal + "/map" + ("?" + urlencode({"org":org_id}) if governed else ""))
-                return self.respond((legacy_assets/"entry.html").read_bytes(),"text/html; charset=utf-8")
+                return self.redirect(portal + "/map" + ("?" + urlencode({"org":org_id}) if governed else ""))
             if route.path in ("/room","/map"):
-                if portal:
-                    destination = portal + ("/map" if route.path == "/map" else "/research")
-                    params = {}
-                    if governed:
-                        params["org"] = org_id
-                        meeting = parse_qs(route.query).get("meeting", [""])[0]
-                        if route.path == "/map" and meeting.isascii() and meeting.isdecimal() and not meeting.startswith("0") and len(meeting) <= 19:
-                            params["meeting"] = meeting
-                    return self.redirect(destination + ("?" + urlencode(params) if params else ""))
-                return self.respond((legacy_assets/"standalone-member.html").read_bytes(),"text/html; charset=utf-8")
+                destination = portal + ("/map" if route.path == "/map" else "/research")
+                params = {}
+                if governed:
+                    params["org"] = org_id
+                    meeting = parse_qs(route.query).get("meeting", [""])[0]
+                    if route.path == "/map" and meeting.isascii() and meeting.isdecimal() and not meeting.startswith("0") and len(meeting) <= 19:
+                        params["meeting"] = meeting
+                return self.redirect(destination + ("?" + urlencode(params) if params else ""))
             actor = self.actor()
             if not actor:
                 return self.send_error(403)
@@ -624,10 +496,6 @@ def serve(legacy_assets=None):
                     return self.send_error(400)
             elif route.path in ("/api/feed","/api/source-connections","/api/intake-candidates","/api/intake-history") and not self.valid_source_scope():
                 return self.send_error(409)
-            elif self.path == "/api/member-directory":
-                if not standalone:
-                    return self.send_error(403)
-                return self.send_object({"items":memberships.roster()})
             elif route.path == "/":
                 payload, mime = workspace_page(), "text/html; charset=utf-8"
             elif self.path == "/api/feed":
@@ -675,7 +543,8 @@ def serve(legacy_assets=None):
         def log_message(self, *args):
             pass
 
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Local) as server:
+    handler = wrap(Local, workspace_bundle) if standalone else Local
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         entry.register(server.server_port)
         if not governed:Thread(target=official.loop,daemon=True).start()
         Thread(target=receipt_agent.loop,daemon=True).start()

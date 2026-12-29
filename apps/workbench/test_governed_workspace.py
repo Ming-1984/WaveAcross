@@ -8,7 +8,7 @@ from uuid import uuid4
 import importlib.util
 from http.server import ThreadingHTTPServer
 
-from membership import Memberships
+from tests.browser.legacy.membership import Memberships
 from catalog import MeetingCatalog
 from room import Room
 

@@ -1,13 +1,10 @@
 """Portable member accounts and organization invitations for a shared WaveAcross database."""
 import hashlib
-import json
-import os
 from contextlib import contextmanager
 import secrets
 import time
 from uuid import uuid4
 
-from room import Room, default_path
 
 
 def digest(value):

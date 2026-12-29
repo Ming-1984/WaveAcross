@@ -1,0 +1,2 @@
+# Password hashing for the retired browser login fixture only.
+Werkzeug>=3.1,<4
