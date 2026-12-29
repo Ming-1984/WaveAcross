@@ -589,7 +589,9 @@ class ResearchWorkspace(http.Controller):
                 data["closedCalls"] = model.search_count([
                     ("organization_id", "=", member.organization_id.id), ("ended_at", "!=", False)])
                 data["messageRevision"] = request.env["waveacross.source"]._visible(member.organization_id)._map_revision()
-            request.env["waveacross.contact"]._summaries(member, data["items"])
+            if data["items"]:
+                request.env["waveacross.verification"]._map_origins(member, data["items"])
+                request.env["waveacross.contact"]._summaries(member, data["items"], include_calls=True)
             visible = {item["topic"]: item for item in data["items"]}
             for row in request.env["waveacross.followup"]._mine(member, visible):
                 visible[row.topic]["followup"] = row._display()

@@ -74,8 +74,8 @@ class Contact(models.Model):
         return mine, pairs, offers
 
     @api.model
-    def _summaries(self, member, items):
-        # Only counts on the member's live map. Shared publications and MCP are unchanged.
+    def _summaries(self, member, items, *, include_calls=False):
+        # Room links are restricted to the two participants on their own maps.
         topics = {item["topic"]: item for item in items}
         if not topics:
             return
@@ -88,6 +88,8 @@ class Contact(models.Model):
                 key = "incoming"
             elif row.state == "accepted":
                 key = "accepted"
+                if include_calls and row.call_id and row.call_id.organization_id == member.organization_id:
+                    topics[row.topic].setdefault("origins", []).append({"call": row.call_id.id})
             else:
                 continue
             summary = topics[row.topic].setdefault("contact", {})

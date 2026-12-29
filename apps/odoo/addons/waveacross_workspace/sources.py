@@ -148,6 +148,9 @@ class Source(models.Model):
             return None
         messages = self.env["waveacross.source.message"].sudo()
         item = messages.search(messages._shared_domain(self) + [("id", "=", message_id)])
+        return self._shared_quote(item)
+
+    def _shared_quote(self, item):
         if not item or not item.body:
             return None
         note = {"id": item.id, "at": item.sent_at.isoformat() + "Z", "text": item.body}
@@ -155,7 +158,7 @@ class Source(models.Model):
             **note,
             "room": f"{self._platform()} · {item.recording_title or self._group_name()}",
             "revision": quote_revision([self.provider, self.id, item.edit_number, item.revision.isoformat(), note]),
-            "href": f"/my/waveacross/sources?org={org.external_key}&before={item.id + 1}#message-{item.id}",
+            "href": f"/my/waveacross/sources?org={self.organization_id.external_key}&before={item.id + 1}#message-{item.id}",
         }
 
     def _map_revision(self):
@@ -352,9 +355,9 @@ class SourceMessage(models.Model):
                 item = {"id": row.id, "name": row.recording_title or row.source_id._group_name(),
                         "recording": bool(row.recording_title), "body": row.body,
                         "at": row.sent_at.isoformat() + "Z", "platform": row.source_id._platform(),
-                        "revision": row.revision.isoformat() + "Z"}
+                        "revision": row.revision.isoformat() + "Z", "edit": row.edit_number}
                 if row.recording_title:
-                    item.update(edit=row.edit_number, card=row._shared_card() if recaps else None)
+                    item["card"] = row._shared_card() if recaps else None
                     if row.recording_cities:
                         item["venues"] = row.recording_cities
                 remaining -= len(json.dumps(item, ensure_ascii=False).encode("utf-8")) + 2

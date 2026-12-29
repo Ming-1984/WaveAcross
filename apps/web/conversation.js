@@ -257,6 +257,7 @@ byId('incoming-reply').onclick=()=>{recipient.value='room';switchAudience();utte
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&roomVisited)refreshRoom();});
 byId('convo').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.matches('[data-topic-event],[data-event-page]')){openTopicEvent(b);return;}
   if(b.hasAttribute('data-change-match')){contactMatches.delete(privateHistory()[Number(b.dataset.changeMatch)]);paintChat(true);return;}
   if(b.hasAttribute('data-match-turn')){matchContactTopic(b);return;}
   if(b.matches('[data-brief-turn],[data-brief-retry],[data-brief-generate]')){briefClick(b);return;}

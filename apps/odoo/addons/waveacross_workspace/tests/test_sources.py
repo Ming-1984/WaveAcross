@@ -198,6 +198,12 @@ class TestSourceEvidence(TrustedMembers):
         self.decide(self.first, "cite", **self.values)
         review = self.model.with_user(self.second)
         peer = self.members[self.second.id]
+        def origins(version=2):
+            items = [{"topic": "trial", "version": version}]
+            review._map_origins(peer, items)
+            return items[0].get("origins", [])
+
+        self.assertFalse(origins())
         pending = review._to_review(peer).ensure_one()
         self.assertEqual(pending.source_message_id, self.item)
         self.assertEqual(pending._live_quote()["text"], "Original")
@@ -217,7 +223,10 @@ class TestSourceEvidence(TrustedMembers):
         self.decide(self.first, "cite", **self.values)
         self.decide(self.second, "accept", **decision)
         self.assertEqual(pending._live_quote()["text"], "Original")
+        self.assertEqual(origins(), [{"source": self.item.id, "edit": self.item.edit_number}])
+        self.assertFalse(origins(1))
         self.row._stop("QA")
+        self.assertFalse(origins())
         report = next(r for r in review._for_version(peer, "trial", 2) if r["citation"])
         self.assertTrue(report["stale"])
         self.assertFalse(report["quote"] or report["note"] or report["report"])

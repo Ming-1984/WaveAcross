@@ -231,7 +231,12 @@ class TestCalls(TrustedMembers):
         accepted = next(r for r in manual._for_version(self.host, "trial", 2) if r["citation"])
         self.assertEqual(accepted["state"], "accepted")
         self.assertEqual(accepted["quote"]["text"], "Revised")
+        items = [{"topic": "trial", "version": 2}]
+        manual._map_origins(self.host, items)
+        self.assertEqual(items[0].pop("origins"), [{"call": self.room.id}])
         msg.unlink()
+        manual._map_origins(self.host, items)
+        self.assertNotIn("origins", items[0])
         stale = next(r for r in manual._for_version(self.host, "trial", 2) if r["citation"])
         self.assertTrue(stale["stale"])
         self.assertFalse(stale["quote"] or stale["report"] or stale["note"])

@@ -90,8 +90,8 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     return {};
   }
   const routeTitles={'new-topic':'建立议题',create:'发起讨论',inbox:'查看到件与授权',import:'补充来源证据'};
-  function memberFindingButton(f,label){
-    return '<button type="button" class="conv-link" data-open-finding="'+esc(f.topic)+'" data-version="'+esc(f.version)+'" data-scope="'+esc(f.scope)+'">'+esc(typeof label==='string'?label:orgs[f.scope]+' · '+f.title+' · v'+f.version)+' <span aria-hidden="true">›</span></button>';
+  function memberFindingButton(f,label,includeEvents=true){
+    return '<button type="button" class="conv-link" data-open-finding="'+esc(f.topic)+'" data-version="'+esc(f.version)+'" data-scope="'+esc(f.scope)+'">'+esc(typeof label==='string'?label:orgs[f.scope]+' · '+f.title+' · v'+f.version)+' <span aria-hidden="true">›</span></button>'+(includeEvents===false?'':topicMapLinks(f));
   }
   let nearbyCache=null;
   function nearbyMeetings(){

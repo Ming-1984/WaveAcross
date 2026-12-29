@@ -146,11 +146,10 @@ class CallRecap(models.Model):
         )
 
     def _comment_domain(self):
-        self.ensure_one()
         return SHARE_DOMAIN & Domain(
             [
                 ("model", "=", "discuss.channel"),
-                ("res_id", "=", self.channel_id.id),
+                ("res_id", "in", self.mapped("channel_id").ids),
                 ("message_type", "=", "comment"),
                 ("subtype_id", "=", self.env.ref("mail.mt_comment").id),
                 ("body", "!=", False),
@@ -166,7 +165,11 @@ class CallRecap(models.Model):
         if not self.ended_at or not 0 < message_id < 2**31:
             return None
         row = self.env["mail.message"].sudo().search(self._comment_domain() & Domain("id", "=", message_id))
-        if not row:
+        return self._shared_quote(row)
+
+    def _shared_quote(self, row):
+        self.ensure_one()
+        if not row or row.res_id != self.channel_id.id:
             return None
         note = self._comment_text(row)
         if not note["text"]:
@@ -175,7 +178,7 @@ class CallRecap(models.Model):
             **note,
             "room": self.name,
             "revision": revision([self.id, note]),
-            "href": f"/my/waveacross/calls/{self.id}?before={message_id + 1}#message-{message_id}",
+            "href": f"/my/waveacross/calls/{self.id}?before={row.id + 1}#message-{row.id}",
         }
 
     def _chat(self, before=0):

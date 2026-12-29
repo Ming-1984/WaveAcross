@@ -1,0 +1,127 @@
+/* Join the current publication and the visible atlas. Never infer a relationship
+   from a title, a participant's name or a location mentioned in prose. */
+function topicIndex(){
+  const index=atlasIndexForScope();
+  if(index.topics)return index.topics;
+  const byTopic=new Map(),byEvent=new Map();
+  const key=(scope,topic)=>scope+'/'+topic;
+  function connect(f,m){
+    if(!m||!f||m.org[0]!==f.scope)return;
+    const bucket=byTopic.get(key(f.scope,f.topic));
+    if(bucket.rows.has(m.id))return;
+    bucket.rows.set(m.id,m);
+    if(!byEvent.has(m.id))byEvent.set(m.id,[]);
+    byEvent.get(m.id).push(f);
+  }
+  for(const f of memberFindings()){
+    byTopic.set(key(f.scope,f.topic),{f,rows:new Map()});
+    for(const origin of f.origins||[]){
+      if(origin.call)connect(f,index.byKey.get('call-'+origin.call));
+      if(origin.source){
+        const m=index.byKey.get('recording-'+origin.source)||index.byKey.get('room-note:'+origin.source);
+        if(m&&Number.isInteger(origin.edit)&&m.edit===origin.edit)connect(f,m);
+      }
+    }
+  }
+  for(const m of index.rows)if(m.catalogTopic)connect(byTopic.get(key(m.org[0],m.catalogTopic))?.f,m);
+  for(const bucket of byTopic.values()){
+    bucket.sorted=[...bucket.rows.values()].sort((a,b)=>b.start-a.start||a.id.localeCompare(b.id));
+    delete bucket.rows;
+  }
+  return index.topics={byEvent,find:f=>byTopic.get(key(f.scope,f.topic))};
+}
+
+function topicEvents(f){
+  if(!governedMap)return [];
+  const bucket=topicIndex().find(f);
+  if(!bucket||bucket.f.version!==f.version)return [];
+  // Contact and review state is current. Only calendar associations have a playback clock.
+  const cut=visibilityMinute(),replay=state.timeView==='replay';
+  if(bucket.cut!==cut||bucket.replay!==replay){
+    bucket.cut=cut;bucket.replay=replay;
+    bucket.current=bucket.sorted.filter(m=>known(m)&&(!replay||m.catalogId));
+  }
+  return bucket.current;
+}
+
+function topicEventButton(f,m){
+  const venue=places(m).map(id=>cities[id]?.[0]).filter(Boolean).join(' · ');
+  const when=dayInput(m.start)+(m.allDay?' 全天':' '+clock(m.start)+' UTC+8');
+  return '<button type="button" class="topic-event" data-topic-event="'+esc(m.id)+'" data-topic="'+esc(f.topic)+
+    '" data-scope="'+esc(f.scope)+'" data-version="'+esc(f.version)+'">'+icon(venue?'pin':'time')+
+    '<span>'+esc(m.title)+'<small>'+esc(when+' · '+(venue||'查看日期'))+'</small></span></button>';
+}
+
+function topicEventPage(f,rows,start=0){
+  const end=start+4;
+  const controls=rows.length<=4?'':'<div class="topic-paging">'+
+    '<button type="button" data-event-page="'+(start-4)+'"'+(start?'':' disabled')+'>上一页</button>'+
+    '<span>'+(start+1)+'–'+Math.min(end,rows.length)+' / '+rows.length+'</span>'+
+    '<button type="button" data-event-page="'+end+'"'+(end<rows.length?'':' disabled')+'>下一页</button></div>';
+  return rows.slice(start,end).map(m=>topicEventButton(f,m)).join('')+controls;
+}
+
+function topicMapLinks(f){
+  const rows=topicEvents(f);
+  if(!rows.length)return '';
+  const html=topicEventPage(f,rows);
+  return rows.length===1?html:'<details class="topic-events"><summary>关联活动 · '+rows.length+'</summary><div>'+html+'</div></details>';
+}
+
+// The governed transcript is cleared while a preview is open. Restore only
+// a pointer to the selected activity, never the previous answer or location.
+let topicReturn=null;
+function restoreTopicEvent(transcript){
+  const ref=topicReturn;
+  topicReturn=null;
+  const turn=transcript.querySelectorAll('vaadin-message[data-chat-role="assistant"]')[ref.turn];
+  if(!turn)return;
+  const rows=topicEvents(ref),index=rows.findIndex(m=>m.id===ref.id);
+  if(index<0)return;
+  const buttons=()=>[...turn.querySelectorAll('[data-topic-event]')].filter(b=>
+    b.dataset.scope===ref.scope&&b.dataset.topic===ref.topic&&Number(b.dataset.version)===ref.version);
+  const first=buttons()[0],list=first?.closest('.topic-events');
+  if(list){
+    list.open=true;
+    first.parentElement.innerHTML=topicEventPage(ref,rows,index-index%4);
+  }
+  const target=buttons().find(b=>b.dataset.topicEvent===ref.id);
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:'nearest'});
+}
+
+function openTopicEvent(button){
+  const {eventPage,topicEvent}=button.dataset;
+  const ref=button.closest('.topic-events')?.querySelector('[data-topic-event]')||button;
+  const {scope,topic,version}=ref.dataset;
+  const f={scope,topic,version:Number(version)},rows=topicEvents(f);
+  if(eventPage!==undefined){
+    const start=Number(eventPage);
+    if(!rows[start]){paintChat();return;}
+    const group=ref.parentElement;
+    group.innerHTML=topicEventPage(f,rows,start);
+    group.firstElementChild.focus();
+    return;
+  }
+  const m=rows.find(row=>row.id===topicEvent);
+  if(!m){paintChat();toast('活动已更新，请重新查看。');return;}
+  if(state.timeView==='days'){
+    state.day=dayOf(m.start);
+    state.t=Math.min(NOW,(state.day+1)*DAY-1);
+  }
+  const turn=[...transcript.querySelectorAll('vaadin-message[data-chat-role="assistant"]')].indexOf(button.closest('vaadin-message'));
+  topicReturn={...f,turn,id:m.id};
+  openAtlasItem(m.id);
+}
+
+function eventTopicLinks(m){
+  if(!governedMap||!m||!known(m)||state.timeView==='replay')return '';
+  const cards=topicIndex().byEvent.get(m.id)||[];
+  return cards.map(f=>{
+    const status=contactStatus(f);
+    if(m.catalogId&&!status)return '';
+    const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');
+    return '<a class="event-topic" target="_parent" href="'+esc(contactUrl(f,m.catalogId))+'">'+
+      icon(m.catalogId?'person':'book')+'<span>'+esc(label)+' ›</span></a>';
+  }).join('');
+}

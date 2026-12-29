@@ -10,15 +10,23 @@ function contactIntent(question){
   return null;
 }
 
-function contactLink(f,reason=false,showStatus=true){
+function contactUrl(f,meeting){
+  return '/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
+    encodeURIComponent(f.topic)+'?version='+Number(f.version)+'&people=1'+
+    (meeting?'&meeting='+Number(meeting):'')+'#contacts';
+}
+
+function contactStatus(f){
   const c=f.contact||{};
-  const url='/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
-    encodeURIComponent(f.topic)+'?version='+Number(f.version)+'&people=1#contacts';
-  const status=[c.incoming&&c.incoming+' 个邀请待回应',c.accepted&&c.accepted+' 个邀请已接受',
+  return [c.incoming&&c.incoming+' 个邀请待回应',c.accepted&&c.accepted+' 个邀请已接受',
     c.available&&c.available+' 人愿意交流'].filter(Boolean).join(' · ');
+}
+
+function contactLink(f,reason=false,showStatus=true){
+  const url=contactUrl(f),status=contactStatus(f);
   const basis=reason?'<div>'+esc((f.finding||'').slice(0,96))+'</div>':'';
   return '<a class="conv-link" target="_parent" href="'+esc(url)+'">'+esc(orgs[f.scope]+' · '+f.title)+' ›</a>'+
-    basis+(showStatus?'<small>'+esc(status||'暂无可邀请的成员 · 可在议题上开放交流')+'</small>':'');
+    basis+(showStatus?'<small>'+esc(status||'暂无可邀请的成员 · 可在议题上开放交流')+'</small>':'')+topicMapLinks(f);
 }
 
 function contactBasis(scope){

@@ -251,7 +251,7 @@ function activityPreview(id){
   if(governedMap&&m.entryType==='room-note'){
     return panelFrame('共享消息',title(m.authorName)+'<div class="meta">'+esc(shownOrg(m)+' · '+m.platform)+'</div>'+
       '<div class="preview-when">'+esc(eventClock(m))+'<small>'+esc(locationLabel(m))+'</small></div>'+
-      '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.body)+'</p>'+
+      '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.body)+'</p>'+eventTopicLinks(m)+
       actions('<a class="primary" target="_top" href="/my/waveacross/sources/cite/'+encodeURIComponent(m.sourceId)+'">关联议题</a>'));
   }
   if(memberAtlas&&m.entryType==='room-note')return panelFrame('组织消息',title(m.authorName)+'<div class="preview-when">'+esc(eventClock(m))+

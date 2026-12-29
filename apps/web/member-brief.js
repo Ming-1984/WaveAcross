@@ -10,7 +10,7 @@ function briefIntent(question){
   if(!named.length&&contextRef&&/这(?:个|项|场)|该议题|它/.test(question)){
     const obj=refObject(contextRef);
     const context=topics.find(t=>contextRef.type==='member-finding'?t.topic===contextRef.id&&t.scope===contextRef.scope:
-      contextRef.type==='meeting'&&t.topic===obj?.topic&&obj?.org.includes(t.scope));
+      contextRef.type==='meeting'&&t.topic===(obj?.catalogTopic||obj?.topic)&&obj?.org.includes(t.scope));
     if(context){choices=[context];useContext=true;}
   }
   const refs=choices.slice(0,8).map(({topic,scope})=>({type:'member-finding',id:topic,scope}));
@@ -23,7 +23,7 @@ function briefEndpoint(ref){
   return '/my/waveacross/map/'+encodeURIComponent(org)+'/digest/'+encodeURIComponent(ref.id);
 }
 function briefVersion(ref,record,label){
-  return memberFindingButton({scope:ref.scope,topic:ref.id,title:record.title,version:record.version},label);
+  return memberFindingButton({scope:ref.scope,topic:ref.id,title:record.title,version:record.version},label,false);
 }
 function briefMarkup(entry){
   const active=activeBrief?.entry===entry?activeBrief:null;
@@ -72,9 +72,12 @@ function briefMarkup(entry){
     }
     html+='</details>';
   }
-  if(data.meetings.length){
+  const topic=refObject(ref);
+  const ids=new Set(data.meetings.map(m=>m.id));
+  const meetings=topic?topicEvents(topic).filter(m=>ids.has(m.catalogId)):[];
+  if(meetings.length){
     html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
-    for(const m of data.meetings)html+='<a class="conv-link" target="_parent" href="'+esc('/my/waveacross/map?'+new URLSearchParams({org:ref.scope.slice(6),meeting:m.id}))+'">'+esc(m.title)+'</a>';
+    for(const m of meetings)html+=topicEventButton(topic,m);
   }
   return html;
 }

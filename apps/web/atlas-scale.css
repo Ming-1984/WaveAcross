@@ -200,3 +200,19 @@
 
 
 #map-org:disabled{opacity:1;appearance:none;background-image:none;color:#45634f;cursor:default}
+
+/* Inline activity links keep the assistant and the atlas in the same navigation stack. */
+.topic-paging { display: flex; align-items: center; justify-content: space-between; color: var(--wa-muted); font-size: .82rem; }
+.topic-paging button { background: transparent; border: 0; padding: 6px; min-height: 40px; color: var(--wa-primary); }
+.topic-paging button:disabled { opacity: .5; cursor: default; }
+.topic-events summary { padding-block: 8px; color: var(--wa-primary); cursor: pointer; font-size: .88rem; }
+#messages .topic-event, #panel .event-topic {
+  display: flex; gap: 8px; align-items: flex-start; text-align: start;
+  padding: 8px 6px; border: 0; border-radius: 8px; min-height: 40px;
+  color: var(--wa-primary); background: transparent; font: inherit; line-height: 1.5;
+  overflow-wrap: anywhere; text-decoration: none;
+}
+#messages .topic-event { width: 100%; font-size: .91rem; }
+.topic-event .ico, .event-topic .ico { flex: none; width: 16px; margin-top: 2px; }
+#messages .topic-event small { display: block; font-size: .8rem; color: var(--wa-muted, #536962); }
+#messages .topic-event:hover, #panel .event-topic:hover { background: #edf5f1; }
