@@ -204,12 +204,25 @@ async function verifyCaptions(page){
   assert.equal(await body.inputValue(),'相同的观察结果');
   assert.equal(await locator.inputValue(),'重复.vtt · 第 7 行 · 00:05.000–00:06.000');
   const previous=[await body.inputValue(),await locator.inputValue()];
-  for(const [name,line] of [['无效.VTT','00:01.000 --> 00:00.100'],['错误.srt','00:00:61,700 --> 00:01:10,000'],['空.vtt','NOTE 无字幕'],['缺失.vtt','00:00.100 --> 00:00.900\n第一条\n\n00:01.000 -->']]){
+  for(const [name,line] of [
+    ['无效.VTT','00:01.000 --> 00:00.100'],
+    ['错误.srt','00:00:61,700 --> 00:01:10,000'],
+    ['空.vtt','NOTE 无字幕'],
+    ['缺失.vtt','00:00.100 --> 00:00.900\n第一条\n\n00:01.000 -->'],
+    ['漏分隔.srt','1\n00:00:01,000 --> 00:00:02,000\n第一条\n2\n00:00:03,000 --> 00:00:04,000'],
+    ['漏分隔.vtt','00:01.000 --> 00:02.000\n第一条\n00:03.000 --> 00:04.000'],
+    ['断行.vtt','00:01.000 --> 00:02.000\n第一条\n00:03.000 -->'],
+    ['坏时间.srt','00:00:01,000 --> 00:00:02,000\n第一条\n2\n00:00:xx,000 --> 00:00:04,000'],
+    ['漏首条.vtt','NOTE 说明\n00:01.000 --> 00:02.000\n第一条\n\n00:03.000 --> 00:04.000'],
+  ]){
     await page.locator('#notice').evaluate(n=>{n.textContent='';});
-    await source.setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from('WEBVTT\n\n'+line+'\n不要引用')});
+    await source.setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from((name.endsWith('.srt')?'':'WEBVTT\n\n')+line+'\n不要引用')});
     await page.locator('#notice').filter({hasText:'未能核对字幕时间'}).waitFor();
     assert.deepEqual([await body.inputValue(),await locator.inputValue()],previous);
   }
+  const arrow='先测 A --> B，再复核。';
+  await source.setInputFiles({name:'记录.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:01,000 --> 00:00:02,000\n'+arrow)});
+  await page.waitForFunction(t=>document.querySelector('#import-form [name=body]').value===t,arrow);
   const raw='00:00:01.000 --> 00:00:02.000\n请保留原始文档';
   await source.setInputFiles({name:'研究.txt',mimeType:'text/plain',buffer:Buffer.from(raw)});
   await page.waitForFunction(()=>document.querySelector('#import-form [name=locator]').value.startsWith('研究.txt'));
