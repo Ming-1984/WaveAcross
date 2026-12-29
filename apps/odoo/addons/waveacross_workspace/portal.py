@@ -95,6 +95,10 @@ def current_topics(org, entries, visible):
     return current
 
 
+def matching_enabled(env):
+    return env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching")
+
+
 def topic_contacts(model, member, topic, version, page=1, meeting=""):
     mine, pairs, offers = model._for_topic(member, topic, version)
     params = {"version": version, "people": 1}
@@ -476,7 +480,7 @@ class ResearchWorkspace(http.Controller):
             raise NotFound()
         groups = [{"id": r.external_key, "name": r.name} for r in shown]
         return request.render("waveacross_workspace.map", {"all_orgs": all_orgs, "groups": json.dumps(groups),
-                              "shown": shown, "org_key": org or ""}, headers=PRIVATE)
+                              "shown": shown, "org_key": org or "", "can_match": matching_enabled(request.env)}, headers=PRIVATE)
 
     @http.route("/my/waveacross/atlas", type="http", auth="user", methods=["GET"], sitemap=False)
     def atlas(self, org=None, **kw):

@@ -302,6 +302,24 @@ async function refreshContext() {
         openRecording();
     } catch { disconnect(); }
 }
+if (mapRegion.dataset.match === "1") {
+    window.matchMemberTopic = async function(scope, question) {
+        const org = orgKey(scope);
+        if (disconnected || !window.memberMapFindings.some(item => item.scope === scope)) {
+            throw new Error("组织范围已变更。");
+        }
+        const body = new URLSearchParams({csrf_token:mapRegion.dataset.csrf, question});
+        const response = await fetch("/my/waveacross/map/" + org + "/match", {
+            method:"POST", body, redirect:"manual", cache:"no-store", signal:AbortSignal.timeout(48000),
+        });
+        if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (disconnected || (!response.ok && response.status !== 409)) throw new Error("匹配暂不可用。");
+        const result = await response.json();
+        await refreshContext();
+        if (disconnected) throw new Error("组织范围已变更。");
+        return result;
+    };
+}
 window.setMemberFollowup = async function(scope, topic, version, action) {
     const org = orgKey(scope);
     if (disconnected || !window.memberMapFindings.some(item =>

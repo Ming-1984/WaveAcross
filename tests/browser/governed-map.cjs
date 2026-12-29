@@ -77,7 +77,7 @@ async function test(){
         '<option value="'+g.id+'" '+(g.id===selected?'selected':'')+'>'+g.name+'</option>').join('');
       const markup=[
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-        '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
+        '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-match="'+(url.searchParams.has('model')?'1':'')+'" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
         '<header class="atlas-nav"><a class="wa-workspace-entry" href="'+base+'/workspace">工作区</a><a href="'+base+'">我的组织</a>',
         '<label>地图范围<select id="org-selector"><option value="">全部正式组织</option>'+options+'</select></label>',
         '<a href="'+base+'/research'+(selected?'?org='+selected:'')+'">组织研究</a></header><div id="atlas-status" role="status" hidden></div>',
@@ -166,6 +166,51 @@ async function test(){
     p.setDefaultTimeout(9000);p.on('pageerror',e=>errors.push(e.message));return p;
   }
   try{
+    // Only an explicit choice sends the question to the selected organization's model.
+    const lookup=await newPage(320),chat=lookup.frameLocator('#atlas'),queries=[];
+    let offer=true;
+    await lookup.route('**/map/*/findings',route=>{
+      const org=new URL(route.request().url()).pathname.split('/').at(-2);
+      return route.fulfill({json:{items:[
+        {topic:'boot',title:'样机冷启动',finding:'低温下开机失败',version:1,
+          contact:org==='alpha'&&offer?{available:1}:undefined},
+        {topic:'battery',title:'电池续航',finding:'低温放电',version:1,contact:{available:7}}
+      ],bound:true}});
+    });
+    await lookup.route('**/map/*/match',route=>{
+      const req=route.request();
+      assert.equal(req.method(),'POST');
+      assert.equal(new URLSearchParams(req.postData()).get('question'),'谁愿意聊低温开机');
+      queries.push(new URL(req.url()).pathname);
+      if(queries.length===1)return route.fulfill({json:{state:'suggested',match:{topic:'boot',version:1,contact:{available:1}}}});
+      if(queries.length===2)return route.fulfill({status:409,json:{state:'changed'}});
+      return route.fulfill({status:404,body:''});
+    });
+    await lookup.goto(origin+base+'/map?model=1');
+    await chat.locator('#utterance').fill('谁愿意聊低温开机');
+    await chat.locator('#send-chat').click();
+    const choose=chat.locator('[data-match-scope="group:alpha"]'),messages=chat.locator('#messages');
+    await choose.waitFor();
+    assert.deepEqual(queries,[]);
+    assert.doesNotMatch(await messages.innerText(),/人愿意交流/);
+    await choose.click();
+    await messages.getByText('1 人愿意交流',{exact:true}).waitFor();
+    assert.doesNotMatch(await messages.innerText(),/电池|创业社区/);
+    assert.deepEqual(queries,[base+'/map/alpha/match']);
+    offer=false;
+    await lookup.evaluate(()=>refreshContext());
+    await messages.getByText(/暂无可邀请/).waitFor();
+    await chat.locator('#utterance').fill('谁愿意聊低温开机');
+    await chat.locator('#send-chat').click();
+    await choose.click();
+    await messages.getByText(/议题已更新/).waitFor();
+    assert.equal(await messages.getByText(/暂无可邀请/).count(),1);
+    await messages.getByText('换个组织').click();
+    await chat.locator('[data-match-scope="group:beta"]').first().click();
+    await lookup.locator('#atlas-status').getByText(/登录状态已变化/).waitFor();
+    assert.equal(queries[2],base+'/map/beta/match');
+    assert.equal(await lookup.locator('iframe').count(),0);
+    await lookup.close();
     const page=await newPage(1440);
     const map=page.frameLocator('#atlas');
     let releaseFindings;
@@ -492,7 +537,7 @@ async function test(){
     await page.waitForURL(origin+base+'/map');
     assert.equal(await page.locator('iframe').count(),0);
     assert.equal((await page.request.get(deep.href)).status(),403);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: mixed meeting actions, stale quotes, private reminders, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
+    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: scoped topic suggestions, mixed meeting actions, stale quotes, private reminders, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
   }finally{
     lateResponse?.();await browser.close();await new Promise(resolve=>server.close(resolve));
   }

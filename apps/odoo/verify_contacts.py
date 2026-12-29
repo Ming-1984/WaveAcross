@@ -37,9 +37,21 @@ def verify_contacts(driver, base, session, peer_session, org, other, screenshots
         peer.wait_for_function("window.memberMapFindings?.some(f=>f.contact?.available===1)")
         assert "研究成员" not in peer.evaluate("JSON.stringify(window.memberMapFindings)")
         atlas = peer.frame_locator("#atlas")
+        question = "谁愿意聊甲组实测？"
+        denied = peer.request.post(f"{root}/map/{other}/match", form={
+            "csrf_token": peer.locator("#governed-atlas").get_attribute("data-csrf"), "question": question})
+        assert denied.status == 404
+        if not peer.locator("#governed-atlas").get_attribute("data-match"):
+            off = member.request.post(f"{root}/map/{org}/match", form={"csrf_token": token, "question": question})
+            assert off.json()["state"] == "off"
+        atlas.locator("#utterance").fill(question)
+        atlas.locator("#send-chat").click()
+        expect(atlas.locator("#messages")).to_contain_text("提到的议题")
+        expect(atlas.locator("#messages")).to_contain_text("1 人愿意交流")
+        expect(atlas.locator("#messages [data-match-turn]")).to_have_count(0)
         atlas.locator("#utterance").fill("谁愿意交流")
         atlas.locator("#send-chat").click()
-        link = atlas.locator('#messages a[href*="#contacts"]').first
+        link = atlas.locator('#messages a[href*="#contacts"]').last
         expect(link).to_be_visible()
         check_layout(peer, "#atlas", "地图找人")
         link.click()
