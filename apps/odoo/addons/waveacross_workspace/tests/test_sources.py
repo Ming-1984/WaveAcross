@@ -369,6 +369,75 @@ class TestSourceEvidence(TrustedMembers):
         with self.assertRaises(AccessError):
             findings()
 
+    def test_challenge_invite_requires_a_live_offer_from_the_submitter(self):
+        reader, member = self._verifier()
+        reader._decide(member, "trial", 2, "claim", {})
+        citation = self._approve(self.values)
+        contacts = self.env["waveacross.contact"].with_user(member.user_id)
+        notices = self.env["waveacross.challenge"].with_user(member.user_id)
+        data = dict(topic="trial", version=2, current_version=2)
+        payload = dict(record_id=citation.id, revision=citation.source_revision)
+
+        def open_offer(user):
+            model = contacts.with_user(user)
+            owner = self.members[user.id]
+            model._respond(owner, data, "open")
+            return model._for_topic(owner, "trial", 2)[0].id
+
+        def suggestions():
+            active = notices._mine(member).citation_id
+            return contacts._contributors(member, [r for r, _, _ in active._current_origins(self.org.sudo())])
+
+        other = open_offer(self.second)
+        self.assertFalse(suggestions())
+        with self.assertRaises(UserError):
+            contacts._respond(member, data, "invite", other, challenge=payload)
+        offer = open_offer(self.first)
+        self.assertEqual(suggestions()[citation.id].id, offer)
+        self.assertFalse(contacts._visible(member, inbox=True))
+        for stale in [dict(payload, revision="changed"), dict(payload, record_id=0)]:
+            with self.assertRaises(UserError):
+                contacts._respond(member, data, "invite", offer, challenge=stale)
+        with self.assertRaises(UserError):
+            contacts._respond(member, dict(data, current_version=3), "invite", offer, challenge=payload)
+        contacts.with_user(self.first)._respond(self.members[self.first.id], data, "withdraw", offer)
+        self.assertFalse(suggestions())
+        renewed = open_offer(self.first)
+        with self.assertRaises(UserError):
+            contacts._respond(member, data, "invite", offer, challenge=payload)
+        self.assertTrue(notices._mine(member))
+        contacts._respond(member, data, "invite", renewed, challenge=payload)
+        pair = contacts._visible(member, inbox=True).ensure_one()
+        self.assertEqual(pair.recipient_id, self.members[self.first.id])
+        self.assertEqual(pair.state, "pending")
+        self.assertFalse(notices._mine(member))
+        self.assertFalse(contacts._contributors(member, [citation]))
+        with self.assertRaises(UserError):
+            contacts._respond(member, data, "invite", renewed, challenge=payload)
+        contacts.with_user(self.first)._respond(self.members[self.first.id], data, "decline", pair.id)
+        self.assertFalse(contacts._contributors(member, [citation]))
+
+    def test_stale_challenge_cannot_initiate_a_conversation(self):
+        reader, member = self._verifier()
+        reader._decide(member, "trial", 2, "claim", {})
+        citation = self._approve(self.values)
+        other, peer = self._verifier("not-assigned")
+        contacts = self.env["waveacross.contact"]
+        data = dict(topic="trial", version=2, current_version=2)
+        payload = dict(record_id=citation.id, revision=citation.source_revision)
+        owner = self.members[self.first.id]
+        contacts.with_user(self.first)._respond(owner, data, "open")
+        offer = contacts.with_user(self.first)._for_topic(owner, "trial", 2)[0].id
+        with self.assertRaises(UserError):
+            contacts.with_user(other.env.user)._respond(peer, data, "invite", offer, challenge=payload)
+        self.item._revise("Updated", self.item.revision)
+        with self.assertRaises(UserError):
+            contacts.with_user(member.user_id)._respond(member, data, "invite", offer, challenge=payload)
+        self.assertFalse(contacts.with_user(member.user_id)._visible(member, inbox=True))
+        member.with_user(self.owner)._transition("revoke", reason="QA")
+        with self.assertRaises(AccessError):
+            contacts.with_user(member.user_id)._respond(member, data, "invite", offer, challenge=payload)
+
     def test_only_active_work_receives_new_challenges(self):
         reader, member = self._verifier()
         notices = self.env["waveacross.challenge"].with_user(member.user_id)

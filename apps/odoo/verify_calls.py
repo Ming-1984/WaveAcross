@@ -385,7 +385,15 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     for actor in (author, reviewer):
         assert not any(i.get("challenges") for i in actor.request.get(endpoint).json()["items"])
     assert analyst.request.get(f"{path}/map/{other}/findings").status == 404
+    target = f"{path}/research/{org}/qa"
+    before = analyst.request.get(endpoint)
+    refs = [ref for i in before.json()["items"] for ref in i.get("challenges", [])]
+    assert len(refs) == 1 and "canDiscuss" not in refs[0]
+    author.goto(target)
+    author.locator("#contacts button[value=open]").click()
+    expect(author.locator("#contacts")).to_contain_text("已开放交流")
     analyst.evaluate("() => refreshContext()")
+    analyst.wait_for_function("window.memberMapFindings.some(f => f.challenges?.some(c => c.canDiscuss))")
     entry = analyst.locator(".wa-workspace-entry")
     expect(entry).to_have_attribute("data-unread", "1")
     assert entry.get_attribute("href").endswith("#challenge-inbox")
@@ -393,6 +401,7 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     assert "低温样机需要复测" not in response.text()
     item, = [i for i in response.json()["items"] if i.get("challenges")]
     ref, = item["challenges"]
+    assert ref["canDiscuss"] and set(ref) == {"report", "call", "canDiscuss"}
     anchor = "#report-" + str(ref["report"])
     atlas = analyst.frame_locator("#atlas")
     expect(atlas.locator("[data-activity=challenge]").first).to_be_visible()
@@ -449,6 +458,7 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     atlas.get_by_role("button", name="1 条新反例").click()
     answer = atlas.locator("#messages")
     expect(answer).to_contain_text("查看反例")
+    expect(answer).to_contain_text("提交人愿意交流")
     expect(answer).to_contain_text("跨城研究讨论")
     if screenshots:
         analyst.screenshot(path=str(screenshots / "390-反例助手.png"))
@@ -464,6 +474,7 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     expect(analyst.get_by_text("甲组实测", exact=False)).to_have_count(1)
     expect(link).to_contain_text("甲组实测")
     assert link.get_attribute("href").endswith(anchor)
+    expect(link).to_contain_text("一起核对")
     for width in (320, 1280, 390):
         analyst.set_viewport_size({"width": width, "height": 844})
         assert analyst.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -475,12 +486,36 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     expect(article).to_contain_text("核对")
     if screenshots:
         analyst.screenshot(path=str(screenshots / "390-反例原文.png"))
-    article.get_by_role("button", name="标为已读").click()
-    expect(article.locator("button[value=read_challenge]")).to_have_count(0)
-    expect(article).to_contain_text("低温样机需要复测")
+    expect(article.get_by_role("button", name="标为已读")).to_be_visible()
+    expect(article).to_contain_text("愿意讨论本版议题")
+    expect(analyst.locator("#contacts button[value=invite]")).to_have_count(0)
+    invite = article.get_by_role("button", name="邀请一起核对")
+    expect(author.locator("#contacts button[value=accept]")).to_have_count(0)
+    author.locator("#contacts summary").filter(has_text="已开放交流").click()
+    author.locator("#contacts button[value=withdraw]").click()
+    expect(author.locator("#contacts button[value=open]")).to_be_visible()
+    changed = analyst.request.get(endpoint, headers={"If-None-Match": response.headers["etag"]})
+    assert changed.status == 200 and "canDiscuss" not in changed.text()
+    invite.click()
+    expect(analyst.locator("#verification [role=status]")).to_contain_text("已变化")
+    expect(analyst.locator("#contacts button[value=cancel]")).to_have_count(0)
+    expect(analyst.locator("button[value=invite_contributor]")).to_have_count(0)
+    author.locator("#contacts button[value=open]").click()
+    expect(author.locator("#contacts")).to_contain_text("已开放交流")
+    analyst.goto(target + anchor)
+    invite.click()
+    expect(analyst.locator("#contacts button[value=cancel]")).to_have_count(1)
+    expect(analyst.locator("button[value=read_challenge]")).to_have_count(0)
+    author.reload()
+    expect(author.locator("#contacts button[value=accept]")).to_have_count(1)
+    author.locator("#contacts button[value=accept]").click()
+    expect(author.locator("#contacts button[value=start]")).to_be_visible()
+    author.locator("#contacts summary").filter(has_text="已开放交流").click()
+    author.locator("#contacts button[value=withdraw]").click()
+    expect(author.locator("#contacts button[value=open]")).to_be_visible()
     after = analyst.request.get(endpoint, headers={"If-None-Match": response.headers["etag"]})
     assert after.status == 200 and not any(i.get("challenges") for i in after.json()["items"])
     analyst.goto(f"{path}/workspace?org={org}")
     expect(analyst.locator("#challenge-inbox")).to_have_count(0)
     expect(analyst.locator("a").filter(has_text="继续验证")).to_be_visible()
-    print("Challenge: independent assignee saw the marker, assistant, meeting preview and reviewed quote. Private receipt cleared, verification retained.")
+    print("Challenge: opt-in, map hint, live quote, stale offer rejected, invitation accepted. Private receipt cleared, verification retained.")

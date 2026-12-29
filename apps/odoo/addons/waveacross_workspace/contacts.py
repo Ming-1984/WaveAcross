@@ -63,13 +63,30 @@ class Contact(models.Model):
     def _other(self, member):
         return self.recipient_id if self.member_id == member else self.member_id
 
+    def _available(self, member):
+        """Apply the same opt-in and pair exclusions to lists, counts and suggestions."""
+        known = {(r.topic, r.version, r._other(member).id) for r in self if r.recipient_id}
+        return self.filtered(lambda r: r.state == "open" and r.member_id != member
+                             and (r.topic, r.version, r.member_id.id) not in known)
+
+    @api.model
+    def _contributors(self, member, citations, *, offers=None):
+        """Only match the submitter of a live, unread counterexample to their own offer."""
+        if not citations:
+            return {}
+        if offers is None:
+            offers = self._visible(member, {r.topic for r in citations})._available(member)
+        offered = {(o.topic, o.version, o.member_id.id): o for o in offers}
+        return {r.id: offer for r in citations
+                if r.organization_id == member.organization_id
+                and (offer := offered.get((r.topic, r.version, r.membership_id.id)))}
+
     @api.model
     def _for_topic(self, member, topic, version):
         rows = self._visible(member, [topic], version=version)
         mine = rows.filtered(lambda r: r.state == "open" and r.member_id == member)
         pairs = rows.filtered("recipient_id")
-        known = {r._other(member).id for r in pairs}
-        offers = rows.filtered(lambda r: r.state == "open" and r.member_id != member and r.member_id.id not in known)
+        offers = rows._available(member)
         pairs = pairs.filtered(lambda r: r.state != "closed").sorted("write_date", reverse=True)
         return mine, pairs, offers
 
@@ -80,9 +97,10 @@ class Contact(models.Model):
         if not topics:
             return
         rows = self._visible(member, topics).filtered(lambda r: topics[r.topic]["version"] == r.version)
-        known = {(r.topic, r._other(member).id) for r in rows if r.recipient_id}
+        offers = rows._available(member)
+        available = set(offers.ids)
         for row in rows:
-            if row.state == "open" and row.member_id != member and (row.topic, row.member_id.id) not in known:
+            if row.id in available:
                 key = "available"
             elif row.state == "pending" and row.recipient_id == member:
                 key = "incoming"
@@ -94,9 +112,10 @@ class Contact(models.Model):
                 continue
             summary = topics[row.topic].setdefault("contact", {})
             summary[key] = summary.get(key, 0) + 1
+        return {(o.topic, o.version, o.member_id.id) for o in offers}
 
     @api.model
-    def _respond(self, member, data, action, target=0):
+    def _respond(self, member, data, action, target=0, *, challenge=None):
         org = member.organization_id
         org._lock()
         member.invalidate_recordset()
@@ -113,10 +132,14 @@ class Contact(models.Model):
             row = model.create(dict(values, state="open"))
         elif action == "withdraw" and row.state == "open" and row.member_id == member:
             row.unlink()
-        elif action == "invite" and row.state == "open" and row.member_id != member:
-            if any(r.recipient_id and r._other(member) == row.member_id for r in rows):
-                raise UserError("本版议题已邀请过对方。")
+        elif action == "invite" and row and row in rows._available(member):
+            if challenge is not None:
+                notice = self.env["waveacross.challenge"]._pending(member, topic, version, challenge)
+                if notice.citation_id.membership_id != row.member_id:
+                    raise UserError("交流对象已变化，请重新核对反例。")
             row = model.create(dict(values, state="pending", offer_id=row.id, recipient_id=row.member_id.id))
+            if challenge is not None:
+                notice.unlink()
         elif action in ("accept", "decline") and row.state == "pending" and row.recipient_id == member:
             row.state = "accepted" if action == "accept" else "closed"
         elif action == "cancel" and row.state == "pending" and row.member_id == member:

@@ -9293,6 +9293,7 @@ function openTopicEvent(button){
 function challengeLink(f,ref,label){
   const href='/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
     encodeURIComponent(f.topic)+'?version='+Number(f.version)+'#report-'+Number(ref.report);
+  if(ref.canDiscuss)label+=' · 提交人愿意交流';
   return '<a class="conv-link event-topic" target="_parent" href="'+esc(href)+'">'+esc(label)+' ›</a>';
 }
 

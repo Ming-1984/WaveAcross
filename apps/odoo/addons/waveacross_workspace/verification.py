@@ -53,14 +53,14 @@ class Challenge(models.Model):
         ))
 
     @api.model
-    def _acknowledge(self, member, topic, version, values):
+    def _pending(self, member, topic, version, values):
         ref = int(values.get("record_id", 0))
         notice = self._mine(member, [topic]).filtered(lambda n: n.citation_id.id == ref)
         row = notice.citation_id
         if (not row or row.version != version or row.source_revision != values.get("revision")
                 or not row._live_quote()):
             raise UserError("反例已变化或已处理，请查看当前版本。")
-        notice.unlink()
+        return notice
 
 
 class Verification(models.Model):
@@ -128,7 +128,7 @@ class Verification(models.Model):
         self.sudo().search(domain + [("state", "in", ("pending", "returned"))]).write({"state": "withdrawn"})
 
     @api.model
-    def _map_origins(self, member, items):
+    def _map_origins(self, member, items, *, offers=()):
         """Project only current reviewed references. Read each source family as a batch."""
         self._check_current(member)
         topics = {item["topic"]: item for item in items}
@@ -151,7 +151,10 @@ class Verification(models.Model):
         for row, target, _ in rows._current_origins(org):
             item = topics[row.topic]
             if row.id in unread and row.version == item["version"]:
-                item.setdefault("challenges", []).append({"report": row.id, **target})
+                ref = {"report": row.id, **target}
+                if (row.topic, row.version, row.membership_id.id) in offers:
+                    ref["canDiscuss"] = True
+                item.setdefault("challenges", []).append(ref)
             key = (row.topic, row.call_id.id, row.source_message_id.id)
             if key not in seen:
                 item.setdefault("origins", []).append(target)
@@ -270,7 +273,7 @@ class Verification(models.Model):
             return self._cite(member, topic, version, values)
         challenges = self.env["waveacross.challenge"]
         if action == "read_challenge":
-            return challenges._acknowledge(member, topic, version, values)
+            return challenges._pending(member, topic, version, values).unlink()
         if action in ("claim", "release", "submit", "withdraw"):
             target = [("source_revision", "=", False)]
             if action == "withdraw" and values.get("record_id"):
