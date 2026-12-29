@@ -5,12 +5,12 @@ import unicodedata
 from http.client import HTTPConnection, HTTPException
 from time import monotonic
 
-from odoo import http
+from odoo import api, http
 from odoo.http import request
-from werkzeug.exceptions import BadRequest, NotFound
+from werkzeug.exceptions import BadRequest, NotFound, ServiceUnavailable
 
 from .portal import PRIVATE, TOPIC, ResearchWorkspace, detail, matching_enabled, visible_evidence
-from .topic_ranking import rank
+from .topic_ranking import rank, worker_cache
 from .topic_search import candidates
 from .verification import revision
 
@@ -45,7 +45,7 @@ def resolve(org, question, rows, semantic, named=None):
         named = named_topics(question, rows)
     if named or not semantic:
         return named[0] if len(named) == 1 else None
-    index = rank(org, question, rows, deadline=monotonic() + 15)
+    index = rank(org, question, rows, deadline=monotonic() + (40 if len(rows) > 30 else 15))
     return rows[index] if index is not None else None
 
 
@@ -150,6 +150,46 @@ def provider_stream(model, row, prompts):
     return http.Response(events(), headers=PRIVATE + [("X-Accel-Buffering", "no")], content_type="text/event-stream")
 
 
+def resolving(member, model, question, rows):
+    """Release the request cursor while Ollama works. Recheck access between batches."""
+    from answers import topic_steps
+
+    org = member.organization_id
+    registry, uid = request.env.registry, request.env.uid
+    member_id, org_key = member.id, org.external_key
+    steps = topic_steps(question, rows, deadline=monotonic() + 40, cache=worker_cache(org))
+
+    def checked(index=None):
+        with registry.cursor() as cr:
+            actor, configured = current(api.Environment(cr, uid, {}), org_key)
+            if (actor.id != member_id or configured != model or not matching_enabled(actor.env)
+                    or rows != candidates(actor.organization_id, monotonic() + 8)):
+                raise ValueError("Directory changed")
+            if index is not None:
+                return reference(actor, model, rows[index])
+
+    def events():
+        try:
+            while True:
+                try:
+                    done, total = next(steps)
+                except StopIteration as final:
+                    key = checked(final.value)
+                    yield json.dumps({"key": key, "tools": TOOLS} if key else {"key": None}) + "\n"
+                    return
+                checked()
+                yield json.dumps({"done": done, "total": total}) + "\n"
+        except TimeoutError:
+            yield '{"state":"timeout"}\n'
+        except (NotFound, ServiceUnavailable, OSError, HTTPException, ValueError, TypeError, KeyError, OverflowError):
+            yield '{"state":"unavailable"}\n'
+        finally:
+            steps.close()
+
+    return http.Response(events(), headers=PRIVATE + [("X-Accel-Buffering", "no")],
+                         content_type="application/x-ndjson")
+
+
 class MapAgent(http.Controller):
     @http.route("/my/waveacross/map/<string:org>/pi/<string:action>", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)
@@ -174,8 +214,12 @@ class MapAgent(http.Controller):
                     return reply({"state": "changed"}, 409)
                 if not named or (len(named) == 1 and named[0]["topic"] == topic):
                     return reply({"key": key})
+            if semantic and not named and len(rows) > 30 and kw.get("progress") == "1":
+                return resolving(member, model, question, rows)
             try:
                 row = resolve(member.organization_id, question, rows, semantic, named)
+            except TimeoutError:
+                return reply({"state": "timeout"}, 504)
             except (OSError, HTTPException, ValueError, TypeError, KeyError, OverflowError):
                 return reply({"state": "unavailable"}, 503)
             with request.env.registry.cursor() as cursor:

@@ -41,6 +41,15 @@ async function test(){
   const server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://fixture.invalid');
     const send=(status,type,body='')=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});res.end(body);};
+    if(req.method==='POST'&&url.pathname===base+'/map/alpha/pi/resolve'){
+      req.resume();
+      res.writeHead(200,{'Content-Type':'application/x-ndjson'});
+      res.write('{"done":30,"total":120}\n{"done":6');
+      const more=setTimeout(()=>res.write('0,"total":120}\n'),50);
+      const timeout=setTimeout(()=>res.end(),10000);
+      res.on('close',()=>{clearTimeout(more);clearTimeout(timeout);});
+      return;
+    }
     if(req.method==='POST'&&url.pathname===base+'/map/alpha/pi/stream'){
       // Send half a real SSE tool call. The SDK must stop before invoking the read.
       req.resume();
@@ -669,10 +678,14 @@ async function verifyPi(newPage,origin){
   });
   let reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
   await pi.route('**/map/alpha/pi/resolve',async route=>{
-    resolutions++;
     const request=route.request();
     assert.equal(request.method(),'POST');
     const params=new URLSearchParams(request.postData()),q=params.get('question');
+    assert.equal(params.get('progress'),'1');
+    if(q==='暂停匹配')return route.continue();
+    if(q==='慢查询')return route.fulfill({contentType:'application/x-ndjson',body:'{"done":30,"total":120}\n{"state":"timeout"}\n'});
+    if(q==='缺少最后一页')return route.fulfill({contentType:'application/x-ndjson',body:'{"done":30,"total":120}\n'});
+    resolutions++;
     if(q==='器件测量范围与续航复盘')return route.fulfill({json:{key:null,choices:[
       {topic:'common-topic',version:2},{topic:'battery',version:3},{topic:'hidden',version:4}]}});
     const selected=q==='未命中'?null:q.includes(other.title)?otherKey:params.get('key')||key;
@@ -734,6 +747,18 @@ async function verifyPi(newPage,origin){
   await pi.goto(origin+base+'/map?pi=1&org=alpha');
   await pi.waitForFunction(()=>window.memberMapFindingsReady);
   const ask=async q=>{await input.fill(q);await send.click();};
+  await ask('暂停匹配');
+  await transcript.getByText('正在匹配议题 · 60 / 120').waitFor({timeout:6000});
+  await method.click();
+  assert.equal(await input.inputValue(),'暂停匹配');
+  await transcript.getByText(/已停止/).waitFor();
+  await ask('慢查询');
+  await transcript.getByText(/匹配议题超时/).waitFor();
+  await ask('缺少最后一页');
+  await transcript.getByText('重试').waitFor({timeout:6000});
+  assert.equal(prompts.length,0);
+  assert.deepEqual(reads,[]);
+  await method.click();
   const query=pi.waitForRequest('**/pi/stream',{timeout:6000});
   await ask('低温情况');
   await query;

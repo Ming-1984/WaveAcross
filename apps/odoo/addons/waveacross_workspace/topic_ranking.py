@@ -5,8 +5,12 @@ from odoo.tools.lru import LRU
 _vectors = LRU(1024)
 
 
+def worker_cache(org):
+    org.ensure_one()
+    return _vectors, (org.env.cr.dbname, org.id)
+
+
 def rank(org, text, items, **options):
     from answers import related_topic
 
-    org.ensure_one()
-    return related_topic(text, items, cache=(_vectors, (org.env.cr.dbname, org.id)), **options)
+    return related_topic(text, items, cache=worker_cache(org), **options)
