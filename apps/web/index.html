@@ -9027,7 +9027,8 @@ function briefMarkup(entry){
     if(!shown.has(latest.finding))html+='<p><strong>期末判断</strong></p>'+markdownText(latest.finding);
     if(latest.change&&!shown.has(latest.change))html+='<p>变更说明 · '+esc(latest.change)+'</p>';
     if(latest.conditions)html+='<p>适用条件 · '+esc(latest.conditions)+'</p>';
-    if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
+    if(latest.plan_status)html+='<p>'+esc(latest.plan_status)+'</p>';
+    else if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
   }
   if(meetings.length){
     if(meetings.length>1)html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
@@ -9167,7 +9168,7 @@ function followupButton(item,chooseTime=false){
       esc(due.when||due.at)+'</span>'+action('clear','取消提醒')+'</div>';
     return action('clear',status+' · 取消提醒');
   }
-  if(!chooseTime)return action('day','24 小时后在站内提醒我');
+  if(!chooseTime)return item.plan_status?'':action('day','24 小时后在站内提醒我');
   return '<div class="pi-reminder" role="group" aria-label="设置个人提醒"><small>在站内提醒我</small>'+
     Object.entries(reminderDelays).map(([delay,time])=>action(delay,time+'后')).join('')+'</div>';
 }
@@ -9724,7 +9725,7 @@ const paintChat=(()=>{
       [s.name,s.locator,sourceStatusLabel(s.source_status)].filter(Boolean).map(esc).join(' · ')+'</small></blockquote>').join('');
     const fields=t=>'<p><strong>已共享判断</strong> '+esc(t.finding)+'</p>'+
       (t.conditions?'<p><strong>适用条件</strong> '+esc(t.conditions)+'</p>':'')+
-      (t.next?'<p><strong>下一次验证</strong> '+esc(t.next)+'</p>':'');
+      (t.plan_status?'<p>'+esc(t.plan_status)+'</p>':t.next?'<p><strong>下一次验证</strong> '+esc(t.next)+'</p>':'');
     if(result.mode==='search'){
       const cards=result.refs.filter(t=>t.finding);
       if(cards.length===1){
@@ -11990,7 +11991,7 @@ function catalogPreview(m){
   const item=catalogCards.get(m.catalogId);
   const card=governedMap&&m.catalogTopic&&memberFindings().find(f=>f.scope===m.org[0]&&f.topic===m.catalogTopic);
   const summary=card?'<section class="meeting-finding"><h2>议题进展 · v'+esc(card.version)+'</h2><p>'+
-    esc(card.finding)+'</p>'+(card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+eventTopicLinks(m)+followupButton(card)+'</section>':'';
+    esc(card.finding)+'</p>'+(card.plan_status?'<p>'+esc(card.plan_status)+'</p>':card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+eventTopicLinks(m)+followupButton(card)+'</section>':'';
   const url=httpsLink(m.joinUrl),links=[
     m.catalogTopic?button('catalog-topic',m.catalogTopic,'查看议题与共享证据',true):'',
     url?'<a class="secondary" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">打开会议邀请 ↗</a>':''];

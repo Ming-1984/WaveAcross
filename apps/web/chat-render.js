@@ -15,7 +15,7 @@ const paintChat=(()=>{
       [s.name,s.locator,sourceStatusLabel(s.source_status)].filter(Boolean).map(esc).join(' · ')+'</small></blockquote>').join('');
     const fields=t=>'<p><strong>已共享判断</strong> '+esc(t.finding)+'</p>'+
       (t.conditions?'<p><strong>适用条件</strong> '+esc(t.conditions)+'</p>':'')+
-      (t.next?'<p><strong>下一次验证</strong> '+esc(t.next)+'</p>':'');
+      (t.plan_status?'<p>'+esc(t.plan_status)+'</p>':t.next?'<p><strong>下一次验证</strong> '+esc(t.next)+'</p>':'');
     if(result.mode==='search'){
       const cards=result.refs.filter(t=>t.finding);
       if(cards.length===1){

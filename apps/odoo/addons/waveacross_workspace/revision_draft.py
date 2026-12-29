@@ -72,6 +72,8 @@ class RevisionDraft(models.Model):
             output[ref] = {
                 "saved": saved, "basis": basis, "token": revision([basis, draft.generation if draft else 0]),
                 "suggestion": suggestion, "scope": scope,
+                "can_complete": supplement,
+                "complete": saved and draft.edits.get("plan_closed") is True,
                 "sections": [(key, label, size, edits[key]) for key, label, size in SECTIONS if key in edits],
             }
         return output
@@ -89,7 +91,15 @@ class RevisionDraft(models.Model):
         edits = {}
         if proposal["scope"] and ("finding" in values or "conditions" in values):
             raise UserError("补充条件时保留原判断和适用条件。")
+        if values.get("complete"):
+            if not proposal["can_complete"] or values["complete"] != "yes":
+                raise UserError("只有复核通过的补充材料可用于确认验证完成。")
+            if values.get("next", "").strip() not in ("", data["next"].strip()):
+                raise UserError("已填写新的验证计划，请取消完成标记或清空计划。")
+            edits["plan_closed"] = True
         for key, label, size, _ in proposal["sections"]:
+            if key == "next" and edits.get("plan_closed"):
+                continue
             text = values.get(key, "").strip()
             if not 0 < len(text) <= size:
                 raise UserError(f"请填写{label}，最多 {size} 字。")

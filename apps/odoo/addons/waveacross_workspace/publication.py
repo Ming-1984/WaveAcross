@@ -216,14 +216,23 @@ class Publication(models.Model):
         if not previous or previous.version >= 2**31 - 1:
             raise ValidationError("当前版本不可修订，请重新打开议题。")
         scope = citation.report == CITATION_LABELS["conditions"]
+        if "plan_closed" in edits and (
+            edits["plan_closed"] is not True or "next" in edits or citation.report != CITATION_LABELS["context"]
+        ):
+            raise ValidationError("验证完成需要复核通过的补充材料，且不能同时设置新计划。")
         if scope and set(edits) != {"next", "change"}:
             raise ValidationError("补充条件时保留原判断和适用条件。")
+        payload = dict(edits, title=previous.payload["title"])
+        # A single boundary avoids scanning all prior citations on every claim.
+        completed = previous.version + 1 if payload.get("plan_closed") else previous.payload.get("last_completed")
+        if completed:
+            payload["last_completed"] = completed
         previous.write({"current": False, "contribution_unread": False})
         previous.flush_recordset(["current"])
         row = self.create({
             "organization_id": org.id, "topic": previous.topic, "version": previous.version + 1,
             "current": True, "withdrawn": False, "published_at": datetime.now(UTC).isoformat(),
-            "payload": dict(edits, title=previous.payload["title"]),
+            "payload": payload,
             "scope_base_id": (previous.scope_base_id or previous).id if scope else False,
             "seed_id": previous.seed_id.id or (previous.id if previous.seed_call_id or previous.seed_recording_id else False),
             "citation_id": citation.id, "citation_revision": citation.source_revision,
@@ -268,6 +277,7 @@ class Publication(models.Model):
         return {
             "topic": topic, "version": row.version, "current_version": head.version, "at": row.published_at,
             **content, "evidence": evidence,
+            **({"prior_plan_ended": True} if row.version < head.payload.get("last_completed", 0) else {}),
             "versions": [{"version": r.version, "at": r.published_at, "change": r.payload.get("change") or r._reviewed_fields().get("change", "")}
                          for r in recent[:30]],
             "next_before": recent[29].version if len(recent) > 30 else None,

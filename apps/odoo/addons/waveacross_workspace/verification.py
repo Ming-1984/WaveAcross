@@ -334,10 +334,20 @@ class Verification(models.Model):
     def _prior_claim(self, member, topic, version):
         """Only unsubmitted work can move. Reports stay on the edition reviewed."""
         self._check_current(member)
-        return self.sudo().search([
+        prior = self.sudo().search([
             ("membership_id", "=", member.id), ("topic", "=", topic), ("version", "<", version),
             ("source_revision", "=", False), ("state", "=", "claimed"), FREE_CLAIM,
         ], order="version desc", limit=1)
+        if prior:
+            # Keep older work in history. A new plan after a completed one
+            # needs a fresh owner, even when the same person returns.
+            head = self.env["waveacross.publication"].sudo().search([
+                ("organization_id", "=", member.organization_id.id), ("topic", "=", topic),
+                ("version", "=", version),
+            ], limit=1)
+            if head and prior.version <= (head.payload or {}).get("last_completed", 0):
+                return self.browse()
+        return prior
 
     @api.model
     def _continue_claim(self, member, data, values):
@@ -392,6 +402,11 @@ class Verification(models.Model):
             if record and record.state == "claimed" and any(item.state == "pending" for item in record.result_ids):
                 raise UserError("复测结果待复核，请先撤回再修改。")
             if action == "claim":
+                edition = self.env["waveacross.publication"].sudo().search([
+                    ("organization_id", "=", org.id), ("topic", "=", topic), ("version", "=", version),
+                ], limit=1)
+                if edition and (edition.payload or {}).get("plan_closed"):
+                    raise UserError("本版没有待认领的验证计划。")
                 if record and any(item.state == "accepted" and item._live_quote() for item in record.result_ids):
                     raise UserError("本版复测结果已通过复核。")
                 if record and record.state == "claimed":
