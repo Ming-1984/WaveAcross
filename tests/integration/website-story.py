@@ -70,7 +70,8 @@ def run_case(env, sample, lang):
     reviews = checks.with_user(reviewer)
 
     def cite(day, text, kind):
-        stamp = datetime(2026, 6, day, 10)
+        # The final log follows the last exposure at 15:00 UTC.
+        stamp = datetime(2026, 6, day, 16)
         msg = env["waveacross.source.message"].create(dict(
             source_id=group.id, external_id=str(day), sent_at=stamp, revision=stamp, body=text))
         rev = group._citation(msg.id)["revision"]

@@ -6,11 +6,11 @@ The team wants 12 hours of footage. Eight hours in, the sun rises in Chile.
 
 ## June 12 · Chile
 
-Turn the globe and open [the planning meeting in Chile](https://ming-1984.github.io/WaveAcross/#chile). The telescope can record from 01:00 to 09:00. That leaves four hours to cover. Both teams use UTC.
+Turn the globe and open [the planning meeting in Chile](https://ming-1984.github.io/WaveAcross/#chile). The telescope can record from 03:00 to 11:00. That leaves four hours to cover. Both teams use UTC.
 
 ## June 13 · Hawaii
 
-An observer in Hawaii offers to film until 13:00. The Chilean team [invites the observer](https://ming-1984.github.io/WaveAcross/#followup) directly from the message. Starting at 08:30 gives them half an hour of matching frames. The person combining the footage sets a reminder to check it the next day.
+An observer in Hawaii offers to film until 15:00. The Chilean team [invites the observer](https://ming-1984.github.io/WaveAcross/#followup) directly from the message. Starting at 10:30 gives them half an hour of matching frames. The person combining the footage sets a reminder to check it the next day.
 
 ## June 14 · The handoff
 

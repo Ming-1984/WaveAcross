@@ -14,7 +14,7 @@ WaveAcross is an open-source collaboration network for people, organizations, an
 
 The team needs 12 hours of footage. Chile has eight hours of darkness. Who can take over at sunrise?
 
-An observer in Hawaii replies in the group chat. The teams agree to overlap for half an hour. After the observation, a reviewer checks the timestamps and confirms an unbroken record from 01:00 to 13:00 UTC.
+An observer in Hawaii replies in the group chat. The teams agree to overlap for half an hour. After the observation, a reviewer checks the timestamps and confirms an unbroken record from 03:00 to 15:00 UTC.
 
 [Follow the observation](https://ming-1984.github.io/WaveAcross/#product) · [Read the two sources Pi found](https://ming-1984.github.io/WaveAcross/#answer)
 

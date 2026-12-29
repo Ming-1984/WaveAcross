@@ -36,7 +36,7 @@ window.addEventListener('hashchange', showStage);
 window.addEventListener('pageshow', showStage);
 showStage();
 
-// A passive wheel lets a visitor continue down the page. Clicking focuses the
+// Leave page scrolling alone until a visitor clicks or tabs to the
 // globe for stationary rotation. Tab or Escape releases it, as does leaving it.
 const globe = document.querySelector('.route');
 const atlas = document.querySelector('.atlas');
@@ -87,9 +87,9 @@ globe.addEventListener('pointermove',e=>{
 globe.addEventListener('lostpointercapture',()=>{drag=null;});
 globe.addEventListener('pointerleave',()=>{if(!drag)globe.blur();});
 globe.addEventListener('wheel',e=>{
-  if(e.ctrlKey || e.metaKey) return;
+  if(e.ctrlKey || e.metaKey || document.activeElement!==globe) return;
   const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
-  if(document.activeElement===globe && e.cancelable) e.preventDefault();
+  if(e.cancelable) e.preventDefault();
   rotate(Math.max(-35,Math.min(35,delta*(e.deltaMode?4:.18))),0);
 },{passive:false});
 globe.addEventListener('keydown',e=>{
