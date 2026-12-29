@@ -45,6 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           npm ci --prefix tests/browser --ignore-scripts
+          node tests/browser/site.cjs
           npm test --prefix tests/browser
           npm run test:calendar --prefix tests/browser
       - name: Pi and MCP with isolated data
