@@ -27,7 +27,7 @@ function catalogOverlayRows(localRows){
       venue.placeSource='日程地点';
     }
     rows.push({id:'recording-'+recording.id,recordingId:recording.id,catalogKind:'material',
-      title:recording.name,body:recording.body,start,end:start+1,pub:readInstant(recording.revision)??start,
+      title:recording.name,body:recording.body,card:recording.card,edit:recording.edit,start,end:start+1,pub:readInstant(recording.revision)??start,
       org:[recording.scope],...venue,multi:venue.cities.length>2,level:null,platform:recording.platform,
       timeSource:recording.platform==='Microsoft Teams'?'计划开始时间':fromMeeting?'会议开始时间':'录制开始时间',pointEvent:true,blurb:''});
   }
@@ -168,9 +168,15 @@ function catalogPreview(m){
     const isMeet=m.platform==='Google Meet';
     const venue=m.platform==='Microsoft Teams'&&m.cities.length?'日程地点 · '+locationLabel(m):locationLabel(m);
     const heading=isMeet||m.platform==='Microsoft Teams'?'转写摘录':m.platform==='Zoom'?'AI 摘要摘录':'会议纪要';
+    if(m.card){
+      return panelFrame(heading+' · AI 摘选','<div class="recording-preview">'+title(m.title)+
+        '<div class="recording-meta">'+esc(shownOrg(m)+' · '+m.platform)+'<br>'+esc(eventClock(m))+
+        '<br>'+esc(venue)+'</div>'+recordingSummary(m,'preview',link)+'</div>');
+    }
+    const content='<p>'+esc(excerpt.slice(0,180)).replace(/\n/g,'<br>')+(excerpt.length>180?'…':'')+'</p>';
     return panelFrame(heading,title(m.title)+'<div class="meta">'+esc(shownOrg(m)+(isMeet?'':' · '+m.platform))+
       (hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(eventClock(m))+
-      '<small>'+esc(venue)+'</small></div><p>'+esc(excerpt.slice(0,180)).replace(/\n/g,'<br>')+(excerpt.length>180?'…':'')+'</p>'+actions(link));
+      '<small>'+esc(venue)+'</small></div>'+content+actions(link));
   }
   if(m.callId){
     const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>':

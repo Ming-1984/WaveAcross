@@ -53,6 +53,7 @@ class TencentPortal(http.Controller):
             "auth_link": None,
             "local_time": local_time,
             "enabled": model._tencent_enabled(),
+            "ai": bool(request.env["waveacross.call"]._recap_model()), "recap": True,
         }
         try:
             if action in ("watch", "unwatch", "disconnect") and source:
@@ -131,7 +132,7 @@ class TencentPortal(http.Controller):
                     if revision([source.id, row, body]) != choice:
                         request.session.pop(key, None)
                         raise UserError("纪要有更新，请重新预览。")
-                    item = source._share_minutes(member, row, body)
+                    item = source._share_minutes(member, row, body, recap=kw.get("recap") == "yes")
                     request.session.pop(key, None)
                     return request.redirect(f"/my/waveacross/recordings/{item.id}", code=303)
                 elif action in ("", "next"):

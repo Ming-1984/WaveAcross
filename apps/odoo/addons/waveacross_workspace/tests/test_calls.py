@@ -128,7 +128,7 @@ class TestCalls(TrustedMembers):
     def test_cancelled_or_partial_action_cannot_be_suggested(self):
         from ..recap import select_messages
 
-        for last in ("Cancelled", "Please verify " + "x" * 96 + " cancelled"):
+        for last in ("Cancelled", "Please verify " + "x" * 96 + " cancelled", "已完成", "无需再提交", "Completed"):
             notes = [{"text": "Please verify", "id": 1}, {"text": last, "id": 2}]
             with patch("answers.structured_local_chat", return_value='{"points":["Please verify"]}') as chat:
                 refs = select_messages("test", notes)

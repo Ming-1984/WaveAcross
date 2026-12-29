@@ -477,12 +477,15 @@ class ResearchWorkspace(http.Controller):
                 raise BadRequest()
             sources = request.env["waveacross.source"]._visible(member.organization_id)
             messages = request.env["waveacross.source.message"].sudo()
+            recaps = bool(request.env["waveacross.call"]._recap_model())
             batch = messages.search(messages._shared_domain(sources) + [
                 ("id", ">", int(after or "0")), ("id", "<=", int(until))], order="id", limit=101)
             data = {"revision": sources._map_revision(), "next": batch[99].id if len(batch) > 100 else None,
                     "items": [{"id": row.id, "name": row.recording_title or row.source_id._group_name(),
                                "recording": bool(row.recording_title), "body": row.body,
                                **({"venues": row.recording_cities} if row.recording_cities else {}),
+                               **({"edit": row.edit_number, "card": row._shared_card() if recaps else None}
+                                  if row.recording_title else {}),
                                "at": row.sent_at.isoformat() + "Z", "platform": row.source_id._platform(),
                                "revision": row.revision.isoformat() + "Z"} for row in batch[:100]]}
         elif resource == "findings":

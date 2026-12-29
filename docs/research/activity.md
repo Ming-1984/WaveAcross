@@ -19,6 +19,10 @@
 
 [站内会后记录](../../apps/odoo/README.md#会后记录和个人提醒)按成员当前权限读取 Odoo Discuss 的可共享发言。启用本地摘录后，后台任务从新会议最近一页聊天中选择引用。工作区和地图助手只接收会议标题和提醒信息，查看引文时回到会议页。确认后的研究判断仍需单独发布。
 
+## 纪要里的下一步
+
+[Notion 的会议笔记](https://www.notion.com/help/ai-meeting-notes)把会议要点和行动事项放在一起。[Teams 回顾](https://support.microsoft.com/en-us/office/recap-in-microsoft-teams-c2e3a0fe-504f-4b2c-bf85-504938f110ef)让参会者回到会议核对摘要和跟进事项。WaveAcross 的[共享纪要](../../apps/odoo/README.md#外部会议的要点和跟进)保留原文入口，在手机上将下一步和提醒按钮放在要点前。建议来自已共享文字，不推断责任人、截止时间或其他会场的授权。成员确认后才在自己的工作台设置提醒。
+
 ## 接入决策
 
 | 来源 | 官方能力及下一步 |

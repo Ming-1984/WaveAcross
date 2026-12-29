@@ -1,11 +1,14 @@
 """Shared meeting lifecycle, source rechecks and private reminders."""
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
 
 from odoo import api, fields, http, models
 from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
+from .recap import PAGE, select_messages
+from .verification import revision
 from .portal import PRIVATE, ResearchWorkspace, local_time
 
 HEADERS = PRIVATE + [("Referrer-Policy", "no-referrer")]
@@ -41,7 +44,7 @@ class RecordingSource(models.Model):
     def _read_recording(self, item):
         raise ValueError("Unsupported meeting provider")
 
-    def _share_minutes(self, member, record, body):
+    def _share_minutes(self, member, record, body, *, recap=False):
         org = member.organization_id
         org._lock()
         member.invalidate_recordset()
@@ -76,6 +79,7 @@ class RecordingSource(models.Model):
                 self, record["id"], body, at, now, recording_title=record["title"], recording_cities=cities,
                 verified_at=now
             )
+        item._set_card(recap)
         org._log(member.user_id, "共享" + self._platform() + "纪要", member, str(item.id))
         return item
 
@@ -86,6 +90,57 @@ class Recording(models.Model):
     recording_cities = fields.Json(copy=False)
     recording_paused = fields.Boolean(copy=False)
     verified_at = fields.Datetime(index=True, copy=False)
+
+    card_state = fields.Selection([("pending", "待整理"), ("ready", "已整理"), ("failed", "整理失败")],
+                                  index="btree_not_null", copy=False)
+    card_refs = fields.Json(copy=False)
+
+    def _set_card(self, requested):
+        self.ensure_one()
+        if requested and self.env["waveacross.call"]._recap_model():
+            if self.card_state not in ("pending", "ready"):
+                self.write({"card_state": "pending", "card_refs": False})
+                self.env.ref("waveacross_workspace.cron_recording_cards").sudo()._trigger()
+        elif self.card_state:
+            self.write({"card_state": False, "card_refs": False})
+            self.source_id._messages_changed()
+
+    def _card_lines(self):
+        # Use the confirmed body only. The worker does not read the provider preview.
+        lines = (self.body or "").split("\n")
+        return [{"id": i, "text": line.strip()} for i, line in enumerate(lines) if line.strip()][-PAGE:]
+
+    def _shared_card(self):
+        # Called after the same visibility check as the underlying excerpt.
+        if self.card_state != "ready" or self.withdrawn or self.recording_paused or not self.card_refs:
+            return None
+        lines = self._card_lines()
+        if self.card_refs["revision"] != revision(lines):
+            return None
+        return {"points": self.card_refs["points"], "follow": self.card_refs["follow"]}
+
+    @api.model
+    def _generate_recording_cards(self):
+        # Inference runs outside the organization lock. Edits invalidate the selection.
+        queued = self.sudo().search([("card_state", "=", "pending")], order="id", limit=2)
+        if not queued:
+            return
+        item = queued[0]
+        model = self.env["waveacross.call"]._recap_model()
+        source = item.source_id
+        refs = False
+        if model and item.recording_title and source._citation(item.id):
+            lines = item._card_lines()
+            if lines:
+                try:
+                    refs = select_messages(model, lines)
+                except (OSError, HTTPException, ValueError, TypeError, KeyError):
+                    pass
+        item.write({"card_state": "ready" if refs else "failed", "card_refs": refs})
+        if refs:
+            source._messages_changed()
+        if len(queued) > 1:
+            self.env.ref("waveacross_workspace.cron_recording_cards").sudo()._trigger()
 
     @api.model
     def _check_recordings(self):
@@ -132,6 +187,7 @@ class Membership(models.Model):
     def _transition(self, operation, **kwargs):
         result = super()._transition(operation, **kwargs)
         if self.sudo().state in ("revoked", "left"):
+            self.env["waveacross.followup"].sudo().search([("membership_id", "=", self.id)]).unlink()
             self.env["waveacross.source"].sudo().search(
                 [
                     ("membership_id", "=", self.id),
@@ -173,7 +229,16 @@ class RecordingPortal(http.Controller):
             raise NotFound()
         mine = member == source.membership_id
         reminders = request.env["waveacross.followup"]
+        enabled = bool(request.env["waveacross.call"]._recap_model())
         if request.httprequest.method == "POST":
+            ajax = kw.get("response") == "json"
+            if ajax and (action not in ("day", "clear") or kw.get("org") != org.external_key or not kw.get("edit")):
+                raise BadRequest()
+            if "edit" in kw and kw["edit"] != str(item.edit_number):
+                return request.make_response("纪要已更新，请重新查看。", status=409, headers=HEADERS)
+            if action == "recap" and mine and enabled and item.card_state == "failed":
+                item._set_card(True)
+                return request.redirect(f"/my/waveacross/recordings/{item.id}", code=303)
             if action == "withdraw" and (mine or request.env.user == org.owner_id):
                 org._lock()
                 item._revise(False, item.revision)
@@ -183,10 +248,21 @@ class RecordingPortal(http.Controller):
                 reminders._set(member, False, action, recording=item)
             except UserError:
                 raise BadRequest() from None
+            if ajax:
+                return request.make_json_response({"saved": True}, headers=HEADERS)
             return request.redirect(f"/my/waveacross/recordings/{item.id}#followup", code=303)
+        card = item._shared_card() if enabled else None
+        if kw.get("section") == "card":
+            if kw.get("edit") != str(item.edit_number):
+                return request.make_response("", status=409, headers=HEADERS)
+            if enabled and item.card_state == "pending":
+                return request.make_response("", status=202, headers=HEADERS)
         return request.render(
-            "waveacross_workspace.recording",
+            "waveacross_workspace.recording_card" if kw.get("section") == "card" else "waveacross_workspace.recording",
             {
+                "card": card, "lines": item.body.split("\n") if card else [],
+                "pending": enabled and item.card_state == "pending",
+                "retry": enabled and mine and item.card_state == "failed",
                 "organization": org,
                 "item": item,
                 "can_withdraw": mine or request.env.user == org.owner_id,

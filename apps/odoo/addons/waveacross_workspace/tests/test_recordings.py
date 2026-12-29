@@ -27,6 +27,70 @@ class TestRecordings(TrustedMembers):
         self.item = self.source._share_minutes(self.mine, ROW, "摘要")
         self.reminders = self.env["waveacross.followup"].with_user(self.second)
 
+    def enable_recaps(self):
+        settings = self.env["ir.config_parameter"].sudo()
+        settings.set_str("waveacross.summary_model", "test")
+        settings.set_bool("waveacross.call_recaps", True)
+
+    def test_confirmed_quotes_only_and_optional_actions(self):
+        self.enable_recaps()
+        self.assertFalse(self.item.card_state)
+        body = "观察到低温启动失败。\n\n03:01  下一步需要复测十次。"
+        self.source._share_minutes(self.mine, ROW, body, recap=True)
+        self.assertEqual(self.item.card_state, "pending")
+        generation = self.source._map_revision()
+        output = '{"points":["观察到低温启动失败。"],"action":"03:01  下一步需要复测十次。"}'
+        with patch("answers.structured_local_chat", return_value=output) as model:
+            self.item._generate_recording_cards()
+            self.assertNotIn(ROW["title"], model.call_args.args[3])
+        self.assertNotIn("复测", str(self.item.card_refs))
+        self.assertNotEqual(generation, self.source._map_revision())
+        self.assertEqual(self.item._shared_card(), {"points": [0], "follow": 2})
+        self.assertFalse(self.reminders._mine(self.peer))
+        self.reminders._set(self.peer, False, "day", recording=self.item)
+        self.item.recording_paused = True
+        self.assertFalse(self.item._shared_card())
+        self.assertFalse(self.reminders._mine(self.peer))
+        self.item.recording_paused = False
+        self.source._share_minutes(self.mine, ROW, "无需重试，已完成。")
+        self.assertFalse(self.reminders._mine(self.peer))
+        self.assertFalse(self.item.card_refs)
+        self.assertFalse(self.item.card_state)
+
+    def test_reader_departure_retires_only_their_reminders(self):
+        self.reminders._set(self.peer, False, "day", recording=self.item)
+        self.reminders.with_user(self.first)._set(self.mine, False, "hour", recording=self.item)
+        self.peer.with_user(self.owner)._transition("revoke", reason="left the team")
+        self.assertFalse(self.reminders.sudo().search_count([("membership_id", "=", self.peer.id)]))
+        self.assertEqual(self.reminders.with_user(self.first)._mine(self.mine).recording_id, self.item)
+        self.assertTrue(self.source._citation(self.item.id))
+
+    def test_queued_edit_withdrawal_and_disconnect_cancel_inference(self):
+        self.enable_recaps()
+        self.source._share_minutes(self.mine, ROW, "请复测", recap=True)
+        self.item._revise(False, fields.Datetime.now())
+        with patch("answers.structured_local_chat") as model:
+            self.item._generate_recording_cards()
+            self.source._share_minutes(self.mine, ROW, "请复测", recap=True)
+            self.source._stop("test")
+            self.item._generate_recording_cards()
+            model.assert_not_called()
+        self.assertFalse(self.item.card_refs)
+
+    def test_fabrication_is_rejected_and_model_can_retry(self):
+        self.enable_recaps()
+        self.source._share_minutes(self.mine, ROW, "请复测", recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["新结论"]}'):
+            self.item._generate_recording_cards()
+        self.assertEqual(self.item.card_state, "failed")
+        self.assertFalse(self.item._shared_card())
+        self.item._set_card(True)
+        with patch("answers.structured_local_chat", return_value='{"points":["请复测"],"action":"请复测"}'):
+            self.item._generate_recording_cards()
+        self.assertEqual(self.item._shared_card(), {"points": [], "follow": 0})
+        self.source._share_minutes(self.mine, ROW, "请复测")
+        self.assertFalse(self.item._shared_card())
+
     def test_snapshot_scope_reminder_and_revocation(self):
         self.assertEqual(self.item.sent_at.isoformat(), "2026-06-20T02:00:00")
         self.assertEqual(self.source._share_minutes(self.mine, ROW, "摘要"), self.item)
@@ -423,6 +487,16 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         self.assertEqual(len(messages), 1)
         self.assertTrue(messages[0]["recording"])
         self.assertNotIn("私人待办", str(messages))
+        item = self.env["waveacross.source.message"].sudo().browse(messages[0]["id"])
+        form = {"action": "day", "response": "json", "org": org, "edit": str(messages[0]["edit"]),
+                "csrf_token": html.fromstring(detail.content).xpath('//input[@name="csrf_token"]/@value')[0]}
+        view = "/my/waveacross/recordings/" + str(item.id)
+        self.assertEqual(self.url_open(view, data=dict(form, org="wrong")).status_code, 400)
+        self.assertEqual(self.url_open(view, data=dict(form, edit="999")).status_code, 409)
+        self.assertEqual(self.url_open(view, data=form).json(), {"saved": True})
+        self.assertEqual(self.url_open(view, data=dict(form, action="clear")).json(), {"saved": True})
+        self.assertEqual(self.url_open(view + "?section=card&edit=999").status_code, 409)
+        self.assertEqual(self.url_open(view + "?section=card&edit=0").status_code, 200)
         self.assertIn("开启提醒", post("watch", binding_id="0").text)
         self.assertIn("关闭提醒", post("watch", binding_id=binding).text)
         source = self.env["waveacross.source"].sudo().browse(int(binding))

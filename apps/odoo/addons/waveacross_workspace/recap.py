@@ -17,10 +17,15 @@ PAGE = 30
 # Allow a suggested follow-up only when there is an explicit action cue.
 # We still show a quote, never an assignment or an automatic commitment.
 ACTION = re.compile(
-    r"请|需要|待办|负责|计划|下一步|由.{1,12}(?:完成|提交|复测|跟进)|\b(?:please|todo|action item|will|need to)\b",
+    r"(?:请(?!问|假|求|客)|需要|待办|负责|计划|下一步|由.{1,12})(?:.{0,32})"
+    r"(?:复测|验证|确认|测试|复查|跟进|提交|核对|准备|发布|检查|更新|修复|安排|联系|发送|补充|完成|同步|重试|调查|评估|整理|采样|交付)"
+    r"|\b(?:please|todo|action item|will|need to)\b.{0,40}\b(?:verify|check|test|review|retest|send|update|fix|follow up|schedule|prepare|publish|confirm|submit|contact|investigate|validate|deliver)\b",
     re.IGNORECASE,
 )
-CANCEL = re.compile(r"取消|无需|不再|不需要|已完成|不用|\b(?:cancelled|canceled|done|no longer)\b", re.IGNORECASE)
+CANCEL = re.compile(
+    r"取消|无需|不再|不必|不需要|暂不|暂缓|已完成|已提交|已经完成|不用|已解决|已结束|已关闭|已复测|不做|已撤销"
+    r"|\b(?:cancelled|canceled|done|completed|resolved|no longer|do not|don't|not needed|will not|won't)\b", re.IGNORECASE,
+)
 
 
 def select_messages(model, notes):
@@ -34,7 +39,8 @@ def select_messages(model, notes):
         text = row["text"]
         cancelled = cancelled or CANCEL.search(text)
         fragment = text[:96]
-        if fragment not in choices and not cancelled and len(text) <= 96 and ACTION.search(text):
+        if (fragment not in choices and not cancelled and len(text) <= 96 and ACTION.search(text)
+                and not re.search(r"[?？]|是否|要不要|可能|如果|需要吗|已.{0,8}完成", text)):
             actions.append(text)
         choices.setdefault(fragment, row["id"])
     facts = [text for text in choices if text not in actions] or list(choices)
@@ -68,7 +74,7 @@ def select_messages(model, notes):
         or (action is not None and action not in actions)
     ):
         raise ValueError("Invalid source selection")
-    ids = list(dict.fromkeys(choices[text] for text in points))
+    ids = list(dict.fromkeys(choices[text] for text in points if text != action))
     return {
         "revision": revision(notes),
         "points": sorted(ids),
@@ -168,7 +174,7 @@ class CallRecap(models.Model):
         if enabled and refs.get("revision") == revision(notes):
             by_id = {item["id"]: item for item in notes}
             ids = refs.get("points", [])
-            if ids and all(i in by_id for i in ids):
+            if (ids or refs.get("follow") in by_id) and all(i in by_id for i in ids):
                 return {"points": [by_id[i] for i in ids], "follow": by_id.get(refs.get("follow")), "ai": True}
         return {"points": notes[-1:], "pending": enabled and self.recap_pending, "retry": bool(enabled)}
 

@@ -151,6 +151,14 @@ blockquote{white-space:pre-wrap;overflow-wrap:anywhere}.panelbody h1:focus{outli
 
 #menu.menu-btn{width:auto;height:33px;border-radius:20px;padding:0 12px;gap:3px;display:inline-flex;align-items:center;font-size:12px;white-space:nowrap}
 #menu svg{width:13px;height:13px}
+.panelbody .recording-preview h1{font-size:1.18rem;line-height:1.35;overflow-wrap:anywhere;margin:0 0 8px}
+.recording-meta{font-size:.85rem;line-height:1.55;color:var(--wa-muted);overflow-wrap:anywhere}
+.recording-summary{margin-top:10px;border-top:1px solid var(--wa-edge);line-height:1.55}
+.panelbody .recording-summary p{margin-block:8px;font-size:.95rem;overflow-wrap:anywhere}
+.recording-controls{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--wa-edge);padding-block:2px 8px}
+.recording-controls .conv-link{border:0;padding:0;background:transparent;font-weight:600;color:var(--wa-primary);min-height:38px;text-align:start}
+.recording-controls a.primary{font-size:.875rem;padding:8px 12px;margin:0;white-space:nowrap}
+.recording-controls button[data-remind="clear"]{font-size:.84rem;flex:1 0 130px}
 .meeting-finding{margin-block:16px;padding-block:14px;border-block:1px solid var(--wa-edge);line-height:1.55}
 .meeting-finding h2{font-size:14px;margin:0 0 6px;color:var(--wa-muted)}
 .meeting-finding p{margin:6px 0;overflow-wrap:anywhere;white-space:pre-line}
@@ -9006,11 +9014,38 @@ function memberReminders(){
 function memberReminderCount(){
   return memberReminders().filter(item=>item.followup.ready).length;
 }
+function recordingSummary(meeting,view="chat",link=""){
+  if(!meeting.card||!governedMap)return '';
+  const lines=meeting.body.split('\n'),scope=meeting.org[0];
+  const action=lines[meeting.card.follow]?.trim();
+  const points=view==='actions'?'':meeting.card.points.map(index=>{
+    const text=lines[index]?.trim()||'';
+    return '<p>'+esc(text.slice(0,120))+(text.length>120?'…':'')+'</p>';
+  }).join('');
+  const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&r.recordingId===meeting.recordingId);
+  const button=followupButton({scope,recordingId:meeting.recordingId,version:meeting.edit,followup:reminder?.followup});
+  const follow=action?'<p><strong>建议跟进</strong> · '+esc(action)+'</p>':'';
+  if(view==='actions')return follow+button;
+  if(view==='preview')return '<div class="recording-summary">'+follow+
+    '<div class="recording-controls">'+button+link+'</div>'+points+'</div>';
+  return '<section class="meeting-finding"><h2>AI 摘自共享纪要</h2>'+points+follow+button+'</section>';
+}
+function recordingSuggestions(){
+  if(!window.WAVEACROSS_GOVERNED_MAP)return [];
+  const index=atlasIndexForScope();
+  if(index.suggestionTime!==NOW){
+    index.suggestionTime=NOW;
+    index.suggestions=index.rows.filter(m=>m.recordingId&&Number.isInteger(m.card?.follow)&&m.pub<=NOW)
+      .sort((a,b)=>b.start-a.start||b.recordingId-a.recordingId);
+  }
+  return index.suggestions;
+}
 function followupButton(item){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
   const due=item.followup;
   const date=due?new Date(due.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-  return '<button type="button" class="conv-link" data-followup="'+esc(item.topic)+'" data-scope="'+esc(item.scope)+
+  const target=item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
+  return '<button type="button" class="conv-link"'+target+' data-followup="'+esc(item.topic||'')+'" data-scope="'+esc(item.scope)+
     '" data-version="'+esc(item.version)+'" data-remind="'+(due?'clear':'day')+'">'+
     (due?esc((due.ready?'待跟进':'个人提醒')+' · '+date+' · 取消提醒'):'明天在站内提醒我')+'</button>';
 }
@@ -9021,8 +9056,10 @@ if(window.WAVEACROSS_GOVERNED_MAP){
     const {scope,followup,version,remind}=button.dataset;
     button.disabled=true;
     try{
-      await parent.setMemberFollowup(scope,followup,Number(version),remind);
-      toast(remind==='clear'?'已取消个人提醒':'已设为明天提醒，可在「工作台」查看');
+      if(button.dataset.recordingReminder)
+        await parent.setRecordingFollowup(scope,Number(button.dataset.recordingReminder),Number(version),remind);
+      else await parent.setMemberFollowup(scope,followup,Number(version),remind);
+      toast(remind==='clear'?'已取消个人提醒':'已设为明天提醒');
     }catch{toast('未确认保存结果，请重新查看「我的提醒」。');}
     finally{button.disabled=false;}
   });
@@ -9062,6 +9099,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     if(ref.type==='archive-source')return goButton('archive-source',item.title,item.id)+'<p>'+esc(eventClock(item))+'</p><blockquote>'+esc(item.body.slice(0,280))+'</blockquote>';
     if(ref.type==='meeting'){
       const topic=item.topic&&canTopic(item.topic)?goButton('topic',datasets[item.topic].title,item.topic):'';
+      if(item.recordingId&&item.card)return goButton('preview',item.title,item.id)+recordingSummary(item);
       return '<p>'+esc(locationLabel(item))+'</p><p class="chat-meeting-time">'+esc(eventClock(item))+'</p>'+goButton('preview',item.title,item.id)+topic;
     }
     if(ref.type==='receipt'||ref.type==='material'){
@@ -9100,6 +9138,8 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     if(memberAtlas){
       if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
         return {list:question.startsWith('提醒我')?'schedule':'reminders'};
+      if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
+        return {list:'recording-actions'};
       const brief=briefIntent(question);if(brief)return brief;
       if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
       if(question==='查看会议')return {list:'meetings'};
@@ -9139,6 +9179,13 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
     nearbyCache={index,at:state.t,now:NOW,rows};return rows;
   }
   function responseFor(entry){
+    if(entry.list==='recording-actions'){
+      const rows=recordingSuggestions(),shown=entry.shown||6;
+      if(!rows.length)return '当前范围内没有可查看的会后跟进建议。';
+      return 'AI 摘自共享纪要'+rows.slice(0,shown).map(m=>
+        goButton('preview',orgs[m.org[0]]+' · '+m.title,m.id)+recordingSummary(m,'actions')).join('')+
+        (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
+    }
     if(entry.list==='reminders'||entry.list==='schedule'){
       if(!window.WAVEACROSS_GOVERNED_MAP)return '';
       const rows=(entry.list==='schedule'?memberFindings():memberReminders())
@@ -9310,6 +9357,8 @@ const paintChat=(()=>{
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP){
         const due=memberReminderCount();
+        if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&recordingSuggestions().length)
+          shortcuts+='<button data-question="会后跟进">会后跟进</button>';
         if(due||memberReminders().length)
           shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
       }
@@ -11241,7 +11290,7 @@ function catalogOverlayRows(localRows){
       venue.placeSource='日程地点';
     }
     rows.push({id:'recording-'+recording.id,recordingId:recording.id,catalogKind:'material',
-      title:recording.name,body:recording.body,start,end:start+1,pub:readInstant(recording.revision)??start,
+      title:recording.name,body:recording.body,card:recording.card,edit:recording.edit,start,end:start+1,pub:readInstant(recording.revision)??start,
       org:[recording.scope],...venue,multi:venue.cities.length>2,level:null,platform:recording.platform,
       timeSource:recording.platform==='Microsoft Teams'?'计划开始时间':fromMeeting?'会议开始时间':'录制开始时间',pointEvent:true,blurb:''});
   }
@@ -11382,9 +11431,15 @@ function catalogPreview(m){
     const isMeet=m.platform==='Google Meet';
     const venue=m.platform==='Microsoft Teams'&&m.cities.length?'日程地点 · '+locationLabel(m):locationLabel(m);
     const heading=isMeet||m.platform==='Microsoft Teams'?'转写摘录':m.platform==='Zoom'?'AI 摘要摘录':'会议纪要';
+    if(m.card){
+      return panelFrame(heading+' · AI 摘选','<div class="recording-preview">'+title(m.title)+
+        '<div class="recording-meta">'+esc(shownOrg(m)+' · '+m.platform)+'<br>'+esc(eventClock(m))+
+        '<br>'+esc(venue)+'</div>'+recordingSummary(m,'preview',link)+'</div>');
+    }
+    const content='<p>'+esc(excerpt.slice(0,180)).replace(/\n/g,'<br>')+(excerpt.length>180?'…':'')+'</p>';
     return panelFrame(heading,title(m.title)+'<div class="meta">'+esc(shownOrg(m)+(isMeet?'':' · '+m.platform))+
       (hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(eventClock(m))+
-      '<small>'+esc(venue)+'</small></div><p>'+esc(excerpt.slice(0,180)).replace(/\n/g,'<br>')+(excerpt.length>180?'…':'')+'</p>'+actions(link));
+      '<small>'+esc(venue)+'</small></div>'+content+actions(link));
   }
   if(m.callId){
     const link=m.closed?'<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>':

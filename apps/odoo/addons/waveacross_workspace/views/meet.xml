@@ -68,6 +68,7 @@
                   <span class="text-break"><small t-if="note['offset']" class="text-muted d-block" t-out="note['offset']"/><t t-out="note['text']"/></span>
                 </label>
               </div>
+              <t t-call="waveacross_workspace.recording_opt_in"/>
               <button name="action" value="share" class="btn btn-primary mt-3">分享所选<t t-out="'摘要' if zoom else '原话'"/>到「<t t-out="selected.name"/>」</button>
             </form>
           </section>

@@ -115,6 +115,8 @@ const paintChat=(()=>{
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP){
         const due=memberReminderCount();
+        if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&recordingSuggestions().length)
+          shortcuts+='<button data-question="会后跟进">会后跟进</button>';
         if(due||memberReminders().length)
           shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
       }
