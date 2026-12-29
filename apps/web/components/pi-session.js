@@ -1,34 +1,33 @@
-// The Odoo provider selects a published version. Only the read tool may return
-// displayable text. No shell, filesystem, external models or persistence.
+// Pi owns the transcript, provider protocol, streaming, cancellation and tool loop.
+// The transport is same-origin. Only Odoo can resolve a version or read its sources.
 import {Agent} from '@earendil-works/pi-agent-core';
-import {createAssistantMessageEventStream} from '@earendil-works/pi-ai';
+import {stream} from '@earendil-works/pi-ai/api/openai-completions';
 
-export function researchAgent(request) {
-  const model = {id:'published-findings', provider:'waveacross', api:'odoo', input:['text']};
-  const read = {
-    name:'read_finding', label:'核对出处', description:'读取当前组织的已发布判断和已复核的引文',
-    parameters:{type:'object',properties:{key:{type:'string'}},required:['key'],additionalProperties:false},
-    async execute(id, args, signal) {
-      const row = await request('read', {key:args.key}, signal);
-      return {content:[{type:'text',text:row.finding}],details:row};
-    }
+export function researchAgent(declarations, request) {
+  const model = {
+    id:'organization', name:'组织本地模型', provider:'waveacross', api:'openai-completions',
+    baseUrl:location.origin, input:['text'], reasoning:false, contextWindow:8192, maxTokens:256,
+    cost:{input:0,output:0,cacheRead:0,cacheWrite:0}
   };
+  const tools = Object.entries(declarations).map(([name,description]) => ({
+    name, label:description, description,
+    parameters:{type:'object',properties:{},additionalProperties:false},
+    async execute(id,args,signal) {
+      await request('read',{tool:name},signal);
+      // Resolve the visible result from live Odoo data, never from a saved excerpt.
+      return {content:[{type:'text',text:name}],details:{tool:name}};
+    }
+  }));
   return new Agent({
-    initialState:{model,tools:[read]},
-    async streamFn(model, context, options) {
-      const question = context.messages.at(-1).content[0].text;
-      const {key} = await request('choose',{question},options.signal);
-      const stream = createAssistantMessageEventStream();
-      const message = {
-        role:'assistant',api:model.api,model:model.id,provider:model.provider,timestamp:Date.now(),
-        content:key ? [{type:'toolCall',id:crypto.randomUUID(),name:read.name,arguments:{key}}] : [],
-        stopReason:key?'toolUse':'stop'
-      };
-      stream.push({type:'start',partial:message});
-      stream.push({type:'done',reason:message.stopReason,message});
-      return stream;
-    },
-    // Tool output is the final answer. Never feed reviewed quotes back into the model.
+    initialState:{model,tools},
+    streamFn:(model,context,options) => stream(model,context,{
+      ...options, apiKey:'local', maxRetries:0,
+      fetch:(_url,init) => {
+        // Do not proxy client credentials, provider settings, system prompts or tool results.
+        const prompts = context.messages.filter(m=>m.role==='user').slice(-6).map(m=>m.content[0].text);
+        return request('stream',{prompts:JSON.stringify(prompts)},init.signal);
+      }
+    }),
     afterToolCall:async () => ({terminate:true})
   });
 }

@@ -38,6 +38,17 @@ async function test(){
   const server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://fixture.invalid');
     const send=(status,type,body='')=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});res.end(body);};
+    if(req.method==='POST'&&url.pathname===base+'/map/alpha/pi/stream'){
+      // Send half a real SSE tool call. The SDK must stop before invoking the read.
+      req.resume();
+      res.writeHead(200,{'Content-Type':'text/event-stream'});
+      res.write('data: '+JSON.stringify({id:'partial',model:'test',object:'chat.completion.chunk',
+        choices:[{index:0,delta:{role:'assistant',tool_calls:[{index:0,id:'partial',type:'function',
+          function:{name:'read_finding',arguments:'{'}}]},finish_reason:null}]})+'\n\n');
+      const timeout=setTimeout(()=>res.end(),10000);
+      res.on('close',()=>clearTimeout(timeout));
+      return;
+    }
     if(req.method==='POST'&&url.pathname===base+'/calls/71/action'){
       let body='';
       req.on('data',chunk=>{body+=chunk;});
@@ -614,56 +625,95 @@ async function verifyPi(newPage,origin){
   // The real Pi runtime must call the scoped read tool, not display provider output.
   const pi=await newPage(390),frame=pi.frameLocator('#atlas'),transcript=frame.locator('#messages');
   const method=frame.locator('#chat-answer-method'),send=frame.locator('#send-chat');
-  let chosen=0,readCount=0,revoked=false,releasePi;
-  const held=new Promise(resolve=>{releasePi=resolve;});
-  const piKey='a'.repeat(64);
-  await pi.route('**/map/alpha/pi/choose',async route=>{
+  const input=frame.locator('#utterance');
+  const key='trial.'+'a'.repeat(64);
+  let reads=[], prompts=[], resolutions=0, revoked=false, hold=true, fail=false;
+  await pi.route('**/map/alpha/pi/resolve',async route=>{
+    resolutions++;
+    const request=route.request();
+    assert.equal(request.method(),'POST');
+    const q=new URLSearchParams(request.postData()).get('question');
+    await route.fulfill({json:{key:q==='未命中'?null:key,tools:{read_finding:'研究判断',read_evidence:'出处'}}});
+  });
+  await pi.route('**/map/alpha/pi/stream',async route=>{
     const body=new URLSearchParams(route.request().postData());
-    assert.equal(body.get('question'),'低温情况');
-    assert.equal(route.request().method(),'POST');
-    if(++chosen===1)await held;
-    await route.fulfill({json:{key:piKey}});
+    assert.equal(body.get('key'),key);
+    const questions=JSON.parse(body.get('prompts'));
+    assert.ok(questions.length<=6 && questions.every(q=>typeof q==='string'));
+    assert.ok(!body.has('tools')&&!body.has('model')&&!body.has('messages'));
+    prompts.push(questions);
+    const name=questions.at(-1)==='依据呢？'?'read_evidence':'read_finding';
+    const chunk=(delta,finish_reason=null)=>'data: '+JSON.stringify({id:'qa',model:'test',object:'chat.completion.chunk',choices:[{index:0,delta,finish_reason}]})+'\n\n';
+    if(hold)return route.continue();
+    if(fail)return route.fulfill({status:503,json:{state:'unavailable'}});
+    await route.fulfill({contentType:'text/event-stream',body:
+      chunk({role:'assistant',tool_calls:[{index:0,id:'call_'+prompts.length,type:'function',function:{name,arguments:'{'}}]})+
+      chunk({tool_calls:[{index:0,function:{arguments:'}'}}]})+chunk({},'tool_calls')+'data: [DONE]\n\n'});
   });
   await pi.route('**/map/alpha/pi/read',async route=>{
     const body=new URLSearchParams(route.request().postData());
-    assert.equal(body.get('key'),piKey);
+    assert.equal(body.get('key'),key);
     assert.equal(body.has('question'),false);
-    readCount++;
+    reads.push(body.get('tool'));
     await route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:{
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
+      next:'验证下一批样机',conditions:'使用同批电池',
       excerpts:[{label:'反例',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
     }});
   });
   await pi.goto(origin+base+'/map?pi=1');
-  await frame.locator('#utterance').click();
+  await input.click();
   assert.ok(await method.isHidden());
   await pi.goto(origin+base+'/map?pi=1&org=alpha');
   await pi.waitForFunction(()=>window.memberMapFindingsReady);
-  await frame.locator('#utterance').fill('低温情况');
-  assert.equal(chosen,0);
-  await method.click();
-  const firstQuery=pi.waitForRequest('**/pi/choose');
-  await send.click();
-  await firstQuery;
+  const ask=async q=>{await input.fill(q);await send.click();};
+  const query=pi.waitForRequest('**/pi/stream',{timeout:6000});
+  await ask('低温情况');
+  await query;
+  await transcript.getByText('Pi 正在查询…').waitFor({timeout:5000});
   assert.equal(await method.innerText(),'停止');
   await method.click();
-  releasePi();
-  assert.equal(await frame.locator('#utterance').inputValue(),'低温情况');
+  hold=false;
+  assert.equal(await input.inputValue(),'低温情况');
   await send.click();
-  await transcript.getByText(/测试引文/).waitFor();
-  assert.equal(chosen,2);assert.equal(readCount,1);
+  await transcript.getByText(/测试引文/).waitFor({timeout:6000});
+  assert.equal(resolutions,1);
+  assert.deepEqual(reads,['read_finding']);
   assert.equal(await transcript.locator('blockquote i').count(),0);
+  fail=true;
+  await ask('依据呢？');
+  await transcript.getByText('这次追问没有完成。').waitFor({timeout:6000});
+  fail=false;
+  await transcript.getByText('重试').click();
+  await frame.locator('#chat-answer-method').filter({hasText:'新对话'}).waitFor({timeout:5000});
+  assert.deepEqual(prompts.at(-1),['低温情况','依据呢？']);
+  assert.deepEqual(reads,['read_finding','read_finding','read_evidence']);
+  assert.equal(await transcript.locator('[data-open-finding]').count(),1);
   revoked=true;
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/暂时无法核对/).waitFor();
-  assert.equal(await transcript.getByText(/测试引文/).count(),0);
+  assert.equal(await transcript.getByText(/测试引文|依据呢/).count(),0);
   revoked=false;
   await transcript.getByText('重试').click();
   await transcript.getByText(/测试引文/).waitFor();
+  await method.click();
+  await transcript.getByText(/测试引文/).waitFor({state:'hidden'});
+  await ask('未命中');
+  await transcript.getByText('未命中',{exact:true}).waitFor();
+  assert.ok(await method.isHidden());
+  await ask('低温情况');
+  await transcript.getByText(/测试引文/).waitFor();
   await frame.locator('#fold-chat').click();
-  await frame.locator('#utterance').click();
+  await input.click();
   assert.equal(await transcript.getByText(/测试引文/).count(),0);
-  assert.equal(await method.innerText(),'问 Pi');
+  hold=true;
+  const pending=pi.waitForRequest('**/pi/stream');
+  await ask('低温情况');
+  await pending;
+  await pi.locator('#org-selector').selectOption('beta');
+  await pi.waitForURL(origin+base+'/map?org=beta');
+  await input.click();
+  assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi agent: explicit single-organization query, stop, retry, tool dispatch, revocation and close passed.');
+  console.log('Pi provider: one composer, SDK stream, stop, retry, two tools, revoke, no match, fold and switch during streaming passed.');
 }

@@ -178,9 +178,11 @@ async function refreshRoom(){
     paintChat();
   }
 }
-async function sendQuestion(question){
+async function sendQuestion(question,lookup=false){
   if(!question.trim()||memberQueryLoading())return;
-  if(window.WaveMemberPi?.active)return window.WaveMemberPi.ask(question);
+  const shortcut=memberAtlas&&memberShortcut(question);
+  if(!lookup&&!shortcut&&window.WaveMemberPi?.available){expandChat();return window.WaveMemberPi.ask(question);}
+  if(lookup||shortcut)window.WaveMemberPi?.clear();
   const mode=recipient.value,scope=deliveryScope();
   if(mode!=='private'&&!scope)return;
   const sourceDraft=draftsByAudience;
@@ -229,7 +231,7 @@ async function sendQuestion(question){
     }catch{pending.error='发送结果未确认。可以重试，原文已保留。';storeDrafts();}
     finally{roomSending=false;composerState();}
   }else{
-    const answer=interpret(question);
+    const answer=shortcut||interpret(question);
     if(answer.ref)contextRef=answer.ref;
     else if(answer.route||answer.list||answer.matches)contextRef=null;
     const history=privateHistory();
@@ -280,7 +282,7 @@ byId('convo').addEventListener('click',e=>{
     searchKind='all';searchOffset=0;byId('search-kind').value='all';
     byId('map-query').value=b.dataset.searchMap;focusAtlasSearch();return;
   }
-  if(b.hasAttribute('data-question'))sendQuestion(b.dataset.question);
+  if(b.hasAttribute('data-question'))sendQuestion(b.dataset.question,true);
   if(memberAtlas&&b.hasAttribute('data-open-finding'))parent.openMemberTopic(b.dataset.openFinding,b.dataset.scope,Number(b.dataset.version));
   if(memberAtlas&&b.hasAttribute('data-open-message')){
     if(governedMap)openAtlasItem('room-note:'+b.dataset.openMessage);

@@ -331,6 +331,10 @@ if (mapRegion.dataset.pi === "1") {
         });
         if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
         if (disconnected || !response.ok) throw new Error("资料或权限已变化，重新查询。");
+        if (action === "stream") {
+            if (!response.headers.get("content-type")?.startsWith("text/event-stream")) throw new Error("模型未返回事件流。");
+            return response;
+        }
         return response.json();
     };
 }
