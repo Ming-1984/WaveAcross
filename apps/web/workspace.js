@@ -29,7 +29,7 @@ function topicTools(k,active){
     row('discuss',k,'询问这个议题','让个人 Agent 带着当前议题回答','agent')+
     row('create',k,'围绕议题发起讨论','','cal')+
     button('copy-url','','复制本工作区位置')+
-    (isLive&&active.number>0?row('publish-summary',k,'共享到组织议题库','核对摘要与可见范围后发布','source')+row('share-finding',k,'分享本版摘要到讨论室','发送前可编辑内容','person'):'')+
+    (isLive&&active.number>0?(liveConfig?.memberEditions?'<a class="row" href="/room">'+icon('source')+'<span>进入组织研究</span></a>':row('publish-summary',k,'共享到组织议题库','核对摘要与可见范围后发布','source'))+row('share-finding',k,'分享本版摘要到讨论室','发送前可编辑内容','person'):'')+
     '</div></details>';
 }
 function versionEntry(version,previous){

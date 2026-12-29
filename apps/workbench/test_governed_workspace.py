@@ -52,6 +52,23 @@ class GovernedWorkspace(unittest.TestCase):
         with Room(self.path, self.room.org).db() as db:
             self.assertTrue(self.room.governed(db, self.room.org))
 
+    def test_legacy_publication_owner(self):
+        room = self.room
+        room.enable_governance()
+        reader = publications.PublishedRoom(self.path, room.org, initialize=False)
+        self.assertTrue(reader.publication("findings", None, {})["empty_library"])
+        with room.db() as db:
+            self.assertFalse(room.local_editions(db))
+            self.assertTrue(self.other.local_editions(db))
+        room.save_finding(dict(topic="test", title="Legacy", version=1, finding="One", conditions="Two", next="Three"))
+        with room.db() as db:
+            self.assertTrue(room.local_editions(db))
+            db.execute("CREATE TABLE odoo_edition_owners (org TEXT PRIMARY KEY)")
+            db.execute("INSERT INTO odoo_edition_owners VALUES(?)", (room.org,))
+            self.assertFalse(room.local_editions(db))
+        self.assertFalse(room.findings())
+        self.assertFalse(room.finding("test"))
+
     def test_published_excerpt_requires_current_receipt(self):
         from datetime import datetime, timezone
         from source_journal import SourceJournal

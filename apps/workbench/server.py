@@ -82,6 +82,7 @@ def serve(test_handler=None):
         room.enable_governance()
     with room.db() as db:
         governed = room.governed(db, room.org)
+        member_editions = not room.local_editions(db)
     standalone = mode == "local" and not governed
     official = VendorCLI(room)
     portal = None
@@ -99,7 +100,7 @@ def serve(test_handler=None):
         if governed:
             agent_query["org"] = org_id
         agent_portal = portal + "/research?" + urlencode(agent_query) + "#agent-access"
-    meta = json.dumps(dict(topic=topic, topicConfigured=bool(conf.get("OM_TOPIC")), keywords=keys, scope=scope, organization=organization, operator=operator, catalog=True, personalSources=not governed, memberships=standalone, membershipMode="local" if standalone else "odoo", governancePortal=portal, governanceAgentPortal=agent_portal, model=bool(conf.get("OM_OLLAMA_MODEL"))), ensure_ascii=True).replace("<","\\u003c")
+    meta = json.dumps(dict(topic=topic, topicConfigured=bool(conf.get("OM_TOPIC")), keywords=keys, scope=scope, organization=organization, operator=operator, catalog=True, personalSources=not governed, memberships=standalone, membershipMode="local" if standalone else "odoo", governancePortal=portal, governanceAgentPortal=agent_portal, memberEditions=member_editions, model=bool(conf.get("OM_OLLAMA_MODEL"))), ensure_ascii=True).replace("<","\\u003c")
     workspace_bundle=Path(__file__).resolve().parents[1]/"web"/"index.html"
     def workspace_page():
         config = "window.OPENMINUTES_INSTANCE=" + meta
@@ -349,6 +350,10 @@ def serve(test_handler=None):
                     if self.actor(write=True)!=actor:
                         return self.send_error(403)
                     return self.respond(json.dumps(answer,ensure_ascii=False).encode(),"application/json")
+                if self.path in ("/api/findings", "/api/followup"):
+                    with room.db() as db:
+                        if not room.local_editions(db):
+                            return self.send_error(409)
                 if self.path == "/api/findings":
                     if actor["id"] != "local-owner":
                         return self.send_error(403)

@@ -5,8 +5,8 @@ WaveAcross runs on a single host. The [Compose project](../apps/odoo/compose.yam
 | Entry point | Responsibility | Persistent state |
 | --- | --- | --- |
 | [apps/web](../apps/web/) | Offline map, time line, search and calendar import. The offline workspace and workbench use [index.html](../apps/web/index.html). The [same builder](../apps/web/build.py) emits a smaller map for Odoo. | Browser storage for the offline workspace |
-| [apps/workbench](../apps/workbench/README.md) · 127.0.0.1:8842 | Source authorization, ingestion, draft review and publication | Local SQLite database and provider credentials |
-| [apps/odoo](../apps/odoo/README.md) · 127.0.0.1:18875 | Odoo 20 Community, membership, invitations, publication access and verification reports | PostgreSQL 17 and Odoo filestore volumes |
+| [apps/workbench](../apps/workbench/README.md) · 127.0.0.1:8842 | Source authorization, ingestion and legacy publication | Local SQLite database and provider credentials |
+| [apps/odoo](../apps/odoo/README.md) · 127.0.0.1:18875 | Odoo 20 Community, membership, invitations, topic publication and verification reports | PostgreSQL 17 and Odoo filestore volumes |
 | [apps/mcp](../apps/mcp/README.md) · stdio | Two read-only clients, one for live organization queries and one for a user-exported snapshot | The caller holds a scoped credential or a local file |
 
 ## Map conversations
@@ -34,7 +34,9 @@ Use a single agent session for streaming, stop, retry, history, model choice and
 
 ## Edition migration
 
-The [Odoo edition ledger](../apps/odoo/addons/waveacross_workspace/publication.py) owns a whole organization once its initial versions have committed. A withdrawal marker counts as an edition. The [portal reader](../apps/odoo/addons/waveacross_workspace/edition_reader.py) never falls back to SQLite for a missing topic or version in that organization. Map cards, member links, reminders, Pi, MCP and weekly briefs read the same ledger. Meeting lists and the meeting portion of a brief still use the private catalog. The workbench remains the writer for organizations without an Odoo ledger.
+The [Odoo edition ledger](../apps/odoo/addons/waveacross_workspace/publication.py) owns all topics for new organizations from creation. Upgrades preserve the existing store. An older organization can start in Odoo if the bound catalog has no publication history, or switch as a unit after a verified handoff. A withdrawal marker counts as an edition. The [portal reader](../apps/odoo/addons/waveacross_workspace/edition_reader.py) never falls back to SQLite for a missing topic or version in that organization. Map cards, member links, reminders, Pi, MCP and weekly briefs read the same ledger. Meeting lists and the meeting portion of a brief still use the private catalog. The workbench can publish for an existing governed library only while it has history and has not been frozen. The offline workspace remains separate.
+
+[Reviewer actions](../apps/odoo/addons/waveacross_workspace/edition_actions.py) lock the organization and recheck membership before writing. A first edition records the reviewer's statement without a source excerpt. The form supplies a unique topic ID so repeating a submission cannot create a second edition. Withholding an excerpt preserves its position in that edition. Withdrawing the entire topic adds a marker, makes earlier versions private and invalidates member links. Neither action recalls an exported file.
 
 [Portal acceptance](../apps/odoo/verify_publications.py) first checks each version and its visible detail in a transaction that rolls back. A separate, QA-only handoff freezes the two SQLite edition tables for one synthetic organization before taking the final snapshot. A failed import leaves that organization frozen. Inspect both stores before allowing further writes. The handoff rejects journal-linked editions, performs a second comparison, then commits with an audit entry. Withdrawals keep a version marker without a body. Removed excerpts keep their positions. Review history and draft tasks stay private. No production activation command is provided.
 

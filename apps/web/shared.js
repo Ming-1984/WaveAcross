@@ -6,6 +6,7 @@ function editionSources(topic,current){
   return evidenceFor(topic).filter(item=>item.body?.trim()).sort((a,b)=>Number(ids.has(b.id))-Number(ids.has(a.id)));
 }
 function publishSummaryView(id){
+  if(liveConfig?.memberEditions)return sharedView();
   if(!isLive||!canReview(id))return panelFrame('组织议题库',title('当前无法共享'));
   const t=datasets[id],version=topicVersions(id).filter(v=>!v.withdrawn).at(-1);
   const current=approved(id).sort((a,b)=>b.revision-a.revision)[0];
@@ -63,6 +64,7 @@ async function updateShared(action,id,buttonEl){
   }catch{buttonEl.disabled=false;toast('共享状态未确认，请重新打开组织议题库检查版本。');}
 }
 function sharedView(){
+  if(liveConfig?.memberEditions)return panelFrame('组织研究','<a class="section-link" href="/room">进入组织研究</a>');
   return panelFrame('组织议题库',title('组织共享的判断')+'<p>'+esc(orgs.lab)+' · 成员和获准 Agent 可读</p><div id="shared-list" aria-live="polite">'+(isLive?'正在读取…':'请启动本机接入服务以读取组织共享议题。')+'</div>');
 }
 function sharedVersionId(topic,version){return version?topic+'@'+version:topic;}

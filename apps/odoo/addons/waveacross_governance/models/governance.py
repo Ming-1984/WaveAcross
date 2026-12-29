@@ -42,6 +42,8 @@ class Organization(models.Model):
     name = fields.Char(required=True)
     proof = fields.Text(string="公开证明或授权说明", required=True)
     external_key = fields.Char(required=True, readonly=True, copy=False)
+    # Leave pre-upgrade records on their existing publication store.
+    native_editions = fields.Boolean(readonly=True, copy=False)
     owner_id = fields.Many2one("res.users", required=True, readonly=True, ondelete="restrict", string="负责人")
     business_reviewer_id = fields.Many2one("res.users", readonly=True, ondelete="restrict", string="业务审核人")
     reviewer_id = fields.Many2one("res.users", readonly=True, ondelete="restrict", string="安全审核人")
@@ -59,7 +61,7 @@ class Organization(models.Model):
             vals_clean.append({
                 "name": checked_text(vals.get("name"), "组织名称", 120),
                 "proof": checked_text(vals.get("proof"), "组织证明（请勿提交敏感证件）", 2400),
-                "owner_id": actor.id, "external_key": str(uuid.uuid4()), "state": "pending",
+                "owner_id": actor.id, "external_key": str(uuid.uuid4()), "native_editions": True, "state": "pending",
             })
         records = super(Organization, self.with_context({}).sudo()).create(vals_clean)
         for org in records:
