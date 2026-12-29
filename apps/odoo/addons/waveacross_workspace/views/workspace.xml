@@ -95,9 +95,13 @@
               <h2>群消息 · 建议关联</h2>
               <a t-foreach="suggestions" t-as="item" class="wa-desk-topic wa-challenge" t-att-href="item['href']">
                 <strong t-out="item['title']"/>
-                <small t-if="item['comparison']" t-out="{'check': '核对条件', 'challenge': '疑似反例', 'review': '核对结果'}[item['comparison']['hint']]"/>
+                <small t-if="item['comparison']" t-out="{'check': '核对条件', 'challenge': '疑似反例', 'review': '核对结果', 'values': '核对数值'}[item['comparison']['hint']]"/>
                 <small t-else="">核对 ›</small>
-                <q t-out="item['message'].body[:120]"/>
+                <t t-if="item['comparison'] and item['comparison'].get('values')">
+                  <span>原判断 · <t t-out="item['finding']"/></span>
+                  <q t-out="item['message'].body"/>
+                </t>
+                <q t-else="" t-out="item['message'].body[:120]"/>
                 <span><t t-out="item['message'].source_id._group_name()"/> · <t t-out="local_time(item['message'].sent_at)"/></span>
               </a>
             </section>

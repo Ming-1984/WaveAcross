@@ -1070,6 +1070,44 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         self.assertFalse(manual.xpath("//blockquote//mark|//details[@id='other-topics']"))
         self.assertEqual(len(manual.xpath("//select[@name='kind']")), 30)
 
+    def test_original_quantity_and_approved_finding_are_shown_together(self):
+        self.trust_owner()
+        row = self.pair()
+        row._approve()
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "fixture")
+        row._set_matching(True, True)
+        finding = "B07 续航至少 8 小时。"
+        self.env["waveacross.publication"].sudo().create({
+            "organization_id": self.org.id, "current": True, "withdrawn": False, "topic": "battery",
+            "version": 1, "published_at": "2026-03-01T00:00:00Z",
+            "payload": {"title": "电池续航复测", "finding": finding, "conditions": "25°C", "next": "复测"},
+        })
+        text = "B07 在 25°C 复测，电池只能维持 7.5 小时。"
+        self.push(text)
+        self.model._poll_telegram()
+        with patch("answers.related_topic", return_value=0), patch("answers.structured_local_chat", side_effect=[
+            '{"kind":"measured","condition":"25°C","result":"7.5小时"}',
+            '{"subject":"same","outcome":"support"}',
+        ]):
+            self.messages._match_incoming()
+        self.authenticate(self.owner.login, "qa-source-only")
+        desk = "/my/waveacross/workspace?org=" + self.org.external_key
+        section = html.fromstring(self.url_open(desk).content).get_element_by_id("suggested-evidence")
+        self.assertIn("核对数值", section.text_content())
+        self.assertIn(finding, section.text_content())
+        self.assertIn(text, section.text_content())
+        href = section.xpath(".//a/@href")[0]
+        page = html.fromstring(self.url_open(href).content)
+        self.assertIn("两处数值不同", page.text_content())
+        self.assertEqual(page.xpath("//blockquote/p")[0].text_content(), text)
+        self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
+        item = self.messages.search(self.message_domain).ensure_one()
+        self.assertEqual(item.match_comparison["hint"], "review")
+        item._revise("已更正", fields.Datetime.now())
+        self.assertNotIn("suggested-evidence", self.url_open(desk).text)
+        self.assertNotIn("7.5 小时", self.url_open(href).text)
+
     def test_cite_message_from_older_page(self):
         self.trust_owner()
         row = self.pair()

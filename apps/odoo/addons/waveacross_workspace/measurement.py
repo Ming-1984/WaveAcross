@@ -2,6 +2,7 @@
 
 import json
 import re
+from decimal import Decimal
 from http.client import HTTPException
 from time import monotonic
 
@@ -40,6 +41,22 @@ def _ask(model, instruction, data, deadline, **choices):
     return reply
 
 
+# Recover one horizontal space lost between a number and its unit. Never
+# normalize the evidence, join lines, or pick a winner among repeated values.
+_GAP = r"[ \u00a0\u202f\u3000]*"
+
+
+def _result_span(text, fragment):
+    pieces = re.split(r"(?<=\d)" + _GAP + r"(?=[A-Za-z\u4e00-\u9fff°%])", fragment)
+    if len(pieces) != 2:
+        return _span(text, fragment)
+    if fragment.strip() != fragment:
+        raise ValueError("Untrimmed result")
+    pattern = _GAP.join(map(re.escape, pieces))
+    match, = re.finditer(f"(?=({pattern}))", text)
+    return list(match.span(1))
+
+
 def _span(text, fragment):
     start = text.find(fragment)
     if not fragment or fragment.strip() != fragment or start < 0 or start != text.rfind(fragment):
@@ -67,10 +84,67 @@ def _identifiers(text):
     )}
 
 
+def _same_codes(text, card):
+    # A model may include the specimen code in its extracted condition.
+    # Compare codes on the full sources even when those conditions differ.
+    def codes(value):
+        return {token for token in _identifiers(value)
+                if token[0].isalpha() and any(c.isdecimal() for c in token)}
+
+    return codes(card["finding"] + " " + card["conditions"]) == codes(text)
+
+
+# Compare literal values only, not what a qualifier or a change of unit means.
+# A single amount on either side is required. Preserve case (mW and MW differ).
+_UNIT = re.compile(_GAP + r"([a-zA-Z]+|[%％]|[\u4e00-\u9fff]{1,4})(?![a-zA-Z0-9\u4e00-\u9fff/²³])")
+
+
+def _amount(text):
+    # Exclude identifier suffixes such as B07. Reject an extra value or range.
+    numbers = [n for n in _NUMBER.finditer(text) if not re.search(r"[a-zA-Z]$", text[:n.start()])]
+    if len(numbers) == 1:
+        number = numbers[0]
+        unit = _UNIT.match(text, number.end())
+        if unit and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", number.group()):
+            return Decimal(number.group()), unit[1], number.span()
+
+
+def different_values(text, card, comparison):
+    """A reading aid only, computed from the currently authorized pair."""
+    start, end = comparison["condition"]
+    if text[start:end] != card["conditions"] or comparison["hint"] == "check":
+        return False
+    old = _amount(card["finding"])
+    new = _amount(text[:start] + " " * (end - start) + text[end:])
+    if not old or not new or old[1] != new[1] or old[0] == new[0]:
+        return False
+    left, right = comparison["result"]
+    return left <= new[2][0] and new[2][1] <= right
+
+
+def visible_comparison(text, card, comparison):
+    """Recheck recorded offsets without trusting an older model's verdict."""
+    if not comparison or text.rstrip().endswith(("?", "？")) or not _same_codes(text, card):
+        return False
+    start, end = comparison["result"]
+    try:
+        if _result_span(text, text[start:end]) != [start, end]:
+            return False
+    except ValueError:
+        return False
+    if not whole_numbers(text, comparison["condition"], comparison["result"]):
+        return False
+    if different_values(text, card, comparison):
+        return dict(comparison, hint="challenge" if comparison["hint"] == "challenge" else "values", values=True)
+    if comparison["hint"] == "support":
+        return dict(comparison, hint="review")
+    return comparison
+
+
 def compare(model, text, card, deadline):
     """Keep only offsets and a review hint. Never infer a contradiction across conditions."""
-    if (not model or len(text) > 360 or not card["conditions"]
-            or len(card["conditions"]) > 64 or len(card["finding"]) > 160):
+    if (not model or len(text) > 360 or text.rstrip().endswith(("?", "？")) or not card["conditions"]
+            or len(card["conditions"]) > 64 or len(card["finding"]) > 160 or not _same_codes(text, card)):
         return False
     try:
         # The original finding would prime smaller models to invent its condition here.
@@ -78,7 +152,7 @@ def compare(model, text, card, deadline):
         if observation["kind"] != "measured":
             return False
         condition = _span(text, observation["condition"])
-        result = _span(text, observation["result"])
+        result = _result_span(text, observation["result"])
         if max(condition[0], result[0]) < min(condition[1], result[1]) or not whole_numbers(text, condition, result):
             return False
         if observation["condition"] != card["conditions"]:

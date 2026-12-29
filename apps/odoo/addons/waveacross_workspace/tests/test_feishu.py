@@ -160,6 +160,60 @@ class TestFeishu(FeishuFixture, TrustedMembers):
         self.assertTrue(measurement.whole_numbers(
             text, measurement._span(text, "−5.5°C"), measurement._span(text, "7.5 h")))
 
+    def test_quantity_keeps_literal_source_and_requires_unique_result(self):
+        from time import monotonic
+
+        card = {"finding": "B07 续航至少 8 小时", "conditions": "25°C"}
+        observation = '{"kind":"measured","condition":"25°C","result":"7.5小时"}'
+        for gap in ("", " ", "\u00a0", "\u202f", "\u3000"):
+            text = f"B07 在 25°C 复测，电池只能维持 7.5{gap}小时。"
+            with patch("answers.structured_local_chat", side_effect=[
+                observation, '{"subject":"same","outcome":"support"}'
+            ]):
+                match = measurement.compare("fixture", text, card, monotonic() + 10)
+            self.assertEqual(text[slice(*match["result"])], f"7.5{gap}小时")
+            self.assertEqual(measurement.visible_comparison(text, card, match)["hint"], "values")
+            self.assertEqual(match["hint"], "review")
+            adverse = measurement.visible_comparison(text, card, dict(match, hint="challenge"))
+            self.assertEqual(adverse["hint"], "challenge")
+            self.assertTrue(adverse["values"])
+        for value in ("7.5\n小时", "7.5小时和7.5 小时", "7.5 小时和7.5 小时", "17.5 小时", "7.5 分钟"):
+            with patch("answers.structured_local_chat", return_value=observation) as chat:
+                self.assertFalse(measurement.compare("fixture", f"B07 在 25°C 复测 {value}", card, monotonic() + 10))
+                chat.assert_called_once()
+        text = "B07 在 25°C 运行 7.5小时和7.5 小时"
+        start = text.index("7.5")
+        old = dict(result=[start, start+5], condition=measurement._span(text, "25°C"), hint="support")
+        self.assertFalse(measurement.visible_comparison(text, card, old))
+        with patch("answers.structured_local_chat") as ask:
+            for question in ("Will B07 last 7.5 hours at 25°C?", "B07 在 25°C 能用 7.5 小时吗？"):
+                self.assertFalse(measurement.compare("fixture", question, card, monotonic() + 10))
+            ask.assert_not_called()
+
+    def test_numeric_review_never_converts_or_chooses_among_multiple_values(self):
+        card = dict(finding="A12 lasts at least 9 hours.", conditions="10°C")
+        for result, expected in (("8.5 hours", True), ("9.00 hours", False), ("450 minutes", False),
+                                 ("7 hours or 8 hours", False), ("8 hours/day", False), ("-8 hours", False)):
+            text = f"At 10°C A12 lasted {result}."
+            match = dict(hint="review", condition=measurement._span(text, "10°C"),
+                         result=measurement._span(text, result))
+            self.assertEqual(measurement.different_values(text, card, match), expected)
+            self.assertFalse(measurement.different_values(text, dict(card, conditions="5°C"), match))
+            self.assertFalse(measurement.different_values(text, card, dict(match, hint="check")))
+
+    def test_changed_condition_cannot_hide_a_different_device(self):
+        from time import monotonic
+
+        card = dict(finding="S24 uses at most 200 mA.", conditions="standby")
+        text = "In standby S25 used 220 mA."
+        saved = dict(hint="check", condition=measurement._span(text, "standby S25"),
+                     result=measurement._span(text, "220 mA"))
+        self.assertFalse(measurement.visible_comparison(text, card, saved))
+        with patch("answers.structured_local_chat") as ask:
+            self.assertFalse(measurement.compare("fixture", text, card, monotonic() + 10))
+            ask.assert_not_called()
+        self.assertEqual(measurement.visible_comparison(text.replace("S25", "S24"), card, saved), saved)
+
     def test_model_agreement_does_not_classify_evidence(self):
         from time import monotonic
 
