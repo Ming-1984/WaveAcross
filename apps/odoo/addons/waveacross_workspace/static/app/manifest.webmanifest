@@ -1,0 +1,20 @@
+{
+  "id": "/my/waveacross/map",
+  "name": "WaveAcross",
+  "short_name": "WaveAcross",
+  "lang": "zh-CN",
+  "start_url": "/my/waveacross/map",
+  "scope": "/my/waveacross",
+  "display": "standalone",
+  "theme_color": "#fbfcfa",
+  "background_color": "#fbfcfa",
+  "icons": [
+    {"src": "app-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "app-512.png", "sizes": "512x512", "type": "image/png"}
+  ],
+  "shortcuts": [
+    {"name": "工作区", "url": "/my/waveacross/workspace"},
+    {"name": "会议", "url": "/my/waveacross/meetings"},
+    {"name": "组织研究", "url": "/my/waveacross/research"}
+  ]
+}

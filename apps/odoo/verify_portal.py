@@ -16,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workbench"))
 from room import Room
 from catalog import MeetingCatalog
 from verify_handoff import publish_following_day
+from verify_install import verify_install, verify_install_ui
 
 SEED = """
 from odoo.tests.common import new_test_user
@@ -172,6 +173,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
         assert newcomer.get(research, params={"org":a[0]}, timeout=8).status_code == 404
     signed_in = session.post(login, data={"csrf_token":csrf(session.get(login)), "login":prefix, "password":password}, timeout=30)
     assert signed_in.url == portal + "/map"
+    verify_install(session, portal, a[0])
     assert session.get(base + "/").url == signed_in.url
     sources = portal + "/sources"
     with requests.Session() as owner:
@@ -310,6 +312,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
         from playwright.sync_api import sync_playwright
         with sync_playwright() as driver:
             browser = driver.chromium.launch(channel="chrome")
+            verify_install_ui(browser, session, base, a[0], screenshots)
             context = browser.new_context(viewport={"width":390,"height":844})
             context.add_cookies([{"name":"session_id","value":session.cookies["session_id"],"url":base}])
             browser_page = context.new_page()

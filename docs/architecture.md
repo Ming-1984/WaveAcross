@@ -9,6 +9,12 @@ WaveAcross runs on a single host. The [Compose project](../apps/odoo/compose.yam
 | [apps/odoo](../apps/odoo/README.md) · 127.0.0.1:18875 | Odoo 20 Community, membership, invitations, publication access and verification reports | PostgreSQL 17 and Odoo filestore volumes |
 | [apps/mcp](../apps/mcp/README.md) · stdio | Two read-only clients, one for live organization queries and one for a user-exported snapshot | The caller holds a scoped credential or a local file |
 
+## Installed member app
+
+The [web app manifest](../apps/odoo/addons/waveacross_workspace/static/app/manifest.webmanifest) launches the authenticated map without a tenant, meeting ID or invite. Odoo serves the public manifest and icons as static assets. The [account menu](../apps/odoo/addons/waveacross_workspace/static/src/install.js) uses Odoo’s PWA service and keeps the installation preference under the map launch path. The backend keeps its own manifest. No service worker caches member responses.
+
+Run `python apps/web/build.py --sync-brand` after changing the master PNG files in `assets/brand/icons`. The build check verifies the packaged 180, 192 and 512 px copies.
+
 ## From meeting to finding
 
 1. A source sends the workbench a meeting record or message. The [source journal](../apps/workbench/source_journal.py) tracks revisions and withdrawals. An optional Pi process can propose a draft.

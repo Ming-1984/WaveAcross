@@ -1,0 +1,8 @@
+<templates xml:space="preserve">
+  <t t-name="waveacross_workspace.InstallMemberApp">
+    <button t-if="!this.state.hidden and this.pwa.isAvailable" type="button" role="menuitem"
+            class="dropdown-item wa-install" t-on-click="this.install">
+      <i class="oi oi-fw small text-primary-emphasis" data-icon="download" aria-hidden="true"/> 安装 WaveAcross
+    </button>
+  </t>
+</templates>

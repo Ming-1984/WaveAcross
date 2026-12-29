@@ -16,6 +16,14 @@ python apps/odoo/launch.py
 
 成员可在登录页选择「注册账号」创建 Odoo 个人门户账号。注册不产生组织成员关系。管理员之后在 Odoo 修改注册策略，启动器会保留修改。管理员在 Odoo「设置 → 用户」建立独立的平台审核账号，授予「WaveAcross 平台组织审核」权限。也可以通过 Odoo 原生门户邀请开通个人账号。随后在「我的组织」中完成组织准入。演示可在本地配置独立账号；向真实成员发送邮件需要自己的邮件服务。不要将初始管理员凭据交给成员。
 
+### 把地图放到主屏幕
+
+登录后打开会议地图，点右上角账号菜单。如果浏览器支持安装，选择「安装 WaveAcross」。也可以直接使用 [Android Chrome 的安装菜单](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=zh-Hans)。在 [iPhone Safari](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) 中选择分享、添加到主屏幕，开启「作为网页 App 打开」。
+
+无论从哪个组织安装，启动地址都是 `/my/waveacross/map`。登录过期时会先进入 Odoo 登录页。支持应用快捷方式的设备还可直接打开工作区、会议和组织研究。安装不会保存组织邀请码、授予成员资格或开启消息推送。成员地图需要联网。
+
+本机开发可以使用 `127.0.0.1`。要在另一台设备安装，需使用该设备能访问的 [HTTPS 地址](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)。手机访问自己的回环地址无法打开电脑上的服务。
+
 ### 成员地图的议题小结
 
 成员在地图里输入「议题名 + 上周有什么变化？」。上周从上一个星期一开始，本周从本星期一开始，近七天包含今天，均按 Odoo 账号时区计算。日期按判断发布时间筛选，关联会议按开场时间另列。每次显示最近六个本期版本、期初以前最后一次判断及最多八场同期关联会议。来源变更或撤下时重新核对摘录。
