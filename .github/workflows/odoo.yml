@@ -10,6 +10,8 @@ on:
       - apps/mcp/**
       - assets/brand/png/wordmark-black.png
       - tests/integration/requirements.txt
+      - tests/integration/website-story.py
+      - docs/site/*.json
 permissions:
   contents: read
 jobs:
@@ -71,6 +73,10 @@ jobs:
             exec odoo -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross \
               -u waveacross_governance,waveacross_workspace \
               --test-tags /waveacross_governance,/waveacross_workspace --http-port=8079 --stop-after-init'
+      - name: Verify both public examples in the isolated portal
+        run: |
+          python tests/integration/website-story.py | docker exec -i "$PROJECT-odoo-1" sh -ec '
+            exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
       - name: Exercise the Feishu SDK against a local WebSocket
         run: |
           export WA_STATE_DIR="$RUNNER_TEMP/portal" WA_SOURCE_DIR="$RUNNER_TEMP/portal/source" WA_ODOO_PORT=18979

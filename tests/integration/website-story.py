@@ -1,0 +1,122 @@
+"""Replay the two public translations on the isolated portal. Export no database content."""
+import json
+from pathlib import Path
+
+if "env" not in globals():
+    root = Path(__file__).resolve().parents[2]
+    fixtures = {lang: json.loads((root / f"docs/site/{lang}.json").read_text(encoding="utf8"))
+                for lang in ("en", "zh-CN")}
+    print("fixtures =", ascii(fixtures))
+    print(Path(__file__).read_text(encoding="utf8").split("\n# Odoo shell payload\n")[1])
+    raise SystemExit
+
+# Odoo shell payload
+from datetime import datetime, timedelta
+from unittest.mock import MagicMock, patch
+
+from odoo import fields
+from odoo.tests.common import new_test_user
+from odoo.addons.waveacross_governance.models.governance import POLICY_VERSION
+from odoo.addons.waveacross_workspace import sources, tencent
+
+
+def run_case(env, sample, lang):
+    def account(role, groups="base.group_portal"):
+        return new_test_user(env, login=f"site-{lang}-{role}", groups=groups, context={"no_reset_password": True})
+
+    owner = account("owner")
+    admin = account("admin", "waveacross_governance.group_platform_reviewer")
+    org = env["waveacross.organization"].with_user(owner).create({"name": "Site QA", "proof": "QA"}).sudo()
+    org.with_user(admin)._transition("approve", "QA")
+
+    def trust(user):
+        m = env["waveacross.membership"].with_user(owner)._nominate(org.id, user.login, "internal")
+        m.with_user(user)._transition("claim")
+        m.with_user(org.business_reviewer_id)._transition("business")
+        m.with_user(admin)._transition("security")
+        m.with_user(user)._transition("accept", policy=POLICY_VERSION)
+        with patch.object(fields.Datetime, "now", return_value=m.review_after + timedelta(seconds=1)):
+            m.with_user(admin)._transition("promote", reason="QA time")
+        return m.sudo()
+
+    author, reviewer, reader = [account(r) for r in ("author", "reviewer", "reader")]
+    author.sudo().name = sample["person"]
+    a, b, c = [trust(user) for user in (author, reviewer, reader)]
+    org.with_user(admin)._transition("delegate", "QA review", reviewer.login)
+    params = env["ir.config_parameter"].sudo()
+    params.set_str("waveacross.summary_model", "fixture")
+    params.set_bool("waveacross.call_recaps", True)
+    model = env["waveacross.source"].with_user(author)
+    model._connect_meetings(a, "1" * 48)
+    source = model._personal_meetings(a)
+    row = dict(id="file_a", title=sample["topic"], at="2026-06-12T10:00:00+08:00", pending=False)
+    body = sample["line1"]
+    item = source._share_minutes(a, row, body, recap=True)
+    with patch("answers.structured_local_chat", return_value='{"points":["1"]}'):
+        item._generate_recording_cards()
+    ledger = env["waveacross.publication"].with_user(reviewer)
+    proposal = ledger._proposal(b, item=item)
+    assert proposal, (lang, item.card_state, org.native_editions, bool(item._shared_card()))
+    values = dict(proposal, **proposal["defaults"], confirm_publish="yes")
+    values.update(finding=sample["old"], conditions="22°C", next=sample["next"])
+    topic = ledger._first(b, values)
+    data = env["waveacross.publication"]._edition(org, topic)
+    assert data["version"] == 1 and data["finding"] == sample["old"]
+    assert data["evidence"][0]["excerpt"] == sample["line1"]
+    group = env["waveacross.source"].create(dict(
+        organization_id=org.id, operator_id=owner.id, account="9968", username="qa_bot",
+        state="active", channel="-99068", name=sample["berlin"]))
+    checks = env["waveacross.verification"]
+    reviews = checks.with_user(reviewer)
+
+    def cite(day, text, kind):
+        stamp = datetime(2026, 6, day, 10)
+        msg = env["waveacross.source.message"].create(dict(
+            source_id=group.id, external_id=str(day), sent_at=stamp, revision=stamp, body=text))
+        rev = group._citation(msg.id)["revision"]
+        checks.with_user(author)._decide(a, topic, 1, "cite", dict(
+            source=group.id, kind=kind, message=msg.id, revision=rev))
+        ref = reviews._to_review(b).ensure_one()
+        reviews._decide(b, topic, 1, "accept", dict(
+            record_id=ref.id, category=ref.report, revision=rev, note=sample["compare" if day == 13 else "reason"]))
+        assert ref._live_quote()["text"] == text
+        return ref
+
+    checks.with_user(reader)._decide(c, topic, 1, "claim", {})
+    drafts = env["waveacross.revision.draft"].with_user(reviewer)
+    cite(13, sample["line2"], "conditions")
+    assert not drafts._prepare(b, data, reviews._for_version(b, topic, 1))
+    contacts = env["waveacross.contact"]
+    contacts.with_user(author)._respond(a, data, "open")
+    offer = contacts.with_user(reader)._for_topic(c, topic, 1)[2].ensure_one()
+    assert offer.member_id.user_id.name == sample["person"]
+    contacts.with_user(reader)._respond(c, data, "invite", offer.id)
+    invite = contacts.with_user(author)._visible(a, inbox=True).ensure_one()
+    contacts.with_user(author)._respond(a, data, "accept", invite.id)
+    assert invite.state == "accepted"
+    reminders = env["waveacross.followup"].with_user(reader)
+    now = fields.Datetime.now()
+    reminders._set(c, topic, "day")
+    assert abs((reminders._mine(c, [topic]).due - now).total_seconds() - 86400) < 5
+    ref = cite(14, sample["line3"], "challenge")
+    reports = reviews._for_version(b, topic, 1)
+    draft = drafts._prepare(b, data, reports)[ref.id]
+    edits = {key: text for key, _, _, text in draft["sections"]}
+    edits.update(finding=sample["fresh"], change=sample["reason"], record_id=ref.id, expected=draft["token"])
+    drafts._save(b, data, edits)
+    edits.update(expected=drafts._prepare(b, data, reports)[ref.id]["token"], confirm_publish="yes")
+    assert drafts._publish(b, data, edits) == 2
+    current = env["waveacross.publication"]._edition(org, topic)
+    assert current["finding"] == sample["fresh"]
+    assert [e["excerpt"] for e in current["evidence"]] == [sample["line3"], sample["line1"]]
+    assert env["waveacross.publication"]._edition(org, topic, 1)["finding"] == sample["old"]
+    print(lang, "verified meeting, conditions, invitation, 24h reminder, challenge, v1/v2 and both citations")
+
+
+for lang, sample in fixtures.items():
+    try:
+        with patch.object(sources, "configured_token", return_value="9968:" + "x"*28), patch.object(
+                tencent, "profile", return_value=MagicMock()):
+            run_case(env, sample, lang)
+    finally:
+        env.cr.rollback()

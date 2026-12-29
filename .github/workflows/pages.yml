@@ -6,7 +6,7 @@ on:
     paths:
       - .github/workflows/pages.yml
       - docs/site/**
-      - docs/images/meeting-map.png
+      - apps/web/palette.css
       - apps/web/index.html
       - apps/web/vendor/geo.js
       - assets/brand/svg/wordmark-black.svg
