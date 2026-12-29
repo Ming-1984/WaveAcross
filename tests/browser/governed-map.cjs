@@ -628,7 +628,7 @@ async function verifyPi(newPage,origin){
   const input=frame.locator('#utterance');
   const key='trial.'+'a'.repeat(64);
   let batch=null;
-  let reads=[], prompts=[], resolutions=0, revoked=false, hold=true, fail=false;
+  let reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
   await pi.route('**/map/alpha/pi/resolve',async route=>{
     resolutions++;
     const request=route.request();
@@ -672,8 +672,8 @@ async function verifyPi(newPage,origin){
     await route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:{
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
       next:'验证下一批样机',conditions:'使用同批电池',
-      sources:evidence?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
-      excerpts:[{label:'反例',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
+      sources:evidence&&!noQuotes?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
+      excerpts:noQuotes?[]:[{label:'反例',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
     }});
   });
   await pi.goto(origin+base+'/map?pi=1');
@@ -753,6 +753,20 @@ async function verifyPi(newPage,origin){
   assert.match(await answers.innerText(),/已复核/);
   await more.click();
   await answers.getByText(/本版原始摘录/).waitFor();
+  // A source-only edit keeps the edition live. Refresh old turns without
+  // claiming a successful evidence check or asking the model a second time.
+  const sent=prompts.length;
+  noQuotes=true;
+  await pi.evaluate(()=>refreshContext());
+  await answers.getByText(/当前版本没有可查阅的复核引文/).waitFor();
+  assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 暂无可查出处');
+  assert.equal(await answers.locator('.reply-quote').count(),0);
+  assert.match(await answers.innerText(),/已复核/);
+  noQuotes=false;
+  await pi.evaluate(()=>refreshContext());
+  await answers.getByText(/测试引文/).waitFor();
+  assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 已核对出处');
+  assert.equal(prompts.length,sent);
   revoked=true;
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/暂时无法核对/).waitFor();
