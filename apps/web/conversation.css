@@ -73,3 +73,9 @@
 .brief-history{margin-block:8px}.brief-history summary{cursor:pointer;color:var(--wa-primary);padding:8px 0}
 .brief-history section{border-top:1px solid var(--wa-edge);padding-block:8px}
 .brief-history blockquote small{display:block}
+
+#messages .pi-reminder {display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; margin-block:.5rem}
+#messages .pi-reminder :is(span,small) {flex-basis:100%}
+#messages .pi-reminder small {color:var(--wa-muted)}
+#messages .pi-reminder button.conv-link {min-height:40px; padding:.4rem .6rem; border:1px solid var(--wa-edge); border-radius:.5rem; font-size:.9rem}
+#messages .pi-reminder button.conv-link:hover {background:var(--wa-wash); text-decoration:none}

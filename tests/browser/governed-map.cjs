@@ -632,11 +632,20 @@ async function verifyPi(newPage,origin){
   const input=frame.locator('#utterance');
   const key='trial.'+'a'.repeat(64),otherKey='battery.'+'b'.repeat(64);
   const other={topic:'battery',version:3,title:'续航复盘',finding:'室温八小时'};
-  let batch=null, available=true, holdRead;
+  let batch=null, available=true, holdRead, reminder=null;
+  const writes=[];
+  await pi.route('**/research/alpha/common-topic/followup',async route=>{
+    const params=new URLSearchParams(route.request().postData());
+    assert.equal(params.get('version'),'2');
+    writes.push(params.get('action'));
+    reminder=params.get('action')==='clear'?null:{at:'2026-06-14T15:00:00Z',when:'2026-06-14 23:00+08:00'};
+    await route.fulfill({json:{saved:true}});
+  });
   await pi.route('**/map/alpha/findings*',async route=>{
     const response=await route.fetch({headers:{'If-None-Match':''}});
     const data=await response.json();
     data.items[0].comparisons=[{report:208,call:71,canDiscuss:available}];
+    data.items[0].followup=reminder;
     data.items.push(other);
     await route.fulfill({json:data});
   });
@@ -649,7 +658,7 @@ async function verifyPi(newPage,origin){
     if(q==='器件测量范围与续航复盘')return route.fulfill({json:{key:null,choices:[
       {topic:'common-topic',version:2},{topic:'battery',version:3},{topic:'hidden',version:4}]}});
     const selected=q==='未命中'?null:q.includes(other.title)?otherKey:params.get('key')||key;
-    await route.fulfill({json:{key:selected,tools:{read_finding:'研究判断',read_evidence:'出处'}}});
+    await route.fulfill({json:{key:selected,tools:{read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒'}}});
   });
   await pi.route('**/map/alpha/pi/stream',async route=>{
     const body=new URLSearchParams(route.request().postData());
@@ -694,6 +703,7 @@ async function verifyPi(newPage,origin){
     await route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:{
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
       next:'验证下一批样机',conditions:'使用同批电池',
+      ...(body.get('tool')==='read_reminder'?{followup:reminder}:{}),
       sources:evidence&&!withhold?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
       excerpts:withhold?[]:[{report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
     }});
@@ -769,6 +779,32 @@ async function verifyPi(newPage,origin){
     assert.deepEqual(await sendBatch('判断与出处',[F,E]),[E,F]);
     assert.equal(await answers.count(),1);
   }
+  await method.click();
+  const R='read_reminder';
+  assert.deepEqual(await sendBatch('这个议题有我的提醒吗？',[R,R]),[R]);
+  assert.deepEqual(writes,[]);
+  assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 我的提醒');
+  const controls=transcript.locator('.pi-reminder button:not([data-remind=clear])');
+  assert.deepEqual(await controls.allTextContents(),['1 小时后','24 小时后','7 天后']);
+  await pi.setViewportSize({width:320,height:568});
+  assert.ok(await transcript.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await controls.first().focus();
+  await pi.keyboard.press('Enter');
+  const clearReminder=transcript.locator('[data-remind="clear"]');
+  await clearReminder.waitFor({timeout:5000});
+  assert.deepEqual(writes,['hour']);
+  assert.deepEqual(await sendBatch('提醒我跟进',[R]),[R]);
+  assert.deepEqual(await sendBatch('我的提醒和原文',[E,R]),[E,R]);
+  assert.equal(await clearReminder.count(),1);
+  assert.match(await transcript.locator('.pi-reminder').innerText(),/23:00/);
+  assert.equal(await clearReminder.innerText(),'取消提醒');
+  assert.equal(await transcript.locator('[data-remind]').count(),1);
+  assert.equal(await transcript.locator('.pi-more').count(),1);
+  assert.deepEqual(writes,['hour']);
+  await clearReminder.click();
+  await controls.last().waitFor({timeout:5000});
+  assert.deepEqual(writes,['hour','clear']);
+  await pi.setViewportSize({width:390,height:760});
   await method.click();
   assert.deepEqual(await sendBatch('先看依据',[E]),[E]);
   assert.equal(await answers.count(),1);
@@ -860,5 +896,5 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, SDK stream, stop, retry, deduplicated and mixed tools, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }

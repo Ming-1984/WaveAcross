@@ -66,8 +66,10 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
     if(governedMap&&question==='核对条件')return {list:'comparisons'};
     if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
       return {list:'challenges'};
-    if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
-      return {list:question.startsWith('提醒我')?'schedule':'reminders'};
+    if(governedMap&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question)){
+      if(!question.startsWith('提醒我'))return {list:'reminders'};
+      return window.WaveMemberPi?.topicTitle ? null : {list:'schedule'};
+    }
     if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
       return {list:'recording-actions'};
     const contact=contactIntent(question);if(contact)return contact;

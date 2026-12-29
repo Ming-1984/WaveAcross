@@ -192,29 +192,39 @@ function recordingSuggestions(){
   }
   return index.suggestions;
 }
-function followupButton(item){
+const reminderDelays={hour:'1 小时',day:'24 小时',week:'7 天'};
+function followupButton(item,chooseTime=false){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
   const due=item.followup;
   const target=item.callId?' data-call-reminder="'+esc(item.callId)+'"':item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
-  return '<button type="button" class="conv-link"'+target+' data-followup="'+esc(item.topic||'')+'" data-scope="'+esc(item.scope)+
-    '" data-version="'+esc(item.version)+'" data-remind="'+(due?'clear':'day')+'">'+
-    (due?esc((due.ready?'待跟进':'个人提醒')+' · '+(due.when||due.at)+' · 取消提醒'):'24 小时后在站内提醒我')+'</button>';
+  const action=(delay,label)=>'<button type="button" class="conv-link"'+target+' data-followup="'+esc(item.topic||'')+'" data-scope="'+esc(item.scope)+
+    '" data-version="'+esc(item.version)+'" data-remind="'+delay+'">'+esc(label)+'</button>';
+  if(due){
+    const status=(due.ready?'待跟进':'个人提醒')+' · '+(due.when||due.at);
+    if(chooseTime)return '<div class="pi-reminder"><span>'+esc(due.ready?'已到提醒时间':'已设提醒')+' · '+
+      esc(due.when||due.at)+'</span>'+action('clear','取消提醒')+'</div>';
+    return action('clear',status+' · 取消提醒');
+  }
+  if(!chooseTime)return action('day','24 小时后在站内提醒我');
+  return '<div class="pi-reminder" role="group" aria-label="设置个人提醒"><small>在站内提醒我</small>'+
+    Object.entries(reminderDelays).map(([delay,time])=>action(delay,time+'后')).join('')+'</div>';
 }
 if(window.WAVEACROSS_GOVERNED_MAP){
   document.addEventListener('click',async event=>{
     const button=event.target.closest('button[data-followup]');
     if(!button||button.disabled)return;
     const {scope,followup,version,remind}=button.dataset;
-    button.disabled=true;
+    const controls=button.closest('.pi-reminder')?.querySelectorAll('button')||[button];
+    controls.forEach(el=>el.disabled=true);
     try{
       if(button.dataset.callReminder)
         await parent.setCallFollowup(scope,Number(button.dataset.callReminder),version,remind);
       else if(button.dataset.recordingReminder)
         await parent.setRecordingFollowup(scope,Number(button.dataset.recordingReminder),Number(version),remind);
       else await parent.setMemberFollowup(scope,followup,Number(version),remind);
-      toast(remind==='clear'?'已取消个人提醒':'已设为 24 小时后提醒');
+      toast(remind==='clear'?'已取消个人提醒':'已设为 '+reminderDelays[remind]+'后提醒');
     }catch{if(button.dataset.callReminder)syncCallCards('invalidate');toast('未确认保存结果，请重新查看「我的提醒」。');}
-    finally{button.disabled=false;}
+    finally{controls.forEach(el=>el.disabled=false);}
   });
   setInterval(()=>{if(activeBrief&&!byId('conversation-panel').hidden)readBrief(activeBrief);},8000);
   document.addEventListener('visibilitychange',()=>{

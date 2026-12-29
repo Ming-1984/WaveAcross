@@ -56,10 +56,10 @@ window.WaveMemberPi = (() => {
     s.agent = researchAgent(tools,(action,values,signal) => {
       const active = s.pending;
       if (session!==s || !active || signal.aborted) throw new DOMException('Stopped','AbortError');
-      if (values.tool==='read_finding' && hasEvidence(s)) values.include_sources='1';
+      if (values.tool && values.tool!=='read_evidence' && hasEvidence(s)) values.include_sources='1';
       const send = () => parent.askMemberPi(s.scope,action,{key,...values},AbortSignal.any([s.controller.signal,signal]));
       if (action!=='read') return send();
-      // Both tools are argument-free and pinned to this one version. Share
+      // Tools are argument-free and pinned to this one version. Share
       // only identical reads in this prompt, never across turns or retries.
       if (!active.reads.has(values.tool)) active.reads.set(values.tool,send());
       return active.reads.get(values.tool);
@@ -75,8 +75,10 @@ window.WaveMemberPi = (() => {
     return s.agent.state.messages.slice(0,s.completed).some(
       m => m.role==='toolResult' && m.toolName==='read_evidence');
   }
-  function refreshRecord(s, signal) {
-    return parent.askMemberPi(s.scope,'read',{key:s.key,tool:hasEvidence(s)?'read_evidence':'read_finding'},signal);
+  function refreshRecord(s, signal, record=s.record, reads) {
+    const evidence = hasEvidence(s) || reads?.has('read_evidence');
+    const tool = Object.hasOwn(record,'followup') ? 'read_reminder' : evidence ? 'read_evidence' : 'read_finding';
+    return parent.askMemberPi(s.scope,'read',{key:s.key,tool,include_sources:evidence?'1':'0'},signal);
   }
   async function ask(question) {
     if (session?.pending || !scope()) return;
@@ -132,12 +134,13 @@ window.WaveMemberPi = (() => {
       if (last?.role!=='toolResult' || results.some(r=>r.isError) || !pending.reads.size) throw Error();
       // Evidence includes the finding. Prefer its wider projection regardless
       // of which HTTP response arrived last.
-      let record = await (pending.reads.get('read_evidence') || pending.reads.get('read_finding'));
+      const reminder = pending.reads.get('read_reminder');
+      let record = await (pending.reads.get('read_evidence') || pending.reads.get('read_finding') || reminder);
+      if (reminder) record.followup = (await reminder).followup;
       // A committed edit can overtake an in-flight Pi tool response.
       if (pending.revalidate && session===s && s.pending===pending) {
         pending.revalidate = false;
-        const tool = pending.reads.has('read_evidence') || hasEvidence(s) ? 'read_evidence' : 'read_finding';
-        record = await parent.askMemberPi(s.scope,'read',{key:s.key,tool},s.controller.signal);
+        record = await refreshRecord(s,s.controller.signal,record,pending.reads);
         if (pending.revalidate) throw Error();
       }
       if (session!==s || s.pending!==pending) return;
@@ -232,23 +235,39 @@ window.WaveMemberPi = (() => {
         batch.add(message.toolName);
         if (history[i+1]?.role==='toolResult') continue;
         const evidence = batch.has('read_evidence'), findingRead = batch.has('read_finding');
+        const reminder = batch.has('read_reminder');
         batch.clear();
         const latest = i===history.length-1;
         const detail = [row.conditions && '条件 · '+esc(row.conditions),row.next && '下一步 · '+esc(row.next)]
           .filter(Boolean).join('　');
         // A source-first answer still needs the statement its evidence supports.
-        const summary = (initial || findingRead ? '<p>'+esc(row.finding)+'</p>' : '')+
-          (findingRead && detail ? '<small>'+detail+'</small>' : '');
-        initial = false;
+        const reminderOnly = reminder && !findingRead && !evidence;
+        let summary = '';
+        if (reminderOnly) {
+          if (!latest || !row.followup) summary = '<p>'+esc(row.next || row.title)+'</p>';
+        } else {
+          if (initial || findingRead) summary = '<p>'+esc(row.finding)+'</p>';
+          if (findingRead && detail) summary += '<small>'+detail+'</small>';
+          initial = false;
+        }
         const references = evidence ? citations([...quotes,...sources])
-          : latest && quotes.length ? citations(quotes.slice(0,3)) : '';
+          : !reminderOnly && latest && quotes.length ? citations(quotes.slice(0,3)) : '';
         let label = 'Pi · 当前判断';
         if (evidence) {
           label = quotes.length || sources.length
             ? (findingRead ? 'Pi · 判断与出处' : 'Pi · 已核对出处')
             : 'Pi · 暂无可查出处';
         }
-        rows.push(bubble('assistant',label,summary+references,latest?review+memberFindingButton(finding)+followupButton(finding):''));
+        if (reminderOnly) label = 'Pi · 我的提醒';
+        let actions = '';
+        if (latest) {
+          const target = reminder ? {...finding,followup:row.followup} : finding;
+          const controls = followupButton(target,true);
+          const links = reminderOnly ? memberFindingButton(finding,'查看议题 · v'+finding.version,false)
+            : review+memberFindingButton(finding);
+          actions = reminder ? controls+links : links+controls;
+        }
+        rows.push(bubble('assistant',label,summary+references,actions));
       }
     }
     const question = s.pending?.question || s.failed || s.unmatched;
