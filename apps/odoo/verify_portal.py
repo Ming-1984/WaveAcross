@@ -86,7 +86,7 @@ def capture_portal(base, session, org, destination):
         browser.close()
 
 
-def verify_reminder_pages(page, session, portal, room, other_org, screenshots):
+def verify_reminder_pages(page, session, portal, room, other_org, screenshots, login, password):
     titles = ["复核启动温度", "核对环境记录", "确认设备批次", "比对固件版本", "检查样本数量", "核对复测条件", "汇总复测结果"]
     workspace = portal + "/workspace?org=" + room.org
     token = csrf(session.get(workspace))
@@ -102,6 +102,8 @@ def verify_reminder_pages(page, session, portal, room, other_org, screenshots):
         schedule(index, "hour")
     assert session.get(workspace + "&reminders_page=0").status_code == 400
     assert 'id="my-reminders"' not in session.get(portal + "/workspace?org=" + other_org).text
+    from verify_push import verify_push
+    verify_push(page.context.browser, workspace, login, password, screenshots)
     section = page.locator("#my-reminders")
     for width in (320, 390, 1280):
         page.set_viewport_size({"width": width, "height": 844})
@@ -480,7 +482,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             assert browser_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             if screenshots:
                 browser_page.screenshot(path=str(screenshots/"390-正式成员验证报告.png"),full_page=True)
-            verify_reminder_pages(browser_page, session, portal, Room(source_path, b[0]), a[0], screenshots)
+            verify_reminder_pages(browser_page, session, portal, Room(source_path, b[0]), a[0], screenshots, prefix, password)
             browser.close()
             from verify_calls import verify_calls
             verify_calls(driver, base, prefix, password, a[0], b[0], screenshots)
