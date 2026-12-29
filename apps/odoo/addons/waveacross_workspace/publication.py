@@ -20,6 +20,8 @@ class Publication(models.Model):
     published_at = fields.Char(required=True)
     payload = fields.Json()
     legacy_audit = fields.Json()
+    citation_id = fields.Many2one("waveacross.verification", ondelete="restrict")
+    citation_revision = fields.Char()
     _identity = models.Constraint("UNIQUE(organization_id,topic,version)", "议题版本重复。")
     _head = models.UniqueIndex("(organization_id,topic) WHERE current IS TRUE", "当前版本重复。")
     _valid = models.Constraint(
@@ -133,6 +135,49 @@ class Publication(models.Model):
             values.append(dict(data, organization_id=org.id))
         return self.create(values)
 
+    def _evidence(self):
+        self.ensure_one()
+        items = [self._excerpt(self.organization_id, item) for item in self.payload.get("evidence", [])]
+        report = self.citation_id
+        if report:
+            quote = report._live_quote() if self._valid_link() else None
+            items.append(dict(name=quote["room"], locator=quote["at"], excerpt=quote["text"][:240],
+                              source_status="observed") if quote else
+                         dict(name="", locator="", excerpt="", source_status="unknown"))
+        return items
+
+    def _valid_link(self):
+        self.ensure_one()
+        ref = self.citation_id
+        return (ref and ref.state == "accepted" and ref.organization_id == self.organization_id
+                and ref.topic == self.topic and ref.version == self.version - 1
+                and ref.source_revision == self.citation_revision)
+
+    @api.model
+    def _linked(self, org, versions):
+        rows = self.search([("organization_id", "=", org.id), ("topic", "in", list(versions)),
+                            ("current", "=", True), ("citation_id", "!=", False)])
+        return rows.filtered(lambda r: versions[r.topic] == r.version and r._valid_link()).citation_id
+
+    @api.model
+    def _advance(self, member, data, citation, edits):
+        org = member.organization_id
+        previous = self.search([("organization_id", "=", org.id), ("topic", "=", data["topic"]),
+                                ("version", "=", data["version"]), ("withdrawn", "=", False),
+                                ("current", "=", True)])
+        if not previous or previous.version >= 2**31 - 1:
+            raise ValidationError("当前版本不可修订，请重新打开议题。")
+        previous.write({"current": False})
+        previous.flush_recordset(["current"])
+        row = self.create({
+            "organization_id": org.id, "topic": previous.topic, "version": previous.version + 1,
+            "current": True, "withdrawn": False, "published_at": datetime.now(UTC).isoformat(),
+            "payload": dict(edits, title=previous.payload["title"]),
+            "citation_id": citation.id, "citation_revision": citation.source_revision,
+        })
+        org._log(member.user_id, "发布议题修订", member, f"{row.topic} v{row.version} · #{citation.id}")
+        return row.version
+
     def _snapshot(self):
         """Private round-trip check. Includes legacy task metadata, never a member response."""
         if not self.env.is_superuser():
@@ -155,7 +200,7 @@ class Publication(models.Model):
         return {
             "topic": topic, "version": row.version, "current_version": head.version, "at": row.published_at,
             **{k: row.payload.get(k, "") for k in ("title", "finding", "conditions", "next", "change")},
-            "evidence": [self._excerpt(org, item) for item in row.payload.get("evidence", [])],
+            "evidence": row._evidence(),
             "versions": [{"version": r.version, "at": r.published_at, "change": r.payload.get("change", "")}
                          for r in recent[:30]],
             "next_before": recent[29].version if len(recent) > 30 else None,

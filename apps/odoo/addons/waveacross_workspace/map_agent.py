@@ -58,6 +58,8 @@ def tool_result(member, row):
         ("topic", "=", row["topic"]), ("version", "=", row["version"]),
         ("source_revision", "!=", False),
     ], order="id desc", limit=12)
+    linked = member.env["waveacross.publication"].sudo()._linked(member.organization_id, {row["topic"]: row["version"]})
+    reports = linked | reports
     excerpts = []
     for report, target, quote in reports._current_origins(member.organization_id):
         excerpts.append({"label": report.report, "text": quote["text"][:240], "room": quote["room"],

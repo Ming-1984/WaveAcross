@@ -269,6 +269,12 @@
                 </label>
                 <button name="action" value="save_revision" class="btn btn-primary">保存草稿</button>
                 <span class="small text-muted ms-2" role="status"><t t-if="saved_draft == r['id']">已保存 · </t>仅复核人可见</span>
+                <details t-if="can_publish and draft['saved']" class="border-top mt-3 pt-2">
+                  <summary>发布到组织</summary>
+                  <p class="small my-2">发布后，组织成员和获授权的 Agent 可查看新判断和反例摘录。原版本保留。</p>
+                  <label class="d-block mb-2"><input type="checkbox" name="confirm_publish" value="yes"/> 已核对保存的内容和出处</label>
+                  <button name="action" value="publish_revision" class="btn btn-primary">确认发布 v<t t-out="data['version'] + 1"/></button>
+                </details>
               </form>
             </details>
             <t t-set="unread" t-value="r['quote'] and r['id'] in unread_challenges"/>

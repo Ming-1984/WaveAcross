@@ -205,6 +205,49 @@ class TestSourceEvidence(TrustedMembers):
                     revision=values["revision"], note="Reviewed")
         return citation
 
+    def test_only_saved_revision_is_published_and_original_stays_live(self):
+        record = self._approve(self.values)
+        org = self.org.sudo()
+        ledger = self.env["waveacross.publication"]
+        reviewer = self.members[self.second.id]
+        author = self.members[self.first.id]
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+        ledger._load_editions(org, [dict(org=org.external_key, topic="trial", version=2, current=True,
+            published_at="2026-01-01T00:00:00+00:00", withdrawn=False, legacy_audit=False,
+            payload=dict(title="Test", finding="Old", conditions="Indoor", next="More"))])
+        data = ledger._edition(org, "trial")
+
+        def token():
+            reports = self.model.with_user(self.second)._for_version(reviewer, "trial", 2)
+            return drafts._prepare(reviewer, data, reports)[record.id]["token"]
+
+        values = dict(record_id=str(record.id), expected=token(), finding="New",
+                      conditions="Cold", next="Repeat", change="Limit")
+        drafts._save(reviewer, data, values)
+        values["expected"] = token()
+        with self.assertRaises(UserError):
+            drafts._publish(reviewer, data, values)
+        values["confirm_publish"] = "yes"
+        with self.assertRaises(UserError):
+            drafts._publish(reviewer, data, dict(values, change="Unsaved"))
+        with self.assertRaises(UserError):
+            drafts.with_user(self.first)._publish(author, data, values)
+        self.assertEqual(drafts._publish(reviewer, data, values), 3)
+        with self.assertRaises(UserError):
+            drafts._publish(reviewer, data, values)
+        self.assertEqual(ledger._edition(org, "trial", 2)["finding"], "Old")
+        self.assertNotIn("Original", str(ledger.search([("organization_id", "=", org.id)])._snapshot()))
+        self.assertEqual(ledger._edition(org, "trial")["evidence"][0]["excerpt"], "Original")
+        result = ledger._directory(org, {})["items"]
+        self.assertEqual([r["version"] for r in result], [3])
+        self.model.with_user(self.first)._map_origins(author, result)
+        self.assertEqual(result[0]["origins"][0]["source"], self.item.id)
+        self.assertEqual(map_agent.tool_result(author, result[0])["excerpts"][0]["text"], "Original")
+        self.item._revise("Edited", self.item.revision)
+        self.assertFalse(ledger._edition(org, "trial")["evidence"][0]["excerpt"])
+        self.assertFalse(map_agent.tool_result(author, result[0])["excerpts"])
+        self.assertNotIn("Original", str(ledger._digest(org, "trial", "2026-01-01", "2099-01-01")))
+
     def test_revision_draft_tracks_live_basis_and_review_access(self):
         record = self._approve(self.values)
         data = dict(topic="trial", version=2, current_version=2, at="2026-01-01", evidence=[],

@@ -55,7 +55,7 @@ class RevisionDraft(models.Model):
         return output
 
     @api.model
-    def _save(self, member, data, values):
+    def _validated(self, member, data, values):
         org = member.organization_id
         org._lock()
         member.invalidate_recordset()
@@ -71,6 +71,19 @@ class RevisionDraft(models.Model):
                 raise UserError(f"请填写{label}，最多 {size} 字。")
             edits[key] = text
         draft = self.sudo().search([("citation_id", "=", ref)])
+        return ref, draft, proposal, edits
+
+    @api.model
+    def _publish(self, member, data, values):
+        ref, draft, proposal, edits = self._validated(member, data, values)
+        if not proposal["saved"] or draft.edits != edits or values.get("confirm_publish") != "yes":
+            raise UserError("请先保存修改，核对后再确认发布。")
+        return self.env["waveacross.publication"].sudo()._advance(member, data, draft.citation_id, edits)
+
+    @api.model
+    def _save(self, member, data, values):
+        ref, draft, proposal, edits = self._validated(member, data, values)
+        org = member.organization_id
         changes = {"basis": proposal["basis"], "edits": edits}
         if draft:
             draft.write(dict(changes, generation=draft.generation + 1))
