@@ -128,6 +128,57 @@ class TestCalls(TrustedMembers):
         self.assertEqual(ledger._edition(org, topic)["evidence"][0]["share_status"], "withheld")
         self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))
 
+    def test_two_observations_have_independent_receipts_and_one_map_origin(self):
+        from .. import map_agent
+
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.env.cr.flush()
+        self.room.recap_allowed = True
+        texts = ["A1 深圳 25°C 运行八小时", "A1 柏林 5°C 只运行四小时"]
+        messages = [self._comment(text, author_id=self.first.partner_id.id) for text in texts]
+        self.room._end(self.host)
+        with patch("answers.structured_local_chat", return_value='{"points":["2","1"]}'):
+            self.model._generate_recaps()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        org = self.org.sudo()
+        form = reviewer._proposal(self.peer, room=self.room)
+        values = dict(form, **form["defaults"], confirm_publish="yes")
+        self.assertEqual(values["finding"], "\n".join(texts))
+        topic = reviewer._first(self.peer, values)
+        current = ledger._edition(org, topic)
+        self.assertEqual([e["excerpt"] for e in current["evidence"]], texts)
+        for msg, entry in zip(messages, current["evidence"]):
+            self.assertTrue(entry["href"].endswith(f"#message-{msg.id}"))
+
+        def origins():
+            cards = ledger._directory(org, {})["items"]
+            self.env["waveacross.verification"].with_user(self.second)._map_origins(self.peer, cards)
+            return cards[0].get("origins", [])
+
+        self.assertEqual(origins(), [{"call": self.room.id}])
+        key = map_agent.reference(self.peer, "test", current)
+        self.assertEqual([e["text"] for e in map_agent.tool_result(self.peer, current)["excerpts"]], texts)
+        stale = dict(slot=1, expected=ledger._stamp(current), confirm="yes")
+        reviewer._remove_shared(self.peer, topic, 1, "withhold", stale)
+        with self.assertRaises(UserError):
+            reviewer._remove_shared(self.peer, topic, 1, "withhold", dict(stale, slot=0))
+        partial = ledger._edition(org, topic)
+        self.assertIn("待重新核对", partial["finding"])
+        self.assertNotIn(texts[1], str(partial))
+        self.assertFalse(map_agent.current_finding(self.peer, "test", key, evidence=True))
+        self.assertEqual([e["text"] for e in map_agent.tool_result(self.peer, partial)["excerpts"]], texts[:1])
+        self.assertEqual(origins(), [{"call": self.room.id}])
+        reviewer._remove_shared(self.peer, topic, 1, "withhold",
+                                dict(slot=0, expected=ledger._stamp(partial), confirm="yes"))
+        hidden = ledger._edition(org, topic)
+        self.assertEqual([e["share_status"] for e in hidden["evidence"]], ["withheld", "withheld"])
+        self.assertFalse(origins())
+        self.assertFalse(map_agent.tool_result(self.peer, hidden)["excerpts"])
+        self.assertEqual(len(self.room._chat()[0]), 2)
+
     def test_recap_is_opt_in_and_rechecks_sources(self):
         params = self.env["ir.config_parameter"]
         params.set_str("waveacross.summary_model", "test")

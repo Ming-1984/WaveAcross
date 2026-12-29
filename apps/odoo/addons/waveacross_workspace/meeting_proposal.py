@@ -18,10 +18,13 @@ class MeetingProposal(models.Model):
     _one_recording = models.Constraint("UNIQUE(seed_recording_id)", "纪要已有议题。")
 
     @api.model
-    def _selection(self, org, room, item, reviewer=None):
-        """Re-read the selected comments or lines. Only the reviewer sees an editable proposal."""
+    def _selection(self, org, room, item, reviewer=None, *, slots=None, finding_slot=None):
+        """Bind new reviews to every point. Older publications approved only the first."""
         if not self.env["waveacross.call"]._recap_model():
             return None
+        # Before paired reviews the form only displayed the first point,
+        # even if the recap itself contained two observations.
+        count = len(slots) if slots is not None else 2
         if room:
             if room.organization_id != org or room.agenda_id or not room.ended_at:
                 return None
@@ -33,13 +36,12 @@ class MeetingProposal(models.Model):
                 ids = [p["id"] for p in points] + ([follow["id"]] if follow else [])
                 if room.host_id == reviewer or reviewer.user_id.partner_id in self.env["mail.message"].sudo().browse(ids).author_id:
                     return None
-            quote = room._citation(points[0]["id"])
-            if not quote:
+            quotes = [room._citation(p["id"]) for p in points[:count]]
+            if not all(quotes):
                 return None
-            title, text = room.name, points[0]["text"]
+            title, refs = room.name, room.recap_refs
             action = follow["text"] if follow else ""
             target = {"call": room.id}
-            refs = room.recap_refs
         else:
             if not item or not item.recording_title or item.source_id.organization_id != org:
                 return None
@@ -50,22 +52,35 @@ class MeetingProposal(models.Model):
             if not quote or not card["points"]:
                 return None
             lines = item.body.split("\n")
-            title, text = item.recording_title, lines[card["points"][0]].strip()
+            title, refs = item.recording_title, item.card_refs
+            href = f"/my/waveacross/recordings/{item.id}"
+            selected = card["points"][:count]
+            quotes = [dict(quote, text=lines[i].strip(), href=f"{href}#line-{i + 1}" if len(selected) > 1 else href)
+                      for i in selected]
             action = lines[card["follow"]].strip() if card["follow"] is not None else ""
             target = {"source": item.id, "edit": item.edit_number}
-            refs = item.card_refs
-            quote["href"] = f"/my/waveacross/recordings/{item.id}"
-        # A truncated line can reverse the meaning of a finding. Require manual
-        # drafting if a selected sentence exceeds the editor's capacity.
-        if not text or len(text) > 1500 or len(action) > 300 or len(title) > 120:
+
+        if slots is None:
+            slots = [True] * len(quotes)
+        if not 1 <= len(slots) == len(quotes) <= 2 or not any(slots):
             return None
-        defaults = dict(title=title.strip(), finding=text, conditions="仅限本次会议记录，适用范围待验证。",
+        texts = [q["text"] for q in quotes]
+        text = "\n".join(texts)
+        if not all(texts) or len(text) > 1500 or len(action) > 300 or len(title) > 120:
+            return None
+        finding = text if all(slots) else ""
+        if finding_slot is not None:
+            finding = texts[finding_slot] if slots[finding_slot] else ""
+        defaults = dict(title=title.strip(), finding=finding,
+                        conditions="仅限本次会议记录，适用范围待验证。",
                         next=action or "核对原始记录，确认适用范围。")
-        evidence = dict(excerpt=text[:240], href=quote["href"], name=quote["room"],
-                        locator=quote["at"], source_status="observed")
-        # JSONB may reorder keys between inference and the next request.
-        fingerprint = [refs["revision"], refs["points"], refs.get("follow"), quote["revision"]]
-        return dict(defaults=defaults, evidence=evidence, target=target,
+        evidence = [dict(excerpt=q["text"][:240], href=q["href"], name=q["room"],
+                         locator=q["at"], source_status="observed") if visible else None
+                    for q, visible in zip(quotes, slots)]
+        # Append rather than replace the original revision so a previously
+        # issued one-point review token cannot publish a second observation.
+        fingerprint = [refs["revision"], refs["points"], refs.get("follow"), *[q["revision"] for q in quotes]]
+        return dict(defaults=defaults, evidence=evidence, target=target, points=texts if reviewer else [],
                     stamp=revision([org.id, target, title, fingerprint]))
 
     @api.model
@@ -93,6 +108,13 @@ class MeetingProposal(models.Model):
             raise UserError("会后要点已变化或已有议题，请重新核对。")
         # Empty slots are live references. The reviewer may publish their own
         # wording separately but verbatim defaults never become a second copy.
+        if len(proposal["evidence"]) == 2:
+            payload["seed_slots"] = [True, True]
+            # Keeping either verbatim line is still a live reference.
+            points = proposal["points"]
+            if payload["finding"] in points:
+                payload["seed_finding"] = points.index(payload["finding"])
+                payload["finding"] = ""
         for key, text in proposal["defaults"].items():
             if payload[key] == text:
                 payload[key] = ""
@@ -103,7 +125,9 @@ class MeetingProposal(models.Model):
         root = self.seed_id or self
         if not root.seed_revision or root.organization_id != self.organization_id or root.topic != self.topic:
             return None
-        selected = self._selection(self.organization_id, root.seed_call_id, root.seed_recording_id)
+        selected = self._selection(self.organization_id, root.seed_call_id, root.seed_recording_id,
+                                   slots=root.payload.get("seed_slots", [True]),
+                                   finding_slot=root.payload.get("seed_finding"))
         return selected if selected and root.seed_revision == selected["stamp"] else None
 
     @api.model

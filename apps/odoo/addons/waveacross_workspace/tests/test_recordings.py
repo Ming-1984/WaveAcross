@@ -35,8 +35,8 @@ class TestRecordings(TrustedMembers):
     def test_recording_and_two_challenges_preserve_live_lineage(self):
         from .. import map_agent, sources
         self.enable_recaps()
-        self.source._share_minutes(self.mine, ROW, "Measured eight hours.\nPlease verify the cold start.", recap=True)
-        result = '{"points":["1"],"action":"2"}'
+        self.source._share_minutes(self.mine, ROW, "Measured eight hours.\n\nOnly four hours at 5°C.\nPlease verify the cold start.", recap=True)
+        result = '{"points":["1","2"],"action":"3"}'
         with patch("answers.structured_local_chat", return_value=result):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
@@ -83,8 +83,8 @@ class TestRecordings(TrustedMembers):
             self.assertEqual(drafts._publish(self.peer, data, values), version + 1)
         latest = ledger._edition(org, topic)
         self.assertEqual([e["excerpt"] for e in latest["evidence"]],
-                         ["Exception 2", "Exception 1", "Measured eight hours."])
-        self.assertEqual([e.get("from_version") for e in latest["evidence"]], [None, 2, 1])
+                         ["Exception 2", "Exception 1", "Measured eight hours.", "Only four hours at 5°C."])
+        self.assertEqual([e.get("from_version") for e in latest["evidence"]], [None, 2, 1, 1])
         rows = ledger._directory(org, {})["items"]
         reviews._map_origins(self.peer, rows)
         self.assertEqual({e["source"] for e in rows[0]["origins"]}, {m.id for m in source_rows + [self.item]})
@@ -95,7 +95,9 @@ class TestRecordings(TrustedMembers):
         result = evidence()
         self.assertEqual(len(result["excerpts"]), 3)
         self.assertFalse(result["sources"])
-        self.assertEqual(result["excerpts"][-1]["href"], f"/my/waveacross/recordings/{self.item.id}")
+        self.assertEqual(result["excerpts"][-1]["href"], f"/my/waveacross/recordings/{self.item.id}#line-1")
+        self.assertTrue(latest["evidence"][-1]["href"].endswith("#line-3"))
+        self.assertEqual(len(map_agent.tool_result(self.peer, latest, limit=4)["excerpts"]), 4)
         self.assertIn("Limit 1", latest["versions"][1]["change"])
         with self.assertRaises(UserError):
             reviewer._remove_shared(self.peer, topic, 3, "withhold",
@@ -113,8 +115,49 @@ class TestRecordings(TrustedMembers):
         self.assertFalse(map_agent.current_finding(self.peer, "test", key, evidence=True))
         hidden = str([ledger._edition(org, topic, i) for i in (1, 2, 3)] + [ledger._directory(org, {}),
             ledger._digest(org, topic, "2020-01-01", "2099-01-01")])
-        for text in ("Limit 2", "Exception 2", "Measured eight hours", "Please verify", ROW["title"]):
+        for text in ("Limit 2", "Exception 2", "Measured eight hours", "Only four hours", "Please verify", ROW["title"]):
             self.assertNotIn(text, hidden)
+
+    def test_old_review_does_not_silently_publish_the_second_point(self):
+        self.enable_recaps()
+        self.source._share_minutes(self.mine, ROW, "Indoor result\nCold result", recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+            self.item._generate_recording_cards()
+        org = self.org.sudo()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        form = reviewer._proposal(self.peer, item=self.item)
+        old = ledger._selection(org, None, self.item, slots=[True])
+        values = dict(form, **form["defaults"], confirm_publish="yes")
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, dict(values, stamp=old["stamp"]))
+        row = ledger.create(dict(organization_id=org.id, topic=form["topic"], version=1,
+                                 current=True, withdrawn=False, published_at="2026-06-20T10:00:00Z",
+                                 seed_recording_id=self.item.id, seed_revision=old["stamp"],
+                                 payload=dict(title="", finding="", next="", conditions="")))
+        data = ledger._edition(org, row.topic)
+        self.assertEqual(data["finding"], "Indoor result")
+        self.assertEqual(len(data["evidence"]), 1)
+        self.assertNotIn("Cold result", str(data))
+
+    def test_retaining_one_verbatim_point_does_not_copy_it_into_the_ledger(self):
+        self.enable_recaps()
+        self.source._share_minutes(self.mine, ROW, "Indoor result\nCold result", recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+            self.item._generate_recording_cards()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        form = reviewer._proposal(self.peer, item=self.item)
+        values = dict(form, **form["defaults"], confirm_publish="yes")
+        values["finding"] = "Cold result"
+        topic = reviewer._first(self.peer, values)
+        self.assertNotIn("Cold result", str(ledger.search([("topic", "=", topic)]).payload))
+        org = self.org.sudo()
+        data = ledger._edition(org, topic)
+        self.assertEqual(data["finding"], "Cold result")
+        self.item._revise("Different finding", fields.Datetime.now())
+        self.assertNotIn("Cold result", str(ledger._edition(org, topic)))
+        self.assertNotIn("Indoor result", str(ledger._digest(org, topic, "2020", "2099")))
 
     def test_confirmed_quotes_only_and_optional_actions(self):
         self.enable_recaps()
@@ -548,6 +591,32 @@ class TestRecordings(TrustedMembers):
 
 @tagged("post_install", "-at_install")
 class TestRecordingPortal(TrustedMembers, HttpCase):
+    def test_recording_links_open_the_individual_shared_lines(self):
+        self.second.password = "qa-only"
+        self.authenticate(self.second.login, "qa-only")
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        sources = self.env["waveacross.source"].with_user(self.first)
+        self.patch(tencent, "profile", lambda key: MagicMock())
+        mine = self.members[self.first.id].sudo()
+        sources._connect_meetings(mine, KEY)
+        source = sources._personal_meetings(mine)
+        item = source._share_minutes(mine, ROW, "25°C eight hours\n\n5°C four hours", recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+            item._generate_recording_cards()
+        path = f"/my/waveacross/recordings/{item.id}"
+        page = html.fromstring(self.url_open(path).content)
+        form = page.xpath('//*[@id="new-topic"]/form')[0]
+        values = {field.get("name"): field.get("value") for field in form.xpath('.//input[@type="hidden"]')}
+        values.update({field.get("name"): field.text for field in form.xpath(".//textarea")})
+        values.update(action="first", confirm_publish="yes", title=form.xpath('.//input[@name="title"]/@value')[0])
+        published = html.fromstring(self.url_open(form.get("action"), data=values).content)
+        links = published.xpath('//*[@id="evidence"]//figcaption/a/@href')
+        self.assertEqual(links, [path + "#line-1", path + "#line-3"])
+        for link, text in zip(links, values["finding"].splitlines()):
+            self.assertEqual(page.get_element_by_id(link.split("#")[1]).text, text)
+
     def test_preview_confirm_and_disconnect(self):
         self.first.password = "qa-only"
         self.authenticate(self.first.login, "qa-only")
