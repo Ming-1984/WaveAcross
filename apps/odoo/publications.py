@@ -88,11 +88,14 @@ class PublishedRoom(Room):
             if not start.tzinfo or not until.tzinfo or not 0 < (until-start).total_seconds() <= 8*86400:
                 raise ValueError("Invalid meeting range")
             with self.db() as db:
-                return self._meetings(db, topic, start, until) if self.governed(db, self.org) else None
+                if not self.governed(db, self.org):
+                    return {"meetings": [], "more_meetings": False}
+                return self._meetings(db, topic, start, until)
         if resource == "digests":
             return self.digest(topic, params)
         with self.db() as db:
             bound = self.governed(db, self.org)
+            empty = bound and not db.execute("SELECT 1 FROM findings WHERE org=? LIMIT 1", (self.org,)).fetchone()
             has_catalog = bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meeting_cards'").fetchone())
         if resource == "meetings":
             if topic or set(params) - {"after", "limit"}:
@@ -131,7 +134,7 @@ class PublishedRoom(Room):
             if set(params) - {"after"} or not re.fullmatch(r"[A-Za-z0-9_-]{0,100}", after):
                 raise ValueError("Invalid page")
             cards = self.findings(after_topic=after, limit=PAGE_SIZE + 1, governed_only=True) if bound else []
-            return {"bound": bound, "items": cards[:PAGE_SIZE],
+            return {**({"empty_library": True} if empty else {}), "bound": bound, "items": cards[:PAGE_SIZE],
                     "next": cards[PAGE_SIZE - 1]["topic"] if len(cards) > PAGE_SIZE else None}
         if set(params) - {"version", "before"}:
             raise ValueError("Invalid version query")
@@ -181,7 +184,14 @@ def handler(path, token):
                 if any(len(values) != 1 for values in raw.values()):
                     raise ValueError("Duplicate parameter")
                 room = PublishedRoom(path, route.group(1), initialize=False)
-                payload = room.publication(route.group(2), route.group(3), {k: v[0] for k, v in raw.items()})
+                resource = route.group(2)
+                payload = room.publication(resource, route.group(3), {k: v[0] for k, v in raw.items()})
+                # Only the offline migration comparison can inspect a frozen library.
+                # Check after projection in case ownership changed during the read.
+                if resource != "meetings":
+                    with room.db() as db:
+                        if room.editions_frozen(db):
+                            return self.send_error(503, "Edition handoff in progress or completed")
             except ValueError:
                 return self.send_error(400)
             except sqlite3.Error:

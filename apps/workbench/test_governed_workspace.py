@@ -52,6 +52,23 @@ class GovernedWorkspace(unittest.TestCase):
         with Room(self.path, self.room.org).db() as db:
             self.assertTrue(self.room.governed(db, self.room.org))
 
+    def test_legacy_publication_owner(self):
+        room = self.room
+        room.enable_governance()
+        reader = publications.PublishedRoom(self.path, room.org, initialize=False)
+        self.assertTrue(reader.publication("findings", None, {})["empty_library"])
+        with room.db() as db:
+            self.assertFalse(room.local_editions(db))
+            self.assertTrue(self.other.local_editions(db))
+        room.save_finding(dict(topic="test", title="Legacy", version=1, finding="One", conditions="Two", next="Three"))
+        with room.db() as db:
+            self.assertTrue(room.local_editions(db))
+            db.execute("CREATE TABLE odoo_edition_owners (org TEXT PRIMARY KEY)")
+            db.execute("INSERT INTO odoo_edition_owners VALUES(?)", (room.org,))
+            self.assertFalse(room.local_editions(db))
+        self.assertFalse(room.findings())
+        self.assertFalse(room.finding("test"))
+
     def test_published_excerpt_requires_current_receipt(self):
         from datetime import datetime, timezone
         from source_journal import SourceJournal
@@ -98,10 +115,10 @@ class GovernedWorkspace(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
 
-        def read(room, suffix="", token="test-service"):
+        def read(room, suffix="", token="test-service", resource="findings"):
             connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
             try:
-                connection.request("GET", "/v1/organizations/" + room.org + "/findings" + suffix,
+                connection.request("GET", "/v1/organizations/" + room.org + "/" + resource + suffix,
                                    headers={"Authorization": "Bearer " + token})
                 res = connection.getresponse()
                 data = res.read()
@@ -140,6 +157,19 @@ class GovernedWorkspace(unittest.TestCase):
         self.assertEqual(read(self.room, "?topics=topic-30")[1]["items"], [])
         self.assertEqual(read(self.room, "?after=topic-29")[1]["items"], [])
         self.assertEqual(read(self.room, "/topic-30?version=1")[0], 404)
+
+        window = "/topic-00?start=2026-01-01T00:00:00Z&until=2026-01-07T00:00:00Z"
+        self.assertEqual(read(self.room, window, resource="digests")[0], 200)
+        with self.room.db() as db:
+            db.execute("CREATE TABLE odoo_edition_owners (org TEXT PRIMARY KEY)")
+            db.execute("INSERT INTO odoo_edition_owners VALUES(?)", (self.room.org,))
+        for suffix in ("", select, "/topic-00", "/topic-00?version=1"):
+            self.assertEqual(read(self.room, suffix)[0], 503)
+        self.assertEqual(read(self.room, window, resource="digests")[0], 503)
+        self.assertEqual(read(self.room, window, resource="meetings")[0], 200)
+        self.assertEqual(read(self.room, resource="meetings")[0], 200)
+        self.other.enable_governance()
+        self.assertEqual(read(self.other, "/separate")[1]["finding"], "独立组织资料")
 
     def test_approved_meeting_directory_is_read_only_and_scoped(self):
         catalog = MeetingCatalog(self.room)

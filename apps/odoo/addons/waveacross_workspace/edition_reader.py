@@ -11,7 +11,7 @@ class EditionReader(models.Model):
     @api.model
     def _owns(self, org):
         # Tombstones remain in the ledger even if every topic has been withdrawn.
-        return bool(self.search_count([("organization_id", "=", org.id)], limit=1))
+        return org.native_editions or bool(self.search_count([("organization_id", "=", org.id)], limit=1))
 
     @api.model
     def _directory(self, org, params):

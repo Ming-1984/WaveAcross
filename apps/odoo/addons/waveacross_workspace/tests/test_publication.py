@@ -1,4 +1,4 @@
-from odoo.exceptions import AccessError, ValidationError
+from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .test_verification import TrustedMembers
 
@@ -11,6 +11,59 @@ class TestPublicationImport(TrustedMembers):
                         published_at="2026-08-01T09:33:21.987654+00:00", withdrawn=False,
                         payload=dict(title="Temperature", finding="Repeat", conditions="5°C", next="Test"),
                         legacy_audit={"reviewer": "private", "task": {"draft": "private"}, "history": []})
+
+    def test_native_first_edition_and_withdrawal(self):
+        from ..portal import published
+        from werkzeug.exceptions import NotFound
+        org = self.org.sudo()
+        self.assertTrue(org.native_editions)
+        self.assertEqual(published(org, "findings"), {"items": [], "bound": True, "next": None})
+        owner = self.members[self.second.id]
+        member = self.members[self.first.id]
+        ledger = self.ledger.with_user(self.second)
+        first = dict(self.row["payload"], confirm_publish="yes", topic=ledger._new_form()["topic"])
+        with self.assertRaises(AccessError):
+            self.ledger.with_user(self.first)._first(member, first)
+        for bad in ({"title": " "}, {"confirm_publish": "no"}, {"topic": "manual"}, {"next": "a" * 301}):
+            with self.assertRaises(UserError):
+                ledger._first(owner, dict(first, **bad))
+        topic = ledger._first(owner, first)
+        with self.assertRaises(UserError):
+            ledger._first(owner, first)
+        result = self.ledger._edition(org, topic)
+        self.assertEqual(result["version"], 1)
+        params = dict(confirm="yes", expected=ledger._stamp(result))
+        with self.assertRaises(AccessError):
+            self.ledger.with_user(self.first)._remove_shared(member, topic, 1, "withdraw_topic", params)
+        with self.assertRaises(UserError):
+            ledger._remove_shared(owner, topic, 1, "withdraw_topic", dict(params, expected="stale"))
+        ledger._remove_shared(owner, topic, 1, "withdraw_topic", params)
+        self.assertFalse(self.ledger._edition(org, topic, 1))
+        self.assertFalse(self.ledger._directory(org, {})["items"])
+        with self.assertRaises(NotFound):
+            self.ledger._digest(org, topic, "2026-01-01", "2099-01-01")
+        with self.assertRaises(UserError):
+            ledger._first(owner, first)
+
+    def test_withhold_old_excerpt_preserves_positions_and_requires_fresh_confirmation(self):
+        org = self.org.sudo()
+        member = self.members[self.second.id]
+        ledger = self.ledger.with_user(self.second)
+        items = [dict(name="Log", locator="L1", excerpt="Private"), dict(name="Report", locator="L2", excerpt="OK")]
+        self.ledger._load_editions(org, [dict(self.row, current=False, version=1,
+                                            payload=dict(self.row["payload"], evidence=items)), self.row])
+        old = self.ledger._edition(org, "battery", 1)
+        params = dict(confirm="yes", expected=ledger._stamp(old), slot="0")
+        with self.assertRaises(UserError):
+            ledger._remove_shared(member, "battery", 1, "withdraw_topic", params)
+        ledger._remove_shared(member, "battery", 1, "withhold", params)
+        with self.assertRaises(UserError):
+            ledger._remove_shared(member, "battery", 1, "withhold", dict(params, slot="1"))
+        result = self.ledger._edition(org, "battery", 1)
+        self.assertEqual(result["evidence"][0]["share_status"], "withheld")
+        self.assertNotIn("Private", str(result))
+        self.assertEqual(result["evidence"][1], items[1])
+        self.assertEqual(self.ledger._edition(org, "battery")["version"], 2)
 
     def test_history_and_withdrawal(self):
         hidden = dict(name="Removed", locator="", excerpt="", share_status="withheld", withheld_by="private")

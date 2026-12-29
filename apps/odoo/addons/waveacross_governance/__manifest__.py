@@ -1,7 +1,7 @@
 {
     "name": "WaveAcross Organization Governance",
     "author": "WaveAcross",
-    "version": "20.0.1.0.12",
+    "version": "20.0.1.0.13",
     "summary": "Reviewed organizations and invitation-only research memberships",
     "category": "Services",
     "license": "LGPL-3",

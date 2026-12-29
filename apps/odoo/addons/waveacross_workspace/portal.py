@@ -388,11 +388,41 @@ class ResearchWorkspace(http.Controller):
                 data = cards(selected, after)
             except ServiceUnavailable:
                 unavailable = True
+        ledger = request.env["waveacross.publication"]
+        notice = request.session.pop("wa_edition_notice", None)
         return request.render("waveacross_workspace.research", {
+            "edition_notice": notice if notice and selected and notice[0] == selected.external_key else None,
+            "first_form": ledger._new_form() if selected and not unavailable and ledger._can_manage(member, first=True, directory=data) else None,
             "organizations": available, "organization": selected, "entries": data, "unavailable": unavailable,
             "open_agent": kw.get("connect")=="agent", "agent_key": agent_key,
             "legacy_key": legacy_key, "local_time": local_time,
         }, status=503 if unavailable else 200, headers=PRIVATE)
+
+    @http.route("/my/waveacross/editions/<string:org>", type="http", auth="user",
+                methods=["POST"], csrf=True, website=True, sitemap=False)
+    def manage_edition(self, org, action, **values):
+        member = self._member(org)
+        ledger = request.env["waveacross.publication"]
+        index = "/my/waveacross/research?" + urlencode({"org": org})
+        try:
+            with request.env.cr.savepoint():
+                if action == "first":
+                    topic = ledger._first(member, values)
+                    return request.redirect(topic_url(member.organization_id, topic, 1), code=303)
+                topic = values.get("topic", "")
+                if action not in ("withdraw_topic", "withhold") or not TOPIC.fullmatch(topic):
+                    raise BadRequest()
+                version = int(values.get("version", "0"))
+                ledger._remove_shared(member, topic, version, action, values)
+        except (TypeError, ValueError) as exc:
+            raise BadRequest() from exc
+        except UserError as exc:
+            request.session["wa_edition_notice"] = (org, "warning", str(exc))
+            return request.redirect(index, code=303)
+        if action == "withdraw_topic":
+            request.session["wa_edition_notice"] = (org, "success", "议题已撤回。")
+            return request.redirect(index, code=303)
+        return request.redirect(topic_url(member.organization_id, topic, version) + "#evidence", code=303)
 
     @http.route(["/my/waveacross/research/<string:org>/<string:topic>",
                  "/my/waveacross/research/<string:org>/<string:topic>/page/<int:page>"],
@@ -404,9 +434,12 @@ class ResearchWorkspace(http.Controller):
         mine = next((r["state"] for r in reports if r["mine"] and not r["citation"]), None)
         current = data["version"] == data["current_version"]
         meeting = meeting_id(kw.get("meeting"))
+        ledger = request.env["waveacross.publication"]
+        can_publish = ledger._can_manage(member)
         return request.render("waveacross_workspace.topic", {
+            "edition_stamp": ledger._stamp(data) if can_publish else None,
             "source_meeting": meeting,
-            "can_publish": request.env["waveacross.publication"].sudo()._owns(member.organization_id),
+            "can_publish": can_publish,
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
             "saved_draft": request.session.pop("waveacross_saved_draft", None),
             "unread_challenges": set(request.env["waveacross.challenge"]._mine(member, [topic]).citation_id.ids) if current else set(),

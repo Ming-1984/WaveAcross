@@ -27,13 +27,21 @@ from datetime import timedelta
 from unittest.mock import patch
 from odoo import fields
 import json
-owner = new_test_user(env, login=prefix+'-owner', password=password, groups='base.group_portal')
-reviewer = new_test_user(env, login=prefix+'-review', groups='waveacross_governance.group_platform_reviewer')
-person = new_test_user(env, login=prefix, name='研究成员', password=password, groups='base.group_portal')
-peer = new_test_user(env, login=prefix+'-peer', name='项目复核人', password=password, groups='base.group_portal')
+if pre_upgrade:
+    owner = new_test_user(env, login=prefix+'-owner', password=password, groups='base.group_portal')
+    reviewer = new_test_user(env, login=prefix+'-review', groups='waveacross_governance.group_platform_reviewer')
+    person = new_test_user(env, login=prefix, name='研究成员', password=password, groups='base.group_portal')
+    peer = new_test_user(env, login=prefix+'-peer', name='项目复核人', password=password, groups='base.group_portal')
+else:
+    owner, reviewer, person, peer = [env["res.users"].search([("login", "=", prefix + suffix)]).ensure_one()
+                                     for suffix in ("-owner", "-review", "", "-peer")]
 items = []
-for title in ('研究甲','研究乙'):
+for title in (('研究甲','研究乙') if pre_upgrade else ('研究丙',)):
     org = env['waveacross.organization'].with_user(owner).create({'name':title, 'proof':'隔离验收项目'})
+    if pre_upgrade:
+        # These two fixtures represent pre-upgrade organizations with SQLite editions.
+        env.cr.execute("UPDATE waveacross_organization SET native_editions=false WHERE id=%s", [org.id])
+        org.invalidate_recordset()
     org.with_user(reviewer)._transition('approve','核验项目负责人')
     m = env['waveacross.membership'].with_user(owner)._nominate(org.id,person.login,'internal')
     m.with_user(person)._transition('claim')
@@ -43,14 +51,15 @@ for title in ('研究甲','研究乙'):
     with patch.object(fields.Datetime,'now',return_value=m.sudo().review_after+timedelta(seconds=1)):
         m.with_user(reviewer)._transition('promote',reason='隔离测试推进试用期时钟')
     if not items:
-        analyst = new_test_user(env, login=prefix+'-analyst', name='独立验证人', password=password, groups='base.group_portal')
-        task_member = env['waveacross.membership'].with_user(owner)._nominate(org.id,analyst.login,'internal')
-        task_member.with_user(analyst)._transition('claim')
-        task_member.with_user(owner)._transition('business')
-        task_member.with_user(reviewer)._transition('security')
-        task_member.with_user(analyst)._transition('accept',policy=POLICY_VERSION)
-        with patch.object(fields.Datetime,'now',return_value=task_member.sudo().review_after+timedelta(seconds=1)):
-            task_member.with_user(reviewer)._transition('promote',reason='隔离测试推进试用期时钟')
+        if pre_upgrade:
+            analyst = new_test_user(env, login=prefix+'-analyst', name='独立验证人', password=password, groups='base.group_portal')
+            task_member = env['waveacross.membership'].with_user(owner)._nominate(org.id,analyst.login,'internal')
+            task_member.with_user(analyst)._transition('claim')
+            task_member.with_user(owner)._transition('business')
+            task_member.with_user(reviewer)._transition('security')
+            task_member.with_user(analyst)._transition('accept',policy=POLICY_VERSION)
+            with patch.object(fields.Datetime,'now',return_value=task_member.sudo().review_after+timedelta(seconds=1)):
+                task_member.with_user(reviewer)._transition('promote',reason='隔离测试推进试用期时钟')
         p = env['waveacross.membership'].with_user(owner)._nominate(org.id,peer.login,'internal')
         p.with_user(peer)._transition('claim')
         p.with_user(owner)._transition('business')
@@ -62,10 +71,11 @@ for title in ('研究甲','研究乙'):
     items.append([org.sudo().external_key,m.id])
 env.cr.commit()
 print('WA_RESULT '+json.dumps(items))
-legacy = env['res.users.apikeys'].with_user(person)._generate('waveacross.research.%s'%items[0][1],
-    'QA legacy summary access', fields.Datetime.now()+timedelta(hours=1))
-env.cr.commit()
-print('WA_LEGACY '+legacy)
+if pre_upgrade:
+    legacy = env['res.users.apikeys'].with_user(person)._generate('waveacross.research.%s'%items[0][1],
+        'QA legacy summary access', fields.Datetime.now()+timedelta(hours=1))
+    env.cr.commit()
+    print('WA_LEGACY '+legacy)
 """
 
 
@@ -205,15 +215,22 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
     print("Edition handoff: receipt check, frozen legacy writer, saved draft, approved v3, return to Discuss and retained v2 passed.")
 
 
-def verify(port, source_path, container, mcp_python, screenshots, browser_check=False):
-    project = check_qa(port, source_path, container)
-    prefix, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(30)
-    code = f"prefix={prefix!r}\npassword={password!r}\n" + SEED
+def seed(container, prefix, password, pre_upgrade):
+    code = f"pre_upgrade={pre_upgrade!r}\nprefix={prefix!r}\npassword={password!r}\n" + SEED
     result = subprocess.run(["docker", "exec", "-i", container, "sh", "-ec",
                              'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'],
                             input=code.encode(), stdout=subprocess.PIPE, check=True)
-    a, b = json.loads(next(line[10:] for line in result.stdout.decode().splitlines() if line.startswith("WA_RESULT ")))
+    items = json.loads(next(line[10:] for line in result.stdout.decode().splitlines() if line.startswith("WA_RESULT ")))
+    if not pre_upgrade:
+        return items[0]
     legacy_headers = {"Authorization":"Bearer " + next(line[10:] for line in result.stdout.decode().splitlines() if line.startswith("WA_LEGACY "))}
+    return items, legacy_headers
+
+
+def verify(port, source_path, container, mcp_python, screenshots, browser_check=False):
+    project = check_qa(port, source_path, container)
+    prefix, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(30)
+    (a, b), legacy_headers = seed(container, prefix, password, True)
     session = requests.Session()
     base = f"http://127.0.0.1:{port}"
     portal = base + "/my/waveacross"
@@ -658,6 +675,13 @@ asyncio.run(test())
         if mcp_python:
             subprocess.run([str(mcp_python), "-c", client, str(adapter), "revised"], env=env, check=True, timeout=60)
         print("Published revision: map origin, weekly digest, meetings and scoped Agent see v3.")
+        native = seed(container, prefix, password, False)
+        from verify_editions import verify_editions
+        with sync_playwright() as driver:
+            verify_editions(driver, base, peer_session, session, native[0], a[0], screenshots)
+        hidden = requests.get(f"{base}/waveacross/api/agent/{a[1]}/findings/qa", headers=key_a, timeout=10).json()
+        assert hidden["evidence"][0]["share_status"] == "withheld" and "低温样机需要复测" not in str(hidden)
+        assert not session.get(digest_url).json()["records"][-1]["evidence"]
     session.post(portal + "/action", data={"csrf_token":csrf(session.get(portal)), "form":"membership",
                  "action":"leave", "record_id":a[1]}).raise_for_status()
     assert session.get(research, params={"org":a[0]}).status_code == 404

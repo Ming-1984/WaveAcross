@@ -96,6 +96,19 @@ class Room:
     def governed(db, org):
         return db.execute("SELECT 1 FROM governed_rooms WHERE org=?", (org,)).fetchone() is not None
 
+    def editions_frozen(self, db):
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='odoo_edition_owners'").fetchone():
+            return False
+        return db.execute("SELECT 1 FROM odoo_edition_owners WHERE org=?", (self.org,)).fetchone() is not None
+
+    def local_editions(self, db):
+        """Existing governed libraries keep their writer until the per-org handoff."""
+        if not self.governed(db, self.org):
+            return True
+        if self.editions_frozen(db):
+            return False
+        return bool(db.execute("SELECT 1 FROM findings WHERE org=? LIMIT 1", (self.org,)).fetchone())
+
     def enable_governance(self):
         if str(UUID(self.org)) != self.org:
             raise ValueError("组织 ID 必须使用 Odoo 审核通过的组织标识")
@@ -184,6 +197,8 @@ class Room:
             params.extend((after_topic, limit))
         with self.db() as db:
             db.execute("BEGIN")
+            if not self.local_editions(db):
+                return []
             rows = db.execute(f"""SELECT f.topic,f.version,f.title,f.finding,f.conditions,f.next,f.at,
                 (SELECT MIN(h.version) FROM finding_versions h WHERE h.org=f.org AND h.topic=f.topic) AS first_version
                 , {evidence_sql} AS excerpts
@@ -246,6 +261,8 @@ class Room:
     def finding(self, topic, actor=None):
         with self.db() as db:
             db.execute("BEGIN")
+            if not self.local_editions(db):
+                return None
             rows=db.execute("""SELECT v.* FROM finding_versions v JOIN findings f
                 ON f.org=v.org AND f.topic=v.topic AND f.withdrawn=0
                 WHERE v.org=? AND v.topic=? ORDER BY v.version DESC""",(self.org,topic)).fetchall()
