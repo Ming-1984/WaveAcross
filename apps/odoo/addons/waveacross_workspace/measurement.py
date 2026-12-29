@@ -47,6 +47,17 @@ def _span(text, fragment):
     return [start, start + len(fragment)]
 
 
+# Check boundaries only. Keep the original signs, digits and offsets for review.
+_NUMBER = re.compile(r"(?:[+−±﹣－-][ \t]*)?(?:\d+(?:[.,．]\d+)*|[.．]\d+)(?:[eE][+−-]?\d+)?")
+
+
+def whole_numbers(text, condition, result):
+    """Reject a partial value even when its suffix is a unique literal match."""
+    edges = (*condition, *result)
+    return not any(number.start() < edge < number.end()
+                   for number in _NUMBER.finditer(text) for edge in edges)
+
+
 def _identifiers(text):
     # A different model number or specimen label vetoes a verdict. Agreement
     # alone is never sufficient to establish identity.
@@ -68,7 +79,7 @@ def compare(model, text, card, deadline):
             return False
         condition = _span(text, observation["condition"])
         result = _span(text, observation["result"])
-        if max(condition[0], result[0]) < min(condition[1], result[1]):
+        if max(condition[0], result[0]) < min(condition[1], result[1]) or not whole_numbers(text, condition, result):
             return False
         if observation["condition"] != card["conditions"]:
             hint = "check"

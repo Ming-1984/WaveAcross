@@ -6,7 +6,7 @@ from time import monotonic
 
 from odoo import api, fields, models
 
-from .measurement import compare
+from .measurement import compare, whole_numbers
 from .verification import revision
 
 
@@ -46,6 +46,9 @@ class IncomingMatch(models.Model):
             quote = item.source_id._shared_quote(item)
             if card and quote and revision([quote["revision"], card]) == item.match_basis:
                 comparison = item.match_comparison if model else False
+                # Recheck offsets generated before the numeric boundary guard.
+                if comparison and not whole_numbers(quote["text"], comparison["condition"], comparison["result"]):
+                    comparison = False
                 if comparison and comparison.get("hint") == "support":
                     # Old automated suggestions only. Never alter submitted evidence.
                     comparison = dict(comparison, hint="review")
