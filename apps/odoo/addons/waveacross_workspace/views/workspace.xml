@@ -255,6 +255,22 @@
     <input type="hidden" name="version" t-att-value="data['version']"/>
     <input type="hidden" name="expected" t-att-value="edition_stamp"/>
   </template>
+  <template id="claim_test">
+        <form method="post" class="my-3" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
+          <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="version" t-att-value="data['version']"/>
+          <t t-if="prior">
+            <input type="hidden" name="previous" t-att-value="prior.id"/>
+            <input type="hidden" name="expected" t-att-value="edition_stamp"/>
+            <p class="mb-2">你认领了 <a t-attf-href="?version={{prior.version}}#verification">v<t t-out="prior.version"/></a> 的验证。继续后将交回旧版认领。</p>
+            <label t-if="not reminder" class="d-block mb-2"><input type="checkbox" name="remind" value="day"/> 24 小时后提醒我复测</label>
+          </t>
+          <label t-if="other_work" class="d-block mb-2"><input type="checkbox" name="independent" value="yes" required="required"/> 已有成员跟进，我要独立复测</label>
+          <button t-if="prior" name="action" value="continue_claim" class="btn btn-primary">转到 v<t t-out="data['version']"/> 继续验证</button>
+          <button t-else="" name="action" value="claim" class="btn btn-outline-primary">认领本版验证</button>
+        </form>
+  </template>
   <template id="topic_reminder">
         <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-3"
               t-att-action="'/my/waveacross/research/%s/%s/followup' % (organization.external_key,data['topic'])">
@@ -274,20 +290,7 @@
         <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt>下一次验证</dt><dd t-out="data['next']"/></dl>
         <p t-if="not current" class="small">正在查看历史版本。<a t-attf-href="?version={{data['current_version']}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['current_version']"/> 的验证计划</a></p>
         <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
-        <form t-if="can_claim" method="post" class="my-3" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
-          <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
-          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-          <input type="hidden" name="version" t-att-value="data['version']"/>
-          <t t-if="prior">
-            <input type="hidden" name="previous" t-att-value="prior.id"/>
-            <input type="hidden" name="expected" t-att-value="edition_stamp"/>
-            <p class="mb-2">你认领了 <a t-attf-href="?version={{prior.version}}#verification">v<t t-out="prior.version"/></a> 的验证。继续后将交回旧版认领。</p>
-            <label t-if="not reminder" class="d-block mb-2"><input type="checkbox" name="remind" value="day"/> 24 小时后提醒我复测</label>
-          </t>
-          <label t-if="other_work" class="d-block mb-2"><input type="checkbox" name="independent" value="yes" required="required"/> 已有成员跟进，我要独立复测</label>
-          <button t-if="prior" name="action" value="continue_claim" class="btn btn-primary">转到 v<t t-out="data['version']"/> 继续验证</button>
-          <button t-else="" name="action" value="claim" class="btn btn-outline-primary">认领本版验证</button>
-        </form>
+        <t t-if="prior" t-call="waveacross_workspace.claim_test"/>
         <a t-if="can_submit" href="#submit-test">填写验证结果</a>
         <details t-if="prior and not reminder" class="mb-3 small">
           <summary class="text-muted">只设置提醒</summary>
@@ -412,6 +415,7 @@
               </t>
             </form>
           </article>
+          <t t-if="can_claim and not prior" t-call="waveacross_workspace.claim_test"/>
           <details t-if="can_submit" class="my-3"><summary>提交本版验证</summary>
             <form id="submit-test" method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
               <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>
