@@ -103,8 +103,12 @@ class MatchEdition(models.Model):
 
     def _match_card(self):
         content, seed = self._content()
-        if ((self.seed_id or self).seed_revision and not seed) or (self.citation_id and not (
-                self._valid_link() and self.citation_id._live_quote())):
+        if (self.seed_id or self).seed_revision and not seed:
             return None
+        for row in self | self.scope_base_id:
+            if row.citation_id and not (row._valid_link() and row.citation_id._live_quote()):
+                return None
+            if row.payload.get("finding", "") is None and not row.citation_id:
+                return None
         return dict(topic=self.topic, version=self.version, title=content["title"],
                     finding=content["finding"], conditions=content["conditions"])

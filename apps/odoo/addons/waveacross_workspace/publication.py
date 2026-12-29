@@ -5,6 +5,8 @@ import source_readers as readers
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 
+from .verification import CITATION_LABELS
+
 
 class Publication(models.Model):
     _name = "waveacross.publication"
@@ -22,6 +24,9 @@ class Publication(models.Model):
     legacy_audit = fields.Json()
     citation_id = fields.Many2one("waveacross.verification", ondelete="restrict")
     citation_revision = fields.Char()
+    # A scope addendum points straight to the edition that established the
+    # finding. Never copy its text or walk an unbounded chain of addenda.
+    scope_base_id = fields.Many2one("waveacross.publication", ondelete="restrict", copy=False)
     _identity = models.Constraint("UNIQUE(organization_id,topic,version)", "议题版本重复。")
     _head = models.UniqueIndex("(organization_id,topic) WHERE current IS TRUE", "当前版本重复。")
     _valid = models.Constraint(
@@ -177,12 +182,16 @@ class Publication(models.Model):
                                 ("current", "=", True)])
         if not previous or previous.version >= 2**31 - 1:
             raise ValidationError("当前版本不可修订，请重新打开议题。")
+        scope = citation.report == CITATION_LABELS["conditions"]
+        if scope and set(edits) != {"next", "change"}:
+            raise ValidationError("补充条件时保留原判断和适用条件。")
         previous.write({"current": False})
         previous.flush_recordset(["current"])
         row = self.create({
             "organization_id": org.id, "topic": previous.topic, "version": previous.version + 1,
             "current": True, "withdrawn": False, "published_at": datetime.now(UTC).isoformat(),
             "payload": dict(edits, title=previous.payload["title"]),
+            "scope_base_id": (previous.scope_base_id or previous).id if scope else False,
             "seed_id": previous.seed_id.id or (previous.id if previous.seed_call_id or previous.seed_recording_id else False),
             "citation_id": citation.id, "citation_revision": citation.source_revision,
         })

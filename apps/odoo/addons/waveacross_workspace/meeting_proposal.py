@@ -153,12 +153,19 @@ class MeetingProposal(models.Model):
                 value = defaults.get(key)
             content[key] = value or "来源已变化，待重新核对"
         content["change"] = self.payload.get("change") or ""
+        base = self.scope_base_id
+        if (base and not base.scope_base_id and not base.withdrawn and base.version < self.version
+                and base.organization_id == self.organization_id and base.topic == self.topic):
+            previous, _ = base._content()
+            for key in ("finding", "conditions"):
+                content[key] = previous[key]
         content.update(self._reviewed_fields())
         return content, source
 
     def _reviewed_fields(self):
-        keys = [key for key in ("finding", "change") if self.payload.get(key, "") is None]
+        candidates = ("next", "change") if self.scope_base_id else ("finding", "change")
+        keys = [key for key in candidates if self.payload.get(key, "") is None]
         if not keys or not self._valid_link() or not self.citation_id._live_quote():
             return {}
-        changes = reviewed_changes(self.citation_id.note)
+        changes = reviewed_changes(self.citation_id.note, scope=bool(self.scope_base_id))
         return {key: changes[key] for key in keys}
