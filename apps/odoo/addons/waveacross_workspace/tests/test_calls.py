@@ -88,6 +88,28 @@ class TestCalls(TrustedMembers):
         self.assertFalse(last)
         self.assertFalse(self.room._card(recent).get("ai"))
 
+    def test_struck_words_are_history_only(self):
+        special = [
+            "<p><s>已通过</s> 需复测</p>", "<del>测试成功</del>", "<strike>Retest now</strike>",
+            '<p><span style="text-decoration: line-through">Failed</span></p>',
+            "<p>Did <s><strong>not</strong> yet</s> pass</p>",
+        ]
+        removed = [self._comment(body) for body in special]
+        plain = self._comment("<p>5°C &lt;s&gt; <strong>原文</strong></p>")
+        self.room._end(self.host)
+        for row in removed:
+            self.assertFalse(self.room._citation(row.id))
+        notes, _ = self.room._chat()
+        self.assertEqual([n["id"] for n in notes], [plain.id])
+        self.assertEqual(self.room._citation(plain.id)["text"], notes[0]["text"])
+        visible, _ = self.room._chat(history=True)
+        self.assertEqual(len(visible), len(special) + 1)
+        self.assertEqual(visible[0]["edits"], [(True, "已通过"), (False, " 需复测")])
+        self.assertEqual(visible[-2]["edits"], [
+            (False, "Did "), (True, "not"), (True, " yet"), (False, " pass")])
+        self.assertEqual(self.room._card(visible), self.room._card(notes))
+        self.assertFalse(self.room._card(visible[:-1]))
+
     def test_reviewed_first_edition_uses_live_discuss_receipt(self):
         params = self.env["ir.config_parameter"]
         params.set_str("waveacross.summary_model", "test")
@@ -116,6 +138,10 @@ class TestCalls(TrustedMembers):
         self.assertFalse(reviewer._proposal(self.peer, room=self.room))
         with self.assertRaises(UserError):
             reviewer._first(self.peer, dict(values, topic=ledger._new_form()["topic"]))
+        note.write({"body": "<p><s>Bench observation</s></p>"})
+        self.assertFalse(self.room._citation(note.id))
+        self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))
+        self.assertNotIn("Bench observation", str(ledger._directory(org, {})))
         note.write({"body": "Correction"})
         view = ledger._edition(org, topic)
         self.assertFalse(view["evidence"][0]["excerpt"])
@@ -355,6 +381,11 @@ class TestCalls(TrustedMembers):
         items = [{"topic": "trial", "version": 2}]
         manual._map_origins(self.host, items)
         self.assertEqual(items[0].pop("origins"), [{"call": self.room.id}])
+        msg.write({"body": "<p><del>Revised</del></p>"})
+        manual._map_origins(self.host, items)
+        self.assertNotIn("origins", items[0])
+        from .. import map_agent
+        self.assertFalse(map_agent.tool_result(self.host, items[0])["excerpts"])
         msg.unlink()
         manual._map_origins(self.host, items)
         self.assertNotIn("origins", items[0])
@@ -440,6 +471,15 @@ class TestCallCards(TrustedMembers, HttpCase):
         reminders = self.env["waveacross.followup"]
         self.assertEqual(len(reminders.with_user(self.first)._mine(host, calls=True)), 1)
         self.assertFalse(reminders.with_user(self.second)._mine(self.members[self.second.id], calls=True))
+        messages[0].body = "<p><s>Observed</s><br/>请重新确认</p>"
+        self.assertFalse(self.url_open(endpoint).json()["items"])
+        self.assertEqual(save("day").status_code, 409)
+        history = html.fromstring(self.url_open(path).content)
+        edited, = history.xpath(f'//*[@id="message-{messages[0].id}"]')
+        self.assertEqual(edited.xpath(".//del/text()"), ["Observed"])
+        self.assertIn("请重新确认", edited.text_content())
+        self.assertFalse(edited.xpath(".//a"))
+        self.assertEqual(self.url_open(path + f"/cite/{messages[0].id}").status_code, 404)
         messages[0].body = "Corrected"
         self.assertFalse(self.url_open(endpoint).json()["items"])
         self.assertEqual(save("day").status_code, 409)

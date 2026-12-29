@@ -4,6 +4,8 @@ import json
 import re
 from http.client import HTTPException
 
+from lxml import html
+
 from odoo import api, fields, models
 from odoo.addons.mail.models.mail_message import SHARE_DOMAIN
 from odoo.fields import Domain
@@ -168,7 +170,28 @@ class CallRecap(models.Model):
 
     @staticmethod
     def _comment_text(row):
-        return {"id": row.id, "at": row.date.isoformat() + "Z", "text": html2plaintext(row.body).strip()}
+        # Plain text loses strike-through, including deletions of a single
+        # negation. Keep the edit visible to readers, never infer a new quote.
+        note = {"id": row.id, "at": row.date.isoformat() + "Z"}
+        body = str(row.body or "")
+        lower = body.lower()
+        if any(token in lower for token in ("<s", "<del", "line-through")):
+            root = html.fragment_fromstring(body, create_parent=True)
+            removed = {el for el in root.iterdescendants() if el.tag in ("s", "del", "strike")
+                       or "line-through" in el.get("style", "").lower()}
+            if removed:
+                for boundary in root.iter('br', 'p', 'li'):
+                    if boundary.getnext() is not None or boundary.tail:
+                        boundary.tail = '\n' + (boundary.tail or '')
+                parts = []
+                for text in root.xpath(".//text()"):
+                    parent = text.getparent()
+                    if text.is_tail:
+                        parent = parent.getparent()
+                    struck = parent in removed or any(p in removed for p in parent.iterancestors())
+                    parts.append((struck, str(text)))
+                return dict(note, text="", edits=parts)
+        return dict(note, text=html2plaintext(body).strip())
 
     def _citation(self, message_id):
         """Caller has checked membership. Resolve exactly one currently shareable message."""
@@ -191,7 +214,7 @@ class CallRecap(models.Model):
             "href": f"/my/waveacross/calls/{self.id}?before={row.id + 1}#message-{row.id}",
         }
 
-    def _chat(self, before=0):
+    def _chat(self, before=0, *, history=False):
         self.ensure_one()
         if not self.ended_at:
             return [], None
@@ -202,7 +225,7 @@ class CallRecap(models.Model):
         notes = []
         for row in reversed(rows[:PAGE]):
             note = self._comment_text(row)
-            if note["text"]:
+            if note["text"] or (history and note.get("edits")):
                 notes.append(note)
         return notes, rows[PAGE - 1].id if len(rows) > PAGE else None
 
@@ -221,6 +244,7 @@ class CallRecap(models.Model):
     def _card(self, notes):
         """Resolve the selection against current, shareable comments on every read."""
         self.ensure_one()
+        notes = [note for note in notes if note["text"]]
         if not notes:
             return {}
         enabled = self.recap_allowed and self._recap_model()

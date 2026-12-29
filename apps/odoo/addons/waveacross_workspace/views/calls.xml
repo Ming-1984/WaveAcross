@@ -83,9 +83,13 @@
             <div t-foreach="notes" t-as="entry" class="wa-chat-line" t-attf-id="message-{{entry['id']}}">
               <div class="d-flex align-items-center justify-content-between gap-2">
                 <small class="text-muted" t-out="local_time(entry['at'])"/>
-                <a class="small py-1" t-attf-href="/my/waveacross/calls/{{room.id}}/cite/{{entry['id']}}">关联议题</a>
+                <a t-if="entry['text']" class="small py-1" t-attf-href="/my/waveacross/calls/{{room.id}}/cite/{{entry['id']}}">关联议题</a>
               </div>
-              <p class="wa-message-copy mb-0" t-out="entry['text']"/>
+              <p t-if="entry['text']" class="wa-message-copy mb-0" t-out="entry['text']"/>
+              <t t-else="">
+                <p class="wa-message-copy mb-0"><t t-foreach="entry['edits']" t-as="part"><del t-if="part[0]" t-out="part[1]"/><t t-else="" t-out="part[1]"/></t></p>
+                <small class="text-muted">含划除内容，仅供查阅。</small>
+              </t>
             </div>
           </t>
           <form t-else="" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
