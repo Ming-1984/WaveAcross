@@ -121,8 +121,13 @@ async function generateBrief(active){
   }catch{active.modelFailed=true;if(!active.data)active.error='共享记录已变化或暂不可读，请重新读取。';}
   finally{active.generating=false;if(active===activeBrief)paintChat();}
 }
-function recheckBriefOnOpen(){
-  if(!activeBrief||activeBrief.reading||Date.now()-(activeBrief.checkedAt||0)<8000)return;
+function recheckBriefOnOpen(invalidate=false){
+  if(!activeBrief||byId('conversation-panel').hidden)return;
+  if(invalidate){
+    const {entry,ref,url}=activeBrief;
+    activeBrief={entry,ref,url};
+    paintChat();
+  }else if(activeBrief.reading||Date.now()-(activeBrief.checkedAt||0)<8000)return;
   activeBrief.data=null;activeBrief.answer=null;
   readBrief(activeBrief);
 }

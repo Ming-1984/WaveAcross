@@ -628,7 +628,7 @@ async function verifyPi(newPage,origin){
   const input=frame.locator('#utterance');
   const key='trial.'+'a'.repeat(64),otherKey='battery.'+'b'.repeat(64);
   const other={topic:'battery',version:3,title:'续航复盘',finding:'室温八小时'};
-  let batch=null, available=true;
+  let batch=null, available=true, holdRead;
   await pi.route('**/map/alpha/findings*',async route=>{
     const response=await route.fetch({headers:{'If-None-Match':''}});
     const data=await response.json();
@@ -679,13 +679,19 @@ async function verifyPi(newPage,origin){
     assert.equal(body.get('key'),key);
     assert.equal(body.has('question'),false);
     reads.push(body.get('tool'));
+    const withhold=noQuotes;
+    if(holdRead) {
+      const wait=holdRead;
+      holdRead=null;
+      await wait;
+    }
     const evidence=body.get('tool')==='read_evidence'||body.get('include_sources')==='1';
     if(body.get('tool')==='read_finding')await new Promise(resolve=>setTimeout(resolve,80));
     await route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:{
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
       next:'验证下一批样机',conditions:'使用同批电池',
-      sources:evidence&&!noQuotes?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
-      excerpts:noQuotes?[]:[{report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
+      sources:evidence&&!withhold?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
+      excerpts:withhold?[]:[{report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
     }});
   });
   await pi.goto(origin+base+'/map?pi=1');
@@ -770,12 +776,27 @@ async function verifyPi(newPage,origin){
   const sent=prompts.length;
   const check=transcript.locator('a[href$="#report-208"]');
   assert.match(await check.innerText(),/核对条件 · 提交人愿意交流/);
+  const wake=()=>pi.evaluate(()=>{
+    const map=document.getElementById('governed-atlas');
+    for(let i=0;i<8;i++) map.dispatchEvent(new Event('waveacross:refresh'));
+  });
   available=false;
-  await pi.evaluate(()=>refreshContext());
+  await wake();
+  await transcript.getByRole('link',{name:'核对条件 ›',exact:true}).waitFor({timeout:3000});
   assert.doesNotMatch(await check.innerText(),/愿意交流/);
+  // Hold a response from before the edit. A second commit must schedule a
+  // new read even though Pi is still checking the old quotation.
+  let release;
+  holdRead=new Promise(resolve=>{ release=resolve; });
+  const reading=pi.waitForRequest('**/pi/read');
+  await wake();
+  await reading;
   noQuotes=true;
-  await pi.evaluate(()=>refreshContext());
-  await answers.getByText(/当前版本没有可查阅的复核引文/).waitFor();
+  const updated=pi.waitForResponse('**/map/alpha/findings*');
+  await wake();
+  await updated;
+  release();
+  await answers.getByText(/当前版本没有可查阅的复核引文/).waitFor({timeout:3000});
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 暂无可查出处');
   assert.equal(await answers.locator('.reply-quote').count(),0);
   assert.equal(await check.count(),0);

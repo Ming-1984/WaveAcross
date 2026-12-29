@@ -469,6 +469,7 @@ class Verification(models.Model):
             raise UserError("请填写复核依据。")
         record.write({"state": "accepted" if action == "accept" else "returned", "reviewer_id": actor.id, "note": note})
         if action == "accept":
+            org._refresh_maps()
             if record.claim_id:
                 record.claim_id.write({"state": "released"})
                 challenges.sudo().search([("task_id", "=", record.claim_id.id)]).unlink()
@@ -488,6 +489,8 @@ class Membership(models.Model):
     def _transition(self, operation, **kwargs):
         result = super()._transition(operation, **kwargs)
         if operation in ("leave", "revoke"):
+            self.sudo().user_id._bus_send("waveacross/map_changed", {})
+            self.sudo().organization_id._refresh_maps()
             self.env["waveacross.challenge"].sudo().search([("task_id.membership_id", "=", self.id)]).unlink()
             self.env["waveacross.verification"].sudo().search([
                 ("membership_id", "=", self.id), ("state", "=", "claimed"),

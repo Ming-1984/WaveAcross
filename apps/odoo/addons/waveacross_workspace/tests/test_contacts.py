@@ -1,3 +1,4 @@
+from odoo.addons.bus.tests.common import BusCase, BusResult
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import new_test_user
 
@@ -5,7 +6,7 @@ from ..portal import topic_contacts
 from .test_verification import TrustedMembers
 
 
-class TestTopicContacts(TrustedMembers):
+class TestTopicContacts(TrustedMembers, BusCase):
     def setUp(self):
         super().setUp()
         self.one, self.two = self.members[self.first.id].sudo(), self.members[self.second.id].sudo()
@@ -46,8 +47,15 @@ class TestTopicContacts(TrustedMembers):
     def test_another_member_sees_availability_but_not_the_invitation(self):
         observer = new_test_user(self.env, login="wa-observer", groups="base.group_portal")
         third = self.trust(observer).sudo()
-        link = self.invite()
-        self.act(self.two, "accept", link)
+        self.act(self.two, "open")
+        offer = self.view(self.two)["mine"]
+        self.env.cr.flush()
+        parties = [BusResult(user, "waveacross/map_changed", {}) for user in (self.first, self.second)]
+        with self.assertBus(parties):
+            self.act(self.one, "invite", offer)
+        link = self.view(self.two)["requests"][0]["id"]
+        with self.assertBus(parties):
+            self.act(self.two, "accept", link)
         room = self.act(self.one, "start", link)
         self.assertEqual(len(self.view(third)["offers"]), 1)
         self.assertFalse(self.view(third)["requests"])

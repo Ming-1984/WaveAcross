@@ -195,6 +195,7 @@ class Publication(models.Model):
             "seed_id": previous.seed_id.id or (previous.id if previous.seed_call_id or previous.seed_recording_id else False),
             "citation_id": citation.id, "citation_revision": citation.source_revision,
         })
+        org._refresh_maps()
         org._log(member.user_id, "发布议题修订", member, f"{row.topic} v{row.version} · #{citation.id}")
         return row.version
 

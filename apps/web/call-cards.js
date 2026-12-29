@@ -4,7 +4,7 @@ function syncCallCards(force=false){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.readCallCards)return;
   const view=page(),preview=view?.type==='preview'?getMeeting(view.id):null;
   const room=preview?.closed&&inScope(preview.org)?preview.callId:0;
-  const chat=!view&&!byId('conversation-panel').hidden&&recipient.value==='private';
+  const chat=!view&&!window.WaveMemberPi?.active&&!byId('conversation-panel').hidden&&recipient.value==='private';
   const scopes=room?preview.org:chat?[...new Set((parent.memberMapCalls||[])
     .filter(r=>r.ended&&inScope([r.scope])).map(r=>r.scope))]:[];
   if(document.hidden||!scopes.length){
