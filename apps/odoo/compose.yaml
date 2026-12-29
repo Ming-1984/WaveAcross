@@ -18,22 +18,25 @@ services:
     image: &odoo-image odoo:20.0@sha256:839a056252415d56c130ac520c2fdb0cca2d851ad6c9d5f5eccce94f047aa5be
     depends_on:
       db: {condition: service_healthy}
-      publications: {condition: service_started}
     entrypoint: ["python3", "-B", "/opt/waveacross/start_odoo.py"]
     environment:
-      PYTHONPATH: /opt/waveacross/python
+      PYTHONPATH: /opt/waveacross/python${WA_TEAMS_PATH:-}
+      WA_SLACK_BINDINGS: "${WA_SLACK_BINDINGS:-}"
       WA_LOCAL_PORT: "${WA_ODOO_PORT:-18875}"
     ports: ["127.0.0.1:${WA_ODOO_PORT:-18875}:8069"]
     volumes:
-      - ./addons:/mnt/extra-addons:ro
-      - ../workbench/answers.py:/opt/waveacross/python/answers.py:ro
-      - ../workbench/model_connection.py:/opt/waveacross/python/model_connection.py:ro
+      - &addons ./addons:/mnt/extra-addons:ro
+      - &meeting-tools ${WA_STATE_DIR:?}/tools:/opt/waveacross/tools:ro
+      - &vendor ../workbench/vendor_cli.py:/opt/waveacross/python/vendor_cli.py:ro
+      - &readers ../workbench/source_readers.py:/opt/waveacross/python/source_readers.py:ro
+      - &answers ../workbench/answers.py:/opt/waveacross/python/answers.py:ro
+      - &model ../workbench/model_connection.py:/opt/waveacross/python/model_connection.py:ro
       - ./start_odoo.py:/opt/waveacross/start_odoo.py:ro
       - ../../assets/brand/png/wordmark-black.png:/opt/waveacross/wordmark.png:ro
-      - ../web/index.html:/opt/waveacross/atlas.html:ro
+      - ${WA_STATE_DIR:?}/web:/opt/waveacross/web:ro
       - filestore:/var/lib/odoo
-    secrets: [database, master, administrator, publication_service]
-    networks: [database, publications, web]
+    secrets: [database, master, administrator, telegram_bot, feishu_apps]
+    networks: [database, web]
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8069/web/login', timeout=8).close()"]
       interval: 5s
@@ -41,16 +44,63 @@ services:
       start_period: 90s
       retries: 20
 
-  publications:
-    image: *odoo-image
-    entrypoint: ["python3", "-B", "/opt/read/publications.py"]
+  feishu-events: &event-worker
+    profiles: [feishu-events]
+    build:
+      context: ./feishu_events
+      dockerfile: ../events.Dockerfile
+      args: {ODOO_IMAGE: *odoo-image}
+    depends_on:
+      odoo: {condition: service_healthy}
+    init: true
+    restart: on-failure
     volumes:
-      - ./publications.py:/opt/read/publications.py:ro
-      - ../workbench/room.py:/opt/read/room.py:ro
-      - ../workbench/catalog.py:/opt/read/catalog.py:ro
-      - ${WA_SOURCE_DIR:?}:/source:ro
-    secrets: [publication_service]
-    networks: [publications]
+      - *addons
+      - *vendor
+      - &event-db ./event_db.py:/opt/waveacross/python/event_db.py:ro
+      - *readers
+      - *answers
+      - *model
+    secrets: [database, feishu_apps]
+    networks: [database, web]
+
+  slack-events:
+    <<: *event-worker
+    profiles: [slack-events]
+    build:
+      context: ./slack_events
+      dockerfile: ../events.Dockerfile
+      args: {ODOO_IMAGE: *odoo-image}
+    environment:
+      WA_SLACK_BINDINGS: "${WA_SLACK_BINDINGS:-}"
+    secrets: [database, slack_apps]
+
+  tencent-events:
+    profiles: [tencent-events]
+    image: *odoo-image
+    entrypoint: ["python3", "-B", "-u", "/opt/events/tencent.py"]
+    environment:
+      PYTHONPATH: /opt/waveacross/python
+    depends_on:
+      odoo: {condition: service_healthy}
+    init: true
+    restart: on-failure
+    volumes:
+      - *addons
+      - *event-db
+      - *meeting-tools
+      - *vendor
+      - *readers
+      - *answers
+      - *model
+      - ./tencent_events.py:/opt/events/tencent.py:ro
+      - type: volume
+        source: filestore
+        target: /var/lib/odoo/waveacross-tmeet
+        volume:
+          subpath: waveacross-tmeet
+    secrets: [database]
+    networks: [database, web]
 
   summary:
     image: ollama/ollama:0.6.8@sha256:50ab2378567a62b811a2967759dd91f254864c3495cbe50576bd8a85bc6edd56
@@ -64,9 +114,6 @@ networks:
   database:
     internal: true
     ipam: {config: [{subnet: "${WA_SUBNET_PREFIX:-10.239.181}.0/28"}]}
-  publications:
-    internal: true
-    ipam: {config: [{subnet: "${WA_SUBNET_PREFIX:-10.239.181}.16/28"}]}
   web:
     ipam: {config: [{subnet: "${WA_SUBNET_PREFIX:-10.239.181}.32/28"}]}
 volumes:
@@ -74,8 +121,10 @@ volumes:
   filestore: {}
   summary_models: {}
 secrets:
+  slack_apps: {file: "${WA_STATE_DIR:?}/slack.apps"}
+  feishu_apps: {file: "${WA_STATE_DIR:?}/feishu.apps"}
+  telegram_bot: {file: "${WA_STATE_DIR:?}/telegram.bot"}
   pg_admin: {file: "${WA_STATE_DIR:?}/pg_admin.secret"}
   database: {file: "${WA_STATE_DIR:?}/database.secret"}
   master: {file: "${WA_STATE_DIR:?}/master.secret"}
   administrator: {file: "${WA_STATE_DIR:?}/administrator.secret"}
-  publication_service: {file: "${WA_STATE_DIR:?}/publications.secret"}

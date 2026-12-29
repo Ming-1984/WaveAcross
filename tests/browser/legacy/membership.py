@@ -1,12 +1,10 @@
 """Portable member accounts and organization invitations for a shared WaveAcross database."""
 import hashlib
-import json
-import os
+from contextlib import contextmanager
 import secrets
 import time
 from uuid import uuid4
 
-from room import Room, default_path
 
 
 def digest(value):
@@ -31,25 +29,27 @@ class Memberships:
                 db.execute("UPDATE member_organizations SET name=? WHERE org=?",(organization,room.org))
             self.organization=db.execute("SELECT name FROM member_organizations WHERE org=?",(room.org,)).fetchone()[0]
 
+    @contextmanager
+    def _local_write(self):
+        with self.room.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if self.room.governed(db, self.room.org):
+                raise PermissionError("该组织通过 Odoo 管理准入")
+            yield db
+
     def issue(self, name):
         name = name.strip()
         if not 1 <= len(name) <= 80:
             raise ValueError("需要成员名称（1–80 字）")
         ident, token = "account-"+uuid4().hex, "wa-member-"+secrets.token_urlsafe(32)
-        with self.room.db() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if self.room.governed(db, self.room.org):
-                raise PermissionError("该组织通过 Odoo 管理准入")
+        with self._local_write() as db:
             db.execute("INSERT INTO member_accounts VALUES(?,?,?)",(ident,name,digest(token)))
             db.execute("INSERT INTO member_access VALUES(?,?)",(ident,self.room.org))
         return {"account_id":ident,"token":token}
 
     def invite(self):
         code, expires = secrets.token_urlsafe(32), int(time.time())+7*86400
-        with self.room.db() as db:
-            db.execute("BEGIN IMMEDIATE")
-            if self.room.governed(db, self.room.org):
-                raise PermissionError("该组织通过 Odoo 管理准入")
+        with self._local_write() as db:
             db.execute("INSERT INTO member_invites VALUES(?,?,?,NULL)",(digest(code),self.room.org,expires))
         return {"invite":code,"expires":expires}
 

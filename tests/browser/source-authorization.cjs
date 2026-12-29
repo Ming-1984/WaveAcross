@@ -17,6 +17,7 @@ async function run(){
   const fixture=`import sys,time,os,json
 sys.path.insert(0,'apps/workbench')
 import server
+import source_readers
 server.__file__=os.environ['TEST_SERVER_FILE']
 def provider(host,path,*,body=None,params=None,headers=None):
     if host=='meeting.tencent.com' and path.endswith('/access_token'):
@@ -39,7 +40,7 @@ def provider(host,path,*,body=None,params=None,headers=None):
         assert params['container_id']=='oc_research'
         return {'data':{'has_more':False,'items':[{'chat_id':'oc_research','message_id':'om-compare','msg_type':'text','create_time':str(int(time.time())*1000),'body':{'content':json.dumps({'text':'获准研究群到件'})}}]}}
     raise AssertionError('unexpected provider path')
-server.api=provider
+source_readers.api=provider
 from tests.browser.legacy.fixture import main;main()`;
   let service,browser,closed;
   try{

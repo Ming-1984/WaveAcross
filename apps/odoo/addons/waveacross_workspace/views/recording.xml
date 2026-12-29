@@ -1,0 +1,89 @@
+<odoo>
+  <template id="recording_watch">
+    <form method="post" t-attf-action="/my/waveacross/sources/{{source.provider}}"
+          class="wa-source-row align-items-center">
+      <t t-call="waveacross_workspace.source_action"/>
+      <input type="hidden" name="binding_id" t-att-value="source.id"/>
+      <div>
+        <strong t-out="'新转写提醒' if source.provider in ('meet', 'teams') else '新纪要提醒'"/>
+        <small t-if="not source.watch_since and source.provider in ('meet', 'teams')">仅检查今后开始的会议，转写就绪时通知你。</small>
+        <small t-elif="not source.watch_since and source.provider == 'zoom'">仅提醒开启后生成的摘要，正文由你选择分享。</small>
+        <small t-elif="not source.watch_since">只检查开启后的录制，分享前由你确认。</small>
+        <small t-elif="source.problem" t-out="source.problem"/>
+        <small t-elif="source.recent_cursor">正在检查近期会议</small>
+        <small t-elif="source.sync_cursor">正在检查历史会议</small>
+        <small t-elif="source.checked_at">上次完整检查 · <t t-out="local_time(source.checked_at)"/></small>
+        <small t-else="">已开启 · 提醒会出现在工作台</small>
+      </div>
+      <button t-if="source.watch_since" class="btn btn-sm btn-outline-primary" name="action" value="unwatch">关闭提醒</button>
+      <button t-else="" class="btn btn-sm btn-outline-primary" name="action" value="watch">开启提醒</button>
+    </form>
+  </template>
+  <template id="recording_opt_in">
+    <label t-if="ai" class="d-flex gap-2 align-items-start my-3">
+      <input class="form-check-input flex-shrink-0" type="checkbox" name="recap" value="yes"
+             t-att-checked="'checked' if recap else None"/>
+      <span>分享后用本机 AI 标出要点和下一步</span>
+    </label>
+  </template>
+  <template id="recording_card">
+    <section id="recording-card" t-att-data-edit="str(item.edit_number)" t-att-data-pending="'1' if pending else None">
+      <t t-if="card">
+        <div class="wa-recap my-3">
+          <small class="text-muted">AI 摘自共享纪要<t t-if="len(lines) &gt; 30">末尾 30 行</t></small>
+          <p t-foreach="card['points']" t-as="idx" class="mt-2 mb-0 text-break" t-out="lines[idx][:240] + ('…' if len(lines[idx]) &gt; 240 else '')"/>
+          <div t-if="card['follow'] is not None" class="mt-3 border-top pt-2">
+            <strong>建议跟进</strong>
+            <p class="mb-0 text-break" t-out="lines[card['follow']]"/>
+          </div>
+        </div>
+        <t t-call="waveacross_workspace.first_edition"/>
+        <details class="mb-3">
+          <summary>共享原文</summary>
+          <p class="wa-message-copy mt-2" t-out="item.body"/>
+        </details>
+      </t>
+      <t t-else="">
+        <p class="wa-message-copy" t-out="item.body"/>
+        <p t-if="pending" role="status" class="text-muted small">正在整理要点…</p>
+        <form t-if="retry" method="post" class="mb-3">
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="edit" t-att-value="str(item.edit_number)"/>
+          <button class="btn btn-sm btn-outline-primary" name="action" value="recap">重新整理要点</button>
+        </form>
+      </t>
+    </section>
+  </template>
+  <template id="recording" name="会议纪要">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">会议纪要</t>
+      <main class="container py-4 wa-sources">
+        <div class="col-lg-8 mx-auto wa-record">
+          <a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}#shared-minutes">‹ 共享会议</a>
+          <h1 class="h3 mt-4" t-out="item.recording_title"/>
+          <p class="text-muted"><t t-out="'转写摘录' if item.source_id.provider == 'meet' else 'Microsoft Teams · 转写摘录' if item.source_id.provider == 'teams' else ('Zoom · AI 摘要摘录' if item.source_id.provider == 'zoom' else item.source_id._platform())"/> · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
+          <p t-if="item.recording_cities" class="text-muted text-break">日程地点 · <t t-out="'、'.join(item.recording_cities)"/></p>
+          <t t-call="waveacross_workspace.recording_card"/>
+          <script t-if="pending" src="/waveacross_workspace/static/src/recording.js?v=1"></script>
+          <div class="d-flex gap-3 align-items-center mt-4">
+            <a class="btn btn-primary" t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
+            <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;recording={{item.id}}#map">在地图查看</a>
+          </div>
+          <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-4 border-top pt-3">
+            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+            <input type="hidden" name="edit" t-att-value="str(item.edit_number)"/>
+            <t t-call="waveacross_workspace.reminder_controls"/>
+          </form>
+          <details t-if="can_withdraw">
+            <summary>撤下纪要</summary>
+            <form method="post">
+              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+              <input type="hidden" name="edit" t-att-value="str(item.edit_number)"/>
+              <button class="btn btn-outline-danger" name="action" value="withdraw">撤下正文、引用和提醒</button>
+            </form>
+          </details>
+        </div>
+      </main>
+    </t>
+  </template>
+</odoo>

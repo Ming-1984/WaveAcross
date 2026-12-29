@@ -11,8 +11,13 @@ const root=path.resolve(__dirname,'../..');
 const base='/my/waveacross';
 const staticRoot='/waveacross_workspace/static/src/';
 const assets=path.join(root,'apps/odoo/addons/waveacross_workspace/static/src');
-const atlas=fs.readFileSync(path.join(root,'apps/web/index.html'),'utf8').replace('<!-- INSTANCE -->',
-  '<script>window.WAVEACROSS_MEMBER_MAP=true;window.WAVEACROSS_GOVERNED_MAP=true;</script>');
+const atlas=require('node:child_process').execFileSync(process.env.PYTHON || 'python',
+  [path.join(root,'apps/web/build.py'),'--member'], {encoding:'utf8',maxBuffer:2*1024*1024});
+assert.ok(atlas.includes('window.WAVEACROSS_GOVERNED_MAP=true'));
+for(const marker of ['agent-credentials','function restoreCalendars(','function mountReceiptAgent(',
+  'window.WaveOfficial=','function fetchSource(','function restoreAtlasArchive(']){
+  assert.ok(!atlas.includes(marker), 'Local code in member map: '+marker);
+}
 assert.ok(atlas.includes('const governedMap='),'Rebuild the atlas before testing its Odoo adapter.');
 const orgs=[{id:'alpha',name:'器件社区'},{id:'beta',name:'创业社区'}];
 const at=Math.floor((Date.now()-Date.UTC(2020,0,1))/60000)+480;
@@ -23,7 +28,8 @@ const data={
 const jsonType='application/json';
 const htmlType='text/html; charset=utf-8';
 async function test(){
-  let signedIn=true,delayFinding=false,lateResponse;
+  let reminded=true,callReminded=true,actionVisible=true;
+  let includeCall=false,messageRevision="",signedIn=true,delayFinding=false,lateResponse;
   const activeOrgs=new Set(orgs.map(org=>org.id));
   const bound=new Set(activeOrgs);
   let startWaiting;
@@ -32,7 +38,48 @@ async function test(){
   const server=http.createServer((req,res)=>{
     const url=new URL(req.url,'http://fixture.invalid');
     const send=(status,type,body='')=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store'});res.end(body);};
+    if(req.method==='POST'&&url.pathname===base+'/map/alpha/pi/stream'){
+      // Send half a real SSE tool call. The SDK must stop before invoking the read.
+      req.resume();
+      res.writeHead(200,{'Content-Type':'text/event-stream'});
+      res.write('data: '+JSON.stringify({id:'partial',model:'test',object:'chat.completion.chunk',
+        choices:[{index:0,delta:{role:'assistant',tool_calls:[{index:0,id:'partial',type:'function',
+          function:{name:'read_finding',arguments:'{'}}]},finish_reason:null}]})+'\n\n');
+      const timeout=setTimeout(()=>res.end(),10000);
+      res.on('close',()=>clearTimeout(timeout));
+      return;
+    }
+    if(req.method==='POST'&&url.pathname===base+'/calls/71/action'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk;});
+      req.on('end',()=>{
+        const form=new URLSearchParams(body);
+        assert.equal(form.get('org'),'alpha');
+        assert.equal(form.get('response'),'json');
+        assert.equal(form.get('action'),callReminded?'clear':'day');
+        assert.equal(form.get('version'),'rev71');
+        if(!actionVisible)return send(409,jsonType,'{"changed":true}');
+        callReminded=!callReminded;
+        send(200,jsonType,'{"saved":true}');
+      });
+      return;
+    }
+    if(req.method==='POST'&&url.pathname===base+'/recordings/44'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk;});
+      req.on('end',()=>{
+        const form=new URLSearchParams(body);
+        assert.equal(form.get('org'),'alpha');
+        assert.equal(form.get('edit'),'3');
+        assert.equal(form.get('action'),reminded?'clear':'day');
+        reminded=!reminded;
+        send(200,jsonType,'{"saved":true}');
+      });
+      return;
+    }
     if(req.method!=='GET'){writes.push(req.method);return send(405,jsonType,'{}');}
+    if(url.pathname==='/waveacross_workspace/static/lib/pi-session.js')
+      return send(200,'text/javascript',fs.readFileSync(path.join(assets,'../lib/pi-session.js')));
     if(url.pathname.startsWith(staticRoot)){
       const name=url.pathname.slice(staticRoot.length);
       if(!['map.css','map.js'].includes(name))return send(404,htmlType);
@@ -48,8 +95,8 @@ async function test(){
         '<option value="'+g.id+'" '+(g.id===selected?'selected':'')+'>'+g.name+'</option>').join('');
       const markup=[
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
-        '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
-        '<header class="atlas-nav"><a href="'+base+'">我的组织</a>',
+        '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-pi="'+(url.searchParams.has('pi')?'1':'')+'" data-match="'+(url.searchParams.has('model')?'1':'')+'" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
+        '<header class="atlas-nav"><a class="wa-workspace-entry" href="'+base+'/workspace">工作区</a><a href="'+base+'">我的组织</a>',
         '<label>地图范围<select id="org-selector"><option value="">全部正式组织</option>'+options+'</select></label>',
         '<a href="'+base+'/research'+(selected?'?org='+selected:'')+'">组织研究</a></header><div id="atlas-status" role="status" hidden></div>',
         visible.length?'<iframe id="atlas" title="组织会议地图与时间线"></iframe>':'<p>取得正式成员权限后即可查看地图。</p>',
@@ -61,7 +108,7 @@ async function test(){
     if(url.pathname===base+'/research')return send(200,htmlType,'<h1>组织研究</h1>');
     const topic=url.pathname.match(/^\/my\/waveacross\/research\/(alpha|beta)\/common-topic$/);
     if(topic)return send(200,htmlType,'<h1>'+data[topic[1]].title+'</h1>');
-    const resource=url.pathname.match(/^\/my\/waveacross\/map\/(alpha|beta)\/(meetings|findings)$/);
+    const resource=url.pathname.match(/^\/my\/waveacross\/map\/(alpha|beta)\/(meetings|findings|messages|changes|call-cards)$/);
     if(!resource)return send(404,jsonType,'{}');
     const [,org,kind]=resource,record=data[org];
     if(!activeOrgs.has(org))return send(404,jsonType,'{}');
@@ -80,7 +127,46 @@ async function test(){
       const item={id:record.id,revision,published:at-8,seen:at-8,card:{title:record.name,start:at-5,end:at+60,kind:'scheduled',cities:[record.city],join:'',topic:'common-topic'}};
       return send(200,jsonType,JSON.stringify({items:after<revision?[item]:[],after:Math.max(after,revision),more:false,visibility:0,bound:true}));
     }
-    const body=JSON.stringify({items:[{topic:'common-topic',version:2,title:record.title,finding:record.title+'已复核'}],next:null,bound:true});
+    const revision=org==='alpha'?messageRevision:'';
+    if(kind==='call-cards'){
+      assert.equal(org,'alpha');
+      const room=url.searchParams.get('room');
+      if(room)assert.equal(room,'71');
+      const items=includeCall&&actionVisible?[{id:71,version:'rev71',message:312,action:'请补充现场照片',points:room?['样机已到货']:[]}]:[];
+      return send(200,jsonType,JSON.stringify({items,next:null}));
+    }
+    if(kind==='changes'){
+      if(url.searchParams.get('previous')==='初稿:43'&&revision==='修订:43'){
+        const stamp=new Date(Date.now()-90000).toISOString();
+        return send(200,jsonType,JSON.stringify({revision,items:[
+          {id:42,edit:1,platform:'Telegram',name:'柏林小组',body:'QZ研究 修订\n地点：柏林',at:stamp,revision:stamp}
+        ]}));
+      }
+      return send(200,jsonType,'{"reset":true}');
+    }
+    if(kind==='messages'){
+      assert.equal(limit,1000);
+      const stamp=new Date(Date.now()-90000).toISOString();
+      const items=revision&&!revision.startsWith('recording:')?[42,43].filter(id=>id>after&&id<=Number(url.searchParams.get('until'))).map(id=>({
+        id,edit:0,platform:'Telegram',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
+        at:stamp,revision:stamp
+      })):[];
+      if(revision==='recording:44'&&after<44)items.push({
+        id:44,recording:true,edit:3,card:{points:[1],follow:2},platform:'腾讯会议',name:'低温启动复测',
+        body:'地点：深圳、柏林\n一次失败\n请补做一次启动验证',at:stamp,revision:stamp
+      });
+      return send(200,jsonType,JSON.stringify({items,revision,next:null}));
+    }
+    const personal=org==='alpha' ?{followup:{at:new Date(0).toISOString(),ready:true}}:{};
+    const meeting=includeCall && org==='alpha' ? {
+      calls:[{id:71,title:'会后回访',areas:[[580,1280]],count:0,
+        at:new Date(Date.now()-120000).toISOString(),ended:new Date(Date.now()-60000).toISOString()}],
+      callReminders:callReminded?{71:{title:'会后回访',...personal.followup}}:{}
+    }:{};
+    const recordingReminders=revision==='recording:44'&&reminded?{44:{title:'低温启动复测',...personal.followup}}:{};
+    // Deliberately keep an older reference during the incremental message edit.
+    const origins=[{call:71},{source:42,edit:0},{source:44,edit:3}];
+    const body=JSON.stringify({...meeting,recordingReminders,newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,origins,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -100,6 +186,101 @@ async function test(){
     p.setDefaultTimeout(9000);p.on('pageerror',e=>errors.push(e.message));return p;
   }
   try{
+    await verifyPi(newPage,origin);
+    // Only an explicit choice sends the question to the selected organization's model.
+    const lookup=await newPage(320),chat=lookup.frameLocator('#atlas'),queries=[];
+    let offer=true;
+    await lookup.route('**/map/*/meetings*',route=>{
+      const url=new URL(route.request().url()),org=url.pathname.split('/').at(-2);
+      const after=Number(url.searchParams.get('after'));
+      const rows=Array.from({length:6},(_,i)=>{
+        const start=at-5-i*1440;
+        return {id:data[org].id+i,revision:i+1,published:start-10,seen:start-10,
+          card:{title:data[org].name+i,start,end:start+60,kind:'scheduled',
+            cities:i?[data[org].city]:[],join:'',topic:'boot'}};
+      });
+      return route.fulfill({json:{items:rows.slice(after),after:6,more:false,visibility:0,bound:true}});
+    });
+    await lookup.route('**/map/*/findings',route=>{
+      const org=new URL(route.request().url()).pathname.split('/').at(-2);
+      return route.fulfill({json:{items:[
+        {topic:'boot',title:'样机冷启动',finding:'低温下开机失败',version:1,
+          contact:org==='alpha'&&offer?{available:1}:undefined},
+        {topic:'battery',title:'电池续航',finding:'低温放电',version:1,contact:{available:7}}
+      ],bound:true}});
+    });
+    await lookup.route('**/map/*/match',route=>{
+      const req=route.request();
+      assert.equal(req.method(),'POST');
+      assert.equal(new URLSearchParams(req.postData()).get('question'),'谁愿意聊低温开机');
+      queries.push(new URL(req.url()).pathname);
+      if(queries.length===1)return route.fulfill({json:{state:'suggested',match:{topic:'boot',version:1,contact:{available:1}}}});
+      if(queries.length===2)return route.fulfill({status:409,json:{state:'changed'}});
+      return route.fulfill({status:404,body:''});
+    });
+    await lookup.goto(origin+base+'/map?model=1');
+    await chat.locator('#utterance').fill('谁愿意聊低温开机');
+    await chat.locator('#send-chat').click();
+    const choose=chat.locator('[data-match-scope="group:alpha"]'),messages=chat.locator('#messages');
+    await choose.waitFor();
+    assert.deepEqual(queries,[]);
+    assert.doesNotMatch(await messages.innerText(),/人愿意交流/);
+    await choose.click();
+    await messages.getByText('1 人愿意交流',{exact:true}).waitFor();
+    assert.doesNotMatch(await messages.innerText(),/电池|创业社区/);
+    assert.deepEqual(queries,[base+'/map/alpha/match']);
+    const trail=messages.locator('.topic-events');
+    await trail.getByText('关联活动 · 6').click();
+    assert.equal(await trail.locator('[data-topic-event]').count(),4);
+    await trail.getByText('下一页').click();
+    assert.equal(await trail.locator('[data-topic-event]').count(),2);
+    assert.doesNotMatch(await trail.innerText(),/创业者复盘会议|深圳/);
+    assert.ok(await trail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    for(const [id,venue] of [[46,'柏林'],[41,'查看日期']]){
+      if(id===41)await trail.getByText('上一页').click();
+      const target=trail.locator('[data-topic-event="org-meeting-'+id+'"]');
+      assert.ok((await target.innerText()).includes(venue));
+      await target.click();
+      const panel=chat.locator('#panel');
+      await panel.getByText(data.alpha.name+(id-41),{exact:true}).waitFor();
+      assert.equal(await panel.locator('.event-topic').getAttribute('href'),
+        base+'/research/alpha/boot?version=1&people=1&meeting='+id+'#contacts');
+      await panel.locator('[data-act=back]').click();
+      await target.waitFor();
+      assert.ok(await target.evaluate(el=>document.activeElement===el));
+    }
+    const atlasFrame=lookup.frames().find(f=>f!==lookup.mainFrame());
+    assert.deepEqual(await atlasFrame.evaluate(()=>{
+      const topic=memberFindings().find(f=>f.topic==='boot'&&f.scope==='group:alpha');
+      switchTimeline('replay');
+      const cut=atlasIndexForScope().byKey.get('org-meeting-45').pub-1;
+      goDay(dayOf(cut),1);
+      setCursor(cut);
+      return topicEvents(topic).map(m=>m.id);
+    }),['org-meeting-46']);
+    await messages.locator('[data-topic-event="org-meeting-46"]').waitFor();
+    assert.equal(await messages.locator('[data-topic-event]').count(),1);
+    await atlasFrame.evaluate(()=>switchTimeline('days'));
+    await trail.getByText('关联活动 · 6').waitFor();
+    offer=false;
+    await lookup.evaluate(()=>refreshContext());
+    await messages.getByText(/暂无可邀请/).waitFor();
+    await trail.locator('summary').click();
+    await trail.locator('[data-topic-event]').first().click();
+    await chat.locator('#panel [data-act=close]').waitFor();
+    assert.equal(await chat.locator('#panel .event-topic').count(),0);
+    await chat.locator('#panel [data-act=close]').click();
+    await chat.locator('#utterance').fill('谁愿意聊低温开机');
+    await chat.locator('#send-chat').click();
+    await choose.click();
+    await messages.getByText(/议题已更新/).waitFor();
+    assert.equal(await messages.getByText(/暂无可邀请/).count(),1);
+    await messages.getByText('换个组织').click();
+    await chat.locator('[data-match-scope="group:beta"]').first().click();
+    await lookup.locator('#atlas-status').getByText(/登录状态已变化/).waitFor();
+    assert.equal(queries[2],base+'/map/beta/match');
+    assert.equal(await lookup.locator('iframe').count(),0);
+    await lookup.close();
     const page=await newPage(1440);
     const map=page.frameLocator('#atlas');
     let releaseFindings;
@@ -117,6 +298,10 @@ async function test(){
     await map.locator('#send-chat:enabled').waitFor();
     await map.locator('#send-chat').click();
     await map.locator('#messages [data-open-finding]').first().waitFor();
+    await map.locator('#quick-actions').getByText('1 项待跟进').waitFor();
+    await map.locator('#expand-chat[data-due]').waitFor({state:'attached'});
+    assert.deepEqual(await page.evaluate(()=>[...window.memberDueTopics]),['group:alpha/common-topic']);
+    assert.equal(await map.locator('#atlas [data-activity=due]').count(),1);
     await map.locator('#fold-chat').click();
     assert.ok(reads.filter(r=>r.kind==='meetings').every(r=>r.limit===1000));
     await page.waitForFunction(()=>window.memberMapFindings.length===2);
@@ -125,6 +310,20 @@ async function test(){
       if(original!==window.memberMapFindings)throw Error('An unchanged publication repainted the map');});
     await unchanged;
     assert.deepEqual(reads.filter(r=>r.org==='beta'&&r.kind==='meetings').slice(0,2).map(r=>r.after),[0,50]);
+    includeCall=true;
+    await page.evaluate(()=>refreshContext());
+    await page.waitForFunction(()=>window.memberCallReminders.length===1);
+    await map.locator('#atlas [data-activity=due]').nth(1).waitFor({state:'attached'});
+    await map.locator('#utterance').fill('我的提醒');
+    await map.locator('#send-chat').click();
+    const reminder=map.locator('a[href$="/calls/71#followup"]').first();
+    await reminder.waitFor();
+    assert.match(await reminder.innerText(),/会后回访/);
+    includeCall=false;
+    await page.evaluate(()=>refreshContext());
+    await reminder.waitFor({state:'detached'});
+    assert.equal(await map.locator('#atlas [data-activity=due]').count(),1);
+    await map.locator('#fold-chat').click();
     bound.delete('alpha');
     await map.locator('#day-records').getByText(/1 场/).waitFor();
     await map.locator('#map-query').fill('会议');
@@ -149,7 +348,7 @@ async function test(){
     assert.ok(await map.locator('#chat-answer-method').isHidden());
     await map.locator('#fold-chat').click();
     await map.locator('#flat').click();
-    assert.equal(await map.locator('#search-kind [value=info]').count(),0);
+    assert.equal(await map.locator('#search-kind [value=info]').textContent(),'群消息');
     await map.locator('#map-query').fill('会议');
     await map.getByText(data.alpha.name,{exact:true}).waitFor();
     await map.getByText(data.beta.name,{exact:true}).waitFor();
@@ -162,12 +361,19 @@ async function test(){
     await map.getByRole('button',{name:'查看议题与共享证据'}).click();
     await page.waitForURL(origin+base+'/research/beta/common-topic?meeting=73');
     await page.getByRole('heading',{name:data.beta.title}).waitFor();
-    await page.goBack();await map.locator('#map-query').waitFor();
+    await page.goBack();
+    // The input mounts before either organization's initial reads finish.
+    // Wait for both meeting pages and both findings before measuring a new navigation.
+    await map.locator('#day-records').getByText(/2 场/).waitFor();
+    await page.waitForFunction(()=>window.memberMapFindings?.length===2);
     const beforeSwitch=reads.length;
     await page.locator('#org-selector').selectOption('alpha');
     await page.waitForURL(origin+base+'/map?org=alpha');
     await map.locator('#day-records').getByText(/1 场/).waitFor();
-    assert.ok(reads.slice(beforeSwitch).every(r=>r.org==='alpha'));
+    await page.waitForFunction(()=>window.memberMapFindings?.length===1);
+    const selectedReads=reads.slice(beforeSwitch);
+    assert.ok(selectedReads.some(r=>r.kind==='findings') && selectedReads.some(r=>r.kind==='meetings'));
+    assert.ok(selectedReads.every(r=>r.org==='alpha'),JSON.stringify(selectedReads));
     await map.locator('#map-query').fill('会议');
     await map.getByText(data.alpha.name,{exact:true}).waitFor();
     assert.equal(await map.getByText(data.beta.name,{exact:true}).count(),0);
@@ -198,6 +404,187 @@ async function test(){
     await phone.close();
     await page.goto(origin+base+'/map');
     await map.locator('#day-records').getByText(/2 场/).waitFor();
+    messageRevision='初稿:42';
+    await page.evaluate(()=>refreshContext());
+    await page.waitForFunction(()=>window.memberMapMessages.length===1);
+    assert.deepEqual(reads.filter(r=>r.kind==='messages').map(r=>r.org),['alpha']);
+    await map.locator('#map-query').fill('QZ研究');
+    await map.locator('[data-item="room-note:42"]').first().click();
+    await map.getByRole('heading',{name:'柏林小组'}).waitFor();
+    const topicLink=map.locator('#panel .event-topic');
+    await topicLink.waitFor();
+    assert.equal(await topicLink.getAttribute('href'),base+'/research/alpha/common-topic?version=2&people=1#contacts');
+    messageRevision='初稿:43';
+    await page.evaluate(()=>refreshContext());
+    await page.waitForFunction(()=>window.memberMapMessages.length===2);
+    assert.equal(reads.filter(r=>r.kind==='messages').at(-1).after,42);
+    messageRevision='修订:43';
+    await page.evaluate(()=>refreshContext());
+    await map.getByText('QZ研究 修订 地点：柏林',{exact:true}).first().waitFor();
+    assert.equal(await topicLink.count(),0);
+    assert.equal(reads.filter(r=>r.kind==='messages'||r.kind==='changes').at(-1).kind,'changes');
+    assert.deepEqual(await page.evaluate(()=>window.memberMapMessages.map(row=>row.id)),[42,43]);
+    // An edit can land after the directory read but before the first full page.
+    await page.route('**/map/alpha/messages?*',route=>{
+      messageRevision='二次核对:43';
+      return route.continue();
+    },{times:1});
+    messageRevision='重新授权:43';
+    await page.evaluate(()=>refreshContext());
+    assert.equal(reads.filter(r=>r.kind==='messages'||r.kind==='changes').at(-1).kind,'messages');
+    assert.match(await page.evaluate(()=>window.memberMapMessages[0].body),/二次核对/);
+    assert.equal(reads.filter(r=>r.kind==='messages').at(-1).after,0);
+    messageRevision='修订:43';
+    await page.evaluate(()=>refreshContext());
+    await capture(page,'组织群消息');
+    await page.goto(origin+base+'/map');
+    await page.waitForFunction(()=>window.memberMapMessages.length===2);
+    await map.locator('#utterance').fill('QZ研究');
+    await map.locator('#send-chat').click();
+    await map.locator('#messages [data-open-message="42"]').first().click();
+    await map.getByRole('heading',{name:'柏林小组'}).waitFor();
+    const cite=map.getByRole('link',{name:'关联议题'});
+    assert.equal(await cite.getAttribute('href'),'/my/waveacross/sources/cite/42');
+    assert.equal(await cite.getAttribute('target'),'_top');
+    messageRevision='';
+    await page.evaluate(()=>refreshContext());
+    await map.getByRole('heading',{name:'此来源不可见'}).waitFor();
+    assert.equal(await map.getByText(/QZ研究 修订/).count(),0);
+    assert.equal(await cite.count(),0);
+    await page.goto(origin+base+'/map');
+    await map.locator('#day-records').getByText(/2 场/).waitFor();
+    messageRevision='recording:44';
+    const rec=await newPage(390);
+    await rec.goto(origin+base+'/map?org=alpha');
+    await rec.waitForFunction(()=>window.memberMapMessages?.some(item=>item.recording));
+    assert.equal(await rec.evaluate(()=>window.memberCallReminders[0].recordingId),44);
+    const workspace=rec.locator('.wa-workspace-entry');
+    assert.equal(await workspace.getAttribute("data-unread"),"2");
+    assert.equal(await workspace.getAttribute("href"),base+"/workspace?org=alpha#new-recordings");
+    const fm=rec.frameLocator('#atlas');
+    await fm.locator('#utterance').fill('会后跟进');
+    await fm.locator('#send-chat').click();
+    const suggestion=fm.locator('#messages [data-recording-reminder="44"]');
+    await suggestion.waitFor();
+    assert.match(await fm.locator('#messages').innerText(),/请补做一次启动验证/);
+    await suggestion.click();
+    await fm.locator('#messages [data-remind="day"]').waitFor();
+    assert.equal(reminded,false);
+    await fm.locator('#utterance').fill('低温启动复测');
+    await fm.locator('#send-chat').click();
+    await fm.locator('[data-id="recording-44"]').first().click();
+    const detail=fm.getByRole('link',{name:'纪要与提醒'});
+    assert.match(await fm.locator('#panel .event-topic').innerText(),/器件测量范围/);
+    assert.equal(await detail.getAttribute('href'),base+'/recordings/44');
+    await fm.locator('#panel [data-remind="day"]').click();
+    await fm.locator('#panel [data-remind="clear"]').waitFor();
+    assert.equal(reminded,true);
+    const recFrame=rec.frames().find(f=>f!==rec.mainFrame());
+    const visibleCities=()=>recFrame.waitForFunction(()=>{
+      const m=atlasIndexForScope().byKey.get('recording-44');
+      const top=byId('map-query').getBoundingClientRect().bottom;
+      const bottom=panel.getBoundingClientRect().top;
+      const rect=atlas.getBoundingClientRect();
+      return places(m).length===2&&places(m).every(id=>{
+        const [x,y]=project(point(id));
+        return x>0&&x<rect.width&&y+rect.top>top&&y+rect.top<bottom;
+      });
+    },null,{timeout:5000});
+    await visibleCities();
+    await fm.locator('#globe').evaluate(btn=>btn.click());
+    await visibleCities();
+    await capture(rec,'共享录制');
+    messageRevision='';
+    await rec.evaluate(()=>refreshContext());
+    await rec.waitForFunction(()=>!window.memberMapMessages.length&&!window.memberCallReminders.length);
+    await detail.waitFor({state:'detached'});
+    const closePreview=fm.getByRole('button',{name:'关闭面板'});
+    if(await closePreview.isVisible())await closePreview.click();
+    await fm.locator('#utterance').click();
+    await fm.locator('#messages').getByText(/当前范围内没有可查看的会后跟进建议/).waitFor();
+    await suggestion.waitFor({state:'detached'});
+    assert.doesNotMatch(await fm.locator('#messages').innerText(),/请补做一次启动验证/);
+    assert.equal(await workspace.getAttribute("data-unread"),null);
+    assert.equal(await workspace.getAttribute("href"),base+"/workspace");
+    includeCall=true;
+    messageRevision='recording:44';
+    await rec.evaluate(()=>refreshContext());
+    const callButton=fm.locator('#messages [data-call-reminder="71"]').last();
+    await callButton.waitFor();
+    const mixedAnswer=await fm.locator('#messages').innerText();
+    assert.ok(mixedAnswer.indexOf('请补做一次启动验证')>=0&&mixedAnswer.indexOf('请补做一次启动验证')<mixedAnswer.indexOf('请补充现场照片'));
+    assert.doesNotMatch(mixedAnswer,/样机已到货/);
+    await fm.locator('#fold-chat').click();
+    await callButton.waitFor({state:'detached'});
+    await fm.locator('#utterance').fill('会后跟进');
+    await fm.locator('#send-chat').click();
+    await fm.locator('#messages [data-call-reminder="71"]').last().waitFor();
+    await capture(rec,'两种会议跟进');
+    await callButton.click();
+    await fm.locator('#messages [data-call-reminder="71"][data-remind="day"]').last().waitFor();
+    await fm.locator('#messages [data-go="preview"][data-id="call-71"]').last().click();
+    assert.match(await fm.locator('#panel .event-topic').innerText(),/器件测量范围/);
+    const panelCall=fm.locator('#panel [data-call-reminder="71"]');
+    await fm.locator('#panel').getByText('样机已到货').waitFor();
+    assert.equal(await fm.getByRole('link',{name:'核对原文'}).getAttribute('href'),base+'/calls/71#message-312');
+    await panelCall.click();
+    await fm.locator('#panel [data-call-reminder="71"][data-remind="clear"]').waitFor();
+    await capture(rec,'会后回访');
+    // Simulate tab backgrounding. Do not keep the old quote while reopening.
+    await recFrame.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{configurable:true,value:true});
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    assert.doesNotMatch(await fm.locator('#panel').innerText(),/请补充现场照片|样机已到货/);
+    await recFrame.evaluate(()=>{
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await fm.locator('#panel').getByText('样机已到货').waitFor();
+    await panelCall.click();
+    await fm.locator('#panel [data-call-reminder="71"][data-remind="day"]').waitFor();
+    actionVisible=false;
+    await panelCall.click();
+    await fm.locator('#panel').getByText('样机已到货').waitFor({state:'detached'});
+    assert.equal(callReminded,false);
+    assert.doesNotMatch(await fm.locator('#panel').innerText(),/请补充现场照片/);
+    await closePreview.click();
+    await fm.locator('#utterance').click();
+    await callButton.waitFor({state:'detached'});
+    includeCall=false;
+    messageRevision='';
+    await rec.close();
+    // The first six replies must stay put while the next page is in flight.
+    const scroll=await newPage(390);
+    const calls=Array.from({length:12},(_,i)=>({
+      id:100-i,title:'讨论 '+i,areas:[],count:0,at:new Date(Date.now()-(i+2)*60000).toISOString(),
+      ended:new Date(Date.now()-(i+1)*60000).toISOString()
+    }));
+    await scroll.route('**/map/alpha/findings',route=>route.fulfill({json:{calls,items:[]}}));
+    let release;
+    const wait=new Promise(resolve=>{release=resolve;});
+    await scroll.route('**/map/alpha/call-cards?*',async route=>{
+      const after=new URL(route.request().url()).searchParams.get('after');
+      if(after){assert.equal(after,'93');await wait;}
+      const items=(after?calls.slice(8):calls.slice(0,8)).map(({id})=>({id,version:'abc',action:'请核对 '+id}));
+      await route.fulfill({json:{items,next:after?null:93}});
+    });
+    await scroll.goto(origin+base+'/map?org=alpha');
+    const panel=scroll.frameLocator('#atlas'),list=panel.locator('#messages'),more=list.locator('[data-more-reminders]');
+    await scroll.waitForFunction(()=>window.memberMapCalls.length===12);
+    await panel.locator('#utterance').fill('会后跟进');
+    await panel.locator('#send-chat').click();
+    await more.scrollIntoViewIfNeeded();
+    const offset=await list.evaluate(e=>e.scrollTop);
+    assert.ok(offset>80);
+    await more.click();
+    await list.getByText(/正在读取更多会议/).waitFor();
+    assert.ok(Math.abs(await list.evaluate(e=>e.scrollTop)-offset)<8, 'Keep the current meeting in view while loading');
+    assert.equal(await list.locator('[data-call-reminder]').count(),6);
+    release();
+    await list.locator('[data-call-reminder]').nth(11).waitFor();
+    assert.ok(Math.abs(await list.evaluate(e=>e.scrollTop)-offset)<8);
+    await scroll.close();
     activeOrgs.delete('alpha');
     await page.locator('#atlas-status').getByText(/登录状态已变化/).waitFor();
     assert.equal(await page.locator('iframe').count(),0);
@@ -227,9 +614,113 @@ async function test(){
     await page.waitForURL(origin+base+'/map');
     assert.equal(await page.locator('iframe').count(),0);
     assert.equal((await page.request.get(deep.href)).status(),403);assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
-    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: read-only, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
+    console.log('Shipped portal JS/CSS + bundled map with simulated memberships/HTTP: scoped topic suggestions, paged event return, replay, reviewed sources, mixed meeting actions, stale quotes, private reminders, two organizations, scoped deep links, topic return, mobile, membership revocation and signout during an in-flight authorized read passed.');
   }finally{
     lateResponse?.();await browser.close();await new Promise(resolve=>server.close(resolve));
   }
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function verifyPi(newPage,origin){
+  // The real Pi runtime must call the scoped read tool, not display provider output.
+  const pi=await newPage(390),frame=pi.frameLocator('#atlas'),transcript=frame.locator('#messages');
+  const method=frame.locator('#chat-answer-method'),send=frame.locator('#send-chat');
+  const input=frame.locator('#utterance');
+  const key='trial.'+'a'.repeat(64);
+  let reads=[], prompts=[], resolutions=0, revoked=false, hold=true, fail=false;
+  await pi.route('**/map/alpha/pi/resolve',async route=>{
+    resolutions++;
+    const request=route.request();
+    assert.equal(request.method(),'POST');
+    const q=new URLSearchParams(request.postData()).get('question');
+    await route.fulfill({json:{key:q==='未命中'?null:key,tools:{read_finding:'研究判断',read_evidence:'出处'}}});
+  });
+  await pi.route('**/map/alpha/pi/stream',async route=>{
+    const body=new URLSearchParams(route.request().postData());
+    assert.equal(body.get('key'),key);
+    const questions=JSON.parse(body.get('prompts'));
+    assert.ok(questions.length<=6 && questions.every(q=>typeof q==='string'));
+    assert.ok(!body.has('tools')&&!body.has('model')&&!body.has('messages'));
+    prompts.push(questions);
+    const name=questions.at(-1)==='依据呢？'?'read_evidence':'read_finding';
+    const chunk=(delta,finish_reason=null)=>'data: '+JSON.stringify({id:'qa',model:'test',object:'chat.completion.chunk',choices:[{index:0,delta,finish_reason}]})+'\n\n';
+    if(hold)return route.continue();
+    if(fail)return route.fulfill({status:503,json:{state:'unavailable'}});
+    await route.fulfill({contentType:'text/event-stream',body:
+      chunk({role:'assistant',tool_calls:[{index:0,id:'call_'+prompts.length,type:'function',function:{name,arguments:'{'}}]})+
+      chunk({tool_calls:[{index:0,function:{arguments:'}'}}]})+chunk({},'tool_calls')+'data: [DONE]\n\n'});
+  });
+  await pi.route('**/map/alpha/pi/read',async route=>{
+    const body=new URLSearchParams(route.request().postData());
+    assert.equal(body.get('key'),key);
+    assert.equal(body.has('question'),false);
+    reads.push(body.get('tool'));
+    await route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:{
+      topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
+      next:'验证下一批样机',conditions:'使用同批电池',
+      excerpts:[{label:'反例',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
+    }});
+  });
+  await pi.goto(origin+base+'/map?pi=1');
+  await input.click();
+  assert.ok(await method.isHidden());
+  await pi.goto(origin+base+'/map?pi=1&org=alpha');
+  await pi.waitForFunction(()=>window.memberMapFindingsReady);
+  const ask=async q=>{await input.fill(q);await send.click();};
+  const query=pi.waitForRequest('**/pi/stream',{timeout:6000});
+  await ask('低温情况');
+  await query;
+  await transcript.getByText('Pi 正在查询…').waitFor({timeout:5000});
+  assert.equal(await method.innerText(),'停止');
+  await method.click();
+  hold=false;
+  assert.equal(await input.inputValue(),'低温情况');
+  await send.click();
+  await transcript.getByText(/测试引文/).waitFor({timeout:6000});
+  assert.equal(resolutions,1);
+  assert.deepEqual(reads,['read_finding']);
+  assert.equal(await transcript.locator('blockquote i').count(),0);
+  fail=true;
+  await ask('依据呢？');
+  await transcript.getByText('这次追问没有完成。').waitFor({timeout:6000});
+  fail=false;
+  await transcript.getByText('重试').click();
+  await frame.locator('#chat-answer-method').filter({hasText:'新对话'}).waitFor({timeout:5000});
+  assert.deepEqual(prompts.at(-1),['低温情况','依据呢？']);
+  assert.deepEqual(reads,['read_finding','read_finding','read_evidence']);
+  assert.equal(await transcript.locator('[data-open-finding]').count(),1);
+  revoked=true;
+  await pi.evaluate(()=>refreshContext());
+  await transcript.getByText(/暂时无法核对/).waitFor();
+  assert.equal(await transcript.getByText(/测试引文|依据呢/).count(),0);
+  revoked=false;
+  await transcript.getByText('重试').click();
+  await transcript.getByText(/测试引文/).waitFor();
+  await method.click();
+  await transcript.getByText(/测试引文/).waitFor({state:'hidden'});
+  // The user bubble renders before Odoo resolves a topic. Wait for the
+  // negative response and the handoff to local search before the next turn.
+  const noMatch=pi.waitForResponse('**/pi/resolve',{timeout:6000});
+  const callsBefore=prompts.length;
+  await ask('未命中');
+  const response=await noMatch;
+  assert.equal((await response.json()).key,null);
+  await method.waitFor({state:'hidden',timeout:6000});
+  await transcript.getByText('未命中',{exact:true}).waitFor();
+  assert.equal(prompts.length,callsBefore);
+  await ask('低温情况');
+  await transcript.getByText(/测试引文/).waitFor();
+  await frame.locator('#fold-chat').click();
+  await input.click();
+  assert.equal(await transcript.getByText(/测试引文/).count(),0);
+  hold=true;
+  const pending=pi.waitForRequest('**/pi/stream');
+  await ask('低温情况');
+  await pending;
+  await pi.locator('#org-selector').selectOption('beta');
+  await pi.waitForURL(origin+base+'/map?org=beta');
+  await input.click();
+  assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
+  await pi.close();
+  console.log('Pi provider: one composer, SDK stream, stop, retry, two tools, revoke, no match, fold and switch during streaming passed.');
+}

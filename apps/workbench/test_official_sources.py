@@ -6,8 +6,20 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from official_sources import VendorCLI, SCOPES, auth_url
+from install_official_tools import check_version
+from official_sources import VendorCLI, SCOPES, TOOLS, auth_url
 from room import Room
+
+
+class InstallerTests(unittest.TestCase):
+    def test_version_output_must_match_executable_and_exact_release(self):
+        for provider, (name, version) in TOOLS.items():
+            tag = "v" + version if provider == "tencent" else version
+            check_version(provider, f"{name} version {tag}\n")
+            with self.assertRaises(RuntimeError):
+                check_version(provider, f"{name} version {tag}0")
+            with self.assertRaises(RuntimeError):
+                check_version(provider, f"another-tool version {tag}")
 
 
 class FixtureCLI(VendorCLI):
@@ -43,6 +55,23 @@ class OfficialSources(unittest.TestCase):
         self.room=Room(Path(temp.name)/"test.db","alpha")
         self.cli=FixtureCLI(self.room,Path(temp.name)/"tools")
         self.actor=self.room.issue("person","测试成员")[0]
+
+    def test_chat_scope_for_preview_and_import(self):
+        row = {"msg_type": "text", "body": {"content": json.dumps({"text": "verified"})}}
+        read = self.cli.message_text
+        self.assertEqual(read(row, "chat", preview=True), "verified")
+        self.assertEqual(read(row, "chat"), "")
+        for invalid in ({"chat_id": "other"}, {"deleted": True}, {"msg_type": "file"}, {"body": {}}):
+            event = {**row, "chat_id": "chat", **invalid}
+            self.assertEqual(read(event, "chat"), "")
+            self.assertEqual(read(event, "chat", preview=True), "")
+
+    def test_paging_requires_an_advancing_token(self):
+        self.assertEqual(self.cli.next_cursor({"has_more": False}, "prev"), "")
+        self.assertEqual(self.cli.next_cursor({"next_page_token": "new"}, "prev"), "new")
+        for token in ("", "prev", "a" * 2049, 42):
+            with self.assertRaises(ValueError):
+                self.cli.next_cursor({"has_more": True, "page_token": token}, "prev")
 
     def connect(self,provider):
         key=("alpha",self.actor,provider)

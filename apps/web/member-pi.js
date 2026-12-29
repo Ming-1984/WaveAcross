@@ -1,0 +1,174 @@
+// Odoo member map only. One Pi session per open topic. No transcripts in browser storage.
+window.WaveMemberPi = (() => {
+  let session = null;
+  const method = byId('chat-answer-method');
+  method.removeAttribute('data-chat-connection');
+  function scope() {
+    const ids = owner().orgs;
+    const id = state.org === 'all' && ids.length === 1 ? ids[0] : state.org;
+    return parent.askMemberPi && ids.includes(id) ? id : null;
+  }
+  function clear() {
+    const old = session;
+    session = null;
+    old?.agent?.abort();
+    old?.controller.abort();
+  }
+  function sync(visible) {
+    const id = visible && scope();
+    if (session && id !== session.scope) clear();
+    method.hidden = !session;
+    const text = session?.pending ? '停止' : '新对话';
+    if (method.textContent !== text) method.textContent = text;
+    method.title = text;
+    byId('composer-scope').textContent = id ? 'Pi' : '私人查询';
+    utterance.placeholder = session?.record ? '继续追问这个议题…' : id ? '问议题、查会议和出处…' : '找会议、查出处…';
+  }
+  method.addEventListener('click', () => {
+    if (session?.pending) {
+      const s = session;
+      if (!utterance.value) utterance.value = draftsByAudience.private = s.pending.question;
+      s.pending = null;
+      s.agent?.abort();
+      s.controller.abort();
+      s.controller = new AbortController();
+      s.status = '已停止，可以修改问题后重试。';
+    } else clear();
+    paintChat(true);
+    utterance.focus();
+  });
+  function start() {
+    clear();
+    return session = {scope:scope(),controller:new AbortController(),completed:0};
+  }
+  function expire(s) {
+    if (session !== s) return;
+    const question = s.first || s.pending?.question;
+    const next = start();
+    next.failed = question;
+    next.status = '资料已变化或暂时无法核对，请重新查询。';
+    paintChat();
+  }
+  async function connect(s,pending) {
+    const {key,tools} = await parent.askMemberPi(s.scope,'resolve',{question:pending.question},s.controller.signal);
+    if (session !== s || pending !== s.pending) return;
+    if (!key) {
+      clear();
+      return sendQuestion(pending.question,true);
+    }
+    const {researchAgent} = await import('/waveacross_workspace/static/lib/pi-session.js?v=3');
+    if (session !== s || pending !== s.pending) return;
+    s.key = key;
+    s.agent = researchAgent(tools,async (action,values,signal) => {
+      const active = s.pending;
+      const result = await parent.askMemberPi(s.scope,action,{key,...values},AbortSignal.any([s.controller.signal,signal]));
+      if (action==='read' && session===s && active && s.pending===active) active.record = result;
+      return result;
+    });
+    s.agent.subscribe(event => {
+      if (session!==s || !s.pending) return;
+      const status = event.type==='tool_execution_start' ? '正在核对版本和出处…'
+        : event.type==='message_update' ? 'Pi 正在查询…' : '';
+      if (status && status!==s.status) { s.status=status; paintChat(); }
+    });
+  }
+  async function ask(question) {
+    if (session?.pending || !scope()) return;
+    if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
+    const s = session || start();
+    const pending = s.pending = {question};
+    s.failed = s.unmatched = null;
+    s.status = s.record ? '正在接续议题…' : '正在查找相关判断…';
+    if (utterance.value.trim() === question) utterance.value = draftsByAudience.private = '';
+    paintChat(true);
+    try {
+      if (!s.agent) await connect(s,pending);
+      else await s.agent.waitForIdle();
+      if (session !== s || s.pending !== pending) return;
+      await s.agent.prompt(question);
+      if (session !== s || s.pending !== pending) return;
+      const last = s.agent.state.messages.at(-1);
+      if (last?.role==='assistant' && last.stopReason==='stop') {
+        s.status = '没有查到相关记录。请补充问题或开始新对话。';
+        s.unmatched = question;
+        return;
+      }
+      if (last?.role!=='toolResult' || last.isError || !pending.record) throw Error();
+      s.first ||= question;
+      s.record = pending.record;
+      s.status = '';
+      const history = s.agent.state.messages;
+      const turns = history.flatMap((m,i)=>m.role==='user'?[i]:[]);
+      if (turns.length>6) s.agent.state.messages = history.slice(turns.at(-6));
+      s.completed = s.agent.state.messages.length;
+    } catch {
+      if (session===s && s.pending===pending) {
+        // Only retry the follow-up when its pinned record is still readable.
+        if (s.record) {
+          try {
+            s.record = await parent.askMemberPi(s.scope,'read',
+              {key:s.key,tool:s.agent.state.messages[s.completed-1].toolName},s.controller.signal);
+            if (s.pending===pending) {
+              s.failed = question;
+              s.status = '这次追问没有完成。';
+            }
+            return;
+          } catch { /* Clear all history when the record cannot be revalidated. */ }
+        }
+        if (s.pending===pending) expire(s);
+      }
+    } finally {
+      if (session===s) {
+        if (s.agent) s.agent.state.messages = s.agent.state.messages.slice(0,s.completed);
+        if (s.pending===pending) s.pending = null;
+        paintChat(true);
+      }
+    }
+  }
+  async function recheck() {
+    const s = session;
+    if (!s?.record || s.checking) return;
+    s.checking = true;
+    const {record,controller} = s;
+    try {
+      const fresh = await parent.askMemberPi(s.scope,'read',{key:s.key,tool:s.agent.state.messages[s.completed-1].toolName},controller.signal);
+      if (session===s && record===s.record) s.record = fresh;
+    } catch {
+      if (record===s.record && !controller.signal.aborted) expire(s);
+    } finally {
+      s.checking = false;
+      if (session===s) paintChat();
+    }
+  }
+  function messages(bubble) {
+    const s = session, row = s.record, rows = [];
+    if (row) {
+      const finding = memberFindings().find(f=>f.scope===s.scope && f.topic===row.topic && f.version===row.version);
+      if (!finding) return [{role:'waveacross-status',text:'议题已更新，请开始新对话。'}];
+      const quotes = row.excerpts.map(e=>'<blockquote class="reply-quote">'+esc(e.text)+
+        '<small><a class="pi-source" target="_parent" href="'+esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a></small></blockquote>').join('');
+      const sources = (row.sources || []).map(item=>'<blockquote class="reply-quote">'+esc(item.excerpt)+
+        '<small>'+esc([item.name,item.locator].filter(Boolean).join(' · '))+'</small></blockquote>').join('');
+      const history = s.agent.state.messages.slice(0,s.completed);
+      for (const [i,message] of history.entries()) {
+        if (message.role==='user') rows.push(bubble('user','我',message.content[0].text));
+        if (message.role!=='toolResult') continue;
+        const evidence = message.toolName==='read_evidence', latest = i===history.length-1;
+        const detail = [row.conditions && '条件 · '+esc(row.conditions),row.next && '下一步 · '+esc(row.next)]
+          .filter(Boolean).join('　');
+        const body = evidence ? quotes+sources || '当前版本没有可查阅的复核引文。'
+          : '<p>'+esc(row.finding)+'</p>'+(detail?'<small>'+detail+'</small>':'')+(latest?quotes:'');
+        rows.push(bubble('assistant',evidence?'Pi · 已核对出处':'Pi · 当前判断',body,latest?memberFindingButton(finding)+followupButton(finding):''));
+      }
+    }
+    const question = s.pending?.question || s.failed || s.unmatched;
+    if (question) rows.push(bubble('user','我',question));
+    if (s.failed) rows.push(bubble('assistant','Pi',esc(s.status),'<button class="conv-link" data-pi-retry>重试</button>'));
+    else if (s.status) rows.push({role:'waveacross-status',text:s.status});
+    return rows;
+  }
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden && session){clear();paintChat();} });
+  window.addEventListener('pagehide',clear);
+  return {sync,clear,ask,messages,recheck,retry:()=>session?.failed && ask(session.failed),
+    get available(){return !!scope();},get active(){return !!session;},get busy(){return !!session?.pending;}};
+})();

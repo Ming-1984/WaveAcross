@@ -16,6 +16,14 @@ ORG_ROUTE = re.compile(r"/v1/organizations/([a-f0-9-]{36})/(findings|meetings|di
 PAGE_SIZE = 30
 
 
+def member_excerpt(item):
+    """Preserve the citation slot without returning stale text, source names or locators."""
+    state = item.get("source_status")
+    if state not in (None, "observed"):
+        return {"name": "", "locator": "", "excerpt": "", "source_status": state}
+    return {k: item[k] for k in ("name", "locator", "excerpt", "source_status", "share_status") if k in item}
+
+
 class PublishedRoom(Room):
     @contextmanager
     def db(self):
@@ -58,22 +66,36 @@ class PublishedRoom(Room):
                 records.append({**{key:payload.get(key,"") for key in ("title","finding","conditions","next","change")},
                                 "version":row["version"], "at":row["at"], "evidence":evidence,
                                 "baseline":row is baseline})
-            meetings = []
-            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meeting_cards'").fetchone():
-                def minute(stamp):
-                    return int((stamp.timestamp()-1577836800)//60)+480
-                meetings = [dict(r) for r in db.execute("""SELECT id,json_extract(card,'$.title') AS title
-                    FROM meeting_cards WHERE org=? AND json_extract(card,'$.topic')=?
-                    AND json_extract(card,'$.start')>=? AND json_extract(card,'$.start')<?
-                    ORDER BY json_extract(card,'$.start') DESC,id LIMIT 9""",
-                    (self.org, topic, minute(start), minute(until)))]
-        return {"records": records, "clipped": clipped, "meetings": meetings[:8], "more_meetings":len(meetings)>8}
+            return {"records": records, "clipped": clipped, **self._meetings(db, topic, start, until)}
+
+    def _meetings(self, db, topic, start, until):
+        meetings = []
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meeting_cards'").fetchone():
+            def minute(stamp):
+                return int((stamp.timestamp()-1577836800)//60)+480
+            meetings = [dict(r) for r in db.execute("""SELECT id,json_extract(card,'$.title') AS title
+                FROM meeting_cards WHERE org=? AND json_extract(card,'$.topic')=?
+                AND json_extract(card,'$.start')>=? AND json_extract(card,'$.start')<?
+                ORDER BY json_extract(card,'$.start') DESC,id LIMIT 9""",
+                (self.org, topic, minute(start), minute(until)))]
+        return {"meetings": meetings[:8], "more_meetings": len(meetings) > 8}
 
     def publication(self, resource, topic, params):
+        if resource == "meetings" and topic:
+            if set(params) != {"start", "until"}:
+                raise ValueError("Invalid meeting range")
+            start, until = (datetime.fromisoformat(params[key]) for key in ("start", "until"))
+            if not start.tzinfo or not until.tzinfo or not 0 < (until-start).total_seconds() <= 8*86400:
+                raise ValueError("Invalid meeting range")
+            with self.db() as db:
+                if not self.governed(db, self.org):
+                    return {"meetings": [], "more_meetings": False}
+                return self._meetings(db, topic, start, until)
         if resource == "digests":
             return self.digest(topic, params)
         with self.db() as db:
             bound = self.governed(db, self.org)
+            empty = bound and not db.execute("SELECT 1 FROM findings WHERE org=? LIMIT 1", (self.org,)).fetchone()
             has_catalog = bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meeting_cards'").fetchone())
         if resource == "meetings":
             if topic or set(params) - {"after", "limit"}:
@@ -95,12 +117,24 @@ class PublishedRoom(Room):
                         page["more"] = True
                         break
             return {**page, "bound": bound}
+        if not topic and set(params) == {"topics"}:
+            # Resolve reminder links outside the research index without reading
+            # full versions, history or evidence for each individual topic.
+            topics = params["topics"].split(",")
+            if len(topics) > PAGE_SIZE or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", t) for t in topics):
+                raise ValueError("Invalid topic selection")
+            with self.db() as db:
+                rows = db.execute("""SELECT topic,version,title FROM findings
+                    WHERE org=? AND withdrawn=0 AND topic IN (SELECT value FROM json_each(?))
+                    AND EXISTS(SELECT 1 FROM governed_rooms WHERE org=findings.org)
+                    ORDER BY topic""", (self.org, json.dumps(topics))) if bound else []
+                return {"items": [dict(row) for row in rows]}
         if not topic:
             after = params.get("after", "")
             if set(params) - {"after"} or not re.fullmatch(r"[A-Za-z0-9_-]{0,100}", after):
                 raise ValueError("Invalid page")
             cards = self.findings(after_topic=after, limit=PAGE_SIZE + 1, governed_only=True) if bound else []
-            return {"bound": bound, "items": cards[:PAGE_SIZE],
+            return {**({"empty_library": True} if empty else {}), "bound": bound, "items": cards[:PAGE_SIZE],
                     "next": cards[PAGE_SIZE - 1]["topic"] if len(cards) > PAGE_SIZE else None}
         if set(params) - {"version", "before"}:
             raise ValueError("Invalid version query")
@@ -125,8 +159,7 @@ class PublishedRoom(Room):
             recent = db.execute("""SELECT version,at,COALESCE(json_extract(payload,'$.change'),'') AS change
                 FROM finding_versions WHERE org=? AND topic=? AND version<?
                 ORDER BY version DESC LIMIT ?""", (self.org, topic, before or 2**31, PAGE_SIZE + 1)).fetchall()
-        evidence = [{k: item[k] for k in ("name", "locator", "excerpt", "source_status", "share_status") if k in item}
-                    for item in selected.get("evidence", [])]
+        evidence = [member_excerpt(item) for item in selected.get("evidence", [])]
         return {
             "topic": topic, "current_version": row["current"],
             **{k: selected.get(k, "") for k in ("title", "finding", "conditions", "next", "change", "version", "at")},
@@ -151,7 +184,14 @@ def handler(path, token):
                 if any(len(values) != 1 for values in raw.values()):
                     raise ValueError("Duplicate parameter")
                 room = PublishedRoom(path, route.group(1), initialize=False)
-                payload = room.publication(route.group(2), route.group(3), {k: v[0] for k, v in raw.items()})
+                resource = route.group(2)
+                payload = room.publication(resource, route.group(3), {k: v[0] for k, v in raw.items()})
+                # Only the offline migration comparison can inspect a frozen library.
+                # Check after projection in case ownership changed during the read.
+                if resource != "meetings":
+                    with room.db() as db:
+                        if room.editions_frozen(db):
+                            return self.send_error(503, "Edition handoff in progress or completed")
             except ValueError:
                 return self.send_error(400)
             except sqlite3.Error:

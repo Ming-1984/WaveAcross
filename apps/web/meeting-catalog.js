@@ -14,6 +14,32 @@ function catalogOwn(key,scope='lab'){
 }
 function catalogOverlayRows(localRows){
   const localIds=new Set(localRows.map(m=>m.id)),rows=[];
+  if(governedMap&&parent!==window)for(const recording of parent.memberMapMessages||[]){
+    if(!recording.recording||!Number.isSafeInteger(recording.id))continue;
+    const start=readInstant(recording.at);
+    if(start==null)continue;
+    // A city mentioned in an excerpt need not be a participant's location.
+    const fromMeeting=['Google Meet','Zoom','Microsoft Teams'].includes(recording.platform);
+    const venue=readVenue(fromMeeting?'':venueLine(recording.body));
+    if(recording.platform==='Microsoft Teams'&&recording.venues?.length){
+      const ids=recording.venues.map(value=>placeAliases.get(normalizePlace(value).replace(/市$/,''))).filter(Boolean);
+      venue.cities=venue.planned=[...new Set(ids)];
+      venue.placeSource='日程地点';
+    }
+    rows.push({id:'recording-'+recording.id,recordingId:recording.id,catalogKind:'material',
+      title:recording.name,body:recording.body,card:recording.card,edit:recording.edit,start,end:start+1,pub:readInstant(recording.revision)??start,
+      org:[recording.scope],...venue,multi:venue.cities.length>2,level:null,platform:recording.platform,
+      timeSource:recording.platform==='Microsoft Teams'?'计划开始时间':fromMeeting?'会议开始时间':'录制开始时间',pointEvent:true,blurb:''});
+  }
+  if(governedMap&&parent!==window)for(const call of parent.memberMapCalls||[]){
+    const start=readInstant(call.at),stop=readInstant(call.ended);
+    if(start==null||!Number.isSafeInteger(call.id))continue;
+    const spots=[...new Set(call.areas.map(([x,y])=>coordinatePlace((x-1800)/10,(y-900)/10)).filter(Boolean))];
+    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,recaps:call.recaps,
+      title:call.title,start,end:Math.max(start+1,call.ended?stop:NOW+1),pub:start,
+      org:[call.scope],cities:spots,planned:spots,multi:spots.length>2,level:null,platform:'站内会议',
+      timeSource:'发起时间',blurb:''});
+  }
   for(const item of catalogCards.values()){
     const c=item.card;
     if(!c||(item.key&&localIds.has(item.key)))continue;
@@ -62,9 +88,11 @@ async function syncCatalog(full=false){
   while(catalogRead){await catalogRead;if(!full)return;}
   const read=async()=>{
     const scopes=memberAtlas?owner().orgs:['lab'];
-    const batches=await Promise.all(scopes.map(scope=>readCatalogScope(scope,full)));
+    // Odoo supplies live rooms, history and shared recordings through memberContextChanged.
+    const catalogScopes=governedMap&&parent.memberUsesCatalog?scopes.filter(parent.memberUsesCatalog):scopes;
+    const batches=await Promise.all(catalogScopes.map(scope=>readCatalogScope(scope,full)));
     if(governedMap){
-      byId('map-empty-guide').querySelector('span').textContent=!scopes.length?'加入组织后，这里会显示共享会议':batches.length&&batches.every(b=>b.bound===false)
+      byId('map-empty-guide').querySelector('span').textContent=!scopes.length?'加入组织后，这里会显示共享会议':batches.length===scopes.length&&batches.every(b=>b.bound===false)
         ?'所选组织的研究库尚未连接':'还没有共享到地图的会议';
     }
     let changed=false;
@@ -79,9 +107,8 @@ async function syncCatalog(full=false){
     }
     const recovered=!catalogAvailable;catalogAvailable=true;catalogReadFailed=false;
     if(changed||recovered){
-      invalidateAtlas();refreshClock();update();
-      if(!byId('conversation-panel').hidden)paintChat();
-      if(!byId('discovery').hidden)showDiscovery();
+      invalidateAtlas();refreshClock();
+      refreshMapPanels();
       if(page()?.type==='preview'||page()?.type==='meeting'&&!document.querySelector('.catalog-share:focus-within'))renderPanel();
       if(memberAtlas&&parent!==window)parent.memberMapReady?.(window);
     }
@@ -137,16 +164,57 @@ function catalogLink(id){
   return '<a class="secondary" href="'+esc((governedMap?'/my/waveacross/map':'/map')+'?'+query)+'" target="_blank" rel="noopener noreferrer">成员地图链接 ↗</a>';
 }
 function catalogPreview(m){
+  if(m.recordingId){
+    const excerpt=m.body.replace(/^(?:会议地点|活动地点|地点|Location|Venue)\s*[:：][^\n]*\n/i,'').trim()||m.body;
+    const link='<a class="primary" target="_parent" href="/my/waveacross/recordings/'+m.recordingId+'">纪要与提醒</a>';
+    const isMeet=m.platform==='Google Meet';
+    const venue=m.platform==='Microsoft Teams'&&m.cities.length?'日程地点 · '+locationLabel(m):locationLabel(m);
+    const heading=isMeet||m.platform==='Microsoft Teams'?'转写摘录':m.platform==='Zoom'?'AI 摘要摘录':'会议纪要';
+    if(m.card){
+      return panelFrame(heading+' · AI 摘选','<div class="recording-preview">'+title(m.title)+
+        '<div class="recording-meta">'+esc(shownOrg(m)+' · '+m.platform)+'<br>'+esc(eventClock(m))+
+        '<br>'+esc(venue)+'</div>'+eventTopicLinks(m)+meetingSummary(m,'preview',link)+'</div>');
+    }
+    const content='<p>'+esc(excerpt.slice(0,180)).replace(/\n/g,'<br>')+(excerpt.length>180?'…':'')+'</p>';
+    return panelFrame(heading,title(m.title)+'<div class="meta">'+esc(shownOrg(m)+(isMeet?'':' · '+m.platform))+
+      (hasDueReminder(m)?' · 待跟进':'')+'</div><div class="preview-when">'+esc(eventClock(m))+
+      '<small>'+esc(venue)+'</small></div>'+content+eventTopicLinks(m)+actions(link));
+  }
+  if(m.callId){
+    if(m.closed){
+      const card=callCards.rows.get(m.callId);
+      const anchor=card?.message?'#message-'+Number(card.message):'';
+      const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+anchor+'">'+
+        (anchor?'核对原文':'查看会后记录')+'</a>';
+      return panelFrame('站内会议'+(card?' · AI 摘选':''),
+        '<div class="recording-preview">'+title(m.title)+'<div class="recording-meta">'+
+        esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+
+        eventTopicLinks(m)+meetingSummary(m,'preview',link)+'</div>');
+    }
+    const link='<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+
+      button('catalog-call',m.id,'打开入会预览',true);
+    return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
+      esc(phase(m))+'</div><div class="preview-when">'+esc(eventClock(m))+
+      '<small>'+esc(locationLabel(m))+'</small></div>'+eventTopicLinks(m)+actions(link));
+  }
   const item=catalogCards.get(m.catalogId);
+  const card=governedMap&&m.catalogTopic&&memberFindings().find(f=>f.scope===m.org[0]&&f.topic===m.catalogTopic);
+  const summary=card?'<section class="meeting-finding"><h2>议题进展 · v'+esc(card.version)+'</h2><p>'+
+    esc(card.finding)+'</p>'+(card.next?'<p>下一步 · '+esc(card.next)+'</p>':'')+eventTopicLinks(m)+followupButton(card)+'</section>':'';
   const url=httpsLink(m.joinUrl),links=[
     m.catalogTopic?button('catalog-topic',m.catalogTopic,'查看议题与共享证据',true):'',
     url?'<a class="secondary" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">打开会议邀请 ↗</a>':''];
   links.push(catalogLink(m.catalogId));
   if(item?.key)links.push(button('catalog-withdraw',m.id,'撤下我的卡片'));
   return panelFrame('组织会议',title(m.title)+'<div class="meta">'+esc(orgs[m.org[0]])+' · 成员共享</div><div class="preview-when">'+
-    previewMeetingTimes(m)+'<small>'+esc(locationLabel(m))+'</small></div>'+actions(...links));
+    previewMeetingTimes(m)+'<small>'+esc(locationLabel(m))+'</small></div>'+summary+actions(...links));
 }
 async function catalogAction(action,id,b){
+  if(action==='catalog-call'&&governedMap){
+    const call=getMeeting(id);
+    if(call?.callId&&!call.closed)parent.joinOrganizationCall(call.callId,call.org[0]);
+    return;
+  }
   if(action==='catalog-topic'){
     if(memberAtlas){
       const meeting=getMeeting(page()?.id);
@@ -190,8 +258,8 @@ function startMeetingCatalog(){
         byId('map-empty-guide').querySelector('span').after(link);
       }
       byId('menu').innerHTML='组织研究 '+icon('arrow');byId('menu').setAttribute('aria-label','返回组织研究');
-      byId('map-query').placeholder='搜索会议、议题或城市';byId('map-query').setAttribute('aria-label','搜索会议、议题或城市');
-      byId('search-kind').querySelector('[value=info]').remove();
+      byId('map-query').placeholder='搜索会议、消息、议题或城市';byId('map-query').setAttribute('aria-label',byId('map-query').placeholder);
+      byId('search-kind').querySelector('[value=info]').textContent='群消息';
       byId('map-empty-guide').querySelector('span').textContent='还没有共享到地图的会议';
     }
     const retry=document.createElement('button');retry.id='catalog-sync';retry.className='secondary';retry.hidden=true;
@@ -212,15 +280,25 @@ function startMeetingCatalog(){
   window.addEventListener('hashchange',whenVisible);
   document.addEventListener('visibilitychange',whenVisible);
 }
-function memberContextChanged(){
-  if(!memberMapStarted||!memberAtlas||parent===window)return;
-  roomRows=parent.memberMapMessages||[];
-  invalidateAtlas();
-  if(!memberMapHostVisible())return;
+function refreshMapPanels(){
   update();
+  if(governedMap){
+    const count=memberReminderCount(),trigger=byId('expand-chat');
+    trigger.toggleAttribute('data-due',count>0);
+    trigger.title=count?'有 '+count+' 项待跟进':'展开对话';
+    if(count)trigger.setAttribute('aria-description',trigger.title);
+    else trigger.removeAttribute('aria-description');
+  }
   if(!byId('conversation-panel').hidden)paintChat();
   if(!byId('discovery').hidden)showDiscovery();
-  if(page()?.type==='activity')renderPanel();
+}
+function memberContextChanged(){
+  if(!memberMapStarted||!memberAtlas||parent===window)return;
+  roomRows=(parent.memberMapMessages||[]).filter(note=>!note.recording);
+  invalidateAtlas();
+  if(!memberMapHostVisible())return;
+  refreshMapPanels();
+  if(page()?.type==='activity'||(governedMap&&['preview','atlas-list','archive-source'].includes(page()?.type)))renderPanel();
 }
 async function issueMemberAccess(type,data,button){
   const box=byId('member-credential');if(!box||button.disabled)return;

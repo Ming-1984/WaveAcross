@@ -1,0 +1,13 @@
+<templates xml:space="preserve">
+  <t t-name="waveacross_workspace.ReminderSwitch">
+    <div t-if="this.state.visible" class="text-end">
+      <label class="form-check form-switch d-inline-flex align-items-center gap-2 m-0 py-2 wa-push">
+        <input class="form-check-input mt-0" type="checkbox" role="switch"
+               t-att-checked="this.state.enabled" t-att-disabled="this.state.busy"
+               t-att-aria-checked="this.state.enabled ? 'true' : 'false'" t-on-click.prevent="this.toggle"/>
+        <span>本机通知 · 所有组织</span>
+      </label>
+      <div role="status" class="small text-muted" t-out="this.state.notice"/>
+    </div>
+  </t>
+</templates>

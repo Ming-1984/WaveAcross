@@ -25,17 +25,17 @@ async function main(){
     const fixture=`import sys,json
 from types import SimpleNamespace
 sys.path.insert(0,"apps/workbench")
-import model_catalog,server
+import model_connection
 class Provider:
     def __init__(self,host,timeout):
         assert host=="api.openai.com"
     def request(self,method,path,headers):
         assert method=="GET" and path=="/v1/models"
-        assert headers=={"accept":"application/json","Authorization":"Bearer unused-demo-value"}
+        assert headers=={"Accept":"application/json","Authorization":"Bearer unused-demo-value"}
     def getresponse(self):
         return SimpleNamespace(status=200,read=lambda n: json.dumps({"data":[{"id":"qa-chat-small"},{"id":"gpt-5.4-mini"}]}).encode())
     def close(self): pass
-model_catalog.http=SimpleNamespace(client=SimpleNamespace(HTTPSConnection=Provider,HTTPException=model_catalog.http.client.HTTPException))
+model_connection.http.client.HTTPSConnection=Provider
 from tests.browser.legacy.fixture import main;main()`;
     service=spawn('python',['-B','-c',fixture,'--port','0'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']});
     const unlock=await new Promise((resolve,reject)=>{
@@ -109,7 +109,13 @@ from tests.browser.legacy.fixture import main;main()`;
       await form.locator('[type=submit]').click();assert.ok(await form.isVisible());
       await form.locator('[name=consent]').check();await key.fill('draft-change');assert.ok(!await form.locator('[name=consent]').isChecked());
       await key.fill('qa-fixture-only');await form.locator('[name=consent]').check();
+      await key.evaluate(input=>{
+        window.addEventListener('wave-agent-change',()=>{
+          input.dataset.emptyOnChange=String(input.value==='');
+        },{once:true});
+      });
       await form.locator('[type=submit]').click();await form.waitFor({state:'hidden'});
+      assert.equal(await key.getAttribute('data-empty-on-change'),'true');
       assert.equal(await key.inputValue(),'');
       assert.equal(await frame.locator('#recipient').inputValue(),'shelf');
     }

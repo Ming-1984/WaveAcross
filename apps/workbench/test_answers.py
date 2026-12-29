@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-from answers import answer_room
+from answers import answer_room, related_topic
 from room import Room
 
 CARD = {"topic":"t1","version":1,"title":"复测条件","finding":"同一输入时一致","conditions":"相同输入","next":"复测另一台设备"}
@@ -12,6 +12,62 @@ class SharedAnswers(unittest.TestCase):
     def setUp(self):
         self.room=MagicMock()
         self.room.findings.return_value=[CARD]
+
+    @patch("answers._ollama")
+    def test_local_topic_match_abstains_and_sends_only_visible_fields(self, model):
+        cards = [dict(CARD, title="会议", evidence="hidden"), dict(CARD, title="复测")]
+        model.return_value = {"embeddings": [[1, 0], [0, 1], [1, 0]]}
+        self.assertEqual(related_topic("复测结果", cards), 1)
+        self.assertEqual(model.call_args.args[:2], ("summary", "/api/embed"))
+        self.assertNotIn("hidden", str(model.call_args))
+        for scores in ([0.4, 0.35], [0.8, 0.79]):
+            model.return_value = {"embeddings": [[1], [scores[0]], [scores[1]]]}
+            self.assertIsNone(related_topic("复测结果", cards))
+        model.return_value = {"embeddings": [[1]]}
+        with self.assertRaises(ValueError):
+            related_topic("复测结果", cards)
+
+    @patch("answers._ollama")
+    def test_introductions_compare_all_pages_without_participant_data(self, model):
+        rows = [dict(CARD, title=str(i), contact={"name":"private-volunteer"}) for i in range(31)]
+        first = {"embeddings": [[1]] + [[0.20]] * 29 + [[0.70]]}
+        last = {"embeddings": [[1], [0.84]]}
+        model.side_effect = [first, last]
+        self.assertEqual(related_topic("找人聊", rows, introduction=True), 30)
+        self.assertNotIn("private-volunteer", str(model.call_args_list))
+        model.side_effect = [first, {"embeddings": [[1], [0.73]]}]
+        self.assertIsNone(related_topic("找人聊", rows, introduction=True))
+        model.side_effect = [first, TimeoutError()]
+        with self.assertRaises(TimeoutError):
+            related_topic("找人聊", rows, introduction=True)
+        with self.assertRaises(TimeoutError):
+            related_topic("找人聊", rows, introduction=True, deadline=0)
+
+    @patch("answers._ollama")
+    def test_introductions_leave_uncertain_choices_to_the_member(self, model):
+        rows = [dict(CARD,title="电池续航", finding="低温下放电"), dict(CARD,title="创业研究")]
+        self.assertIsNone(related_topic("谁愿意聊低温？", rows[:1], introduction=True))
+        self.assertIsNone(related_topic("聊电池还是创业？", rows, introduction=True))
+        model.assert_not_called()
+        model.return_value = {"embeddings": [[1], [0.63], [0.17]]}
+        self.assertIsNone(related_topic("谁愿意一起复测低温开机失败？", rows, introduction=True))
+        self.assertEqual(related_topic("低温下的电池放电", rows, introduction=True), 0)
+        rows[1]["title"] = rows[0]["title"]
+        self.assertIsNone(related_topic("低温下的电池放电", rows, introduction=True))
+
+    @patch("answers._ollama")
+    def test_cross_script_topic_needs_agreement_on_titles(self, model):
+        rows = [dict(CARD,title="海水淡化"), dict(CARD,title="雨水回收")]
+        full = {"embeddings":[[1], [0.34], [0.55]]}
+        for winner, competitor, expected in [(0.68, 0.39, 1), (0.42, 0.83, None), (0.66, 0.65, None)]:
+            model.side_effect = [full, {"embeddings":[[1], [winner], [competitor]]}]
+            self.assertEqual(related_topic("Who can discuss water harvesting?", rows, introduction=True), expected)
+            self.assertEqual(model.call_args.args[2]["input"][1:], ["雨水回收", "海水淡化"])
+        model.side_effect = [full, {"embeddings":[[1], [0.70], [0.38]]}]
+        self.assertEqual(related_topic("Who can help with urban rainwater harvesting?", rows, introduction=True), 1)
+        self.assertEqual(model.call_args.args[2]["input"][0], "urban rainwater harvesting")
+        model.side_effect = [full]
+        self.assertIsNone(related_topic("Who can discuss water harvesting?", rows))
 
     def test_empty_and_ranked_search(self):
         self.assertFalse(answer_room(self.room,"海洋天气")["refs"])

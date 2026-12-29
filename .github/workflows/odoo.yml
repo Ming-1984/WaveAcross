@@ -27,16 +27,48 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r apps/mcp/requirements.txt -r tests/integration/requirements.txt
-      - name: Start a fresh portal on the disposable runner
+      - name: Verify the portal without a publication service or SQLite
         run: |
-          python apps/odoo/launch.py --project "$PROJECT" --state-dir "$RUNNER_TEMP/portal" --port 18979
+          export WA_SUBNET_PREFIX=10.239.207
+          native=waveacross-governance-qa-native
+          python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981
+          python apps/odoo/verify_native.py --container "$native-odoo-1" --port 18981
+          python apps/odoo/verify_restore.py --container "$native-odoo-1" --port 18981
+          python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981 --stop
+      - name: Start the mixed-version migration fixture
+        run: |
+          python apps/odoo/launch.py --project "$PROJECT" --state-dir "$RUNNER_TEMP/portal" --port 18979 --teams --legacy-publications
       - name: Run native addon tests
         run: |
+          docker exec "$PROJECT-odoo-1" python3 -c 'import msal, webvtt'
           docker exec "$PROJECT-odoo-1" sh -ec '
             exec odoo -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross \
               -u waveacross_governance,waveacross_workspace \
               --test-tags /waveacross_governance,/waveacross_workspace --http-port=8079 --stop-after-init'
+      - name: Exercise the Feishu SDK against a local WebSocket
+        run: |
+          export WA_STATE_DIR="$RUNNER_TEMP/portal" WA_SOURCE_DIR="$RUNNER_TEMP/portal/source" WA_ODOO_PORT=18979
+          docker compose -p "$PROJECT" -f apps/odoo/compose.yaml --profile feishu-events run \
+            --rm --no-deps --build -T --entrypoint python3 \
+            -v "$PWD/apps/odoo/feishu_events/verify.py:/opt/events/verify.py:ro" feishu-events -B /opt/events/verify.py
+      - name: Exercise Slack Web API and Socket Mode on loopback
+        run: |
+          export WA_STATE_DIR="$RUNNER_TEMP/portal" WA_SOURCE_DIR="$RUNNER_TEMP/portal/source" WA_ODOO_PORT=18979
+          docker compose -p "$PROJECT" -f apps/odoo/compose.yaml --profile slack-events run \
+            --rm --no-deps --build -T --entrypoint sh \
+            -v "$PWD/apps/odoo/slack_events/verify.py:/opt/events/verify.py:ro" slack-events -ec \
+            'python3 -m pip install -q --target /tmp/qa websockets==15.0.1 && PYTHONPATH=/tmp/qa:$PYTHONPATH python3 -B /opt/events/verify.py'
+      - name: Exercise the Tencent Meeting listener with two local CLI profiles
+        run: |
+          export WA_STATE_DIR="$RUNNER_TEMP/portal" WA_SOURCE_DIR="$RUNNER_TEMP/portal/source" WA_ODOO_PORT=18979
+          docker compose -p "$PROJECT" -f apps/odoo/compose.yaml --profile tencent-events run \
+            --rm --no-deps -T --entrypoint python3 \
+            -v "$PWD/apps/odoo/verify_tencent_events.py:/opt/events/verify.py:ro" tencent-events -B /opt/events/verify.py
       - name: Verify two organizations through HTTP, Chrome and MCP
         run: |
           python apps/odoo/verify_portal.py --container "$PROJECT-odoo-1" --port 18979 \
             --source-db "$RUNNER_TEMP/portal/source/rooms.sqlite3" --browser-check --mcp-python "$(command -v python)"
+      - name: Restore the QA databases and compare research records
+        run: |
+          python apps/odoo/verify_restore.py --container "$PROJECT-odoo-1" --port 18979 \
+            --source-db "$RUNNER_TEMP/portal/source/rooms.sqlite3"

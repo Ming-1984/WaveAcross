@@ -1,50 +1,27 @@
 """Personal, read-only source adapters using the vendors' pinned native CLIs."""
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import secrets
-import subprocess
 import threading
 import time
-from urllib.parse import urlsplit
+from vendor_cli import ProviderCLI, auth_url, identifier, login_url, moment
 from room import Room
+from source_readers import feishu_text
 
 
-TOOLS={"tencent":("tmeet","1.1.5"),"feishu":("lark-cli","1.0.102")}
+CLI_PROJECT = Path(__file__).with_name("official-cli")
+_PACKAGES = json.loads((CLI_PROJECT / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+TOOLS = {
+    "tencent": ("tmeet", _PACKAGES["node_modules/@tencentcloud/tmeet"]["version"]),
+    "feishu": ("lark-cli", _PACKAGES["node_modules/@larksuite/cli"]["version"]),
+}
 SCOPES="im:chat:read im:message:readonly im:message.group_msg:get_as_user"
 def install_dir():
     return Path(os.environ.get("LOCALAPPDATA") or Path.home()/".local/share")/"WaveAcross"/"official-tools"
 
-def identifier(value):
-    if not isinstance(value,str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.=-]{0,255}",value):
-        raise ValueError("来源标识无效。")
-    return value
-
-def auth_url(value,provider):
-    try:
-        uri=urlsplit(value)
-        domains=("meeting.tencent.com","wemeet.qq.com") if provider=="tencent" else ("feishu.cn","larksuite.com","larkoffice.com")
-        if (uri.scheme=="https" and not uri.username and not uri.password and uri.port in (443,None)
-            and any(uri.hostname==d or (uri.hostname or "").endswith("."+d) for d in domains)):
-            return value
-    except (TypeError,ValueError):pass
-    return ""
-
-def moment(value):
-    if value is None:return ""
-    try:
-        if str(value).isdigit():
-            number=int(value)
-            if number>10**11:number/=1000
-            return datetime.fromtimestamp(number,timezone.utc).isoformat()
-        dt=datetime.fromisoformat(str(value).replace("Z","+00:00"))
-        return dt.isoformat() if dt.tzinfo else ""
-    except (OverflowError,ValueError,OSError):return ""
-
-class VendorCLI:
+class VendorCLI(ProviderCLI):
     def __init__(self, room, tool_dir=None):
         self.room=room
         self.tools=tool_dir or install_dir()
@@ -81,47 +58,6 @@ class VendorCLI:
             row=db.execute("SELECT profile,linked FROM official_connection WHERE org=? AND actor=? AND provider=?",key).fetchone()
         return self.room.path.parent/"official-profiles"/row["profile"],bool(row["linked"])
 
-    def environment(self,path):
-        path.mkdir(parents=True,exist_ok=True,mode=0o700)
-        # Do not inherit a host's personal tokens, app credentials, or agent configuration.
-        env={k:v for k,v in os.environ.items() if k.upper() in {
-            "SYSTEMROOT","WINDIR","SYSTEMDRIVE","PATH","PATHEXT","USERPROFILE","LOCALAPPDATA","APPDATA",
-            "TEMP","TMP","HOME","LANG","LC_ALL","HTTPS_PROXY","HTTP_PROXY","NO_PROXY","SSL_CERT_FILE"}}
-        env.update(TMEET_CLI_CONFIG_DIR=str(path/"config"),TMEET_CLI_DATA_DIR=str(path/"data"),
-                   LARKSUITE_CLI_CONFIG_DIR=str(path/"lark"),NO_COLOR="1")
-        return env
-
-    def run(self,provider,path,args,observe=None):
-        exe=self.executable(provider)
-        if not exe.is_file():raise ValueError("本机尚未安装此官方工具，请由本机管理员运行官方工具安装器。")
-        flags=getattr(subprocess,"CREATE_NO_WINDOW",0)
-        with subprocess.Popen([str(exe),*args],cwd=path if path.exists() else None,env=self.environment(path),
-                    stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.STDOUT if observe else subprocess.DEVNULL,
-                    creationflags=flags) as process:
-            timer=threading.Timer(330 if observe else 40,process.kill)
-            timer.daemon=True;timer.start()
-            try:
-                if observe:
-                    for line in process.stdout:
-                        observe(line.decode("utf-8","replace").strip())
-                    raw=b""
-                else:
-                    raw=process.stdout.read(4_000_001)
-                    if len(raw)>4_000_000:
-                        process.kill()
-                        raise ValueError("单次返回过大，请缩小选择范围。")
-                if process.wait()!=0:raise ValueError("官方工具未完成操作。请检查网络、账号权限和授权状态后重试。")
-            finally:timer.cancel()
-        if raw:
-            try:
-                result=json.loads(raw)
-                if not isinstance(result,dict) or result.get("ok") is False or result.get("code",0)!=0:raise ValueError()
-                payload=result.get("data",result)
-                if not isinstance(payload,dict):raise ValueError()
-                return payload
-            except (ValueError,UnicodeError):raise ValueError("官方工具未返回有效资料。") from None
-        return {}
-
     def status(self,key):
         with self.lock:
             _,linked=self.connection(key)
@@ -139,14 +75,7 @@ class VendorCLI:
             self.jobs[key]={"busy":True,"phase":"正在联系原厂"}
         def work():
             def observe(line):
-                value=""
-                if line.startswith("{"):
-                    try:value=json.loads(line).get("verification_uri_complete","")
-                    except (ValueError,AttributeError):pass
-                else:
-                    match=re.fullmatch(r"(?:authorize url:\s*)?(https://\S+)",line,re.I)
-                    if match:value=match.group(1)
-                url=auth_url(value,p)
+                url=login_url(line, p)
                 if url:
                     with self.lock:self.jobs[key]["url"]=url
             try:
@@ -170,12 +99,7 @@ class VendorCLI:
 
     def records(self,p,path,parent="",cursor=""):
         if p=="tencent":
-            args=["record","search","--page-size","20"]
-            if cursor:args+=["--page-token",cursor]
-            data=self.run(p,path,args)
-            rows=[{"id":r.get("record_file_id"),"title":r.get("meeting_subject") or r.get("subject") or r.get("record_name") or r.get("file_name") or "会议录制",
-                   "at":moment(r.get("record_start_time") or r.get("start_time")),
-                   "pending":r.get("has_smart_minutes") is False} for r in self.items(data,"records") if isinstance(r,dict)]
+            return self.recordings(path, cursor)
         else:
             params={"page_size":20}
             if cursor:params["page_token"]=cursor
@@ -187,28 +111,23 @@ class VendorCLI:
             rows=[]
             for r in self.items(data,"items"):
                 if parent:
-                    if r.get("deleted") or r.get("chat_id",parent)!=parent or r.get("msg_type")!="text":continue
-                    body=self.message_text(r)
+                    body = self.message_text(r, parent, preview=True)
                     if body:rows.append({"id":r.get("message_id"),"title":body[:80],"at":moment(r.get("create_time"))})
                 elif r.get("chat_mode","group")=="group":
                     rows.append({"id":r.get("chat_id"),"title":r.get("name") or "飞书群"})
-        next_page=data.get("next_page_token") or (data.get("page_token") if data.get("has_more") else "") or ""
-        if (next_page and (not isinstance(next_page,str) or next_page==cursor)) or (data.get("has_more") and not next_page):
-            raise ValueError("原厂分页无法继续，请刷新列表。")
+        next_page = self.next_cursor(data, cursor)
         return {"items":[r for r in rows if r["id"]],"next":next_page}
 
     @staticmethod
-    def items(data,field):
-        if not isinstance(data,dict) or not isinstance(data.get(field),list) or not all(isinstance(row,dict) for row in data[field]):
-            raise ValueError("官方工具返回了无法识别的资料列表。")
-        return data[field]
-
-    @staticmethod
-    def message_text(row):
+    def message_text(row, chat, *, preview=False):
+        # A chat-scoped preview may omit chat_id. Import and subscription require it.
+        if row.get("chat_id", chat if preview else None) != chat or row.get("deleted") or row.get("msg_type") != "text":
+            return ""
         try:
-            value=json.loads(row["body"]["content"]).get("text")
-            return value.strip() if isinstance(value,str) else ""
-        except (ValueError,KeyError,TypeError,AttributeError):return ""
+            text, _ = feishu_text("text", json.loads(row["body"]["content"]))
+            return text.strip() if isinstance(text, str) else ""
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return ""
 
     def require_member(self,db,org,actor):
         if self.room.governed(db,org) or (actor=="local-owner" and org!=self.room.org) or (
@@ -232,16 +151,14 @@ class VendorCLI:
             if watch["cursor"]:params["page_token"]=watch["cursor"]
             result=self.feishu(path,"/open-apis/im/v1/messages",params)
             rows=self.items(result,"items")
-            cursor=result.get("page_token","") if result.get("has_more") else ""
-            if result.get("has_more") and (not cursor or cursor==watch["cursor"]):raise ValueError("分页未推进。")
+            cursor = self.next_cursor(result, watch["cursor"])
             with self.room.db() as db:
                 db.execute("BEGIN IMMEDIATE")
                 self.require_member(db,org,actor)
                 if not db.execute("SELECT 1 FROM official_watch WHERE org=? AND actor=? AND chat=?", (org,actor,chat)).fetchone():
                     return
                 for row in rows:
-                    if row.get("chat_id")!=chat or row.get("deleted") or row.get("msg_type")!="text":continue
-                    body=self.message_text(row)
+                    body = self.message_text(row, chat)
                     if body:
                         if len(body)>150000:raise ValueError("正文超出本次导入容量。")
                         self.receive(db,key,identifier(row.get("message_id")),watch["label"]+" · "+body[:60],body,moment(row.get("create_time")))
@@ -274,15 +191,12 @@ class VendorCLI:
     def read(self,p,path,source,parent):
         source=identifier(source)
         if p=="tencent":
-            data=self.run(p,path,["record","content","--action","minutes","--record-file-id",source])
-            m=data.get("meeting_minute") or {}
-            body=m.get("minute") if isinstance(m,dict) else ""
+            body=self.minutes(path,source)["minute"]
         else:
             identifier(parent)
             data=self.feishu(path,"/open-apis/im/v1/messages/"+source,{})
-            row=next((r for r in data.get("items",[]) if r.get("message_id")==source and r.get("chat_id")==parent
-                      and r.get("msg_type")=="text" and not r.get("deleted")),None)
-            body=self.message_text(row) if row else ""
+            row = next((r for r in self.items(data, "items") if r.get("message_id") == source), None)
+            body = self.message_text(row, parent) if row else ""
         if not isinstance(body,str) or not body.strip():raise ValueError("尚无可读正文，或来源已撤回。")
         if len(body)>150000:raise ValueError("正文超出本次导入容量。")
         return body.strip()

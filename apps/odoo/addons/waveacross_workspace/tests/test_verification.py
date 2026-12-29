@@ -9,7 +9,7 @@ from odoo.tests.common import new_test_user
 from odoo.addons.waveacross_governance.models.governance import POLICY_VERSION
 
 
-class TestMemberVerification(TransactionCase):
+class TrustedMembers(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -20,21 +20,53 @@ class TestMemberVerification(TransactionCase):
         cls.first, cls.second = account("first"), account("second")
         cls.org = cls.env["waveacross.organization"].with_user(cls.owner).create({"name":"Lab","proof":"QA"})
         cls.org.with_user(cls.reviewer)._transition("approve", "QA review")
-        memberships = cls.env["waveacross.membership"]
-        cls.members = {}
-        for actor in (cls.first, cls.second):
-            m = memberships.with_user(cls.owner)._nominate(cls.org.id, actor.login, "internal")
-            m.with_user(actor)._transition("claim")
-            m.with_user(cls.owner)._transition("business")
-            m.with_user(cls.reviewer)._transition("security")
-            m.with_user(actor)._transition("accept", policy=POLICY_VERSION)
-            with patch.object(fields.Datetime, "now", return_value=m.review_after + timedelta(seconds=1)):
-                m.with_user(cls.reviewer)._transition("promote", reason="QA time")
-            cls.members[actor.id] = m
+        cls.members = {actor.id: cls.trust(actor) for actor in (cls.first, cls.second)}
         cls.org.with_user(cls.reviewer)._transition("delegate", "Peer review", cls.second.login)
 
+    @classmethod
+    def trust(cls, actor):
+        m = cls.env["waveacross.membership"].with_user(cls.owner)._nominate(cls.org.id, actor.login, "internal")
+        m.with_user(actor)._transition("claim")
+        m.with_user(cls.org.sudo().business_reviewer_id)._transition("business")
+        m.with_user(cls.reviewer)._transition("security")
+        m.with_user(actor)._transition("accept", policy=POLICY_VERSION)
+        with patch.object(fields.Datetime, "now", return_value=m.review_after + timedelta(seconds=1)):
+            m.with_user(cls.reviewer)._transition("promote", reason="QA time")
+        return m
+
+
+
+class TestMemberVerification(TrustedMembers):
     def decide(self, actor, action, **data):
         self.env["waveacross.verification"].with_user(actor)._decide(self.members[actor.id], "trial", 2, action, data)
+
+    def test_private_reminder_deadline_scope_and_revocation(self):
+        reminders = self.env["waveacross.followup"].with_user(self.first)
+        member, other = self.members[self.first.id], self.members[self.second.id]
+        reminders._set(member, "trial", "hour")
+        reminders._set(member, "trial", "day")
+        row = reminders._mine(member).ensure_one()
+        self.assertFalse(row._display()["ready"])
+        with patch.object(fields.Datetime, "now", return_value=row.due + timedelta(seconds=1)):
+            self.assertTrue(row._display()["ready"])
+        self.assertFalse(reminders.with_user(self.second)._mine(other))
+        with self.assertRaises(AccessError):
+            reminders._set(other, "trial", "week")
+        with self.assertRaises(AccessError):
+            reminders.search_read([], ["topic"])
+        reminders._set(member, "trial", "clear")
+        self.assertFalse(reminders._mine(member))
+        reminders._set(member, "trial", "week")
+        member.with_user(self.first)._transition("leave")
+        with self.assertRaises(AccessError):
+            reminders._mine(member)
+
+    def assert_only_claimant(self, actor):
+        claimed = self.env["waveacross.verification"].sudo().search([
+            ("organization_id", "=", self.org.id), ("state", "=", "claimed"),
+        ])
+        self.assertEqual(len(claimed), 1)
+        self.assertEqual(claimed.membership_id.user_id, actor)
 
     def test_claim_release_and_independent_repetition(self):
         self.decide(self.first, "claim")
@@ -46,7 +78,7 @@ class TestMemberVerification(TransactionCase):
         self.decide(self.first, "release")
         self.decide(self.first, "release")
         self.decide(self.second, "claim")
-        self.assertEqual(self.env["waveacross.verification"].sudo().search_count([("state", "=", "claimed")]), 1)
+        self.assert_only_claimant(self.second)
 
     def test_private_report_then_review(self):
         self.decide(self.first, "claim")
@@ -70,5 +102,4 @@ class TestMemberVerification(TransactionCase):
         with self.assertRaises(AccessError):
             self.decide(self.first, "claim")
         self.decide(self.second, "claim")
-        claimed = self.env["waveacross.verification"].sudo().search([("state","=","claimed")])
-        self.assertEqual(claimed.membership_id.user_id, self.second)
+        self.assert_only_claimant(self.second)

@@ -37,6 +37,7 @@ function workspaceSidebar({active,portal,org,tools,logo}){
     menu:portal+'/workspace'+query,
     sharedMeetings:portal+'/meetings'+query,
     research:portal+'/research'+query,
+    sources:portal+'/sources'+query,
     organization:portal+query
   }:{};
   const group=(items,label,cls='')=>{
@@ -51,7 +52,7 @@ function workspaceSidebar({active,portal,org,tools,logo}){
     return rows?'<nav aria-label="'+label+'" class="'+cls+'">'+rows+'</nav>':'';
   };
   const main=workNav.map(item=>portal&&item[0]==='topics'?['topics','议题编辑','book']:item);
-  const shared=[['sharedMeetings','共享会议','cal'],['research','组织研究','source'],['organization','组织与邀请','person']];
+  const shared=[['sharedMeetings','共享会议','cal'],['research','组织研究','source'],['sources','组织连接','layers'],['organization','组织与邀请','person']];
   const localLinks=group(main.slice(1),'本机工具','side-map')+group(workUtilities,'个人与配置','side-bottom');
   const inMemberPortal=portal&&tools!=='#';
   const management=inMemberPortal&&tools?'<details class="operator-tools"><summary>本机管理工具</summary>'+localLinks+'</details>':'';

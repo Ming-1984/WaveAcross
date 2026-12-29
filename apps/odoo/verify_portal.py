@@ -12,10 +12,13 @@ import time
 import requests
 from lxml import html
 
+from verify_publications import check_qa, rehearse
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "workbench"))
 from room import Room
 from catalog import MeetingCatalog
 from verify_handoff import publish_following_day
+from verify_install import verify_install, verify_install_ui
 
 SEED = """
 from odoo.tests.common import new_test_user
@@ -24,13 +27,21 @@ from datetime import timedelta
 from unittest.mock import patch
 from odoo import fields
 import json
-owner = new_test_user(env, login=prefix+'-owner', groups='base.group_portal')
-reviewer = new_test_user(env, login=prefix+'-review', groups='waveacross_governance.group_platform_reviewer')
-person = new_test_user(env, login=prefix, name='研究成员', password=password, groups='base.group_portal')
-peer = new_test_user(env, login=prefix+'-peer', name='项目复核人', password=password, groups='base.group_portal')
+if pre_upgrade:
+    owner = new_test_user(env, login=prefix+'-owner', password=password, groups='base.group_portal')
+    reviewer = new_test_user(env, login=prefix+'-review', groups='waveacross_governance.group_platform_reviewer')
+    person = new_test_user(env, login=prefix, name='研究成员', password=password, groups='base.group_portal')
+    peer = new_test_user(env, login=prefix+'-peer', name='项目复核人', password=password, groups='base.group_portal')
+else:
+    owner, reviewer, person, peer = [env["res.users"].search([("login", "=", prefix + suffix)]).ensure_one()
+                                     for suffix in ("-owner", "-review", "", "-peer")]
 items = []
-for title in ('研究甲','研究乙'):
+for title in (('研究甲','研究乙') if pre_upgrade else ('研究丙',)):
     org = env['waveacross.organization'].with_user(owner).create({'name':title, 'proof':'隔离验收项目'})
+    if pre_upgrade and not native:
+        # These two fixtures represent pre-upgrade organizations with SQLite editions.
+        env.cr.execute("UPDATE waveacross_organization SET native_editions=false, native_meetings=false WHERE id=%s", [org.id])
+        org.invalidate_recordset()
     org.with_user(reviewer)._transition('approve','核验项目负责人')
     m = env['waveacross.membership'].with_user(owner)._nominate(org.id,person.login,'internal')
     m.with_user(person)._transition('claim')
@@ -40,6 +51,15 @@ for title in ('研究甲','研究乙'):
     with patch.object(fields.Datetime,'now',return_value=m.sudo().review_after+timedelta(seconds=1)):
         m.with_user(reviewer)._transition('promote',reason='隔离测试推进试用期时钟')
     if not items:
+        if pre_upgrade:
+            analyst = new_test_user(env, login=prefix+'-analyst', name='独立验证人', password=password, groups='base.group_portal')
+            task_member = env['waveacross.membership'].with_user(owner)._nominate(org.id,analyst.login,'internal')
+            task_member.with_user(analyst)._transition('claim')
+            task_member.with_user(owner)._transition('business')
+            task_member.with_user(reviewer)._transition('security')
+            task_member.with_user(analyst)._transition('accept',policy=POLICY_VERSION)
+            with patch.object(fields.Datetime,'now',return_value=task_member.sudo().review_after+timedelta(seconds=1)):
+                task_member.with_user(reviewer)._transition('promote',reason='隔离测试推进试用期时钟')
         p = env['waveacross.membership'].with_user(owner)._nominate(org.id,peer.login,'internal')
         p.with_user(peer)._transition('claim')
         p.with_user(owner)._transition('business')
@@ -51,10 +71,11 @@ for title in ('研究甲','研究乙'):
     items.append([org.sudo().external_key,m.id])
 env.cr.commit()
 print('WA_RESULT '+json.dumps(items))
-legacy = env['res.users.apikeys'].with_user(person)._generate('waveacross.research.%s'%items[0][1],
-    'QA legacy summary access', fields.Datetime.now()+timedelta(hours=1))
-env.cr.commit()
-print('WA_LEGACY '+legacy)
+if pre_upgrade:
+    legacy = env['res.users.apikeys'].with_user(person)._generate('waveacross.research.%s'%items[0][1],
+        'QA legacy summary access', fields.Datetime.now()+timedelta(hours=1))
+    env.cr.commit()
+    print('WA_LEGACY '+legacy)
 """
 
 
@@ -76,32 +97,140 @@ def capture_portal(base, session, org, destination):
             assert page.get_by_role("heading", name="甲组实测").is_visible()
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=str(destination / f"{width}-组织研究.png"))
+            page.goto(base + "/my/waveacross/sources?org=" + org, wait_until="networkidle")
+            assert page.get_by_role("heading", name="共享消息").is_visible()
+            assert page.get_by_role("button", name="连接 Telegram 群").count() == 0
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=str(destination / f"{width}-组织连接.png"))
             context.close()
         browser.close()
 
 
-def verify(port, source_path, container, mcp_python, screenshots, browser_check=False):
-    if not container.startswith("waveacross-governance-qa") or not source_path.is_file():
-        raise ValueError("Use a disposable WaveAcross QA container and its existing source database")
-    def inspect_container(name):
-        return json.loads(subprocess.check_output(["docker", "inspect", name]))[0]
-    server = inspect_container(container)
-    project = server["Config"]["Labels"]["com.docker.compose.project"]
-    bindings = server["HostConfig"]["PortBindings"]["8069/tcp"]
-    if not project.startswith("waveacross-governance-qa") or not any(
-            entry["HostPort"] == str(port) and entry["HostIp"] == "127.0.0.1" for entry in bindings):
-        raise ValueError("The supplied port is not the QA container's loopback endpoint.")
-    mounts = inspect_container(project+"-publications-1")["Mounts"]
-    source_mount = next(Path(m["Source"]) for m in mounts if m["Destination"] == "/source")
-    if not source_path.samefile(source_mount/"rooms.sqlite3"):
-        raise ValueError("The source database does not belong to this QA installation.")
-    prefix, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(30)
-    code = f"prefix={prefix!r}\npassword={password!r}\n" + SEED
+def verify_reminder_pages(page, session, portal, room, other_org, screenshots, login, password):
+    titles = ["复核启动温度", "核对环境记录", "确认设备批次", "比对固件版本", "检查样本数量", "核对复测条件", "汇总复测结果"]
+    workspace = portal + "/workspace?org=" + room.org
+    token = csrf(session.get(workspace))
+
+    def schedule(index, action):
+        url = f"{portal}/research/{room.org}/check-{index}/followup"
+        response = session.post(url, data={"csrf_token": token, "version": "1", "action": action, "response": "json"})
+        assert response.ok and response.json()["saved"]
+
+    for index, title in enumerate(titles):
+        room.save_finding(dict(topic=f"check-{index}", version=1, title=title, finding="复测", conditions="同批次",
+                               next="核对原始记录", evidence=[dict(name="复测表", locator="第 1 页", excerpt="已核对")]))
+        schedule(index, "hour")
+    assert session.get(workspace + "&reminders_page=0").status_code == 400
+    assert 'id="my-reminders"' not in session.get(portal + "/workspace?org=" + other_org).text
+    from verify_push import verify_push
+    verify_push(page.context.browser, workspace, login, password, screenshots)
+    section = page.locator("#my-reminders")
+    for width in (320, 390, 1280):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.goto(workspace)
+        assert section.locator("strong").all_text_contents() == titles[:6]
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            page.screenshot(path=str(screenshots / f"{width}-个人提醒.png"))
+        section.get_by_text("下一页").click()
+        section.get_by_text(titles[-1]).wait_for()
+        assert section.locator("strong").all_text_contents() == titles[-1:]
+        assert section.locator(".wa-desk-row").get_attribute("href").endswith("/check-6?version=1#followup")
+        section.get_by_text("上一页").click()
+        section.get_by_text(titles[0]).wait_for()
+    for index in range(6):
+        room.save_finding(dict(topic=f"check-{index}", version=1, withdraw=True))
+    page.reload()
+    assert not section.locator("strong").count()
+    section.get_by_text("下一页").click()
+    section.get_by_text(titles[-1]).wait_for()
+    schedule(6, "clear")
+    page.reload()
+    assert not section.count()
+    room.save_finding(dict(topic="check-6", version=1, withdraw=True))
+    print("Reminder pages, withdrawn titles, organization scope and expired last page passed.")
+
+
+def verify_handoff(port, source_path, container, org, base, reviewer, screenshots):
+    """Use only this run's synthetic records, after exercising live journal reads and withdrawal."""
+    import sqlite3
+    from playwright.sync_api import expect, sync_playwright
+    from verify_publications import handoff
+
+    try:
+        handoff(port, source_path, container, org)
+    except ValueError as exc:
+        assert "receipt-independent" in str(exc)
+    else:
+        raise AssertionError("Live receipt was not held back")
+    room = Room(source_path, org)
+    room.save_finding({"topic": "qa", "version": 2, "withhold_excerpt": 1}, reviewer="隔离复核")
+    handoff(port, source_path, container, org)
+    try:
+        room.save_finding({"topic": "qa", "version": 2, "withdraw": True})
+    except sqlite3.IntegrityError as exc:
+        assert "Edit this organization in Odoo" in str(exc)
+    else:
+        raise AssertionError("Legacy writer accepted a change")
+
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(channel="chrome")
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        context.add_cookies([{"name":"session_id", "value":reviewer.cookies["session_id"], "url":base}])
+        page = context.new_page()
+        url = base + "/my/waveacross/research/" + org + "/qa"
+        page.goto(url)
+        report = page.locator("#verification article").filter(has_text="低温样机需要复测")
+        # The evidence changed since the previous save. Recheck the new proposal.
+        report.get_by_text("起草修订", exact=False).click()
+        expect(report.locator("[name=finding]")).to_have_value("原判断需限定适用范围。已在会议中核对，需补充低温数据")
+        update = "复测结果仅适用于室温，低温场景需补充数据"
+        report.locator("[name=finding]").fill(update)
+        report.locator("[name=conditions]").fill("室温")
+        report.locator("[name=next]").fill("对照低温与室温下的启动记录")
+        report.locator("[value=save_revision]").click()
+        report.get_by_text("发布到组织", exact=True).click()
+        report.locator("[name=confirm_publish]").check()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        expect(report.locator("[value=publish_revision]")).to_be_visible()
+        if screenshots:
+            page.set_viewport_size({"width": 390, "height": 1050})
+            page.screenshot(path=str(screenshots / "390-确认发布.png"), full_page=True)
+            page.set_viewport_size({"width": 390, "height": 844})
+        report.locator("[value=publish_revision]").click()
+        expect(page.locator("p.lead").first).to_have_text(update)
+        expect(page.locator("#evidence")).to_contain_text("低温样机需要复测")
+        expect(page.locator("#verification")).to_contain_text("已发布 v3")
+        for width in (320, 390, 1280):
+            page.set_viewport_size({"width": width, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            if screenshots:
+                page.screenshot(path=str(screenshots / f"{width}-修订已发布.png"), full_page=True)
+        page.locator("#evidence a").click()
+        expect(page.locator(".wa-chat-line:target")).to_contain_text("低温样机需要复测")
+        page.goto(url + "?version=2")
+        expect(page.locator("p.lead").first).to_have_text("低温结果仍需复测")
+        expect(page.locator("button[value=publish_revision]")).to_have_count(0)
+        browser.close()
+    print("Edition handoff: receipt check, frozen legacy writer, saved draft, approved v3, return to Discuss and retained v2 passed.")
+
+
+def seed(container, prefix, password, pre_upgrade, *, native=False):
+    code = f"native={native!r}\npre_upgrade={pre_upgrade!r}\nprefix={prefix!r}\npassword={password!r}\n" + SEED
     result = subprocess.run(["docker", "exec", "-i", container, "sh", "-ec",
                              'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'],
                             input=code.encode(), stdout=subprocess.PIPE, check=True)
-    a, b = json.loads(next(line[10:] for line in result.stdout.decode().splitlines() if line.startswith("WA_RESULT ")))
+    items = json.loads(next(line[10:] for line in result.stdout.decode().splitlines() if line.startswith("WA_RESULT ")))
+    if not pre_upgrade:
+        return items[0]
     legacy_headers = {"Authorization":"Bearer " + next(line[10:] for line in result.stdout.decode().splitlines() if line.startswith("WA_LEGACY "))}
+    return items, legacy_headers
+
+
+def verify(port, source_path, container, mcp_python, screenshots, browser_check=False):
+    project = check_qa(port, source_path, container)
+    prefix, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(30)
+    (a, b), legacy_headers = seed(container, prefix, password, True)
     session = requests.Session()
     base = f"http://127.0.0.1:{port}"
     portal = base + "/my/waveacross"
@@ -124,7 +253,25 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
         assert newcomer.get(research, params={"org":a[0]}, timeout=8).status_code == 404
     signed_in = session.post(login, data={"csrf_token":csrf(session.get(login)), "login":prefix, "password":password}, timeout=30)
     assert signed_in.url == portal + "/map"
+    atlas = session.get(portal + "/atlas", params={"org":a[0]}, timeout=10)
+    atlas.raise_for_status()
+    assert b"window.WAVEACROSS_GOVERNED_MAP=true" in atlas.content
+    assert b'agent-credentials' not in atlas.content and b"function restoreCalendars(" not in atlas.content
+    verify_install(session, portal, a[0])
     assert session.get(base + "/").url == signed_in.url
+    sources = portal + "/sources"
+    with requests.Session() as owner:
+        owner.post(login, data={"csrf_token": csrf(owner.get(login)), "login": prefix + "-owner",
+                               "password": password}, timeout=30)
+        controls = owner.get(sources, params={"org": a[0]}, timeout=8)
+        assert controls.ok and "尚未启用专用机器人" in controls.text and "共享消息" not in controls.text
+        assert owner.get(f"{portal}/map/{a[0]}/messages", timeout=8).status_code == 404
+    channel = session.get(sources, params={"org": a[0]}, timeout=8)
+    assert channel.ok and "共享消息" in channel.text and "Telegram 连接" not in channel.text
+    assert session.post(sources + "/change", data={"csrf_token": csrf(session.get(portal)),
+                        "org": a[0], "action": "begin"}, timeout=8).status_code == 404
+    assert session.get(f"{portal}/map/{a[0]}/messages").json() == {"revision": "", "items": [], "next": None}
+    assert session.get(f"{portal}/map/{a[0]}/messages?after=-1").status_code == 400
     dashboard = html.fromstring(session.get(portal).content)
     assert dashboard.xpath('//*[@data-wa-member-desk and @data-active="organization"]')
     internal_form, = dashboard.xpath('//form[input[@name="kind" and @value="internal"]]')
@@ -168,7 +315,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
                     next="再次验证", evidence=[{"name":"研究记录","locator":"会议记录 §2","excerpt":"获准摘录：室温三次成功。"}])
         room.save_finding(card)
         if org == a[0]:
-            publish_following_day(room, card)
+            journal = publish_following_day(room, card)
         now = int((time.time()-1577836800)//60)+480
         meeting = MeetingCatalog(room).write({"id":"local-owner"}, {"key":"internal-source-key","revision":0,
             "card":dict(title=title+"会议",start=now,end=now+30,kind="discussion",cities=["shenzhen","berlin"],join="",topic="qa")})
@@ -211,6 +358,16 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
     unchanged = session.get(map_findings_a, headers=previous_a)
     assert unchanged.status_code == 304 and not unchanged.content
     assert peer_session.get(map_findings_b, headers=previous_b).status_code == 404
+    reminder_form = {"version": "2", "action": "hour", "csrf_token": csrf(current), "response": "json"}
+    assert session.post(detail_url + "/followup", data={**reminder_form, "version": "1"}).status_code == 409
+    assert session.post(detail_url + "/followup", data=reminder_form).json()["saved"]
+    personal = session.get(map_findings_a, headers=previous_a)
+    assert personal.status_code == 200 and any(i.get("followup") for i in personal.json()["items"])
+    assert "followup" not in peer_session.get(map_findings_a).text
+    assert "followup" not in session.get(map_findings_b).text
+    assert "我的提醒" in session.get(workspace, params={"org": a[0]}).text
+    assert session.post(detail_url + "/followup", data={**reminder_form, "action": "clear"}).json()["saved"]
+    assert session.get(map_findings_a, headers=previous_a).status_code == 304
     map_data = session.get(portal + "/map/" + a[0] + "/meetings").json()
     meetings_page=session.get(portal+"/meetings",params={"org":a[0]})
     assert meetings_page.ok and map_data["items"][0]["card"]["title"] in meetings_page.text
@@ -239,6 +396,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
         from playwright.sync_api import sync_playwright
         with sync_playwright() as driver:
             browser = driver.chromium.launch(channel="chrome")
+            verify_install_ui(browser, session, base, a[0], screenshots)
             context = browser.new_context(viewport={"width":390,"height":844})
             context.add_cookies([{"name":"session_id","value":session.cookies["session_id"],"url":base}])
             browser_page = context.new_page()
@@ -263,17 +421,25 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             member_frame.locator("#utterance").fill("甲组实测最近有什么变化？")
             member_frame.locator("#send-chat").click()
             member_frame.locator("#messages").get_by_text("低温结果仍需复测",exact=True).wait_for()
-            brief_meeting=member_frame.locator("#messages").get_by_role("link",name="甲组复测讨论")
-            assert brief_meeting.get_attribute("href").endswith("meeting="+str(earlier["id"]))
+            brief_meeting=member_frame.locator("#messages").get_by_role("button",name="甲组复测讨论").last
+            assert brief_meeting.get_attribute("data-topic-event") == "org-meeting-"+str(earlier["id"])
             assert member_frame.locator("#messages [data-open-finding][data-version='1']").count()>0
             if brief["can_generate"]:
                 member_frame.locator("#messages").get_by_text("AI 摘要",exact=True).wait_for(timeout=55000)
             if screenshots:
                 browser_page.screenshot(path=str(screenshots/"390-议题变化小结.png"))
+            member_frame.locator("#messages").get_by_role("button", name="明天在站内提醒我").click()
+            member_frame.locator('#quick-actions [data-question="我的提醒"]').click()
+            member_frame.locator("#messages").get_by_role("button",name="取消提醒").last.click()
+            member_frame.locator("#messages").get_by_text("当前范围内没有个人提醒。", exact=True).wait_for()
             browser_page.unroute("**/my/waveacross/atlas*")
+            before_preview = browser_page.url
             brief_meeting.click()
             member_frame.get_by_role("button", name="查看议题与共享证据").wait_for(timeout=25000)
-            assert "meeting="+str(earlier["id"]) in browser_page.url
+            assert browser_page.url == before_preview
+            member_frame.locator("#panel").get_by_text("甲组复测讨论", exact=True).wait_for()
+            member_frame.locator('#panel [data-act="close"]').click()
+            brief_meeting.wait_for()
             failure="**/my/waveacross/map/*/meetings*"
             browser_page.route(failure,lambda route:route.fulfill(status=503,body="Unavailable"))
             browser_page.reload()
@@ -298,7 +464,11 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
                 screenshots.mkdir(parents=True, exist_ok=True)
                 frame.get_by_role("button",name="查看议题与共享证据").wait_for()
                 browser_page.screenshot(path=str(screenshots/"390-正式成员会议预览.png"))
+            frame.get_by_role("button",name="明天在站内提醒我").click(timeout=25000)
+            frame.get_by_role("button",name="取消提醒").wait_for()
             frame.get_by_role("button",name="查看议题与共享证据").click(timeout=25000)
+            browser_page.locator("#followup").get_by_role("button",name="取消提醒").click()
+            browser_page.locator("#followup").get_by_text("站内提醒我").wait_for()
             browser_page.get_by_text("获准摘录：低温出现一次失败。").wait_for()
             assert browser_page.url.startswith(detail_url)
             meeting_return = browser_page.get_by_role("link", name="返回会议预览")
@@ -349,6 +519,13 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             map_link=browser_page.get_by_role("link",name="打开会议地图")
             switcher.click()
             assert map_link.get_attribute("href")=="/my/waveacross/map?org="+a[0]
+            # Initial page display must not undo an early click. Restoring
+            # from the browser cache must dismiss a previously open menu.
+            browser_page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")
+            assert map_link.is_visible()
+            browser_page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
+            assert not map_link.is_visible()
+            switcher.click()
             if screenshots:
                 for width in (390,1440):
                     browser_page.set_viewport_size({"width":width,"height":844 if width==390 else 900})
@@ -387,7 +564,12 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             assert browser_page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             if screenshots:
                 browser_page.screenshot(path=str(screenshots/"390-正式成员验证报告.png"),full_page=True)
+            verify_reminder_pages(browser_page, session, portal, Room(source_path, b[0]), a[0], screenshots, prefix, password)
             browser.close()
+            from verify_calls import verify_calls
+            verify_calls(driver, base, prefix, password, a[0], b[0], screenshots)
+            from verify_contacts import verify_contacts
+            verify_contacts(driver, base, session, peer_session, a[0], b[0], screenshots)
     else:
         session.post(detail_url+"/verify", data={"csrf_token":csrf(current),"version":"2","action":"claim"}).raise_for_status()
         session.post(detail_url+"/verify", data={"csrf_token":csrf(current),"version":"2","action":"submit",
@@ -425,11 +607,21 @@ async def test():
             res=await session.call_tool('list_published_research',{})
             assert not res.isError and res.structuredContent['items'][0]['title'] == '甲组实测'
             detail=await session.call_tool('get_topic',{'topic':'qa'})
+            if sys.argv[2:] == ['revised']:
+                assert not detail.isError and detail.structuredContent['version']==3
+                assert detail.structuredContent['versions'][1]['version']==2
+                latest=await session.call_tool('get_evidence',{'topic':'qa','version':3})
+                assert latest.structuredContent['evidence'][0]['excerpt']=='低温样机需要复测'
+                return
             assert not detail.isError and detail.structuredContent['version']==2 and detail.structuredContent['versions'][1]['version']==1
             evidence=await session.call_tool('get_evidence',{'topic':'qa','version':2})
             assert not evidence.isError
             first=evidence.structuredContent['evidence'][0]
-            if len(sys.argv)>2:
+            if sys.argv[2:] == ['denied']:
+                assert first == dict(source_status='denied', name='', locator='', excerpt='')
+                assert detail.structuredContent['evidence'][0] == first
+                assert evidence.structuredContent['evidence'][1]['source_status']=='observed'
+            elif len(sys.argv)>2:
                 assert first['share_status']=='withheld' and not first['excerpt'] and not first['locator']
             else:
                 assert first['locator']=='第 7 行' and first['source_status']=='observed'
@@ -439,6 +631,16 @@ asyncio.run(test())
         adapter = Path(__file__).resolve().parents[1] / "mcp" / "odoo_server.py"
         env = dict(os.environ, OM_ODOO_MEMBERSHIP=str(a[1]), OM_ODOO_PORT=str(port), OM_ODOO_AGENT_TOKEN=key_a["Authorization"][7:])
         subprocess.run([str(mcp_python), "-c", client, str(adapter)], env=env, check=True, timeout=60)
+    journal.scan_state("feishu", "denied")
+    paused = session.get(detail_url, timeout=10)
+    assert "最近未获读取许可" in paused.text and "已隐藏摘录" in paused.text
+    assert "获准摘录：低温出现一次失败。" not in paused.text and "第 7 行" not in paused.text
+    assert "获准摘录：室温三次成功。" in paused.text
+    if mcp_python:
+        subprocess.run([str(mcp_python), "-c", client, str(adapter), "denied"], env=env, check=True, timeout=60)
+    journal.scan_state("feishu", "ready")
+    assert "获准摘录：低温出现一次失败。" in session.get(detail_url, timeout=10).text
+    print("Journal: denied quote and locator hidden, independent source retained, authorized quote restored.")
     Room(source_path, a[0]).save_finding({"topic":"qa","version":2,"withhold_excerpt":0}, reviewer="隔离审核")
     masked = session.get(detail_url)
     redacted=session.get(digest_url).json()
@@ -452,6 +654,34 @@ asyncio.run(test())
     assert session.get(research+"/"+b[0]+"/qa").status_code==404
     changed = session.get(map_findings_b, headers=previous_b)
     assert changed.status_code == 200 and changed.json()["items"] == []
+    # Alpha still depends on the live receipt journal. Beta must round-trip
+    # a redacted excerpt, two published versions and its prior withdrawal.
+    beta = Room(source_path, b[0])
+    beta.save_finding(dict(card, topic="ledger"))
+    beta.save_finding(dict(card, topic="ledger", version=2, change="再次复核", finding="已完成复测"))
+    beta.save_finding(dict(topic="ledger", version=1, withhold_excerpt=0), reviewer="QA")
+    rehearse(port, source_path, container, linked_org=a[0], eligible=b[0])
+    if browser_check:
+        verify_handoff(port, source_path, container, a[0], base, peer_session, screenshots)
+        changed = session.get(map_findings_a, headers=previous_a, timeout=10)
+        assert changed.status_code == 200
+        head = changed.json()["items"][0]
+        assert head["version"] == 3 and head["origins"][0]["call"]
+        assert query(a, key_a).json()["items"][0]["version"] == 3
+        report = session.get(digest_url, timeout=10).json()
+        assert [row["version"] for row in report["records"]] == [1, 2, 3]
+        assert report["records"][-1]["evidence"][0]["excerpt"] == "低温样机需要复测"
+        assert {m["id"] for m in report["meetings"]} == {earlier["id"], joined_cards[0]}
+        if mcp_python:
+            subprocess.run([str(mcp_python), "-c", client, str(adapter), "revised"], env=env, check=True, timeout=60)
+        print("Published revision: map origin, weekly digest, meetings and scoped Agent see v3.")
+        native = seed(container, prefix, password, False)
+        from verify_editions import verify_editions
+        with sync_playwright() as driver:
+            verify_editions(driver, base, peer_session, session, native[0], a[0], screenshots)
+        hidden = requests.get(f"{base}/waveacross/api/agent/{a[1]}/findings/qa", headers=key_a, timeout=10).json()
+        assert hidden["evidence"][0]["share_status"] == "withheld" and "低温样机需要复测" not in str(hidden)
+        assert not session.get(digest_url).json()["records"][-1]["evidence"]
     session.post(portal + "/action", data={"csrf_token":csrf(session.get(portal)), "form":"membership",
                  "action":"leave", "record_id":a[1]}).raise_for_status()
     assert session.get(research, params={"org":a[0]}).status_code == 404

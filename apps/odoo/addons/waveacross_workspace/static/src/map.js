@@ -2,17 +2,60 @@
 const mapRegion = document.getElementById("governed-atlas");
 const groups = JSON.parse(mapRegion.dataset.groups);
 const selected = mapRegion.dataset.org;
+const nativeGroups = new Set(groups.filter(group => group.native).map(group => group.id));
+window.memberUsesCatalog = scope => !nativeGroups.has(orgKey(scope));
 const allowed = new Set(groups.map(group => group.id));
 const atlas = document.getElementById("atlas");
 const notice = document.getElementById("atlas-status");
-let requested = new URL(location.href).searchParams.get("meeting");
+const target = new URL(location.href).searchParams;
+let requested = target.get("meeting");
+let recording = requested ? null : target.get("recording");
+let catalogReady = false;
+let sharedReady = false;
 let disconnected = false;
 let findingPages = new Map();
+const workspace = document.querySelector(".wa-workspace-entry");
+const workspaceHome = workspace?.getAttribute("href");
+function showWorkspaceNotice(results) {
+    if (!workspace) return;
+    const links = [
+        {anchor:"contact-inbox", label:" 个交流邀请待回应", count:item => item.contact?.incoming || 0},
+        {anchor:"challenge-inbox", label:" 条新反例", count:item => item.challenges?.length || 0},
+        {anchor:"new-recordings", label:" 条新纪要"},
+    ];
+    const labels = [];
+    let total = 0, href = workspaceHome;
+    for (const link of links) {
+        let count = 0;
+        for (const pages of results) {
+            const n = link.count ? pages.reduce((sum, page) =>
+                sum + page.items.reduce((v, item) => v + link.count(item), 0), 0) : pages[0].newRecordings;
+            if (n && !total && !count) {
+                href = "/my/waveacross/workspace?org=" + encodeURIComponent(pages[0].org) + "#" + link.anchor;
+            }
+            count += n;
+        }
+        if (count) labels.push(count + link.label);
+        total += count;
+    }
+    if (total) {
+        workspace.dataset.unread = String(total);
+        workspace.setAttribute("aria-label", "工作区，" + labels.join("，") + (labels.length === 1 && href.endsWith("#new-recordings") ? "，仅自己可见" : ""));
+    } else {
+        workspace.removeAttribute("data-unread");
+        workspace.removeAttribute("aria-label");
+    }
+    workspace.setAttribute("href", href);
+}
 window.memberOrganizations = groups;
 window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";
 window.memberMapFindingsReady = groups.length === 0;
+window.memberMapCalls = [];
+window.memberCallReminders = [];
 window.memberMapMessages = [];
 window.memberMapFindings = [];
+window.memberDueTopics = new Set();
+window.memberChallengeEvents = new Map();
 
 // The host covers the download; the embedded map reports progress once its UI mounts.
 let openingTimer;
@@ -44,13 +87,18 @@ function disconnect(accessChanged = false) {
     disconnected = true;
     allowed.clear();
     findingPages.clear();
+    showWorkspaceNotice([]);
     groups.length = 0;
     mapRegion.removeAttribute("data-groups");
     mapRegion.removeAttribute("data-org");
     window.memberMapFindingsReady = false;
     window.memberMapOrganization = "";
+    window.memberMapCalls = [];
+    window.memberCallReminders = [];
     window.memberMapMessages = [];
     window.memberMapFindings = [];
+    window.memberDueTopics.clear();
+    window.memberChallengeEvents.clear();
     atlas?.remove();
     const picker = document.getElementById("org-selector");
     if (picker) {
@@ -77,7 +125,13 @@ async function get(org, resource, query, previous) {
     const data = await response.json();
     if (disconnected) throw new Error("地图会话已结束。");
     if (resource === "findings") {
-        return {tag: response.headers.get("etag"), next: data.next,
+        return {org, newRecordings: data.newRecordings || 0, tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
+                closedCalls: data.closedCalls || 0,
+                reminders: Object.entries(data.callReminders || {}).map(([id,{title,...followup}]) =>
+                    ({callId:Number(id), scope:'group:' + org, title, followup})).concat(
+                    Object.entries(data.recordingReminders || {}).map(([id,{title,...followup}]) =>
+                        ({recordingId:Number(id), scope:'group:' + org, title, followup}))),
+                calls: (data.calls || []).map(row => ({...row, scope:'group:' + org})),
                 items: data.items.map(item => ({...item, scope: "group:" + org}))};
     }
     return data;
@@ -95,8 +149,20 @@ window.memberMapRequest = async function(path, payload, scope) {
         throw error;
     }
 };
+function openRecording() {
+    // Catalog and permission-checked message pages can arrive in either order.
+    if (!recording || !catalogReady || !sharedReady || disconnected) return;
+    const frame = atlas.contentWindow;
+    const id = /^[1-9]\d{0,9}$/.test(recording) ? "recording-" + recording : "";
+    recording = null;
+    if (id && frame.getMeeting(id)) frame.selectMeeting(id, true, true);
+    else showNotice("这份纪要已撤下或不在当前地图范围内。");
+}
 window.memberMapReady = function(frame) {
-    if (!requested || frame !== atlas?.contentWindow) return;
+    if (frame !== atlas?.contentWindow) return;
+    catalogReady = true;
+    openRecording();
+    if (!requested) return;
     const id = /^[1-9]\d*$/.test(requested) ? "org-meeting-" + requested : "";
     requested = null;
     if (id && frame.getMeeting(id)) frame.selectMeeting(id,true,true);
@@ -110,6 +176,23 @@ window.openMemberTopic = function(topic, scope, version, meeting) {
     if (Number.isSafeInteger(meeting) && meeting > 0) params.set("meeting", meeting);
     location.assign("/my/waveacross/research/" + org + "/" + topic + (params.size ? "?" + params : ""));
 };
+window.joinOrganizationCall = function(id, scope) {
+    if (disconnected || !window.memberMapCalls.some(c => c.id === id && c.scope === scope && !c.ended)) return;
+    orgKey(scope);
+    const form = document.createElement('form');
+    form.action = '/my/waveacross/calls/' + id + '/action';
+    form.method = 'post';
+    for (const [name,value] of Object.entries({csrf_token:mapRegion.dataset.csrf,action:'join'})) {
+        const field = document.createElement('input');
+        field.type = 'hidden';
+        field.name = name;
+        field.value = value;
+        form.append(field);
+    }
+    document.body.append(form);
+    form.submit();
+    form.remove();
+};
 window.showMemberRoom = function(scope) {
     const org = scope?.startsWith("group:") ? orgKey(scope) : selected;
     location.assign("/my/waveacross/research" + (org ? "?org=" + org : ""));
@@ -118,8 +201,71 @@ window.manageMemberGroups = () => location.assign("/my/waveacross");
 document.getElementById("org-selector")?.addEventListener("change", event => {
     location.assign("/my/waveacross/map" + (event.target.value ? "?org=" + encodeURIComponent(event.target.value) : ""));
 });
+async function sharedMessages(org, snapshot, previous, retry = true) {
+    const revision = snapshot.messageRevision;
+    if (!revision) return [];
+    const [generation, until] = revision.split(':');
+    if (!generation || !/^\d+$/.test(until)) throw new Error("消息版本无效。");
+    const reuse = previous?.messageRevision?.split(':')[0] === generation;
+    if (!reuse && previous?.messages?.length && previous.messageRevision.length <= 2048) {
+        const delta = await get(org, 'changes', '?previous=' + encodeURIComponent(previous.messageRevision));
+        if (!delta.reset) {
+            // A later edit may already be reflected in the response. Revalidate
+            // the other member data on the next poll without discarding this newer list.
+            if (delta.revision !== revision) {
+                snapshot.messageRevision = delta.revision;
+                snapshot.tag = null;
+            }
+            const updates = new Map(delta.items.map(row => [row.id, {...row, scope:'group:' + org}]));
+            const rows = previous.messages.map(row => {
+                const replacement = updates.get(row.id);
+                if (!replacement) return row;
+                updates.delete(row.id);
+                return replacement;
+            });
+            if (updates.size) {
+                rows.push(...updates.values());
+                rows.sort((a,b) => a.id - b.id);
+            }
+            return rows;
+        }
+    }
+    const rows = reuse && previous.messages ? previous.messages.slice() : [];
+    let after = rows.at(-1)?.id || 0;
+    do {
+        const page = await get(org, 'messages', '?after=' + after + '&until=' + until + '&limit=1000');
+        if (page.revision.split(':')[0] !== generation) {
+            // Never combine two generations. Restart a cold read once, then
+            // let the next poll recover if the source is still changing.
+            if (!retry || !page.revision) return null;
+            snapshot.messageRevision = page.revision;
+            snapshot.tag = null;
+            return sharedMessages(org, snapshot, previous, false);
+        }
+        for (const item of page.items) rows.push({...item, scope:'group:' + org});
+        if (page.next && page.next <= after) throw new Error("消息分页状态无效。");
+        after = page.next;
+    } while (after);
+    return rows;
+}
+// Closed rooms are immutable. Poll only their count and the short list of live rooms.
+async function pastCalls(org, count, previous) {
+    if (!count) return [];
+    if (previous?.closedCalls === count && previous.history) return previous.history;
+    const rows = [];
+    let before = 0;
+    do {
+        const page = await get(org, nativeGroups.has(org) ? 'meetings' : 'calls', '?history=1&limit=200&after=' + before);
+        for (const row of page.items) rows.push({...row, scope:'group:' + org});
+        if (page.next && before && page.next >= before) throw new Error("通话分页状态无效。");
+        before = page.next;
+    } while (before);
+    return rows;
+}
+let refreshRevision = 0;
 async function refreshContext() {
     if (disconnected || document.hidden) return;
+    const revision = ++refreshRevision;
     try {
         const checked = new Map();
         const results = await Promise.all(groups.map(async group => {
@@ -128,7 +274,20 @@ async function refreshContext() {
             do {
                 const key = group.id + "/" + after;
                 const query = after ? "?after=" + encodeURIComponent(after) : "";
-                const page = await get(group.id, "findings", query, findingPages.get(key));
+                const previous = findingPages.get(key);
+                const page = await get(group.id, "findings", query, previous);
+                if (!after && !page.history) {
+                    const rows = await pastCalls(group.id, page.closedCalls, previous);
+                    if (rows.length === page.closedCalls) page.history = rows;
+                    else page.tag = null; // A room closed mid-read. Revalidate the list on the next tick.
+                }
+                if (!after && !page.messages) {
+                    const received = previous?.messages && previous.messageRevision === page.messageRevision ? previous.messages :
+                        await sharedMessages(group.id, page, previous);
+                    // An edit during pagination invalidates the snapshot. Drop it and refetch next poll.
+                    if (received === null) page.tag = null;
+                    else page.messages = received;
+                }
                 checked.set(key, page);
                 pages.push(page);
                 if (page.next && page.next <= after) throw new Error("分页状态无效。");
@@ -136,13 +295,114 @@ async function refreshContext() {
             } while (after);
             return pages;
         }));
-        if (disconnected) return;
+        if (disconnected || revision !== refreshRevision) return;
+        // The directory validator does not cover every reviewed quote.
+        atlas?.contentWindow?.WaveMemberPi?.recheck();
         if (checked.size === findingPages.size && [...checked].every(([key,page]) => page === findingPages.get(key))) return;
         findingPages = checked;
+        showWorkspaceNotice(results);
         window.memberMapFindingsReady = true;
         window.memberMapFindings = results.flat().flatMap(page => page.items);
+        window.memberChallengeEvents.clear();
+        for (const item of window.memberMapFindings) {
+            for (const ref of item.challenges || []) {
+                const key = ref.call ? "call-" + ref.call : "source-" + ref.source;
+                window.memberChallengeEvents.set(item.scope + "/" + key, ref);
+            }
+        }
+        window.memberMapCalls = results.flatMap(([first]) => first.calls.concat(first.history || []));
+        window.memberCallReminders = results.flatMap(([first]) => first.reminders);
+        window.memberMapMessages = results.flatMap(pages => pages[0].messages || []);
+        window.memberDueTopics = new Set(window.memberMapFindings.filter(item => item.followup?.ready)
+            .map(item => item.scope + '/' + item.topic));
+        for (const row of window.memberCallReminders) {
+            if (row.followup.ready) window.memberDueTopics.add(row.scope + (row.recordingId ? '/recording:' + row.recordingId : '/call:' + row.callId));
+        }
         atlas?.contentWindow?.memberContextChanged?.();
+        sharedReady = results.every(([first]) => Array.isArray(first.messages));
+        openRecording();
     } catch { disconnect(); }
+}
+if (mapRegion.dataset.pi === "1") {
+    window.askMemberPi = async function(scope, action, values, signal) {
+        const org = orgKey(scope);
+        const response = await fetch("/my/waveacross/map/" + org + "/pi/" + action, {
+            method: "POST", body: new URLSearchParams({...values, csrf_token: mapRegion.dataset.csrf}),
+            mode: "same-origin", redirect: "manual", cache: "no-store",
+            signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
+        });
+        if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (disconnected || !response.ok) throw new Error("资料或权限已变化，重新查询。");
+        if (action === "stream") {
+            if (!response.headers.get("content-type")?.startsWith("text/event-stream")) throw new Error("模型未返回事件流。");
+            return response;
+        }
+        return response.json();
+    };
+}
+if (mapRegion.dataset.match === "1") {
+    window.matchMemberTopic = async function(scope, question) {
+        const org = orgKey(scope);
+        if (disconnected || !window.memberMapFindings.some(item => item.scope === scope)) {
+            throw new Error("组织范围已变更。");
+        }
+        const body = new URLSearchParams({csrf_token:mapRegion.dataset.csrf, question});
+        const response = await fetch("/my/waveacross/map/" + org + "/match", {
+            method:"POST", body, redirect:"manual", cache:"no-store", signal:AbortSignal.timeout(48000),
+        });
+        if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (disconnected || (!response.ok && response.status !== 409)) throw new Error("匹配暂不可用。");
+        const result = await response.json();
+        await refreshContext();
+        if (disconnected) throw new Error("组织范围已变更。");
+        return result;
+    };
+}
+window.setMemberFollowup = async function(scope, topic, version, action) {
+    const org = orgKey(scope);
+    if (disconnected || !window.memberMapFindings.some(item =>
+        item.scope === scope && item.topic === topic && item.version === version)) {
+        throw new Error("议题已变化，请重新打开。");
+    }
+    await saveReminder('/my/waveacross/research/'+org+'/'+encodeURIComponent(topic)+'/followup', {version, action});
+};
+window.readCallCards = async function(scope, room, count) {
+    const org = orgKey(scope);
+    const cards = [];
+    let before = 0;
+    do {
+        const query = room ? '?room=' + room : '?after=' + (before || '');
+        const page = await get(org, 'call-cards', query);
+        for (const item of page.items) cards.push({...item, scope});
+        if (page.next && (room || (before && page.next >= before))) throw new Error("会议分页状态无效。");
+        before = page.next;
+    } while (before && cards.length <= count);
+    return cards;
+};
+window.setCallFollowup = async function(scope, id, version, action) {
+    const org = orgKey(scope);
+    if (disconnected || !Number.isSafeInteger(id) || !window.memberMapCalls.some(row =>
+        row.ended && row.id === id && row.scope === scope)) throw new Error("会议已变化。");
+    await saveReminder('/my/waveacross/calls/'+id+'/action', {org, version, action});
+};
+window.setRecordingFollowup = async function(scope, id, edit, action) {
+    const org = orgKey(scope);
+    if (disconnected || !Number.isSafeInteger(id) || !window.memberMapMessages.some(row =>
+        row.recording && row.id === id && row.scope === scope && row.edit === edit)) {
+        throw new Error("纪要已变化，请重新打开。");
+    }
+    await saveReminder('/my/waveacross/recordings/'+id, {org, edit, action});
+};
+async function saveReminder(url, values) {
+    const body = new URLSearchParams({csrf_token: mapRegion.dataset.csrf, ...values, response: 'json'});
+    const response = await fetch(url,
+        {method:'POST', body, redirect:'error', mode:'same-origin', signal:AbortSignal.timeout(12000)});
+    if (response.status === 404 || response.status === 409) {
+        await refreshContext();
+        throw new Error("内容已变化。");
+    }
+    if (!response.ok || !(await response.json()).saved) throw new Error("请刷新后检查提醒。");
+    await refreshContext();
 }
 if (atlas) {
     waitingForFrame=true;

@@ -57,13 +57,39 @@ function syncVisiblePlaces(){
   mapHasVisiblePlaces=visible;
   if(!page()&&state.timeView==='days')renderMapContext();
 }
+// Fit the selected route into the unobscured part of the map. Keep this
+// transform local to the preview so closing it restores the full viewport.
+function previewProjection(w,h){
+  const projection=projectionFor(w,h),view=page();
+  if(!state.selected||!['preview','activity'].includes(view?.type))return projection;
+  const item=atlasIndexForScope().byKey.get(state.selected);
+  const ids=item&&places(item);
+  if(!ids?.length)return projection;
+  const key=[w,h,state.proj,panel.offsetWidth,panel.offsetHeight].join('/');
+  if(view.frame?.key!==key){
+    const map=atlas.getBoundingClientRect(),sheet=panel.getBoundingClientRect();
+    const top=Math.max(0,byId('map-query').getBoundingClientRect().bottom-map.top)+12;
+    const bottom=sheet.width>w*.75?sheet.top-map.top:h;
+    const right=sheet.width>w*.75?w:sheet.left-map.left;
+    const coords=ids.map(id=>projection(point(id)));
+    const [x0,x1]=d3.extent(coords,p=>p[0]),[y0,y1]=d3.extent(coords,p=>p[1]);
+    if(bottom-top<90||right<120)return projection;
+    const fit=Math.max(.25,Math.min(1,(right-84)/Math.max(1,x1-x0),(bottom-top-62)/Math.max(1,y1-y0)));
+    const [tx,ty]=projection.translate();
+    view.frame={key,fit,dx:right/2-tx-fit*((x0+x1)/2-tx),dy:(top+bottom)/2-ty-fit*((y0+y1)/2-ty)};
+  }
+  const {fit,dx,dy}=view.frame,[tx,ty]=projection.translate();
+  return projection.scale(projection.scale()*fit).translate([tx+dx,ty+dy]);
+}
 function drawMap(){
   const w=atlas.clientWidth,h=atlas.clientHeight;if(!w||!h)return;
-  const events=atlasItemsInRange(),scope=JSON.stringify([state.member,state.org]);
+  // Automatic framing depends on the viewport and projection. Manual framing
+  // survives rotation and resize until the user explicitly resets it.
+  const events=atlasItemsInRange(),scope=JSON.stringify([state.member,state.org,state.proj,w,h]);
   if(!cameraAdjusted&&framedScope!==scope&&!page()&&state.timeView==='days'&&frameVisibleRecords(events,w,h))framedScope=scope;
   const globe=state.proj==='globe';
-  project=projectionFor(w,h);geoPath=d3.geoPath(project);
-  const key=[w,h,globe,state.zoom,state.lon,state.dy,...state.rot].join('/');
+  project=previewProjection(w,h);geoPath=d3.geoPath(project);
+  const key=[w,h,globe,project.scale(),...project.translate(),...project.rotate()].join('/');
   if(key!==geometryKey){
     geometryKey=key;
     let s='<defs><radialGradient id="sea" cx="41%" cy="34%" r="78%"><stop stop-color="var(--wa-surface)"/><stop offset="78%" stop-color="var(--wa-sea)"/><stop offset="100%" stop-color="var(--wa-edge)"/></radialGradient></defs>';
@@ -101,8 +127,9 @@ function drawMap(){
     const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],style=lineStyle(m);
     const d=geoPath(lineGeom(a,b));if(!d)continue;
     const chosen=ms.some(v=>v.id===state.selected),opacity=!state.selected||chosen?1:.37;
-    const title=ms.length===1?m.title:ms.length+' 场会议共用此连线';
-    routesSvg+=pathTag(d,'fill="none" stroke="var(--wa-surface)" opacity=".8" stroke-width="'+(style.width+1.8)+'"')+pathTag(d,'fill="none" opacity="'+opacity+'" stroke="'+style.color+'" stroke-width="'+(style.width+(chosen?.6:0))+'" stroke-dasharray="'+(style.width>2.5?'5 6':'3 5')+'" stroke-linecap="round"');
+    const rank=Math.max(...(chosen?[m]:ms).map(activityRank));
+    const title=(ms.length===1?m.title:ms.length+' 条活动共用此连线')+activityState(rank);
+    routesSvg+=pathTag(d,'fill="none" stroke="var(--wa-surface)" opacity=".8" stroke-width="'+(style.width+1.8)+'"')+pathTag(d,routeMotion(rank)+'fill="none" opacity="'+opacity+'" stroke="'+style.color+'" stroke-width="'+(style.width+(chosen?.6:0))+'" stroke-dasharray="'+(style.width>2.5?'5 6':'3 5')+'" stroke-linecap="round"');
     targets+=pathTag(d,hit('route',ms.map(v=>v.id),title)+' fill="none" stroke="transparent" stroke-width="15" pointer-events="stroke"');
   }
   const pinned=new Set();
@@ -112,15 +139,15 @@ function drawMap(){
     labels+='<g transform="translate('+dp(x)+' '+dp(y)+')" '+hit('route',[m.id],m.title)+'><circle r="15" fill="transparent"/><circle r="12" fill="#e1eee3" opacity=".9"/><path d="M0 -7 L7 0 0 7 -7 0Z" fill="white" stroke="'+c+'" stroke-width="2.3"/></g>';
     if((phase(m)==='进行中'||(phase(m)==='已结束'&&state.t-m.end<90))&&!pinned.has('title')){
       const width=Math.min(w-20,246,Math.max(135,m.title.length*14+28)),left=Math.min(w-width-8,Math.max(8,x+width+20<w?x+16:x-width-16)),top=Math.max(8,y-48);
-      labels+='<g data-map-caption '+hit('route',[m.id],m.title)+' transform="translate('+dp(left)+' '+dp(top)+')"><rect width="'+width+'" height="44" rx="7"/><circle cx="12" cy="12" r="2.5"/><text x="19" y="15" class="caption-meta">'+esc(phase(m))+' · '+places(m).length+' 城</text><text x="10" y="34" class="caption-title">'+esc(m.title)+'</text></g>';
+      labels+='<g data-map-caption '+hit('route',[m.id],m.title)+' transform="translate('+dp(left)+' '+dp(top)+')"><rect width="'+width+'" height="44" rx="7"/><circle cx="12" cy="12" r="2.5"/><text x="19" y="15" class="caption-meta">'+esc(phase(m))+' · '+places(m).length+' 城</text><text x="10" y="34" class="caption-title">'+esc(m.title.length>15?m.title.slice(0,14)+'…':m.title)+'</text></g>';
       pinned.add('title');
     }
   }
-  const occupied=[];
+  const occupied=[];let pulses=0;
   for(const [id,ms] of nodeEvents){
     if(!screenVisible(point(id),w,h))continue;
-    const [x,y]=project(point(id)),name=cities[id][0], live=ms.some(m=>phase(m)==='进行中'),single=ms.some(m=>places(m).length===1);
-    const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],color=orgColor(m.org.find(inOrg)||'lab');
+    const [x,y]=project(point(id)),name=cities[id][0],rank=Math.max(...ms.map(activityRank)),single=ms.some(m=>places(m).length===1);
+    const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],color=owner().orgs.length===1?'var(--wa-primary)':orgColor(visibleRecordOrgs(m)[0]||'lab');
     const fs=w<650?12:14, len=name.length*fs;
     let align=id==='sf'||id==='london'?-1:1;
     if(x+11+len>w-4)align=-1;
@@ -129,9 +156,10 @@ function drawMap(){
     let yy=y-9;
     if(occupied.some(([a,b])=>Math.abs(a-x0)<len+8&&Math.abs(b-yy)<17))yy=y+20;
     occupied.push([x0,yy]);
-    labels+='<g '+hit('city',[id],name+' · '+ms.length+' 条活动')+'><circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="14" fill="transparent"/>'+
-      (live||single?'<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="'+(live?8:7)+'" fill="none" stroke="'+color+'" opacity=".42"/>':'')+
-      '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-muted)" stroke-width="1.1"/><text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+name+'</text></g>';
+    labels+='<g '+hit('city',[id],name+' · '+ms.length+' 条活动'+activityState(rank))+'><circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="14" fill="transparent"/>'+
+      (rank ? activityBadge(rank,x,y,9,rank>=3&&pulses++<6) :
+        (single?'<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="7" fill="none" stroke="'+color+'" opacity=".42"/>':'')+
+        '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-surface)" stroke-width="1.3"/>')+'<text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+name+'</text></g>';
   }
   paintAtlasLayers(routesSvg+targets+labels);
   syncVisiblePlaces();
@@ -141,13 +169,16 @@ function focusLocation(m){
   const c=ids.length>1?d3.geoCentroid({type:'MultiPoint',coordinates:ids.map(point)}):point(ids[0]);
   centerOnCoordinates(c.every(Number.isFinite)?c:point(ids[0]),atlas.clientWidth,atlas.clientHeight);
 }
-function resetView(){cameraAdjusted=false;state.zoom=1;state.rot=[-44,-19];state.lon=atlas.clientWidth<650?-47:0;state.dy=0;drawMap();}
+function resetView(){cameraAdjusted=false;framedScope='';state.zoom=1;state.rot=[-44,-19];state.lon=atlas.clientWidth<650?-47:0;state.dy=0;drawMap();}
 function zoomBy(mult){cameraAdjusted=true;state.zoom=Math.max(.75,Math.min(3.8,state.zoom*mult));drawMap();}
 function activateHit(elem){
   const item=hitEntries[Number(elem.dataset.hit)];if(!item)return;
   if(item.action==='bucket'){openBucket(item.ids[0]);return;}
   const index=atlasIndexForScope();
-  if(item.action==='city'){const city=item.ids[0];openAtlasList(cities[city][0],atlasItemsInRange().filter(m=>places(m).includes(city)));return;}
+  if(item.action==='city'){
+    const city=item.ids[0],rows=atlasItemsInRange().filter(m=>places(m).includes(city));
+    openAtlasList(cities[city][0],rows.sort((a,b)=>activityRank(b)-activityRank(a)||b.start-a.start));return;
+  }
   const rows=item.ids.map(id=>index.byKey.get(id)).filter(Boolean);
   if(rows.length===1)openAtlasItem(rows[0].id,rows[0].entryType);else openAtlasList('这条连线上的讨论',rows);
 }

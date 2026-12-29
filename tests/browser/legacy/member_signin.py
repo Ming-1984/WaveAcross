@@ -5,7 +5,7 @@ from threading import Lock
 import time
 from uuid import uuid4
 
-from membership import digest
+from .membership import digest
 
 
 class MemberSignIn:

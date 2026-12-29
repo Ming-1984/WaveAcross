@@ -42,7 +42,9 @@ document.addEventListener('click',event=>{
   event.preventDefault();event.stopPropagation();
   if(document.querySelector('.work-shell.nav-open'))toggleWorkNav(false);
 },true);
-window.addEventListener('pageshow',()=>{
+window.addEventListener('pageshow',event=>{
+  // A member can already have opened the menu while the page was loading.
+  if(!event.persisted)return;
   const views=document.querySelector('.work-views[open]');
   if(views)views.open=false;
 });

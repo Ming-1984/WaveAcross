@@ -8,58 +8,84 @@ function paintAtlasLayers(markup){
   if(basePaintKey!==geometryKey){byId('atlas-base').innerHTML=baseGeometry;basePaintKey=geometryKey;}
   byId('atlas-data').innerHTML=markup;
 }
-function compactCount(n){return n<1000?String(n):n<10000?(n/1000).toFixed(1).replace(/\.0$/,'')+'k':(n/10000).toFixed(1).replace(/\.0$/,'')+'万';}
-function geographicGroups(items){
-  const citiesInView=aggregatePlaces(items).nodes;
-  if(citiesInView)return citiesInView;
-  const degrees=state.zoom<1.5?10:state.zoom<2.7?6:3;
-  if(windowMemo.tiles?.items===items&&windowMemo.tiles.degrees===degrees)return windowMemo.tiles.cells;
-  if(windowMemo.tileKeys?.degrees!==degrees)windowMemo.tileKeys={degrees,keys:new Map()};
-  const cells=new Map(),keys=windowMemo.tileKeys.keys,unknown=[];
-  for(let i=0;i<items.length;i++){
-    const row=items[i];
-    const ids=places(row);
-    if(!ids.length){unknown.push(row);continue;}
-    for(const id of ids){
-      let key=keys.get(id);
-      if(key===undefined){const c=cities[id];if(!c)continue;key=Math.floor((c[1]+180)/degrees)*256+Math.floor((c[2]+90)/degrees);keys.set(id,key);}
-      let group=cells.get(key);
-      if(!group){group={id,ids:new Set(),positions:[],count:0};cells.set(key,group);}
-      group.ids.add(id);
-      if(group.positions.at(-1)!==i){group.positions.push(i);group.count++;}
-    }
-  }
-  const result=[...cells.values()].sort((a,b)=>b.count-a.count);
-  windowMemo.tiles={items,degrees,cells:result,unknown};
-  return result;
-}
+const clusterCountFormat=new Intl.NumberFormat('zh-CN',{notation:'compact',maximumFractionDigits:1,useGrouping:false});
+function compactCount(n){return clusterCountFormat.format(n);}
 function visibleRecordOrgs(row){
   return row.org.filter((id,i,orgs)=>inOrg(id)&&(state.org==='all'||state.org===id)&&orgs.indexOf(id)===i);
 }
-function bucketIndex(nodes,items){
-  let index=windowMemo.bucketIndex;
-  if(index?.items!==items){
+// Reuse only immutable metadata in the current, permission-filtered time window.
+// Publication, calendar revision and position are resolved before aggregation.
+function indexFrame(items){
+  const win=windowMemo;
+  if(!win.spatial){
     const orgNames=owner().orgs.filter(id=>state.org==='all'||state.org===id);
-    const orgIndex=new Map(orgNames.map((id,i)=>[id,i]));
-    const memberships=items.map(row=>row.org.length===1?orgIndex.get(row.org[0]):
-      visibleRecordOrgs(row).map(org=>orgIndex.get(org)));
-    index={items,orgNames,memberships,seen:new Uint32Array(items.length),generation:0};
-    windowMemo.bucketIndex=index;
+    win.spatial={orgNames,orgIndex:new Map(orgNames.map((id,i)=>[id,i])),rows:[],cities:new Map()};
   }
-  if(index.nodes===nodes)return index;
-  index.nodes=nodes;
-  index.cells=nodes.map(node=>node.positions);
+  const {orgNames,orgIndex,rows,cities:known}=win.spatial;
+  const memberships=new Array(items.length),unknown=[],locations=new Array(items.length);
+  let distinct=0;
+  const counted={};
+  for(let i=0;i<items.length;i++){
+    const row=items[i],slot=win.slots[i],ids=places(row);
+    if(!ids.length){unknown.push(row);continue;}
+    let info=rows[slot];
+    if(!info||info.row!==row||info.ids!==ids){
+      const membership=row.org.length===1?orgIndex.get(row.org[0]):visibleRecordOrgs(row).map(id=>orgIndex.get(id));
+      const spots=[];
+      for(const id of ids){
+        if(!cities[id])continue;
+        let spot=known.get(id);
+        if(!spot){spot={id};known.set(id,spot);}
+        spots.push(spot);
+      }
+      info=rows[slot]={row,ids,membership,spots};
+    }
+    memberships[i]=info.membership;
+    locations[i]=info.spots;
+    for(const spot of info.spots)if(spot.frame!==counted){
+      spot.frame=counted;distinct++;
+    }
+  }
+  return {items,orgNames,memberships,unknown,locations,distinct,seen:new Uint32Array(items.length),generation:0};
+}
+
+function geographicGroups(items){
+  let frame=windowMemo.bucketIndex;
+  if(frame?.items!==items)frame=windowMemo.bucketIndex=indexFrame(items);
+  const degrees=frame.distinct<1800?0:state.zoom<1.5?10:state.zoom<2.7?6:3;
+  if(frame.degrees===degrees)return frame.nodes;
+  const groups=new Map(),counted={};
+  for(let i=0;i<items.length;i++){
+    const locations=frame.locations[i];
+    if(!locations)continue;
+    for(const spot of locations){
+      const id=spot.id;
+      if(degrees&&spot.degrees!==degrees){
+        const c=cities[id];
+        spot.tile=Math.floor((c[1]+180)/degrees)*256+Math.floor((c[2]+90)/degrees);
+        spot.degrees=degrees;
+      }
+      const key=degrees?spot.tile:id;
+      let node=groups.get(key);
+      if(!node){node={id,count:0,positions:[],placeCount:0};groups.set(key,node);}
+      if(spot.group!==counted){node.placeCount++;spot.group=counted;}
+      if(node.positions.at(-1)!==i){node.count++;node.positions.push(i);}
+    }
+  }
+  frame.degrees=degrees;
+  frame.nodes=[...groups.values()].sort((a,b)=>b.count-a.count);
+  frame.cells=frame.nodes.map(node=>node.positions);
   // Some legacy sources can supply overlapping IDs. Keep one entry per ID in a hotspot.
   if(windowMemo.index.byKey.size!==windowMemo.index.rows.length){
     const canonical=new Map();
-    for(const cell of index.cells)for(const pos of cell)canonical.set(items[pos].id,pos);
-    index.cells=index.cells.map(cell=>cell.map(pos=>canonical.get(items[pos].id)));
+    for(const cell of frame.cells)for(const pos of cell)canonical.set(items[pos].id,pos);
+    frame.cells=frame.cells.map(cell=>cell.map(pos=>canonical.get(items[pos].id)));
   }
-  return index;
+  return frame.nodes;
 }
 function bucketRecords(indices,index,rows){
   const weights=new Float64Array(index.orgNames.length);
-  let count=0;
+  let count=0,rank=0;
   // Reuse one marker per record across buckets and frames. Rebuilding a string-ID
   // Set for every moving hotspot makes large multi-city meetings expensive to pan.
   if(index.generation===0xffffffff){index.seen.fill(0);index.generation=0;}
@@ -68,13 +94,14 @@ function bucketRecords(indices,index,rows){
     if(index.seen[n]===generation)continue;
     index.seen[n]=generation;count++;
     if(rows)rows.push(index.items[n]);
+    else if(rank<5)rank=Math.max(rank,index.ranks[n]);
     const membership=index.memberships[n];
     if(typeof membership==='number')weights[membership]++;
     else if(membership)for(const org of membership)weights[org]+=1/membership.length;
   }
   const orgs=new Map();
   weights.forEach((weight,i)=>{if(weight)orgs.set(index.orgNames[i],weight);});
-  return {count,orgs};
+  return {count,orgs,rank};
 }
 function denseSymbols(items,w,h){
   const nodes=geographicGroups(items);
@@ -86,21 +113,34 @@ function denseSymbols(items,w,h){
       for(const near of grid.get((gx+dx)+','+(gy+dy))||[])if(Math.hypot(near.x-x,near.y-y)<step){cluster=near;break;}
     }
     if(!cluster){cluster={x,y,places:[],indices:[],placeCount:0};groups.push(cluster);const key=gx+','+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(cluster);}
-    cluster.places.push(node);cluster.indices.push(index);cluster.placeCount+=node.ids?.size||1;
+    cluster.places.push(node);cluster.indices.push(index);cluster.placeCount+=node.placeCount;
   }
   // A pan often moves a symbol without changing which geographic cells it contains.
   // Keep just the last frame for this permission-filtered, time-specific set of nodes.
-  const index=bucketIndex(nodes,items);
-  const previous=windowMemo.bucketCache?.nodes===nodes?windowMemo.bucketCache.summaries:null;
+  const index=windowMemo.bucketIndex;
+  const minute=state.timeView==='days'?NOW:Math.min(state.t,NOW);
+  const changed=index.minute!==minute||index.mode!==state.timeView;
+  const previous=windowMemo.bucketCache?.nodes===nodes&&!changed?windowMemo.bucketCache.summaries:null;
+  if(changed){
+    index.minute=minute;
+    index.mode=state.timeView;
+    index.routes=[];
+    index.ranks=new Uint8Array(items.length);
+    for(let i=0;i<items.length;i++){
+      const rank=index.ranks[i]=activityRank(items[i]);
+      if((rank===3||rank===4)&&index.routes.length<12&&places(items[i]).length>1)
+        index.routes.push(items[i]);
+    }
+  }
   const summaries=new Map();windowMemo.bucketCache={nodes,summaries};
   activeBuckets=groups;hitEntries=[];
-  let symbols='';const captions=[];
+  let symbols='',pulses=0;const captions=[];
   for(const [i,c] of groups.entries()){
     const key=c.indices.join(','),summary=previous?.get(key)||bucketRecords(c.indices,index);
     summaries.set(key,summary);c.orgs=summary.orgs;c.count=summary.count;
-    const r=Math.min(step*.40,8+Math.log2(c.count+1)*1.08),circle=2*Math.PI*r;
-    const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=ranked.reduce((n,v)=>n+v[1],0);
-    const label=cities[c.places[0].id][0]+(c.placeCount>1?' 等 '+c.placeCount+' 处地点':'')+' · '+c.count+' 条活动记录';
+    const r=Math.min(step*.34,8+Math.log2(c.count+1)*.88),circle=2*Math.PI*r;
+    const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=d3.sum(ranked,entry=>entry[1]);
+    const label=cities[c.places[0].id][0]+(c.placeCount>1?' 等 '+c.placeCount+' 处地点':'')+' · '+c.count+' 条活动记录'+activityState(summary.rank);
     symbols+='<g transform="translate('+dp(c.x)+' '+dp(c.y)+')" '+hit('bucket',[i],label)+'><title>'+esc(label)+'</title><circle r="'+(r+2)+'" fill="var(--wa-surface)" stroke="var(--wa-muted)" stroke-width=".9"/><circle r="'+r+'" fill="var(--wa-paper)" stroke="var(--wa-line)" stroke-width="3"/>';
     let offset=0;
     for(const [org,count] of ranked.slice(0,3)){
@@ -116,14 +156,31 @@ function denseSymbols(items,w,h){
         captions.push({x,y,length,name});
       }
     }
-    symbols+='<text class="cluster-count" dy=".34em">'+compactCount(c.count)+'</text></g>';
+    const badge=summary.rank>1?activityBadge(summary.rank,0,0,r+2,summary.rank>=3&&pulses++<6):'';
+    symbols+='<text class="cluster-count" dy=".34em">'+compactCount(c.count)+'</text>'+badge+'</g>';
   }
   const selected=atlasIndexForScope().byKey.get(state.selected);
   symbols+=captions.map(c=>'<text class="cluster-name" text-anchor="middle" x="'+dp(c.x)+'" y="'+dp(c.y)+'">'+esc(c.name)+'</text>').join('');
-  if(selected){symbols='<g opacity=".38">'+symbols+'</g>';
+  if(!selected){
+    // Show a bounded set of real multi-city links. Never connect cluster centroids.
+    let paths='';
+    const shown=new Set();
+    for(const row of index.routes){
+      const ids=places(row).filter(id=>cities[id]);
+      const key=[...ids].sort().join('/');
+      if(ids.length<2||ids.length>6||shown.has(key)||!ids.some(id=>screenVisible(point(id),w,h)))continue;
+      const hub=ids.length>2?sharedHub(row,ids):point(ids[1]);
+      for(const id of ids.length>2?ids:ids.slice(0,1)){
+        paths+=pathTag(geoPath(lineGeom(point(id),hub)),'class="activity-flow" fill="none" opacity=".68" stroke-width="1.8" stroke-dasharray="4 7" pointer-events="none"');
+      }
+      shown.add(key);
+      if(shown.size>=(w<650?2:4))break;
+    }
+    symbols=paths+symbols;
+  }else{symbols='<g opacity=".38">'+symbols+'</g>';
     const stroke=lineStyle(selected);const ids=places(selected).filter(id=>cities[id]),hub=ids.length>2?sharedHub(selected,ids):null;
     const arcs=hub?ids.map(id=>[point(id),hub]):ids.length===2?[[point(ids[0]),point(ids[1])]]:[];
-    for(const [a,b] of arcs){const d=geoPath(lineGeom(a,b));if(d)symbols+=pathTag(d,'fill="none" stroke="'+stroke.color+'" stroke-width="'+(stroke.width+1)+'" stroke-dasharray="5 4" pointer-events="none"');}
+    for(const [a,b] of arcs){const d=geoPath(lineGeom(a,b));if(d)symbols+=pathTag(d,routeMotion(activityRank(selected))+'fill="none" stroke="'+stroke.color+'" stroke-width="'+(stroke.width+1)+'" stroke-dasharray="5 4" pointer-events="none"');}
     for(const id of ids)if(screenVisible(point(id),w,h)){const [x,y]=project(point(id));symbols+='<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="6" fill="var(--wa-primary)" stroke="white" stroke-width="2"/>';}
     if(hub&&screenVisible(hub,w,h)){const [x,y]=project(hub);symbols+='<path transform="translate('+dp(x)+' '+dp(y)+')" d="M0 -7L7 0 0 7 -7 0Z" fill="white" stroke="var(--wa-primary)" stroke-width="2"/>';}
   }
@@ -134,7 +191,7 @@ function openBucket(index){
   const name=bucket.places.slice(0,2).map(n=>cities[n.id][0]).join('、')+(bucket.placeCount>2?'等 '+bucket.placeCount+' 处':'');
   const rows=[];
   bucketRecords(bucket.indices,windowMemo.bucketIndex,rows);
-  openAtlasList(name,rows.sort((a,b)=>b.start-a.start));
+  openAtlasList(name,rows.sort((a,b)=>activityRank(b)-activityRank(a)||b.start-a.start));
 }
 function histogram(items,a,b,width){
   const n=Math.max(20,Math.min(84,Math.floor(width/10)));

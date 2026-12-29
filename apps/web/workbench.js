@@ -154,7 +154,7 @@ function libraryView(type,id){
     (type==='inbox'&&isLive&&liveConfig?.personalSources&&deliveryScope()==='lab'?'<button type="button" data-official-inbox>成员提交的资料</button>':'')+
     (type==='inbox'&&id==='review'?candidatePagination():'')+
     (type==='meetings'?linkTo('agenda','','地图当前时段的日程','section-link'):'')+
-    (type==='topics'&&isLive?linkTo('shared','','查看组织共享的判断','section-link'):''));
+    (type==='topics'&&isLive?liveConfig?.memberEditions?'<a class="section-link" href="/room">查看组织研究</a>':linkTo('shared','','查看组织共享的判断','section-link'):''));
 }
 
 

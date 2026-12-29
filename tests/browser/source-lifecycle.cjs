@@ -20,7 +20,7 @@ async function verifyReplay(page){
       const material={id:'clock-doc',topic:'research',sourceOrg:'lab',author:'lin',sourceAt:at,name:'早场文件',body:'原件',createdAt:new Date(first).toISOString()};
       local.materials.push(material,{...material,id:'clock-legacy',createdAt:null});
       local.meetings.push({id:'clock-card',catalogId:'test',org:['lab'],start:earlier,end:earlier+1,pub:seen,cities:[],planned:[],title:'另行发布'});
-      sourceStatus={tencent:'原厂读取成功',feishu:'原厂读取成功'};
+      sourceCoverage={tencent:{state:'ready'},feishu:{state:'ready'}};
       reconcileFeed([note,record]);
       const ids=[record.meetingId,projected,'material:clock-doc','material:clock-legacy','clock-card'];
       const moments=ids.map(id=>{const m=atlasIndexForScope().byKey.get(id);return [m.start-earlier,m.pub-seen];});
@@ -139,7 +139,7 @@ async function verifyFeishuRevisions(page){
 }
 async function verifyPairReview(page){
   const sample=await page.evaluate(()=>{
-    sourceStatus={tencent:'原厂读取成功',feishu:'原厂读取成功'};
+    sourceCoverage={tencent:{state:'ready'},feishu:{state:'ready'}};
     const base={version:'1',origin:'live',at:'2026-12-24T06:01:00Z',locator:'隔离记录第 1 行'};
     const row=(provider,id,body,minutes)=>({...base,provider,id,name:id,body,at:'2026-12-24T06:'+minutes+':00Z',
       ...(provider==='tencent'?{meetingId:'shared-call'}:{})});

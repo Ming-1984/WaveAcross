@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+  <record id="cron_telegram" model="ir.cron">
+    <field name="name">WaveAcross · Telegram 群消息</field>
+    <field name="model_id" ref="model_waveacross_source"/>
+    <field name="state">code</field>
+    <field name="code">model._poll_telegram()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
+  <record id="cron_feishu" model="ir.cron">
+    <field name="name">WaveAcross · 飞书群消息</field>
+    <field name="model_id" ref="model_waveacross_source"/>
+    <field name="state">code</field>
+    <field name="code">model._poll_feishu()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
+  <record id="cron_recordings" model="ir.cron">
+    <field name="name">WaveAcross · 腾讯会议纪要复查</field>
+    <field name="model_id" ref="model_waveacross_source_message"/>
+    <field name="state">code</field>
+    <field name="code">model._check_recordings()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
+  <record id="cron_recording_cards" model="ir.cron">
+    <field name="name">WaveAcross · 共享纪要要点</field>
+    <field name="model_id" ref="model_waveacross_source_message"/>
+    <field name="state">code</field>
+    <field name="code">model._generate_recording_cards()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
+  <record id="cron_recording_alerts" model="ir.cron">
+    <field name="name">WaveAcross · 私人纪要提醒</field>
+    <field name="model_id" ref="model_waveacross_source"/>
+    <field name="state">code</field>
+    <field name="code">model._poll_recordings()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
+</odoo>

@@ -46,7 +46,7 @@ async function run(){
     const memberInbox=await member.evaluate(async token=>(await fetch('/api/official-sources',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action:'inbox'})})).status,token);
     assert.equal(memberInbox,403);
     await owner.goto(base+'/unlock#open/connectors');
-    await owner.getByRole('button',{name:'重新检查本机授权'}).waitFor();
+    await owner.getByRole('button',{name:'检查授权状态'}).waitFor();
     await owner.goto(unlock);await owner.waitForURL('**/#connectors');
     await owner.getByRole('heading',{name:'来源与接入',exact:true}).waitFor();
     const returnOrg='18040bd8-7417-4870-a640-628802a9dab0';
@@ -81,7 +81,10 @@ async function run(){
     }
     await ready.click();await d.getByText('需要复核样本').waitFor();
     await d.getByRole('button',{name:'带入议题审核'}).click();
-    await owner.getByRole('heading',{name:'Pi 整理建议'}).waitFor();await owner.getByText('需要复核样本',{exact:true}).waitFor();
+    await d.waitFor({state:'hidden'});
+    const review=owner.locator('#panel');
+    await review.getByRole('heading',{name:'Pi 整理建议'}).waitFor();
+    await review.getByText('需要复核样本',{exact:true}).waitFor();
     await owner.goto(base+'/#inbox/review');await owner.locator('[data-official-inbox]').click();
     await d.getByRole('button',{name:/飞书研究群 · 低温复测/}).click();
     await owner.waitForURL('**/#material/**');assert.equal(errors.length,0,errors.join('\n'));

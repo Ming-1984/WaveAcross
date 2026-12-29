@@ -9,7 +9,7 @@ const context=vm.createContext({URL,crypto:require('node:crypto').webcrypto,wind
   roomRows:[],roomFailure:'',document:{addEventListener(){}},location:{href:'https://example.test/'},localStorage:storage,sessionStorage:storage});
 const run=code=>vm.runInContext(code,context);
 const sourceRules=fs.readFileSync(path.join(root,'../workbench/source_signals.json'),'utf8').trim();
-for(const name of ['vendor/geo','vendor/ical','vendor/places','model','metadata','research','calendar','intake','discovery','dayline']){
+for(const name of ['vendor/geo','vendor/ical','vendor/places','model','metadata','research','calendar','intake','atlas-index','discovery','dayline']){
   run(fs.readFileSync(path.join(root,name+'.js'),'utf8').replace('/* SOURCE_RULES */null',()=>sourceRules));
 }
 run("NOW=readInstant('2026-03-08T12:00:00Z');TODAY=dayOf(NOW);state.t=NOW;state.day=TODAY;");
@@ -71,7 +71,7 @@ assert.deepEqual(Array.from(run('cities[region].slice(1)')),[-139.9,-49.2]);
 assert.deepEqual(Array.from(run("readVenue('',-250,91).cities")),[]);
 run("delete local.calendarExpanded;local.meetings.find(m=>m.calendarOrg).cities=[];restoreCalendars()");
 assert.deepEqual(byUid('series').cities,['shanghai']);
-run("sourceStatus={tencent:'原厂读取成功',feishu:'原厂读取成功'};");
+run("sourceCoverage={tencent:{state:'ready'},feishu:{state:'ready'}};");
 const recording={id:'r1',provider:'tencent',origin:'live',version:'1',at:'2026-03-08T03:30:00Z',name:'隔离记录',meetingId:'tx-test',body:'地点：深圳'};
 context.feed=[recording];run('reconcileFeed(feed)');
 const imported=all().find(e=>e.id==='tx-test');

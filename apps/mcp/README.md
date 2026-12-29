@@ -10,7 +10,7 @@ WaveAcross 提供两个 stdio MCP 服务。[组织服务](odoo_server.py)在每�
 |---|---|
 | `list_published_research(after)` | 当前结论、适用条件、版本、下一次验证及组织门户链接。用 `next` 续页；`bound` 区分未接库和零发布。 |
 | `get_topic(topic, version, before)` | 指定发布版、变更说明、已核准选摘和版本索引。省略版本取最新版，`next_before` 用于续读更早版本。 |
-| `get_evidence(topic, version)` | 返回该版选摘、来源名称及原文定位。已关联账本的条目有 `source_status`，手工或历史摘录可能没有状态。 |
+| `get_evidence(topic, version)` | 返回该版选摘、来源名称及原文定位。已关联账本的条目有 `source_status`，只有 `observed` 状态返回账本摘录的正文、名称和原文位置。其他状态下这三个字段为空，序号不变。手工或历史摘录可能没有状态。 |
 
 旧版只读密钥仍可读列表。读取版本详情和摘录需成员在门户查看新范围并更换凭据。验证报告的提交与复核通过个人登录后的网页办理。
 

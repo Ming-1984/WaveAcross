@@ -8,6 +8,8 @@ WaveAcross 是供研究团队和创业社区自托管的讨论工作区。成员
 
 *测试日历中的六场会议。*
 
+在组织地图上打开关联议题的会议，可以查看当前判断和下一步验证。点「明天在站内提醒我」，或在议题页选择其他时间。到期后可从地图和工作台继续跟进。在地图助手里输入「我的提醒」能查看各组织的个人提醒。[活动状态与接入范围](docs/research/activity.md)
+
 ## 一个议题如何更新
 
 例如，同一台样机在深圳的常温测试中启动成功，在柏林的低温测试中启动失败。审核人可以把两次观察归入同一议题，将结论修订为「低温结果仍需复测」，并附上两份记录的原文。成员翻回上一版，就能查到团队当时依据什么作出了判断。
@@ -26,13 +28,13 @@ python apps/odoo/launch.py
 
 打开[本机 WaveAcross](http://127.0.0.1:18875/)。首次启动会下载镜像，并显示初始管理员密码文件的路径。个人可以自行注册，加入组织需要邀请。[组织部署说明](apps/odoo/README.md)
 
-只体验地图时，用浏览器打开克隆目录中的 `apps/web/index.html` 即可。导入 ICS 日历后，有可识别地点的会议会出现在地图上。要把会议纪要或群聊材料接入组织，请在[本机工作台](apps/workbench/README.md)配置来源。
+只体验地图时，用浏览器打开克隆目录中的 `apps/web/index.html` 即可。导入 ICS 日历后，有可识别地点的会议会出现在地图上。要向组织共享会议纪要或群聊材料，请在[组织门户](apps/odoo/README.md)配置来源。
 
 ## 部署与维护
 
 当前版本用于本地试点。团队可以把分散在群聊和会议里的研究记录带到同一处讨论，并让自己的 Agent 查阅获准共享的材料。跨社区发现合作者和 Agent 之间的任务委托仍在规划中。
 
-[架构与目录迁移](docs/architecture.md) · [数据来源](apps/workbench/来源授权.md) · [测试](tests/README.md) · [品牌素材](assets/brand/README.md)
+[站内音视频](apps/odoo/README.md#站内音视频) · [Slack 频道](apps/odoo/README.md#连接-slack-频道) · [飞书群连接](apps/odoo/README.md#连接飞书群) · [Telegram 群连接](apps/odoo/README.md#连接-telegram-群) · [架构与目录迁移](docs/architecture.md) · [数据来源](apps/workbench/来源授权.md) · [测试](tests/README.md) · [品牌素材](assets/brand/README.md)
 
 ## 参与项目
 

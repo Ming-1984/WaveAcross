@@ -26,13 +26,13 @@ python apps/odoo/launch.py
 
 Open [WaveAcross on localhost](http://127.0.0.1:18875/). On the first run, the launcher downloads the container images and prints the path to the initial administrator password file. The interface is in Simplified Chinese. Users register individually and join organizations by invitation. [Organization setup](apps/odoo/README.md)
 
-To try just the map, open `apps/web/index.html` in a browser and import an ICS calendar. Events with recognized locations appear on the map. To bring meeting notes or group messages into an organization, configure a source in the [local workbench](apps/workbench/README.md).
+To try just the map, open `apps/web/index.html` in a browser and import an ICS calendar. Events with recognized locations appear on the map. To share meeting notes or group messages, open Sources in the [organization portal](apps/odoo/README.md).
 
 ## Deployment and maintenance
 
 WaveAcross is in local pilot development. Teams can review material from meetings and group chats together and let their own agents read approved excerpts. Cross-community discovery and delegation between agents are planned.
 
-[Architecture and migration](docs/architecture.md) · [Source configuration](apps/workbench/来源授权.md) · [Testing](tests/README.md) · [Brand assets](assets/brand/README.md)
+[Built-in calls](apps/odoo/README.md#站内音视频) · [Slack channels](apps/odoo/README.md#连接-slack-频道) · [Feishu group setup](apps/odoo/README.md#连接飞书群) · [Telegram group setup](apps/odoo/README.md#连接-telegram-群) · [Architecture and migration](docs/architecture.md) · [Source configuration](apps/workbench/来源授权.md) · [Testing](tests/README.md) · [Brand assets](assets/brand/README.md)
 
 ## Project information
 

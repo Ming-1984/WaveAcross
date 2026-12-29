@@ -1,0 +1,626 @@
+"""Run the real ORM, access rules and poller with local Bot API responses."""
+from datetime import timedelta, timezone
+from unittest.mock import patch
+
+from lxml import html
+
+from odoo import fields
+from odoo.exceptions import AccessError, UserError
+from odoo.tests import HttpCase, TransactionCase, tagged
+from odoo.tests.common import new_test_user
+
+from odoo.addons.waveacross_governance.models.governance import POLICY_VERSION
+
+from .. import map_agent, portal, source_portal, sources, telegram
+from .test_verification import TrustedMembers
+
+
+class TelegramFixture:
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.owner = new_test_user(cls.env, login="wa-channel", password="qa-source-only", groups="base.group_portal")
+        cls.reviewer = new_test_user(cls.env, login="wa-channel-review",
+                                     groups="waveacross_governance.group_platform_reviewer")
+        cls.org = cls.env["waveacross.organization"].with_user(cls.owner).create({"name": "Lab", "proof": "QA"})
+        cls.org.with_user(cls.reviewer)._transition("approve", "QA")
+        cls.org = cls.org.sudo()
+        cls.model = cls.env["waveacross.source"].with_user(cls.owner)
+        cls.messages = cls.env["waveacross.source.message"]
+        cls.message_domain = [("source_id.organization_id", "=", cls.org.id)]
+
+    def setUp(self):
+        super().setUp()
+        for module in (source_portal, sources, telegram):
+            self.patch(module, "configured_token", lambda: "81001:" + "x" * 28)
+        self.patch(telegram.Telegram, "call", lambda client, method, **kw: self.api(method, **kw))
+        self.admin = 7
+        self.updates = []
+        self.webhook = ""
+        self.failure = {}
+        self.sent = int(fields.Datetime.now().replace(tzinfo=timezone.utc).timestamp()) + 5
+
+    def api(self, method, **kw):
+        if method == "getMe":
+            return {"id": 81001, "username": "qa_bot", "is_bot": True, "can_join_groups": True}
+        if method == "getWebhookInfo":
+            return {"url": self.webhook}
+        if method == "getChatAdministrators":
+            if kw["chat_id"] in self.failure:
+                raise self.failure[kw["chat_id"]]
+            return [{"status": "administrator", "user": {"id": self.admin}}]
+        if method == "getChatMember":
+            return {"status": "member"}
+        if method == "getUpdates":
+            return [event for event in self.updates if event["update_id"] >= kw["offset"]][:kw["limit"]]
+        self.fail(method)
+
+    def push(self, text, group=-2, edited=False, **fields):
+        message = {"text": text, "date": self.sent, "message_id": len(self.updates) + 1,
+                   "chat": {"id": group, "type": "supergroup", "title": "Lab"}, "from": {"id": 7}, **fields}
+        self.updates.append({"update_id": len(self.updates) + 1, "edited_message" if edited else "message": message})
+        return message["message_id"]
+
+    def pair(self, group=-2):
+        self.model._begin(self.org)
+        row = self.model._current(self.org)[0]
+        self.push("/start@qa_bot " + row.nonce, group)
+        self.model._poll_telegram()
+        self.assertEqual(row.state, "ready")
+        self.assertTrue(row.partial)
+        self.assertFalse(row.nonce)
+        return row
+
+
+
+class TestTelegram(TelegramFixture, TransactionCase):
+    def test_batch_cursor(self):
+        row = self.pair()
+        row._approve()
+        for i in range(51):
+            self.push(str(i))
+        self.model._poll_telegram()
+        self.assertEqual(self.messages.search_count(self.message_domain), 50)
+        revision = row._map_revision()
+        self.model._poll_telegram()
+        self.assertEqual(self.messages.search_count(self.message_domain), 51)
+        self.assertEqual(revision.split(":")[0], row._map_revision().split(":")[0])
+        self.assertNotEqual(revision, row._map_revision())
+
+    def test_consent_edits_and_withdrawal(self):
+        row = self.pair()
+        self.push("before consent")
+        self.model._poll_telegram()
+        self.assertFalse(self.messages.search(self.message_domain))
+        self.admin = 42
+        with self.assertRaises(UserError):
+            row._approve()
+        self.admin = 7
+        row._approve()
+        self.assertEqual(self.model._visible(self.org), row)
+        self.push("old", date=self.sent - 30)
+        self.push("/command")
+        self.push("other group", -4)
+        self.push("private", chat={"type": "private", "id": 7})
+        self.push("bot", **{"from": {"is_bot": True}})
+        self.push("protected", has_protected_content=True)
+        mid = self.push("one")
+        self.push("duplicate", message_id=mid)
+        self.push("edit", edited=True, message_id=mid, edit_date=self.sent + 5)
+        self.push("older", edited=True, message_id=mid, edit_date=self.sent + 4)
+        self.model._poll_telegram()
+        item = self.messages.search(self.message_domain).ensure_one()
+        self.assertEqual(item.body, "edit")
+        revision = row._map_revision()
+        self.push("protected", edited=True, message_id=mid, has_protected_content=True, edit_date=self.sent + 6)
+        self.push("later", edited=True, message_id=mid, edit_date=self.sent + 7)
+        self.model._poll_telegram()
+        self.assertTrue(item.withdrawn)
+        self.assertFalse(item.body)
+        self.assertNotEqual(revision, row._map_revision())
+        self.assertFalse(self.api("getUpdates", offset=self.env["ir.config_parameter"].get_int(
+            "waveacross.telegram.offset.81001"), limit=50))
+
+    def test_quiet_group_rechecks_admin_without_more_messages(self):
+        row = self.pair()
+        row._approve()
+        self.push("still shared")
+        self.model._poll_telegram()
+        item = self.messages.search([("source_id", "=", row.id)])
+        self.assertTrue(row._citation(item.id))
+        self.admin = 42
+        with patch.object(fields.Datetime, "now", return_value=row.checked_at + timedelta(minutes=6)):
+            self.model._poll_telegram()
+        self.assertEqual(row.state, "stopped")
+        self.assertFalse(row._citation(item.id))
+
+    def test_ownership_and_webhook(self):
+        with self.assertRaises(AccessError):
+            self.model.with_user(self.reviewer)._begin(self.org)
+        self.webhook = "https://example.invalid"
+        with self.assertRaises(telegram.Unavailable):
+            self.model._begin(self.org)
+        self.webhook = ""
+        row = self.pair()
+        with self.assertRaises(AccessError):
+            row.with_user(self.reviewer).sudo()._approve()
+        row._approve()
+        self.org.with_user(self.reviewer)._transition("suspend", "hold")
+        self.org.with_user(self.reviewer)._transition("resume", "resume")
+        self.assertEqual(row.state, "stopped")
+        self.assertFalse(self.model._visible(self.org))
+        with self.assertRaises(AccessError):
+            self.messages.with_user(self.owner).search([])
+
+    def test_retry_and_independent_channels(self):
+        a = self.pair()
+        a._approve()
+        b = self.pair(-3)
+        b._approve()
+        self.failure["-2"] = telegram.Unavailable("busy")
+        self.push("second", -3)
+        self.push("first")
+        self.model._poll_telegram()
+        self.assertFalse(self.messages.search(self.message_domain))
+        self.failure["-2"] = telegram.ChannelLost("lost")
+        self.model._poll_telegram()
+        self.assertEqual(a.state, "stopped")
+        self.assertEqual(self.messages.search(self.message_domain).ensure_one().body, "second")
+        self.assertEqual(self.model._visible(self.org), b)
+        self.updates.append({"update_id": 5, "my_chat_member": {
+            "chat": {"id": -3, "type": "group"}, "new_chat_member": {"status": "left"}}})
+        self.model._poll_telegram()
+        self.assertFalse(self.model._visible(self.org))
+
+
+class TestSourceEvidence(TrustedMembers):
+    def setUp(self):
+        super().setUp()
+        self.patch(sources, "configured_token", lambda: "81001:" + "x" * 28)
+        self.row = self.env["waveacross.source"].create({
+            "organization_id": self.org.id, "operator_id": self.owner.id, "account": "81001",
+            "username": "qa_bot", "state": "active", "channel": "-201", "name": "Field group",
+        })
+        now = fields.Datetime.now()
+        self.item = self.env["waveacross.source.message"].create({
+            "source_id": self.row.id, "external_id": "9", "sent_at": now, "revision": now, "body": "Original",
+        })
+        self.model = self.env["waveacross.verification"]
+        self.values = {"source": self.row.id, "message": self.item.id, "kind": "challenge",
+                       "revision": self.row._citation(self.item.id)["revision"]}
+
+    def decide(self, actor, action, **data):
+        self.model.with_user(actor)._decide(self.members[actor.id], "trial", 2, action, data)
+
+    def _verifier(self, name="listener"):
+        actor = new_test_user(self.env, login="qa-" + name, groups="base.group_portal",
+                              context={"no_reset_password": True})
+        member = self.trust(actor).sudo()
+        return self.model.with_user(actor), member
+
+    def _approve(self, values):
+        self.decide(self.first, "cite", **values)
+        citation = self.model.with_user(self.second)._to_review(self.members[self.second.id]).ensure_one()
+        self.decide(self.second, "accept", record_id=citation.id, category=citation.report,
+                    revision=values["revision"], note="Reviewed")
+        return citation
+
+    def test_only_saved_revision_is_published_and_original_stays_live(self):
+        record = self._approve(self.values)
+        org = self.org.sudo()
+        ledger = self.env["waveacross.publication"]
+        reviewer = self.members[self.second.id]
+        author = self.members[self.first.id]
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+        ledger._load_editions(org, [dict(org=org.external_key, topic="trial", version=2, current=True,
+            published_at="2026-01-01T00:00:00+00:00", withdrawn=False, legacy_audit=False,
+            payload=dict(title="Test", finding="Old", conditions="Indoor", next="More"))])
+        data = ledger._edition(org, "trial")
+
+        def token():
+            reports = self.model.with_user(self.second)._for_version(reviewer, "trial", 2)
+            return drafts._prepare(reviewer, data, reports)[record.id]["token"]
+
+        values = dict(record_id=str(record.id), expected=token(), finding="New",
+                      conditions="Cold", next="Repeat", change="Limit")
+        drafts._save(reviewer, data, values)
+        values["expected"] = token()
+        with self.assertRaises(UserError):
+            drafts._publish(reviewer, data, values)
+        values["confirm_publish"] = "yes"
+        with self.assertRaises(UserError):
+            drafts._publish(reviewer, data, dict(values, change="Unsaved"))
+        with self.assertRaises(UserError):
+            drafts.with_user(self.first)._publish(author, data, values)
+        self.assertEqual(drafts._publish(reviewer, data, values), 3)
+        with self.assertRaises(UserError):
+            drafts._publish(reviewer, data, values)
+        self.assertEqual(ledger._edition(org, "trial", 2)["finding"], "Old")
+        self.assertNotIn("Original", str(ledger.search([("organization_id", "=", org.id)])._snapshot()))
+        self.assertEqual(ledger._edition(org, "trial")["evidence"][0]["excerpt"], "Original")
+        result = ledger._directory(org, {})["items"]
+        self.assertEqual([r["version"] for r in result], [3])
+        self.model.with_user(self.first)._map_origins(author, result)
+        self.assertEqual(result[0]["origins"][0]["source"], self.item.id)
+        self.assertEqual(map_agent.tool_result(author, result[0])["excerpts"][0]["text"], "Original")
+        self.item._revise("Edited", self.item.revision)
+        hidden = ledger._edition(org, "trial")["evidence"][0]
+        self.assertFalse(hidden["excerpt"])
+        self.assertNotIn("href", hidden)
+        self.assertFalse(map_agent.tool_result(author, result[0])["excerpts"])
+        self.assertNotIn("Original", str(ledger._digest(org, "trial", "2026-01-01", "2099-01-01")))
+
+    def test_revision_draft_tracks_live_basis_and_review_access(self):
+        record = self._approve(self.values)
+        data = dict(topic="trial", version=2, current_version=2, at="2026-01-01", evidence=[],
+                    finding="Initial", conditions="Indoor", next="Repeat")
+        reviewer = self.members[self.second.id]
+        author = self.members[self.first.id]
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+
+        def options(member=reviewer):
+            model = self.model.with_user(member.user_id)
+            return drafts.with_user(member.user_id)._prepare(member, data, model._for_version(member, "trial", 2))
+
+        initial = options()[record.id]
+        self.assertFalse(initial["saved"])
+        self.assertFalse(options(author))
+        with self.assertRaises(AccessError):
+            drafts.search_read([], ["edits"])
+        fields = dict(record_id=str(record.id), expected=initial["token"], finding="Proposed",
+                      conditions="Inside", next="Repeat", change="Challenge")
+        with self.assertRaises(UserError):
+            drafts.with_user(self.first)._save(author, data, fields)
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, dict(fields, change=" "))
+
+        drafts._save(reviewer, data, fields)
+        saved = options()[record.id]
+        self.assertTrue(saved["saved"])
+        self.assertEqual(saved["sections"][0][-1], "Proposed")
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, fields)
+        fields["expected"] = saved["token"]
+        data["current_version"] = 3
+        self.assertFalse(options())
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, fields)
+        data["current_version"] = 2
+        data["evidence"] = [{"share_status": "withheld"}]
+        self.assertFalse(options()[record.id]["saved"])
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, fields)
+        data["evidence"] = []
+        self.row.state = "stopped"
+        self.assertFalse(options())
+        self.row.state = "active"
+        self.item._revise("Edited", self.item.revision)
+        self.assertFalse(options())
+        with self.assertRaises(UserError):
+            drafts._save(reviewer, data, fields)
+
+    def test_pi_evidence_resolves_only_live_reviewed_sources(self):
+        _, member = self._verifier()
+        def read(version=2):
+            return map_agent.tool_result(member, {"topic": "trial", "version": version})["excerpts"]
+        self.assertFalse(read())
+        self._approve(self.values)
+        self.assertEqual([e["text"] for e in read()], ["Original"])
+        self.assertFalse(read(1))
+        self.row.state = "stopped"
+        self.assertFalse(read())
+        self.row.state = "active"
+        self.item._revise("Edited", self.item.revision)
+        self.assertFalse(read())
+
+    def test_challenge_is_personal_and_read_is_revision_bound(self):
+        reader, member = self._verifier()
+        other, peer = self._verifier("independent")
+        reader._decide(member, "trial", 2, "claim", {})
+        other._decide(peer, "trial", 2, "claim", {"independent": "yes"})
+        self.decide(self.first, "claim", independent="yes")
+        self.decide(self.second, "claim", independent="yes")
+        notices = self.env["waveacross.challenge"].with_user(member.user_id)
+        with self.assertRaises(AccessError):
+            notices.search_read([], ["citation_id"])
+
+        def findings(model=reader, target=member, version=2):
+            items = [{"topic": "trial", "version": version}]
+            model._map_origins(target, items)
+            return items[0].get("challenges", [])
+
+        self.decide(self.first, "cite", **self.values)
+        self.assertFalse(findings())
+        citation = self._approve(self.values)
+        refs = [{"report": citation.id, "source": self.item.id, "edit": self.item.edit_number}]
+        self.assertEqual(findings(), refs)
+        self.assertFalse(findings(version=1))
+        for actor in (self.first, self.second):
+            self.assertFalse(findings(self.model.with_user(actor), self.members[actor.id]))
+        task = notices._mine(member).task_id
+        self.assertEqual(self.env["waveacross.challenge"].sudo().search_count([("citation_id", "=", citation.id)]), 2)
+        payload = {"record_id": citation.id, "revision": self.values["revision"]}
+        with self.assertRaises(UserError):
+            reader._decide(member, "trial", 2, "read_challenge", dict(payload, revision="old"))
+        with self.assertRaises(AccessError):
+            reader._decide(peer, "trial", 2, "read_challenge", payload)
+        original = (task.write_date, citation.write_date)
+        reader._decide(member, "trial", 2, "read_challenge", payload)
+        self.assertFalse(findings())
+        self.assertEqual(findings(other, peer), refs)
+        self.assertEqual((task.write_date, citation.write_date), original)
+        self.assertFalse(self.env["waveacross.followup"].with_user(member.user_id)._mine(member))
+
+        self.item._revise("Edited", self.item.revision)
+        self.assertFalse(findings(other, peer))
+        with self.assertRaises(UserError):
+            other._decide(peer, "trial", 2, "read_challenge", payload)
+        self._approve(dict(self.values, revision=self.row._citation(self.item.id)["revision"]))
+        self.assertTrue(findings())
+        with self.assertRaises(UserError):
+            reader._decide(member, "trial", 2, "read_challenge", payload)
+        other._decide(peer, "trial", 2, "release", {})
+        other._decide(peer, "trial", 2, "claim", {"independent": "yes"})
+        self.assertFalse(findings(other, peer))
+        self.row._stop("QA")
+        self.assertFalse(findings())
+        member.with_user(self.owner)._transition("revoke", reason="QA")
+        self.assertFalse(notices.sudo().search([("task_id", "=", task.id)]))
+        with self.assertRaises(AccessError):
+            findings()
+
+    def test_only_active_work_receives_new_challenges(self):
+        reader, member = self._verifier()
+        notices = self.env["waveacross.challenge"].with_user(member.user_id)
+        reader._decide(member, "trial", 2, "claim", {})
+        self._approve(dict(self.values, kind="support"))
+        self.assertFalse(notices._mine(member))
+        self.item._revise("Changed", self.item.revision)
+        reader._decide(member, "trial", 2, "submit", {"report": "Result", "locator": "Lab"})
+        self.decide(self.first, "cite", **dict(self.values, revision=self.row._citation(self.item.id)["revision"]))
+        records = self.model.with_user(self.second)._to_review(self.members[self.second.id])
+        citation = records.filtered("source_revision").ensure_one()
+        task = records - citation
+        self.decide(self.second, "accept", record_id=citation.id, category=citation.report,
+                    revision=citation.source_revision, note="Reviewed")
+        self.assertEqual(notices._mine(member).citation_id, citation)
+        self.decide(self.second, "accept", record_id=task.id, note="Reviewed")
+        self.assertFalse(notices._mine(member))
+
+    def test_edited_or_disconnected_source_requires_new_review(self):
+        self.decide(self.first, "claim")
+        self.decide(self.first, "cite", **self.values)
+        self.decide(self.first, "cite", **self.values)
+        review = self.model.with_user(self.second)
+        peer = self.members[self.second.id]
+        def origins(version=2):
+            items = [{"topic": "trial", "version": version}]
+            review._map_origins(peer, items)
+            return items[0].get("origins", [])
+
+        self.assertFalse(origins())
+        pending = review._to_review(peer).ensure_one()
+        self.assertEqual(pending.source_message_id, self.item)
+        self.assertEqual(pending._live_quote()["text"], "Original")
+        self.assertEqual(len(review._for_version(peer, "trial", 2)), 2)
+        self.assertNotIn("Original", pending.report)
+        decision = dict(record_id=pending.id, revision=self.values["revision"], category="反例", note="Checked")
+        self.item._revise("New", self.item.revision)
+        self.assertFalse(review._to_review(peer))
+        with self.assertRaises(UserError):
+            self.decide(self.second, "accept", **decision)
+        # Telegram edit dates have second resolution. Reverting the text in
+        # the same second must not restore a previously approved revision.
+        self.item._revise("Original", self.item.revision)
+        with self.assertRaises(UserError):
+            self.decide(self.first, "cite", **self.values)
+        decision["revision"] = self.values["revision"] = self.row._citation(self.item.id)["revision"]
+        self.decide(self.first, "cite", **self.values)
+        self.decide(self.second, "accept", **decision)
+        self.assertEqual(pending._live_quote()["text"], "Original")
+        self.assertEqual(origins(), [{"source": self.item.id, "edit": self.item.edit_number}])
+        self.assertFalse(origins(1))
+        self.row._stop("QA")
+        self.assertFalse(origins())
+        report = next(r for r in review._for_version(peer, "trial", 2) if r["citation"])
+        self.assertTrue(report["stale"])
+        self.assertFalse(report["quote"] or report["note"] or report["report"])
+        self.assertFalse(self.row._citation(self.item.id))
+
+    def test_distinct_origins_and_member_revocation(self):
+        other = self.env["waveacross.organization"].with_user(self.owner).create({"name": "Other", "proof": "QA"})
+        other.with_user(self.reviewer)._transition("approve", "QA")
+        self.row.organization_id = other
+        with self.assertRaises(UserError):
+            self.decide(self.first, "cite", **self.values)
+        self.row.organization_id = self.org
+        with self.assertRaises(UserError):
+            self.decide(self.first, "cite", call=1, **self.values)
+        self.decide(self.first, "cite", **self.values)
+        self.members[self.first.id].with_user(self.reviewer)._transition("revoke", reason="QA")
+        self.assertEqual(self.model.search([("source_message_id", "=", self.item.id)]).state, "withdrawn")
+
+
+@tagged("post_install", "-at_install")
+class TestChannelConsent(TelegramFixture, HttpCase):
+    def trust_owner(self):
+        peer = new_test_user(self.env, login="wa-channel-peer", groups="base.group_portal")
+        self.org.with_user(self.reviewer)._transition("delegate", "review", peer.login)
+        member = self.env["waveacross.membership"].with_user(peer)._nominate(
+            self.org.id, self.owner.login, "internal")
+        member.with_user(self.owner)._transition("claim")
+        member.with_user(peer)._transition("business")
+        member.with_user(self.reviewer)._transition("security")
+        member.with_user(self.owner)._transition("accept", policy=POLICY_VERSION)
+        with patch.object(fields.Datetime, "now", return_value=member.sudo().review_after + timedelta(seconds=1)):
+            member.with_user(self.reviewer)._transition("promote", reason="QA")
+
+    def test_pi_relevance_before_model_selection(self):
+        rows = [dict(topic=str(i), title=title, finding=title+"结论", conditions="") for i, title in
+                enumerate(["甲组实测", "客户访谈", "电池寿命"])]
+        self.assertIsNone(map_agent.resolve("天气如何", rows, False))
+        self.assertIsNone(map_agent.resolve("比较甲组实测和电池寿命", rows, False))
+        with patch("answers.related_topic", return_value=None):
+            self.assertIsNone(map_agent.resolve("最近有哪几条地铁", rows, True))
+        self.assertEqual(map_agent.resolve("电池寿命的结论", rows, False), rows[2])
+        with patch("answers.related_topic", return_value=1):
+            self.assertEqual(map_agent.resolve("怎么付费", rows, True), rows[1])
+
+    def test_pi_tool_rechecks_access_and_version(self):
+        self.trust_owner()
+        self.authenticate(self.owner.login, "qa-source-only")
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "fixture")
+        org = self.org.external_key
+        doc = html.fromstring(self.url_open("/my/waveacross/map?org=" + org).content)
+        token = doc.get_element_by_id("governed-atlas").get("data-csrf")
+        row = dict(topic="trial", version=2, title="Trial", finding="Result A", conditions="Test")
+        self.patch(map_agent, "candidates", lambda *args: [dict(row)])
+        self.patch(map_agent, "detail", lambda *args: dict(row))
+
+        def ask(action, scope=org, **data):
+            return self.url_open(f"/my/waveacross/map/{scope}/pi/{action}", data={"csrf_token":token, **data})
+
+        with patch.object(map_agent, "resolve", side_effect=lambda q, rows, *args: rows[0]):
+            selected = ask("resolve", question="Trial")
+        self.assertEqual(selected.status_code, 200)
+        self.assertNotIn("Result A", selected.text)
+        key = selected.json()["key"]
+        row.update(next="Bring a sample", private="unpublished", evidence=[
+            dict(excerpt="Visible", name="Log", locator="L1", private="private"),
+            dict(excerpt="Hidden", source_status="denied"), dict(excerpt="Old", share_status="withheld")])
+        shown = ask("read", tool="read_evidence", key=key).json()
+        self.assertEqual(shown["sources"], [dict(name="Log", locator="L1", excerpt="Visible")])
+        self.assertNotIn("sources", ask("read", tool="read_finding", key=key).json())
+        self.assertEqual(ask("read", tool="read_finding", key=key).json()["next"], "Bring a sample")
+        self.assertEqual(ask("read", tool="write", key=key).status_code, 400)
+        for prompts in ("[]", "{}", "[1]", "not-json", '[""]'):
+            self.assertEqual(ask("stream", key=key, prompts=prompts).status_code, 400)
+        with patch.object(map_agent, "HTTPConnection") as connect:
+            upstream = connect.return_value.getresponse.return_value
+            upstream.status = 200
+            upstream.headers.get_content_type.return_value = "text/event-stream"
+            upstream.__iter__.return_value = [b"data: [DONE]\n\n"]
+            result = ask("stream", key=key, prompts='["Trial", "Next?"]', model="wrong", tools="write")
+            self.assertEqual(result.content, b"data: [DONE]\n\n")
+            connect.assert_called_once_with("summary", 11434, timeout=35)
+            body = connect.return_value.request.call_args.args[2].decode()
+            self.assertIn("Next?", body)
+            for hidden in ("private", "Result A", "wrong", "write", "Bring a sample"):
+                self.assertNotIn(hidden, body)
+        self.assertEqual(ask("read", scope="other", key=key).status_code, 404)
+        row.update(version=3, finding="Result B")
+        self.assertEqual(ask("read", tool="read_finding", key=key).status_code, 409)
+
+        self.assertEqual(ask("stream", key=key, prompts='["Next?"]').status_code, 409)
+
+        def change_while_waiting(question, rows, *args):
+            row["version"] += 1
+            return rows[0]
+        with patch.object(map_agent, "resolve", side_effect=change_while_waiting):
+            self.assertEqual(ask("resolve", question="Trial").status_code, 409)
+        member = self.env["waveacross.membership"].search([
+            ("organization_id", "=", self.org.id), ("user_id", "=", self.owner.id)])
+        def leave_during_inference(question, rows, *args):
+            member.with_user(self.reviewer)._transition("revoke", reason="QA")
+            return rows[0]
+
+        with patch.object(map_agent, "resolve", side_effect=leave_during_inference):
+            self.assertEqual(ask("resolve", question="Trial").status_code, 404)
+        # HttpCase rolls back the change made inside the rejected request.
+        # Revoke as the reviewer outside it, then test the independent tool request.
+        member.invalidate_recordset()
+        member.with_user(self.reviewer)._transition("revoke", reason="QA")
+        self.assertEqual(ask("read", tool="read_finding", key=key).status_code, 404)
+
+    def test_cite_message_from_older_page(self):
+        self.trust_owner()
+        row = self.pair()
+        row._approve()
+        self.push("Original text")
+        for i in range(31):
+            self.push(str(i))
+        self.model._poll_telegram()
+        item = self.messages.search([("source_id", "=", row.id), ("body", "=", "Original text")])
+        path = f"/my/waveacross/sources/cite/{item.id}"
+        self.authenticate(self.owner.login, "qa-source-only")
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.patch(portal, "cards", lambda *a: {"items": [
+            {"topic": str(i), "version": 1, "finding": "QA", "title": "test", "href": "/"} for i in range(2)
+        ], "next": None})
+        page = self.url_open(path)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("用本地 AI 匹配", page.text)
+        doc = html.fromstring(page.content)
+        self.assertEqual(doc.xpath('//input[@name="source"]/@value')[0], str(row.id))
+        self.assertFalse(doc.xpath('//input[@name="call"]'))
+        href = doc.xpath('//*[@id="cite"]/a/@href')[0]
+        original = html.fromstring(self.url_open(href).content)
+        self.assertIn("Original text", original.get_element_by_id(f"message-{item.id}").text_content())
+        token = doc.xpath('//input[@name="csrf_token"]/@value')[0]
+        def change(action):
+            return self.url_open("/my/waveacross/sources/change", data={
+                "csrf_token": token, "org": self.org.external_key, "source": row.id, "action": action,
+            })
+        change("allow_matching")
+        self.assertIn("用本地 AI 匹配", self.url_open(path).text)
+        change("disable_matching")
+        self.assertNotIn("用本地 AI 匹配", self.url_open(path).text)
+        change("disconnect")
+        self.assertEqual(self.url_open(path).status_code, 404)
+
+    def test_share_and_withdraw(self):
+        self.trust_owner()
+        row = self.pair()
+        row._approve()
+        mid = self.push("First group text")
+        self.model._poll_telegram()
+        self.authenticate(self.owner.login, "qa-source-only")
+        path = "/my/waveacross/sources"
+        org = self.org.external_key
+        url = f"/my/waveacross/map/{org}/messages"
+        response = self.url_open(url).json()
+        item, = response["items"]
+        self.assertEqual(item["body"], "First group text")
+        self.assertEqual(self.url_open(url + "?until=0").json()["items"], [])
+        self.assertEqual(self.url_open(url + "?after=" + str(item["id"])).json()["items"], [])
+        page = self.url_open(path + "?org=" + org)
+        token = html.fromstring(page.content).xpath('//input[@name="csrf_token"]/@value')[0]
+        self.assertIn(item["body"], page.text)
+        page = self.url_open(path + "/change", data={"csrf_token": token, "org": org, "action": "withdraw",
+                                                   "source": row.id, "message": item["id"]})
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn(item["body"], page.text)
+        self.push("Updated", edited=True, message_id=mid, edit_date=self.sent + 4)
+        self.model._poll_telegram()
+        updated = self.url_open(url).json()
+        self.assertNotEqual(response["revision"], updated["revision"])
+        self.assertFalse(updated["items"])
+        self.assertFalse(self.messages.browse(item["id"]).body)
+
+    def test_approval_in_portal(self):
+        self.authenticate(self.owner.login, "qa-source-only")
+        path = "/my/waveacross/sources"
+        org = self.org.external_key
+        page = self.url_open(path + "?org=" + org)
+        token = html.fromstring(page.content).xpath('//input[@name="csrf_token"]/@value')[0]
+
+        def change(action, source=""):
+            page = self.url_open(path + "/change", data={"csrf_token": token, "org": org,
+                                                        "action": action, "source": str(source)})
+            self.assertEqual(page.status_code, 200)
+            self.assertNotIn(telegram.configured_token(), page.text)
+            return page
+
+        waiting = change("begin")
+        url = html.fromstring(waiting.content).xpath('//*[@id="wa-choose-group"]/@href')[0]
+        self.assertTrue(url.startswith("https://t.me/qa_bot?startgroup="))
+        row = self.model._current(self.org)
+        status = f"{path}/status?org={org}&source={row.id}"
+        self.assertTrue(self.url_open(status).json()["waiting"])
+        self.push("/start@qa_bot " + url.split("=")[1])
+        self.model._poll_telegram()
+        self.assertFalse(self.url_open(status).json()["waiting"])
+        self.assertIn("隐私模式", self.url_open(path + "?org=" + org).text)
+        self.assertIn("确认断开", change("approve", row.id).text)
+        self.assertNotIn("确认断开", change("disconnect", row.id).text)
+        self.assertFalse(self.model._current(self.org))

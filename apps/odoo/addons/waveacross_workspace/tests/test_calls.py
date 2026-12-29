@@ -1,0 +1,369 @@
+from datetime import timedelta
+from unittest.mock import patch
+
+from lxml import html
+
+from odoo import fields
+from odoo.tests import HttpCase, tagged
+from odoo.exceptions import AccessError, UserError
+
+from .test_verification import TrustedMembers
+
+
+class TestCalls(TrustedMembers):
+    def setUp(self):
+        super().setUp()
+        self.model = self.env["waveacross.call"].with_user(self.first)
+        self.host, self.peer = self.members[self.first.id], self.members[self.second.id]
+        self.room = self.model._start_room(self.host, "Review")
+
+    def test_entry_and_termination(self):
+        self.assertEqual(self.model._start_room(self.host, "Repeat"), self.room)
+        with self.assertRaises(AccessError):
+            self.model.with_user(self.owner)._start_room(self.host, "Third party")
+        with self.assertRaises(AccessError), self.env.cr.savepoint():
+            self.env["discuss.channel.member"].sudo().create(
+                {"channel_id": self.room.channel_id.id, "partner_id": self.owner.partner_id.id}
+            )
+        peer_room = self.room.with_user(self.second).sudo()
+        peer_room._admit(self.peer)
+        self.assertFalse(peer_room._participants())
+        with self.assertRaises(AccessError):
+            peer_room._end(self.peer)
+        self.room._end(self.host)
+        self.assertTrue(self.room.ended_at)
+        self.assertFalse(self.room.channel_id.channel_member_ids)
+        with self.assertRaises(UserError):
+            peer_room._admit(self.peer)
+
+    def test_revocation_and_suspension(self):
+        room = self.room.with_user(self.second).sudo()
+        room._admit(self.peer)
+        peer = room.channel_id.channel_member_ids.filtered(lambda m: m.partner_id == self.second.partner_id)
+        peer._rtc_join_call()
+        self.assertEqual(room._participants(), self.second.partner_id)
+        room._share_area(self.peer, 1934, 1425)
+        self.assertEqual(room.areas, [[1934, 1425]])
+        self.peer.with_user(self.reviewer)._transition("revoke", reason="test")
+        self.assertFalse(room._participants())
+        self.assertNotIn(self.second.partner_id, room.channel_id.channel_member_ids.partner_id)
+        with self.assertRaises(AccessError):
+            room._admit(self.peer)
+        self.org.with_user(self.reviewer)._transition("suspend", "QA")
+        self.assertTrue(room.ended_at)
+        self.assertFalse(room.channel_id.channel_member_ids)
+
+    def test_expire_empty_lobby(self):
+        with patch.object(fields.Datetime, "now", return_value=self.room.create_date + timedelta(minutes=11)):
+            self.model._expire_empty()
+        self.assertTrue(self.room.ended_at)
+        self.assertFalse(self.room.channel_id.channel_member_ids)
+
+    def _comment(self, text, **extra):
+        return self.env["mail.message"].create(
+            {
+                "model": "discuss.channel",
+                "res_id": self.room.channel_id.id,
+                "message_type": "comment",
+                "subtype_id": self.env.ref("mail.mt_comment").id,
+                "body": text,
+                **extra,
+            }
+        )
+
+    def test_history_is_scoped_paginated_and_plain(self):
+        first = self._comment("<p>Older quote</p>")
+        for i in range(30):
+            self._comment(f"New {i}")
+        self._comment("Private", is_internal=True)
+        self._comment("Note", subtype_id=self.env.ref("mail.mt_note").id)
+        self._comment("System", message_type="notification")
+        self.assertEqual(self.room._chat(), ([], None))
+        self.room._end(self.host)
+        recent, cursor = self.room._chat()
+        self.assertEqual([row["text"] for row in recent], [f"New {i}" for i in range(30)])
+        older, last = self.room._chat(cursor)
+        self.assertEqual(older[0]["id"], first.id)
+        self.assertEqual(older[0]["text"], "Older quote")
+        self.assertFalse(last)
+        self.assertFalse(self.room._card(recent).get("ai"))
+
+    def test_reviewed_first_edition_uses_live_discuss_receipt(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.env.cr.flush()  # Deliver the Discuss membership event before ending the call.
+        self.room.recap_allowed = True
+        note = self._comment("Bench observation", author_id=self.first.partner_id.id)
+        self._comment("Please verify", author_id=self.first.partner_id.id)
+        self.room._end(self.host)
+        with patch("answers.structured_local_chat", return_value='{"points":["Bench observation"],"action":"Please verify"}'):
+            self.model._generate_recaps()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        self.assertFalse(ledger.with_user(self.first)._proposal(self.host, room=self.room))
+        form = reviewer._proposal(self.peer, room=self.room)
+        self.assertEqual(form["defaults"]["finding"], "Bench observation")
+        self.assertEqual(form["defaults"]["next"], "Please verify")
+        values = dict(form, **form["defaults"], confirm_publish="yes")
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, dict(values, stamp="changed"))
+        topic = reviewer._first(self.peer, values)
+        org = self.org.sudo()
+        first = ledger._edition(org, topic)
+        self.assertEqual(first["evidence"][0]["excerpt"], "Bench observation")
+        self.assertNotIn("Bench observation", str(ledger.search([("topic", "=", topic)]).payload))
+        self.assertFalse(reviewer._proposal(self.peer, room=self.room))
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, dict(values, topic=ledger._new_form()["topic"]))
+        note.write({"body": "Correction"})
+        view = ledger._edition(org, topic)
+        self.assertFalse(view["evidence"][0]["excerpt"])
+        self.assertNotIn("Bench observation", str(view))
+        self.assertNotIn("Please verify", str(ledger._directory(org, {})))
+        self.assertNotIn("Correction", str(view))
+        reviewer._remove_shared(self.peer, topic, 1, "withhold",
+                                dict(confirm="yes", expected=ledger._stamp(view), slot=0))
+        note.write({"body": "Bench observation"})
+        self.assertEqual(ledger._edition(org, topic)["evidence"][0]["share_status"], "withheld")
+        self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))
+
+    def test_recap_is_opt_in_and_rechecks_sources(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = False
+        self.room._end(self.host)
+        self.assertFalse(self.room.recap_pending)
+        self.room = self.model._start_room(self.host, "Opted in")
+        first = self._comment("Observed")
+        follow = self._comment("Please verify")
+        self._comment("Private", is_internal=True)
+        self.room._end(self.host)
+        self.assertTrue(self.room.recap_pending)
+        with patch(
+            "answers.structured_local_chat", return_value='{"points":["Observed"],"action":"Please verify"}'
+        ) as chat:
+            self.model._generate_recaps()
+            self.assertNotIn("Private", chat.call_args.args[3])
+        refs = self.room.recap_refs
+        self.assertNotIn("Observed", str(refs))
+        self.assertEqual(refs["points"], [first.id])
+        card = self.room._card(self.room._chat()[0])
+        self.assertTrue(card["ai"])
+        self.assertEqual(card["follow"]["id"], follow.id)
+        params.set_bool("waveacross.call_recaps", False)
+        self.assertFalse(self.room._card(self.room._chat()[0]).get("ai"))
+        params.set_bool("waveacross.call_recaps", True)
+        first.write({"body": "Updated"})
+        self.assertFalse(self.room._card(self.room._chat()[0]).get("ai"))
+        follow.unlink()
+        self.assertNotIn("Please verify", str(self.room._card(self.room._chat()[0])))
+        for result in ['{"points":["Invented"]}', '{"points":["Updated"],"action":"Invented"}', "no json"]:
+            self.room._queue_recap()
+            with patch("answers.structured_local_chat", return_value=result):
+                self.model._generate_recaps()
+            self.assertFalse(self.room.recap_refs)
+            self.assertFalse(self.room.recap_pending)
+        first.unlink()
+        self.assertFalse(self.room._card(self.room._chat()[0]))
+
+    def test_map_cards_advance_past_edited_calls(self):
+        from ..verification import revision
+
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.env.cr.flush()
+        self.room._end(self.host)
+        rooms = []
+        for i in range(9):
+            self.room = self.model._start_room(self.host, f"Review {i}")
+            msg = self._comment("Please verify")
+            self.env.cr.flush()
+            self.room._end(self.host)
+            self.room.recap_refs = {"revision": revision(self.room._chat()[0]), "follow": msg.id, "points": []}
+            rooms.append(self.room.id)
+            if i:
+                msg.body = "Cancelled"
+        page = self.model._map_cards(self.org, 0, 0)
+        self.assertEqual(page, {"items": [], "next": rooms[1]})
+        last = self.model._map_cards(self.org, 0, page["next"])
+        self.assertEqual([card["id"] for card in last["items"]], rooms[:1])
+        self.assertFalse(last["next"])
+        params.set_bool("waveacross.call_recaps", False)
+        self.assertFalse(self.model._map_cards(self.org, rooms[0], 0)["items"])
+
+    def test_cancelled_or_partial_action_cannot_be_suggested(self):
+        from ..recap import select_messages
+
+        for last in ("Cancelled", "Please verify " + "x" * 96 + " cancelled", "已完成", "无需再提交", "Completed"):
+            notes = [{"text": "Please verify", "id": 1}, {"text": last, "id": 2}]
+            with patch("answers.structured_local_chat", return_value='{"points":["Please verify"]}') as chat:
+                refs = select_messages("test", notes)
+                self.assertNotIn("action", chat.call_args.args[4]["properties"])
+                self.assertIsNone(refs["follow"])
+
+    def test_call_reminder_is_private_and_revocable(self):
+        model = self.env["waveacross.followup"].with_user(self.first)
+        with self.assertRaises(UserError):
+            model._set(self.host, False, "day", call=self.room)
+        self.room._end(self.host)
+        model._set(self.host, False, "day", call=self.room)
+        model._set(self.host, False, "week", call=self.room)
+        self.assertEqual(model._mine(self.host).call_id, self.room)
+        self.assertFalse(model._mine(self.host, ["topic"]))
+        self.assertFalse(model.with_user(self.second)._mine(self.peer))
+        with self.assertRaises(AccessError):
+            model._set(self.peer, False, "day", call=self.room)
+        model._set(self.host, False, "clear", call=self.room)
+        self.assertFalse(model._mine(self.host))
+        model._set(self.host, False, "hour", call=self.room)
+        self.host.with_user(self.first)._transition("leave")
+        with self.assertRaises(AccessError):
+            model._mine(self.host)
+
+    def test_evidence_scope_and_live_review(self):
+        manual = self.env["waveacross.verification"].with_user(self.first)
+        review = manual.with_user(self.second)
+        msg = self._comment("Result at 5 C")
+        private = self._comment("Private", is_internal=True)
+        for i in range(30):
+            self._comment(f"Further discussion {i}")
+        self.assertFalse(self.room._citation(msg.id))
+        self.env.cr.flush()  # Deliver the new channel event before closing the room.
+        self.room._end(self.host)
+        quote = self.room._citation(msg.id)
+        self.assertIn(f"before={msg.id + 1}#message-{msg.id}", quote["href"])
+        self.assertFalse(self.room._citation(private.id))
+        params = {"kind": "challenge", "message": msg.id, "call": self.room.id, "revision": quote["revision"]}
+        for broken in ({"kind": "arbitrary"}, {"message": private.id}, {"revision": "stale"}):
+            with self.assertRaises(UserError):
+                manual._decide(self.host, "trial", 2, "cite", {**params, **broken})
+        manual._decide(self.host, "trial", 2, "claim", {})
+        manual._decide(self.host, "trial", 2, "submit", {"report": "Manual", "locator": "Notes"})
+        for _ in range(2):
+            manual._decide(self.host, "trial", 2, "cite", params)
+        rows = review._for_version(self.peer, "trial", 2)
+        self.assertEqual(len(rows), 2)
+        row = next(r for r in rows if r["citation"])
+        self.assertEqual(row["quote"]["text"], "Result at 5 C")
+        self.assertEqual(row["report"], "反例")
+        self.assertFalse(row["locator"])
+        self.assertTrue(row["reviewable"])
+        decision = {"record_id": row["id"], "note": "Verified", "revision": quote["revision"], "category": "反例"}
+        msg.write({"body": "Revised"})
+        with self.assertRaises(UserError):
+            review._decide(self.peer, "trial", 2, "accept", decision)
+        with self.assertRaises(UserError):
+            manual._decide(self.host, "trial", 2, "cite", params)
+        params["revision"] = self.room._citation(msg.id)["revision"]
+        manual._decide(self.host, "trial", 2, "cite", params)
+        with self.assertRaises(UserError):
+            review._decide(self.peer, "trial", 2, "accept", decision)
+        decision["revision"] = params["revision"]
+        review._decide(self.peer, "trial", 2, "return", decision)
+        manual._decide(self.host, "trial", 2, "cite", {**params, "kind": "context"})
+        with self.assertRaises(UserError):
+            review._decide(self.peer, "trial", 2, "accept", decision)
+        decision["category"] = "补充材料"
+        review._decide(self.peer, "trial", 2, "accept", decision)
+        accepted = next(r for r in manual._for_version(self.host, "trial", 2) if r["citation"])
+        self.assertEqual(accepted["state"], "accepted")
+        self.assertEqual(accepted["quote"]["text"], "Revised")
+        items = [{"topic": "trial", "version": 2}]
+        manual._map_origins(self.host, items)
+        self.assertEqual(items[0].pop("origins"), [{"call": self.room.id}])
+        msg.unlink()
+        manual._map_origins(self.host, items)
+        self.assertNotIn("origins", items[0])
+        stale = next(r for r in manual._for_version(self.host, "trial", 2) if r["citation"])
+        self.assertTrue(stale["stale"])
+        self.assertFalse(stale["quote"] or stale["report"] or stale["note"])
+        self.host.with_user(self.first)._transition("leave")
+        with self.assertRaises(AccessError):
+            manual._for_version(self.host, "trial", 2)
+
+    def test_multicall_evidence_and_withdrawal(self):
+        submitter = self.env["waveacross.verification"].with_user(self.second)
+        for i in range(2):
+            self.room = self.model._start_room(self.host, f"Review {i}")
+            msg = self._comment(f"Evidence {i}")
+            self.env.cr.flush()
+            self.room._end(self.host)
+            params = {
+                "kind": "context",
+                "message": msg.id,
+                "call": self.room.id,
+                "revision": self.room._citation(msg.id)["revision"],
+            }
+            submitter._decide(self.peer, "trial", 2, "cite", params)
+        rows = submitter._for_version(self.peer, "trial", 2)
+        self.assertEqual(len(rows), 2)
+        self.assertFalse(submitter.with_user(self.first)._for_version(self.host, "trial", 2))
+        with self.assertRaises(UserError):
+            submitter._decide(self.peer, "trial", 2, "accept", {"record_id": rows[0]["id"], "note": "self"})
+        submitter._decide(self.peer, "trial", 2, "withdraw", {"record_id": rows[0]["id"]})
+        current = submitter._for_version(self.peer, "trial", 2)
+        self.assertFalse(current[0]["quote"])
+        self.assertTrue(current[1]["quote"])
+        submitter._decide(self.peer, "trial", 2, "claim", {})
+        self.assertEqual(len(submitter._for_version(self.peer, "trial", 2)), 3)
+
+
+@tagged("post_install", "-at_install")
+class TestCallCards(TrustedMembers, HttpCase):
+    def test_live_action_and_private_map_reminder(self):
+        self.first.password = "qa-only"
+        self.authenticate(self.first.login, "qa-only")
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        host = self.members[self.first.id]
+        model = self.env["waveacross.call"].with_user(self.first)
+        room = model._start_room(host, "Review")
+        org = room.organization_id.external_key
+        endpoint = f"/my/waveacross/map/{org}/call-cards"
+        path = f"/my/waveacross/calls/{room.id}"
+        messages = self.env["mail.message"].create([
+            dict(model="discuss.channel", res_id=room.channel_id.id, message_type="comment",
+                 subtype_id=self.env.ref("mail.mt_comment").id, body=body, is_internal=private)
+            for body, private in [("Observed", False), ("Please verify", False), ("Private", True)]
+        ])
+        # Deliver Discuss join notifications while the host still belongs to the channel.
+        self.env.cr.flush()
+        room._end(host)
+        self.assertFalse(self.url_open(endpoint).json()["items"])
+        with patch("answers.structured_local_chat", return_value='{"points":["Observed"],"action":"Please verify"}'):
+            model._generate_recaps()
+        for query in ("?room=-1", "?room=1&after=1", "?after=3000000000"):
+            self.assertEqual(self.url_open(endpoint + query).status_code, 400)
+        items = self.url_open(endpoint).json()["items"]
+        self.assertEqual(len(items), 1)
+        card = items[0]
+        self.assertEqual(card["action"], "Please verify")
+        self.assertEqual(card["points"], [])
+        detail = self.url_open(endpoint + f"?room={room.id}").json()
+        self.assertEqual(detail["items"], [dict(card, points=["Observed"])])
+        self.assertNotIn("Private", str(detail))
+        token = html.fromstring(self.url_open(path).content).xpath('//input[@name="csrf_token"]/@value')[0]
+
+        def save(action, scope=org, version=card["version"]):
+            return self.url_open(path + "/action", data=dict(response="json", action=action, csrf_token=token,
+                                                            org=scope, version=version))
+
+        self.assertEqual(save("day", scope="other").status_code, 404)
+        self.assertEqual(save("day", version="outdated").status_code, 409)
+        for _ in range(2):
+            self.assertTrue(save("day").json()["saved"])
+        reminders = self.env["waveacross.followup"]
+        self.assertEqual(len(reminders.with_user(self.first)._mine(host, calls=True)), 1)
+        self.assertFalse(reminders.with_user(self.second)._mine(self.members[self.second.id], calls=True))
+        messages[0].body = "Corrected"
+        self.assertFalse(self.url_open(endpoint).json()["items"])
+        self.assertEqual(save("day").status_code, 409)
+        self.assertTrue(save("clear").json()["saved"])
+        messages[1].unlink()
+        self.assertFalse(self.url_open(endpoint + f"?room={room.id}").json()["items"])
+        self.assertTrue(save("day", version="").json()["saved"])
+        self.assertTrue(save("clear", version="").json()["saved"])

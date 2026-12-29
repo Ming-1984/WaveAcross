@@ -1,5 +1,8 @@
 """Start the local Odoo portal with a persistent Compose project and state directory."""
 import argparse
+import json
+from uuid import UUID
+from getpass import getpass
 import os
 from pathlib import Path
 import re
@@ -11,11 +14,16 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
-def prepare(directory):
+def prepare(directory, legacy=False):
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix" and directory.stat().st_mode & 0o077:
         raise ValueError("Use an owner-only state directory (mode 0700)")
-    for key in ("pg_admin", "database", "master", "administrator", "publications"):
+    (directory / "tools").mkdir(exist_ok=True, mode=0o755)
+    for name in ("telegram.bot", "feishu.apps", "slack.apps"):
+        path = directory / name
+        if not path.exists():
+            path.touch(mode=0o444 if os.name == "posix" else 0o600)
+    for key in ("pg_admin", "database", "master", "administrator") + (("publications",) if legacy else ()):
         path = directory / (key + ".secret")
         if path.exists():
             if len(path.read_bytes().strip()) < 32:
@@ -30,55 +38,263 @@ def prepare(directory):
             path.chmod(0o444)
 
 
+def replace_secret(path, value):
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as tmp:
+        tmp.write(value)
+    if os.name == "posix":
+        Path(tmp.name).chmod(0o444)
+    os.replace(tmp.name, path)
+
+
+def teams_path(directory, install):
+    """Only portals explicitly provisioned for Teams load the optional clients."""
+    import hashlib
+
+    lock = HERE / "teams-requirements.txt"
+    target = directory / ("teams-" + hashlib.sha256(lock.read_bytes()).hexdigest()[:16])
+    if install and not target.exists():
+        with tempfile.TemporaryDirectory(dir=directory) as tmp:
+            staging = Path(tmp) / "packages"
+            subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", "--no-deps",
+                            "--require-hashes", "--no-compile", "--target", str(staging), "-r", str(lock)], check=True)
+            staging.rename(target)
+    return ":/opt/waveacross/tools/" + target.name if target.is_dir() else ""
+
+
+def install_tmeet(directory):
+    """Install the Linux binary from the same locked npm distribution as the Windows workbench."""
+    import shutil
+    sys.path.insert(0, str(HERE.parent / "workbench"))
+    from node_tools import npm_command
+    npm = npm_command(shutil.which("node"), os.environ)
+    if not npm:
+        raise SystemExit("Install Node.js and npm to provision the Tencent Meeting CLI.")
+    arch = subprocess.check_output(["docker", "version", "--format", "{{.Server.Arch}}"], text=True).strip()
+    target = {"amd64": "x86_64", "arm64": "ARM64"}.get(arch)
+    if not target:
+        raise SystemExit("Tencent Meeting requires an x86-64 or ARM64 Docker server.")
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in ("package.json", "package-lock.json"):
+            shutil.copyfile(HERE.parent / "workbench/official-cli" / name, Path(tmp) / name)
+        subprocess.run([*npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=tmp, check=True)
+        binary, = (Path(tmp) / "node_modules/@tencentcloud/tmeet/dist").rglob("tmeet-Linux-" + target)
+        target_file = directory / "tmeet"
+        with tempfile.TemporaryDirectory(dir=directory) as staging:
+            stage = Path(staging) / "tmeet"
+            shutil.copyfile(binary, stage)
+            # Windows maps 0555 to a read-only attribute that blocks subsequent updates.
+            if os.name == "nt" and target_file.is_file():
+                target_file.chmod(0o755)
+            stage.chmod(0o755)
+            os.replace(stage, target_file)
+
+
+def configure_feishu(path, org, remove):
+    apps = json.loads(path.read_text(encoding="utf8") or "{}")
+    if remove:
+        if org not in apps:
+            raise ValueError("This organization has no Feishu app.")
+        del apps[org]
+    else:
+        app = input("Feishu custom App ID: ").strip()
+        if not re.fullmatch(r"cli_[A-Za-z0-9_-]{4,100}", app):
+            raise ValueError("Invalid Feishu App ID.")
+        if any(key != org and row["id"] == app for key, row in apps.items()):
+            raise ValueError("Use a dedicated app for each organization.")
+        secret = getpass("Feishu App Secret: ").strip()
+        if not secret:
+            raise ValueError("Empty App Secret.")
+        previous = apps.get(org)
+        binding = previous["binding"] if previous and previous["id"] == app else secrets.token_hex(16)
+        apps[org] = {"id": app, "secret": secret, "binding": binding}
+    replace_secret(path, json.dumps(apps))
+
+
+def configure_slack(path, org, remove):
+    apps = json.loads(path.read_text(encoding="utf8") or "{}")
+    if remove:
+        if not apps.pop(org, None):
+            raise ValueError("This organization has no Slack app.")
+    else:
+        bot = getpass("Slack bot token (xoxb): ").strip()
+        app = getpass("Slack Socket Mode app token (xapp): ").strip()
+        if not bot.startswith("xoxb-") or not app.startswith("xapp-"):
+            raise ValueError("Use a Slack bot token and its Socket Mode app token.")
+        if any(k != org and (v["bot"] == bot or v["app"] == app) for k, v in apps.items()):
+            raise ValueError("Use a dedicated Slack app for each organization.")
+        if any(apps.get(org, {}).get(k) != value for k, value in (("bot", bot), ("app", app))):
+            apps[org] = {"bot": bot, "app": app, "binding": secrets.token_hex(16)}
+    replace_secret(path, json.dumps(apps))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, default=Path.home() / ".waveacross" / "governance")
     parser.add_argument("--source-dir", type=Path, help="Directory containing the WaveAcross rooms.sqlite3 to publish from")
+    parser.add_argument("--legacy-publications", action="store_true", help="Initialize the optional SQLite bridge for migration tests")
     parser.add_argument("--port", type=int, default=18875)
     parser.add_argument("--project", default="waveacross-governance")
     parser.add_argument("--stop", action="store_true", help="Stop the services and retain the data volumes")
+    parser.add_argument("--teams", action="store_true", help="Install Microsoft MSAL and WebVTT for Teams transcripts")
+    parser.add_argument("--tencent-meeting", action="store_true", help="Install the pinned Tencent Meeting CLI for member connections")
+    parser.add_argument("--tencent-events", action=argparse.BooleanOptionalAction, default=None,
+                        help="Notify the Odoo scheduler through the official Tencent Meeting event stream")
+    parser.add_argument("--feishu-events", action=argparse.BooleanOptionalAction, default=None,
+                        help="Run the optional Feishu WebSocket worker for configured custom apps")
+    connector = parser.add_mutually_exclusive_group()
+    connector.add_argument("--slack-org", type=UUID, help="Enable a dedicated Slack Socket Mode app for an organization")
+    connector.add_argument("--remove-slack-org", type=UUID, help="Remove the Slack binding and stop sharing")
+    connector.add_argument("--feishu-org", type=UUID, help="Assign a dedicated Feishu custom app to an organization UUID")
+    connector.add_argument("--remove-feishu-org", type=UUID, help="Remove a Feishu app binding and stop sharing")
+    connector.add_argument("--telegram-bot", action="store_true", help="Provision a dedicated Telegram bot via a hidden prompt")
     parser.add_argument("--summary-model", help="Enable the private Ollama service and provision this local model for member briefs")
+    parser.add_argument("--call-recaps", action=argparse.BooleanOptionalAction, default=None,
+                        help="Allow the private summary model to select excerpts from new Discuss meetings")
+    parser.add_argument("--topic-matching", action=argparse.BooleanOptionalAction, default=None,
+                        help="Enable local BGE-M3 for member questions and permitted meeting or group quotes")
     args = parser.parse_args()
+    if args.stop and args.topic_matching is not None:
+        parser.error("Change topic matching when starting the workspace")
+    if args.call_recaps is not None and not args.summary_model:
+        parser.error("Specify --summary-model when changing meeting recaps")
     if args.summary_model and (args.stop or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}",args.summary_model)):
         parser.error("Use a local Ollama model name when starting the workspace")
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", args.project) or not 1 <= args.port <= 65535:
         parser.error("Invalid compose project or port")
     state = args.state_dir.resolve()
-    prepare(state)
     saved_source = state / "publication-source.txt"
     remembered = Path(saved_source.read_text(encoding="utf-8").strip()) if saved_source.is_file() else None
     configured = args.source_dir or remembered
     source = configured.resolve() if configured else state / "source"
-    # Preserve existing installations and keep isolated QA projects on their own source.
-    if not configured and not (source / "rooms.sqlite3").is_file() and args.project == "waveacross-governance" and state == (Path.home() / ".waveacross/governance").resolve():
-        if os.environ.get("OM_ROOM_DB"):
-            parser.error("Select the workbench's dedicated rooms.sqlite3 directory with --source-dir")
-        source = Path.home() / ".openminutes"
-    if configured and not (source / "rooms.sqlite3").is_file():
-        parser.error("--source-dir must contain an existing rooms.sqlite3")
-    if not configured:
+    legacy = bool(configured or args.legacy_publications or (source / "rooms.sqlite3").is_file())
+    if configured and not args.stop and not (source / "rooms.sqlite3").is_file():
+        parser.error("The configured legacy source must contain rooms.sqlite3")
+    prepare(state, legacy)
+    if args.tencent_meeting and not args.stop:
+        install_tmeet(state / "tools")
+    if args.slack_org or args.remove_slack_org:
+        if args.stop or (args.slack_org and not sys.stdin.isatty()):
+            parser.error("Configure Slack in an interactive terminal when starting the portal.")
+        configure_slack(state / "slack.apps", str(args.slack_org or args.remove_slack_org), bool(args.remove_slack_org))
+    if args.feishu_org or args.remove_feishu_org:
+        if args.stop or (args.feishu_org and not sys.stdin.isatty()):
+            parser.error("Configure the app in an interactive terminal when starting the portal.")
+        configure_feishu(state / "feishu.apps", str(args.feishu_org or args.remove_feishu_org),
+                         bool(args.remove_feishu_org))
+    if args.telegram_bot:
+        if args.stop or not sys.stdin.isatty():
+            parser.error("Configure the bot in an interactive terminal when starting the portal.")
+        token = getpass("Dedicated Telegram bot token: ").strip()
+        if not re.fullmatch(r"[1-9][0-9]{4,19}:[A-Za-z0-9_-]{20,128}", token):
+            parser.error("Invalid Telegram bot token format.")
+        replace_secret(state / "telegram.bot", token)
+    if args.legacy_publications and not args.stop and not configured:
         source.mkdir(mode=0o755, exist_ok=True)
         if not (source / "rooms.sqlite3").exists():
             sys.path.insert(0, str(HERE.parent / "workbench"))
             from room import Room
             Room(source / "rooms.sqlite3", "local")
-    env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
-    command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
-    model_setting = state / "summary-enabled"
-    profile = ["--profile", "summary"] if args.stop or args.summary_model or model_setting.exists() else []
-    action = ["stop"] if args.stop else ["up", "-d", "--wait", "--wait-timeout", "360"]
-    subprocess.run(command + profile + action, env=env, check=True)
-    if args.summary_model:
-        ollama = command + ["exec", "-T", "summary", "ollama"]
-        available = subprocess.run(ollama + ["show", args.summary_model], env=env, capture_output=True)
-        if available.returncode:
-            subprocess.run(ollama + ["pull", args.summary_model], env=env, check=True)
-        shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
-        configure = f"env['ir.config_parameter'].sudo().set_str('waveacross.summary_model',{args.summary_model!r})\nenv.cr.commit()\n"
-        subprocess.run(command + ["exec","-T","odoo","sh","-ec",shell],input=configure,text=True,env=env,check=True)
-        model_setting.touch()
     if not args.stop:
-        if args.source_dir or not saved_source.exists():
+        # Publish only complete builds. Docker mounts the directory so upgrades
+        # see the replacement even when the Odoo container stays up.
+        atlas = state / "web" / "member.html"
+        page = subprocess.check_output([sys.executable, str(HERE.parent / "web/build.py"), "--member"])
+        atlas.parent.mkdir(exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=atlas.parent, delete=False) as output:
+            output.write(page)
+        staged = Path(output.name)
+        try:
+            staged.chmod(0o644)
+            staged.replace(atlas)
+        finally:
+            staged.unlink(missing_ok=True)
+    env = dict(os.environ, WA_STATE_DIR=state.as_posix(), WA_SOURCE_DIR=source.as_posix(), WA_ODOO_PORT=str(args.port))
+    env["WA_TEAMS_PATH"] = teams_path(state / "tools", args.teams and not args.stop)
+    command = ["docker", "compose", "-p", args.project, "-f", str(HERE / "compose.yaml")]
+    if legacy:
+        command += ["-f", str(HERE / "compose.legacy.yaml")]
+    slack_apps = json.loads((state / "slack.apps").read_text(encoding="utf8") or "{}")
+    env["WA_SLACK_BINDINGS"] = json.dumps({org: app["binding"] for org, app in slack_apps.items()})
+    slack_command = command + ["--profile", "slack-events"]
+    if args.stop or slack_apps or args.remove_slack_org:
+        subprocess.run(slack_command + ["stop", "slack-events"], env=env, check=True)
+    meeting_setting = state / "tencent-events-enabled"
+    meeting_events = meeting_setting.exists() if args.tencent_events is None else args.tencent_events
+    meeting_command = command + ["--profile", "tencent-events"]
+    if meeting_events and not args.stop and not (state / "tools/tmeet").is_file():
+        parser.error("Install the official tool with --tencent-meeting first")
+    if meeting_setting.exists() or args.tencent_events is not None or args.stop:
+        subprocess.run(meeting_command + ["stop", "tencent-events"], env=env, check=True)
+        if not meeting_events:
+            meeting_setting.unlink(missing_ok=True)
+    event_setting = state / "feishu-events-enabled"
+    events = event_setting.exists() if args.feishu_events is None else args.feishu_events
+    event_command = command + ["--profile", "feishu-events"]
+    if events and not args.stop and not json.loads((state / "feishu.apps").read_text(encoding="utf8") or "{}"):
+        if args.feishu_events and not args.remove_feishu_org:
+            parser.error("Configure a dedicated Feishu app with --feishu-org first")
+        events = False
+    # Release old credentials and ORM registries before changing mounts or upgrading.
+    if event_setting.exists() or args.feishu_events is not None or args.stop:
+        subprocess.run(event_command + ["stop", "feishu-events"], env=env, check=True)
+        if not events:
+            event_setting.unlink(missing_ok=True)
+    model_setting = state / "summary-enabled"
+    matching_setting = state / "matching-enabled"
+    use_summary = args.summary_model or model_setting.exists()
+    use_matching = matching_setting.exists() if args.topic_matching is None else args.topic_matching
+    profile = ["--profile", "summary"] if args.stop or use_summary or use_matching else []
+    action = ["stop"] if args.stop else ["up", "-d", "--wait", "--wait-timeout", "360"]
+    if args.telegram_bot or args.feishu_org or args.remove_feishu_org:
+        # Replacing a bind-mounted file requires a new mount. Leave PostgreSQL running.
+        action.extend(["--force-recreate", "--no-deps", "odoo"])
+        subprocess.run(command + profile + ["up", "-d", "--wait", "db"] + (["publications"] if legacy else []) +
+                       (["summary"] if profile else []), env=env, check=True)
+    subprocess.run(command + profile + action, env=env, check=True)
+    if args.slack_org or args.remove_slack_org:
+        shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
+        subprocess.run(command + ["exec", "-T", "odoo", "sh", "-ec", shell], env=env, text=True, check=True,
+                       input="env['waveacross.slack.directory']._prune()\nenv.cr.commit()\n")
+    if slack_apps and not args.stop:
+        subprocess.run(slack_command + ["up", "-d", "--build", "--force-recreate", "--no-deps", "--wait", "slack-events"],
+                       env=env, check=True)
+    if meeting_events and not args.stop:
+        subprocess.run(meeting_command + ["up", "-d", "--force-recreate", "--no-deps", "--wait", "tencent-events"],
+                       env=env, check=True)
+        meeting_setting.touch()
+    if events and not args.stop:
+        subprocess.run(event_command + ["up", "-d", "--build", "--force-recreate", "--no-deps", "--wait", "feishu-events"],
+                       env=env, check=True)
+        event_setting.touch()
+    if args.summary_model or args.topic_matching is not None:
+        ollama = command + ["exec", "-T", "summary", "ollama"]
+        provision = [args.summary_model] if args.summary_model else []
+        if args.topic_matching:
+            provision.append("bge-m3")
+        for model in provision:
+            available = subprocess.run(ollama + ["show", model], env=env, capture_output=True)
+            if available.returncode:
+                subprocess.run(ollama + ["pull", model], env=env, check=True)
+        shell = 'exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross'
+        configure = "params = env['ir.config_parameter'].sudo()\n"
+        if args.summary_model:
+            configure += f"params.set_str('waveacross.summary_model', {args.summary_model!r})\n"
+        if args.call_recaps is not None:
+            configure += f"params.set_bool('waveacross.call_recaps', {args.call_recaps!r})\n"
+        if args.topic_matching is not None:
+            configure += f"params.set_bool('waveacross.topic_matching', {args.topic_matching!r})\n"
+        subprocess.run(command + ["exec", "-T", "odoo", "sh", "-ec", shell],
+                       input=configure + "env.cr.commit()\n", text=True, env=env, check=True)
+        if args.summary_model:
+            model_setting.touch()
+        if args.topic_matching:
+            matching_setting.touch()
+        elif args.topic_matching is False and matching_setting.exists():
+            if not use_summary:
+                subprocess.run(command + ["--profile", "summary", "stop", "summary"], env=env, check=True)
+            matching_setting.unlink()
+    if not args.stop:
+        if legacy and (args.source_dir or not saved_source.exists()):
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=state, delete=False) as tmp:
                 tmp.write(str(source))
             os.replace(tmp.name, saved_source)

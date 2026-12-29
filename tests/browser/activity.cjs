@@ -1,0 +1,111 @@
+// Isolated records in a fresh Chrome context. No geolocation or provider requests.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright-core');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+const fs = require('node:fs');
+const output = path.resolve(__dirname, '../../test-results/activity');
+fs.mkdirSync(output,{recursive:true});
+
+// Exercise the same time window in both directions. An unpublished place
+// must not affect the tile threshold, organization weights or drill-down.
+async function verifyPlayback(page){
+  const result=await page.evaluate(()=>{
+    const base={org:['lab'],start:NOW-10,end:NOW+1,pub:NOW-30};
+    const row=(id,spots,overrides={})=>({...base,id,cities:spots,planned:spots,...overrides});
+    const other='playback-test';
+    members.lin.orgs.push(other);
+    orgs[other]='另一组织';
+    state.timeView='replay';state.org='all';
+    function sample(t,zoom=1){
+      state.t=t;state.zoom=zoom;
+      const items=atlasItemsInRange(),nodes=geographicGroups(items);
+      return [items.length,nodes.length,nodes.reduce((n,g)=>n+g.placeCount,0),
+        nodes.reduce((n,g)=>n+g.count,0),unknownPlaces(items).length];
+    }
+    local.meetings=Array.from({length:1800},(_,i)=>{
+      const id='u'+i;
+      cities[id]=[id,i/100,1];
+      return row(id,[id,id],i===1799?{pub:NOW-5,org:[other]}:{});
+    });
+    invalidateAtlas();
+    const before=sample(NOW-6),at=sample(NOW-5),zoomed=sample(NOW-5,3);
+    const reverse=sample(NOW-6);
+    state.org='lab';
+    const scoped=sample(NOW);
+    state.org='all';
+    const copy=(id,org,sequence)=>row(id,[id],{sequence,calendarOrg:org,org:[org],pub:NOW-30+sequence*25});
+    const copies=[copy('tokyo','lab',0),copy('london',other,1)];
+    local.meetings=[row('moved',['berlin'],{planned:[]}),calendarMeeting(copies,'calendar')];
+    invalidateAtlas();
+    const phases=[-15,-10,-5,-15].map(dt=>{
+      const stats=sample(NOW+dt);
+      return [stats.at(-1),geographicGroups(atlasItemsInRange()).map(n=>n.id).sort()];
+    });
+    return {before,at,zoomed,reverse,scoped,phases};
+  });
+  const initial=[1799,1799,1799,1799,0];
+  assert.deepEqual(result,{before:initial,at:[1800,2,1800,1800,0],zoomed:[1800,6,1800,1800,0],
+    reverse:initial,scoped:initial,phases:[[1,['tokyo']],[0,['berlin','tokyo']],[0,['berlin','london']],[1,['tokyo']]]});
+}
+
+(async () => {
+  const browser = await chromium.launch(require('./chrome-options.cjs'));
+  try {
+    for (const [width,height] of [[1440,900],[390,844],[320,670]]) {
+      const page = await browser.newPage({viewport:{width,height},locale:'zh-CN'});
+      const errors = [];
+      page.on('pageerror',e=>errors.push(e.message));
+      await page.clock.setFixedTime(new Date('2026-05-12T06:00:00Z'));
+      await page.goto(pathToFileURL(path.resolve(__dirname,'../../apps/web/index.html')).href);
+      await page.evaluate(() => {
+        NOW=TODAY*DAY+840;
+        state.t=NOW;
+        state.proj='flat';
+        const records=[
+          ['跨城市技术讨论',['berlin','shenzhen'],{}],
+          ['今天的群讨论',['nairobi'],{instantDiscussion:true}],
+          ['研究记录',['singapore'],{catalogKind:'material'}],
+          ['约定通话',['tokyo'],{scheduledOnly:true}],
+          ['项目邀请',['london'],{invitationOnly:true}]
+        ];
+        local.meetings=records.map(([title,spots,flags],i)=>({
+          id:'isolated-'+i,title,org:['lab'],start:NOW-12,end:NOW+19,pub:NOW-16,
+          planned:spots,cities:spots,platform:'隔离测试',level:null,...flags
+        }));
+        invalidateAtlas();update();
+      });
+      const states=()=>page.locator('#atlas [data-activity]').evaluateAll(rows=>rows.map(el=>el.dataset.activity).sort());
+      assert.deepEqual(await states(),['chat','evidence','live','live','scheduled']);
+      assert.equal(await page.locator('#atlas .activity-flow').count(),1);
+      assert.equal(await page.locator('#atlas .hit[aria-label*="待确认"]').count(),1);
+      assert.equal(await page.evaluate(()=>phase(local.meetings[2])),'会后材料已到');
+      await page.screenshot({path:path.join(output,width+'-flat.png')});
+      await page.locator('#globe').click();
+      await page.evaluate(()=>{state.rot=[-65,-20];state.zoom=1;drawMap();});
+      assert.ok((await states()).includes('live'));
+      await page.screenshot({path:path.join(output,width+'-globe.png')});
+      await page.emulateMedia({reducedMotion:'reduce'});
+      assert.equal(await page.locator('#atlas .activity-wave').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+      await page.evaluate(()=>{
+        state.proj='flat';state.timeView='replay';state.t=NOW-15;
+        state.zoom=1;state.lon=-65;drawMap();
+      });
+      assert.deepEqual(await states(),[]);
+      await page.evaluate(()=>{
+        const row=local.meetings[0];
+        local.meetings=Array.from({length:180},(_,i)=>({...row,id:'dense-'+i}));
+        state.timeView='days';state.t=NOW;invalidateAtlas();update();
+      });
+      assert.equal(await page.locator('#atlas [data-activity=live]').count(),2);
+      assert.equal(await page.locator('#atlas .activity-flow').count(),1);
+      await page.evaluate(()=>{NOW+=21;state.t=NOW;drawMap();});
+      assert.deepEqual(await states(),[]);
+      assert.equal(await page.locator('#atlas .activity-flow').count(),0);
+      await verifyPlayback(page);
+      assert.deepEqual(errors,[]);
+      await page.close();
+      console.log(width+'px activity, calendar uncertainty, replay, reduced motion and clustered expiry passed');
+    }
+  } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

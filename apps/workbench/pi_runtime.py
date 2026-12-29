@@ -10,6 +10,8 @@ import sys
 import tempfile
 from threading import Lock
 
+from node_tools import npm_command
+
 
 class RuntimeInstaller:
     def __init__(self, env=None, project=None):
@@ -59,14 +61,6 @@ class RuntimeInstaller:
     def status(self):
         with self.lock:return self._status()
 
-    def command(self):
-        if os.name=="nt":
-            npm=shutil.which("npm.cmd",path=self.env.get("PATH"))
-            cli=Path(npm).parent/"node_modules/npm/bin/npm-cli.js" if npm else None
-            return [self.node,str(cli)] if cli and cli.is_file() else []
-        npm=shutil.which("npm",path=self.env.get("PATH"))
-        return [npm] if npm else []
-
     def install(self):
         # All local workspaces share one locked npm project. Recheck once earlier installs finish.
         marker=sha256(str(self.project.resolve()).encode()).hexdigest()[:24]
@@ -74,7 +68,7 @@ class RuntimeInstaller:
             guard.execute("BEGIN IMMEDIATE")
             status=self.status()
             if status["state"]=="ready":return 0
-            command=self.command()
+            command=npm_command(self.node, self.env)
             if not command or status["state"] not in ("missing","failed"):return 1
             code=subprocess.call([*command,"ci","--ignore-scripts","--no-fund","--no-audit"],cwd=self.project,env=self.env)
             return 0 if code==0 and self.status()["state"]=="ready" else 1
@@ -83,7 +77,7 @@ class RuntimeInstaller:
         with self.lock:
             status=self._status()
             if status["state"] not in ("missing","failed"):return status
-            if not self.command():return {"state":"unavailable","message":"部署电脑缺少 npm，请安装完整的 Node.js 环境。"}
+            if not npm_command(self.node, self.env):return {"state":"unavailable","message":"部署电脑缺少 npm，请安装完整的 Node.js 环境。"}
             env={k:v for k,v in self.env.items() if not k.upper().startswith(("WA_","OM_","PI_"))}
             try:
                 self.process=subprocess.Popen([sys.executable,"-B",str(Path(__file__).resolve()),str(self.project.resolve())],

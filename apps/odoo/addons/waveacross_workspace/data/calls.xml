@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+  <record id="cron_calls" model="ir.cron">
+    <field name="name">WaveAcross · 结束空会议</field>
+    <field name="model_id" ref="model_waveacross_call"/>
+    <field name="state">code</field>
+    <field name="code">model._expire_empty()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
+  <record id="cron_recap" model="ir.cron">
+    <field name="name">WaveAcross · 会议聊天摘录</field>
+    <field name="model_id" ref="model_waveacross_call"/>
+    <field name="state">code</field>
+    <field name="code">model._generate_recaps()</field>
+    <field name="interval_number">1</field>
+    <field name="interval_type">minutes</field>
+  </record>
+</odoo>

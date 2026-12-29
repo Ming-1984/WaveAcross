@@ -1,16 +1,20 @@
 /* A member brief is scoped to one published topic. Only its active turn holds source text. */
 let activeBrief=null,briefSequence=0;
 function briefIntent(question){
-  if(!window.WAVEACROSS_GOVERNED_MAP||! /变化|改变|变更|进展|复盘|总结|小结|周报|回顾/.test(question))return null;
-  const period=/上周|上一周|上星期/.test(question)?'last-week':/本周|这周|本星期|这星期/.test(question)?'this-week':'recent';
+  if(!window.WAVEACROSS_GOVERNED_MAP)return null;
   const topics=memberFindings();
-  const named=topics.filter(t=>question.includes(t.title));
+  const named=topics.filter(t=>t.title&&question.includes(t.title));
+  // A title such as “上周样机复盘” supplies context, not a request for a digest.
+  const request=named.sort((a,b)=>b.title.length-a.title.length)
+    .reduce((text,t)=>text.replaceAll(t.title,' '),question);
+  if(!/变化|改变|变更|进展|复盘|总结|小结|周报|回顾/.test(request))return null;
+  const period=/上周|上一周|上星期/.test(request)?'last-week':/本周|这周|本星期|这星期/.test(request)?'this-week':'recent';
   let choices=named.length?named:topics;
   let useContext=false;
   if(!named.length&&contextRef&&/这(?:个|项|场)|该议题|它/.test(question)){
     const obj=refObject(contextRef);
     const context=topics.find(t=>contextRef.type==='member-finding'?t.topic===contextRef.id&&t.scope===contextRef.scope:
-      contextRef.type==='meeting'&&t.topic===obj?.topic&&obj?.org.includes(t.scope));
+      contextRef.type==='meeting'&&t.topic===(obj?.catalogTopic||obj?.topic)&&obj?.org.includes(t.scope));
     if(context){choices=[context];useContext=true;}
   }
   const refs=choices.slice(0,8).map(({topic,scope})=>({type:'member-finding',id:topic,scope}));
@@ -23,7 +27,7 @@ function briefEndpoint(ref){
   return '/my/waveacross/map/'+encodeURIComponent(org)+'/digest/'+encodeURIComponent(ref.id);
 }
 function briefVersion(ref,record,label){
-  return memberFindingButton({scope:ref.scope,topic:ref.id,title:record.title,version:record.version},label);
+  return memberFindingButton({scope:ref.scope,topic:ref.id,title:record.title,version:record.version},label,false);
 }
 function briefMarkup(entry){
   const active=activeBrief?.entry===entry?activeBrief:null;
@@ -53,13 +57,23 @@ function briefMarkup(entry){
   if(!records.length)html+='<p>所选时段没有发布新判断。</p>';
   if(data.clipped)html+='<p>显示本期最近六次发布。</p>';
   const latest=records.at(-1);
+  const topic=refObject(ref);
+  const ids=new Set(data.meetings.map(m=>m.call?'call-'+m.call:m.recording?'recording-'+m.recording:'org-meeting-'+m.id));
+  const meetings=topic?topicEvents(topic).filter(m=>ids.has(m.id)):[];
   if(latest){
     const shown=new Set(active.answer?.passages.filter(p=>p.version===latest.version).map(p=>p.text));
     if(!shown.has(latest.finding))html+='<p><strong>期末判断</strong></p>'+markdownText(latest.finding);
     if(latest.change&&!shown.has(latest.change))html+='<p>变更说明 · '+esc(latest.change)+'</p>';
     if(latest.conditions)html+='<p>适用条件 · '+esc(latest.conditions)+'</p>';
     if(latest.next)html+='<p>下一步验证 · '+esc(latest.next)+'</p>';
+  }
+  if(meetings.length){
+    if(meetings.length>1)html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
+    for(const m of meetings)html+=topicEventButton(topic,m);
+  }
+  if(latest){
     html+=briefVersion(ref,latest);
+    if(topic?.version===latest.version)html+=followupButton(topic);
     const dateFormat=new Intl.DateTimeFormat('zh-CN',{timeZone:data.timezone,month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
     html+='<details class="brief-history"><summary>版本与出处 · '+records.length+'</summary>';
     for(const r of [...records].reverse()){
@@ -69,10 +83,6 @@ function briefMarkup(entry){
       html+=briefVersion(ref,r)+'</section>';
     }
     html+='</details>';
-  }
-  if(data.meetings.length){
-    html+='<p>同期关联会议'+(data.more_meetings?'（最近八场）':'')+'</p>';
-    for(const m of data.meetings)html+='<a class="conv-link" target="_parent" href="'+esc('/my/waveacross/map?'+new URLSearchParams({org:ref.scope.slice(6),meeting:m.id}))+'">'+esc(m.title)+'</a>';
   }
   return html;
 }
@@ -132,7 +142,76 @@ function briefClick(button){
     if(button.hasAttribute('data-brief-generate'))generateBrief(activeBrief);
   }
 }
+function memberReminders(){
+  const calls=(parent.memberCallReminders||[]).filter(item=>inScope([item.scope]));
+  return memberFindings().filter(item=>item.followup).concat(calls);
+}
+function memberReminderCount(){
+  return memberReminders().filter(item=>item.followup.ready).length;
+}
+function meetingSummary(meeting,view="chat",link=""){
+  if(!governedMap)return '';
+  const {callId,recordingId}=meeting,scope=meeting.org[0];
+  const card=callId?callCards.rows.get(callId):meeting.card;
+  if(!card&&!callId)return '';
+  const lines=callId?null:meeting.body.split('\n');
+  const action=callId?card?.action:lines[card.follow]?.trim();
+  const points=view==='actions'?'':(card?.points||[]).map(point=>{
+    const text=callId?point:lines[point]?.trim()||'';
+    return '<p>'+esc(text.slice(0,120))+(text.length>120?'…':'')+'</p>';
+  }).join('');
+  const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&
+    (callId?r.callId===callId:r.recordingId===recordingId));
+  const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup});
+  const follow=action?'<p><strong>建议跟进</strong> · '+esc(action)+'</p>':'';
+  if(view==='actions')return follow+button;
+  if(view==='preview')return '<div class="recording-summary">'+follow+
+    '<div class="recording-controls">'+button+link+'</div>'+points+'</div>';
+  return '<section class="meeting-finding"><h2>AI 摘自共享纪要</h2>'+points+follow+button+'</section>';
+}
+function meetingSuggestions(limit=6){
+  const rows=recordingSuggestions().slice(0,limit+1);
+  for(const card of callCards.rows.values()){
+    const meeting=getMeeting('call-'+card.id);
+    if(card.action&&meeting?.closed&&meeting.org[0]===card.scope&&inScope(meeting.org))rows.push(meeting);
+  }
+  return rows.sort((a,b)=>b.start-a.start);
+}
+function recordingSuggestions(){
+  if(!window.WAVEACROSS_GOVERNED_MAP)return [];
+  const index=atlasIndexForScope();
+  if(index.suggestionTime!==NOW){
+    index.suggestionTime=NOW;
+    index.suggestions=index.rows.filter(m=>m.recordingId&&Number.isInteger(m.card?.follow)&&m.pub<=NOW)
+      .sort((a,b)=>b.start-a.start||b.recordingId-a.recordingId);
+  }
+  return index.suggestions;
+}
+function followupButton(item){
+  if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
+  const due=item.followup;
+  const date=due?new Date(due.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  const target=item.callId?' data-call-reminder="'+esc(item.callId)+'"':item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
+  return '<button type="button" class="conv-link"'+target+' data-followup="'+esc(item.topic||'')+'" data-scope="'+esc(item.scope)+
+    '" data-version="'+esc(item.version)+'" data-remind="'+(due?'clear':'day')+'">'+
+    (due?esc((due.ready?'待跟进':'个人提醒')+' · '+date+' · 取消提醒'):'明天在站内提醒我')+'</button>';
+}
 if(window.WAVEACROSS_GOVERNED_MAP){
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('button[data-followup]');
+    if(!button||button.disabled)return;
+    const {scope,followup,version,remind}=button.dataset;
+    button.disabled=true;
+    try{
+      if(button.dataset.callReminder)
+        await parent.setCallFollowup(scope,Number(button.dataset.callReminder),version,remind);
+      else if(button.dataset.recordingReminder)
+        await parent.setRecordingFollowup(scope,Number(button.dataset.recordingReminder),Number(version),remind);
+      else await parent.setMemberFollowup(scope,followup,Number(version),remind);
+      toast(remind==='clear'?'已取消个人提醒':'已设为明天提醒');
+    }catch{if(button.dataset.callReminder)syncCallCards('invalidate');toast('未确认保存结果，请重新查看「我的提醒」。');}
+    finally{button.disabled=false;}
+  });
   setInterval(()=>{if(activeBrief&&!byId('conversation-panel').hidden)readBrief(activeBrief);},8000);
   document.addEventListener('visibilitychange',()=>{
     if(!activeBrief)return;

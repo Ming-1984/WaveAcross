@@ -11,7 +11,7 @@ async function main(){
   for(const name of Object.keys(env))if(name.startsWith('OM_'))delete env[name];
   Object.assign(env,{PYTHONUTF8:'1',OM_MEMBERSHIP_MODE:'local',OM_ROOM_DB:path.join(temp,'qa.db'),OM_ORG_ID:'alpha',OM_ORG_NAME:'创业组'});
   const seed=[
-    'import json,os,sys','sys.path.insert(0,"apps/workbench")','from room import Room','from membership import Memberships',
+    'import json,os,sys','sys.path.insert(0,"apps/workbench")','from room import Room','from tests.browser.legacy.membership import Memberships',
     'a=Memberships(Room(os.environ["OM_ROOM_DB"],"alpha"),"创业组")','b=Memberships(Room(os.environ["OM_ROOM_DB"],"beta"),"研究组")',
     'user=a.issue("测试成员")','a.join(user["account_id"],b.invite()["invite"])',
     'for group in (a,b):',' name=group.organization',

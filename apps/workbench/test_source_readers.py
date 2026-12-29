@@ -2,10 +2,19 @@
 import json
 import unittest
 from unittest.mock import patch
-import server
+import source_readers
+from source_feed import Feed, required
 
 
 class Readers(unittest.TestCase):
+    def test_malformed_application_token_stops_before_reading_messages(self):
+        config = {"OM_FEISHU_APP_ID": "app", "OM_FEISHU_APP_SECRET": "test", "OM_FEISHU_CHAT_ID": "group"}
+        for invalid in (None, {}, {"tenant_access_token": "  "}, {"tenant_access_token": 12}):
+            with patch.object(source_readers, "api", return_value=invalid) as api:
+                with self.assertRaises(source_readers.SourceError):
+                    source_readers.feishu(config, {})
+                api.assert_called_once()
+
     def test_large_feishu_group_and_nonadjacent_cursor_loop(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path
@@ -19,23 +28,23 @@ class Readers(unittest.TestCase):
             return {"data":{"items":items,"has_more":page<100,"page_token":str(page+1)}}
         with TemporaryDirectory() as tmp:
             journal=SourceJournal(Room(Path(tmp)/"room.db","org"),conf)
-            feed=server.Feed(conf,journal=journal)
+            feed=Feed(conf,journal=journal)
             feed.token={"token":"test","expires":float("inf")}
-            with patch.object(server,"api",side_effect=upstream) as calls,patch("server.time.time",return_value=1760000100):
+            with patch.object(source_readers,"api",side_effect=upstream) as calls,patch("source_readers.time.time",return_value=1760000100):
                 feed.refresh("feishu")
             self.assertEqual(calls.call_count,101)
             self.assertEqual(len({event["id"] for event in feed.events["feishu"]}),5050)
             self.assertEqual(journal.summary("feishu")["objects"],5050)
             pages=[{"data":{"has_more":True,"page_token":t,"items":[]}} for t in ("A","B","A")]
-            with patch.object(server,"api",side_effect=pages),patch("server.time.time",return_value=1760000200):
+            with patch.object(source_readers,"api",side_effect=pages),patch("source_readers.time.time",return_value=1760000200):
                 feed.refresh("feishu")
             self.assertEqual(feed.coverage["feishu"]["state"],"retry")
             self.assertEqual(journal.summary("feishu")["through"],1760000100)
 
     def test_unconfigured_never_calls_upstream(self):
-        feed = server.Feed({})
-        with patch.object(server, "api", side_effect=AssertionError):
-            for provider in server.required:
+        feed = Feed({})
+        with patch.object(source_readers, "api", side_effect=AssertionError):
+            for provider in required:
                 feed.refresh(provider)
         self.assertEqual(feed.snapshot()["events"], [])
         self.assertTrue(all("未配置" in value for value in feed.status.values()))
@@ -45,8 +54,8 @@ class Readers(unittest.TestCase):
         rows = [{"total_page":2,"record_meetings":[{"meeting_id":"m","subject":"研究讨论","record_files":[{"record_file_id":"f","record_end_time":1798092000000}]}]},
                 {"meeting_minute":{"minute":"测试样例会议"}},
                 {"total_page":2,"record_meetings":[{"meeting_id":"m","record_files":[]}]}]
-        with patch.object(server,"api",side_effect=rows) as api:
-            events, state = server.tencent(conf)
+        with patch.object(source_readers,"api",side_effect=rows) as api:
+            events, state = source_readers.tencent(conf)
         self.assertEqual([e["body"] for e in events],["测试样例会议"])
         self.assertEqual(events[0]["timeSource"],"录制文件结束时间")
         self.assertEqual(api.call_args_list[0].kwargs["params"]["meeting_id"],"m")
@@ -59,17 +68,17 @@ class Readers(unittest.TestCase):
         pages = [{"tenant_access_token":"TEST","expire":3600},
                  {"data":{"items":[dict(item,chat_id="other"),dict(item,msg_type="image")],"has_more":True,"page_token":"next"}},
                  {"data":{"items":[item,dict(item,message_id="withdrawn",deleted=True)],"has_more":False}}]
-        with patch.object(server,"api",side_effect=pages) as api:
-            events,_=server.feishu(conf,{})
+        with patch.object(source_readers,"api",side_effect=pages) as api:
+            events,_=source_readers.feishu(conf,{})
         self.assertEqual([e["id"] for e in events],["msg","withdrawn"])
         self.assertEqual(events[1]["body"],"")
         self.assertEqual(api.call_args_list[-1].kwargs["params"]["container_id"],"chat1")
 
     def test_error_exposes_no_body_or_credentials(self):
-        conf=dict.fromkeys(server.required["tencent"],"private")
+        conf=dict.fromkeys(required["tencent"],"private")
         conf["OM_TENCENT_MEETING_ID"] = "m"
-        feed=server.Feed(conf)
-        with patch.object(server,"api",side_effect=server.SourceError("原厂返回 HTTP 403")):
+        feed=Feed(conf)
+        with patch.object(source_readers,"api",side_effect=source_readers.SourceError("原厂返回 HTTP 403")):
             feed.refresh("tencent")
         self.assertIn("HTTP 403",feed.status["tencent"])
         self.assertNotIn("private",str(feed.snapshot()))
@@ -77,20 +86,20 @@ class Readers(unittest.TestCase):
     def test_tencent_discovery_needs_explicit_scope(self):
         conf = {"OM_TENCENT_ACCESS_TOKEN": "test", "OM_TENCENT_OPEN_ID": "owner"}
         for mode in ("", "typo"):
-            feed = server.Feed({**conf, "OM_TENCENT_DISCOVERY": mode})
-            with patch.object(server, "api", side_effect=AssertionError):
+            feed = Feed({**conf, "OM_TENCENT_DISCOVERY": mode})
+            with patch.object(source_readers, "api", side_effect=AssertionError):
                 feed.refresh("tencent")
             self.assertEqual(feed.coverage["tencent"], {"state": "unconfigured"})
         pinned = dict(conf, OM_TENCENT_DISCOVERY="user-recordings", OM_TENCENT_MEETING_ID="selected")
-        with patch.object(server, "api", return_value={"record_meetings": [
+        with patch.object(source_readers, "api", return_value={"record_meetings": [
                 {"meeting_id": "outside", "record_files": [{"record_file_id": "outside"}]}]}) as api:
-            self.assertEqual(server.tencent(pinned)[0], [])
+            self.assertEqual(source_readers.tencent(pinned)[0], [])
             self.assertEqual(api.call_count, 1)
             self.assertEqual(api.call_args.kwargs["params"]["meeting_id"], "selected")
 
     def test_tencent_user_recordings_discovery_and_denial(self):
         conf = dict(OM_TENCENT_OPEN_ID="authorized", OM_TENCENT_ACCESS_TOKEN="secret", OM_TENCENT_DISCOVERY="user-recordings")
-        feed = server.Feed(conf)
+        feed = Feed(conf)
         started = 1798091200000
         base = {"meeting_id": "meeting", "media_start_time": started, "subject": "讨论",
                 "meeting_record_id": "occurrence-1", "sharing_url": "PRIVATE",
@@ -99,7 +108,7 @@ class Readers(unittest.TestCase):
         invalid = dict(base, meeting_id="", meeting_record_id="ignored")
         listing1 = {"current_page": 1, "total_page": 2, "record_meetings": [base, other]}
         listing2 = {"current_page": 2, "total_page": 2, "record_meetings": [base, invalid, dict(base, record_type=2)]}
-        with patch.object(server, "api", side_effect=[listing1, {"meeting_minute":{"minute":"已就绪"}}, listing2]) as api:
+        with patch.object(source_readers, "api", side_effect=[listing1, {"meeting_minute":{"minute":"已就绪"}}, listing2]) as api:
             feed.refresh("tencent")
             first, minute, second = api.call_args_list
             for page, call in enumerate((first, second), 1):
@@ -115,9 +124,9 @@ class Readers(unittest.TestCase):
         self.assertEqual(len(discovered), 2)
         self.assertEqual(snap["events"][0]["meetingId"], discovered[0]["id"])
         self.assertEqual(set(discovered[1]), {"id", "title", "at"})
-        self.assertEqual(discovered[1]["at"], server.iso(started/1000))
+        self.assertEqual(discovered[1]["at"], source_readers.iso(started/1000))
         self.assertNotIn("PRIVATE", str(snap))
-        with patch.object(server.http.client, "HTTPSConnection") as connection:
+        with patch.object(source_readers.http.client, "HTTPSConnection") as connection:
             response = connection.return_value.getresponse.return_value
             response.status = 400
             response.read.return_value = b'{"error_info":{"error_code":500014,"message":"PRIVATE"}}'
@@ -127,12 +136,12 @@ class Readers(unittest.TestCase):
         self.assertNotIn("PRIVATE", str(feed.snapshot()))
 
     def test_tencent_incomplete_discovery_is_not_published(self):
-        feed = server.Feed(dict(OM_TENCENT_OPEN_ID="authorized", OM_TENCENT_ACCESS_TOKEN="token",
+        feed = Feed(dict(OM_TENCENT_OPEN_ID="authorized", OM_TENCENT_ACCESS_TOKEN="token",
                                 OM_TENCENT_DISCOVERY="user-recordings"))
         first = {"current_page": 1, "total_page": 2, "record_meetings": [
             {"meeting_id":"m","media_start_time":1700000000000,"subject":"partial","record_files":[]}]}
         for invalid in ({**first, "current_page":1}, {"current_page":2,"current_size":1}):
-            with patch.object(server, "api", side_effect=[first, invalid]):
+            with patch.object(source_readers, "api", side_effect=[first, invalid]):
                 feed.refresh("tencent")
             self.assertEqual(feed.coverage["tencent"], {"state":"retry"})
             self.assertNotIn("partial", str(feed.snapshot()))
@@ -143,10 +152,10 @@ class Readers(unittest.TestCase):
         item = {"chat_id": "chat", "message_id": mid, "msg_type": "text", "create_time": created}
         versions = [{**item, "update_time": str(int(created)+i), "body": {"content": json.dumps({"text": text})}}
                     for i, text in enumerate(["A", "B", "A"])]
-        with patch.object(server, "api", return_value={"data": {"items": versions}}):
-            rows, _ = server.feishu(conf, {"token": "TEST", "expires": 100}, now=50)
+        with patch.object(source_readers, "api", return_value={"data": {"items": versions}}):
+            rows, _ = source_readers.feishu(conf, {"token": "TEST", "expires": 100}, now=50)
         self.assertEqual(len(set(e["version"] for e in rows)), 3)
-        legacy = server.receipt("feishu", mid, created, "A", name="研究群消息 · msg", locator="飞书原消息 · msg", deleted=False)
+        legacy = source_readers.receipt("feishu", mid, created, "A", name="研究群消息 · msg", locator="飞书原消息 · msg", deleted=False)
         self.assertEqual(rows[0]["legacyVersion"], legacy["version"])
         self.assertEqual(rows[2]["legacyVersion"], legacy["version"])
         self.assertEqual(rows[2]["sourceRevision"], int(created)+2)
@@ -164,8 +173,8 @@ class Readers(unittest.TestCase):
                  dict(item, message_id="attach", msg_type="file"), dict(item, message_id="broken", body={"content": "{"}),
                  dict(item, message_id="outside", chat_id="other"), dict(item, message_id="gone", msg_type="file", deleted=True)]
         unavailable = {}
-        with patch.object(server, "api", return_value={"data": {"items": items}}) as api:
-            rows, detail = server.feishu(conf, {"token": "TEST", "expires": 100}, now=50, unavailable=unavailable)
+        with patch.object(source_readers, "api", return_value={"data": {"items": items}}) as api:
+            rows, detail = source_readers.feishu(conf, {"token": "TEST", "expires": 100}, now=50, unavailable=unavailable)
         self.assertEqual(api.call_count, 1)
         self.assertEqual([r["id"] for r in rows], ["rich", "localized", "gone"])
         self.assertEqual(rows[0]["body"], "研究进度\n@伙伴请核对记录\n仍无画面")
@@ -180,9 +189,9 @@ class Readers(unittest.TestCase):
         self.assertIn("img 2 条", detail)
 
     def test_feishu_business_permission_failure(self):
-        feed = server.Feed(dict.fromkeys(server.required["feishu"], "isolated"))
+        feed = Feed(dict.fromkeys(required["feishu"], "isolated"))
         feed.token = {"token": "TEST", "expires": float("inf")}
-        with patch.object(server.http.client, "HTTPSConnection") as connection:
+        with patch.object(source_readers.http.client, "HTTPSConnection") as connection:
             response = connection.return_value.getresponse.return_value
             response.status = 400
             response.read.return_value = b'{"code":230027,"msg":"private diagnostics"}'
@@ -195,9 +204,9 @@ class Readers(unittest.TestCase):
         conf = dict(OM_TENCENT_OPEN_ID="o", OM_TENCENT_ACCESS_TOKEN="a", OM_TENCENT_MEETING_ID="m")
         files = [{"record_file_id":key,"record_end_time":1798092000000} for key in ("good","pending","temporarily-broken","private")]
         listing = {"record_meetings":[{"meeting_id":"m","record_files":files}]}
-        feed = server.Feed(conf)
-        with patch.object(server, "api", side_effect=[listing, {"meeting_minute":{"minute":"ready"}}, {},
-                                                     server.SourceError("暂时失败"), server.SourceError("访问受限",403)]):
+        feed = Feed(conf)
+        with patch.object(source_readers, "api", side_effect=[listing, {"meeting_minute":{"minute":"ready"}}, {},
+                                                     source_readers.SourceError("暂时失败"), source_readers.SourceError("访问受限",403)]):
             feed.refresh("tencent")
         snap = feed.snapshot()
         self.assertEqual([row["id"] for row in snap["events"]], ["good"])
@@ -205,11 +214,11 @@ class Readers(unittest.TestCase):
         self.assertEqual(window["state"], "ready")
         self.assertEqual(window["unavailable"], {"pending":"pending","temporarily-broken":"retry","private":"denied"})
         self.assertLess(window["from"], window["through"])
-        with patch.object(server, "api", side_effect=server.SourceError("权限不足",403)):
+        with patch.object(source_readers, "api", side_effect=source_readers.SourceError("权限不足",403)):
             feed.refresh("tencent")
         self.assertEqual(feed.snapshot()["coverage"]["tencent"], {"state":"denied"})
         self.assertEqual(feed.snapshot()["events"], [])
-        with patch.object(server, "api", side_effect=TimeoutError()):
+        with patch.object(source_readers, "api", side_effect=TimeoutError()):
             feed.refresh("tencent")
         self.assertEqual(feed.snapshot()["coverage"]["tencent"], {"state":"retry"})
 

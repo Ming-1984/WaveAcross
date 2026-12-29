@@ -1,0 +1,172 @@
+"""Member Pi tool. The provider sees member questions and a published title. Quotes stay in Odoo."""
+import json
+from http.client import HTTPConnection, HTTPException
+from time import monotonic
+
+from odoo import http
+from odoo.http import request
+from werkzeug.exceptions import BadRequest, NotFound
+
+from .portal import PRIVATE, TOPIC, ResearchWorkspace, detail, matching_enabled
+from .topic_search import candidates
+from .verification import revision
+
+
+def current(env, org):
+    member = ResearchWorkspace._trusted(env.uid, env=env, **{"organization_id.external_key": org})
+    if not member:
+        raise NotFound()
+    return member, env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
+
+
+def resolve(question, rows, semantic):
+    """Pin a unique topic before Pi receives a question. A model cannot expand the scope."""
+    named = [r for r in rows if r["title"] and r["title"] in question]
+    if named or not semantic:
+        return named[0] if len(named) == 1 else None
+    from answers import related_topic
+    index = related_topic(question, rows, deadline=monotonic() + 15)
+    return rows[index] if index is not None else None
+
+
+def tool_result(member, row, limit=3):
+    """Resolve reviewed references against the current meeting or shared message."""
+    reports = member.env["waveacross.verification"].sudo().search([
+        ("organization_id", "=", member.organization_id.id), ("state", "=", "accepted"),
+        ("topic", "=", row["topic"]), ("version", "=", row["version"]),
+        ("source_revision", "!=", False),
+    ], order="id desc", limit=12)
+    ledger = member.env["waveacross.publication"].sudo()
+    versions = {row["topic"]: row["version"]}
+    reports = ledger._linked(member.organization_id, versions) | reports
+    excerpts = []
+    for report, target, quote in reports._current_origins(member.organization_id):
+        excerpts.append({"label": report.report, "text": quote["text"][:240], "room": quote["room"],
+                         "href": quote["href"], **target})
+        if len(excerpts) == limit:
+            break
+    if len(excerpts) < limit:
+        for _, source in ledger._meeting_sources(member.organization_id, versions):
+            quote = source["evidence"]
+            if not any(item["href"] == quote["href"] for item in excerpts):
+                excerpts.append({"label": "首版依据", "text": quote["excerpt"], "room": quote["name"],
+                                 "href": quote["href"], **source["target"]})
+    return {**row, "excerpts": excerpts}
+
+
+def reference(member, model, row):
+    fields = [row[k] for k in ("topic", "version", "title", "finding", "conditions")]
+    return row["topic"] + "." + revision([member.id, model, fields])
+
+
+def current_finding(member, model, key, *, evidence=False):
+    topic, _, stamp = key.partition(".")
+    if not TOPIC.fullmatch(topic) or len(stamp) != 64:
+        raise BadRequest()
+    try:
+        published = detail(member.organization_id, topic, 0)
+    except NotFound:
+        return None
+    row = {k: published.get(k, "") for k in ("topic", "version", "title", "finding", "conditions", "next")}
+    if reference(member, model, row) != key:
+        return None
+    if evidence:
+        row["sources"] = [
+            {field: (source.get(field) or "")[:240] for field in ("name", "locator", "excerpt")}
+            for source in published.get("evidence", []) if source.get("excerpt")
+            and not source.get("href")  # Live meeting links already appear in excerpts.
+            and source.get("share_status") != "withheld" and source.get("source_status") in (None, "observed")
+        ][:6]
+    return row
+
+
+# Shared declarations for Pi and Ollama. Scope and identity never come from tool arguments.
+TOOLS = {
+    "read_finding": "读取当前议题的研究结论、适用条件与下一步计划。",
+    "read_evidence": "核对当前议题的原始来源、会议记录、反例和证据。",
+}
+
+
+def provider_stream(model, row, prompts):
+    """Forward the model's SSE bytes. No client-supplied endpoint, model, settings or tools."""
+    if not isinstance(prompts, list) or not 1 <= len(prompts) <= 6 or not all(
+            isinstance(q, str) and q.strip() and len(q) <= 360 for q in prompts):
+        raise BadRequest()
+    tools = [{"type": "function", "function": {
+        "name": name, "description": description, "parameters": {"type": "object", "properties": {}, "required": []},
+    }} for name, description in TOOLS.items()]
+    messages = [{"role": "system", "content": "你是研究助手。研究相关的提问必须调用工具获取资料，其他问题回答无关。"}]
+    # Consecutive user messages confuse small chat templates. Mark the latest request explicitly.
+    previous = "上次的问题：" + " / ".join(prompts[:-1]) + "。" if len(prompts) > 1 else ""
+    messages.append({"role": "user", "content": previous + "议题：" + row["title"][:120] + "。问题：" + prompts[-1]})
+    payload = dict(model=model, temperature=0, stream=True, max_tokens=256, tools=tools, messages=messages)
+    conn = HTTPConnection("summary", 11434, timeout=35)
+    try:
+        conn.request("POST", "/v1/chat/completions", json.dumps(payload).encode(), {"Content-Type": "application/json"})
+        upstream = conn.getresponse()
+        if upstream.status != 200 or upstream.headers.get_content_type() != "text/event-stream":
+            raise ValueError("Local model stream unavailable")
+    except (OSError, HTTPException, ValueError):
+        conn.close()
+        raise
+
+    def events():
+        try:
+            yield from upstream
+        finally:
+            conn.close()
+
+    return http.Response(events(), headers=PRIVATE + [("X-Accel-Buffering", "no")], content_type="text/event-stream")
+
+
+class MapAgent(http.Controller):
+    @http.route("/my/waveacross/map/<string:org>/pi/<string:action>", type="http", auth="user",
+                methods=["POST"], csrf=True, sitemap=False)
+    def ask(self, org, action, question="", key="", prompts="", tool="", **kw):
+        def reply(data, status=200):
+            return request.make_json_response(data, status=status, headers=PRIVATE)
+
+        member, model = current(request.env, org)
+        if not model:
+            return reply({"state": "off"}, 409)
+        if action == "resolve":
+            if not question.strip() or len(question) > 360:
+                raise BadRequest()
+            rows = candidates(member.organization_id, monotonic() + 8)
+            semantic = matching_enabled(request.env)
+            try:
+                row = resolve(question, rows, semantic)
+            except (OSError, HTTPException, ValueError, TypeError, KeyError, OverflowError):
+                return reply({"state": "unavailable"}, 503)
+            with request.env.registry.cursor() as cursor:
+                actor, configured = current(request.env(cr=cursor), org)
+                if (actor.id != member.id or configured != model or semantic != matching_enabled(actor.env)
+                        or rows != candidates(actor.organization_id, monotonic() + 8)):
+                    return reply({"state": "changed"}, 409)
+                return reply({"key": reference(actor, model, row) if row else None, "tools": TOOLS})
+
+        if action not in ("read", "stream"):
+            raise NotFound()
+        if action == "read" and tool not in TOOLS:
+            raise BadRequest()
+        if action == "stream":
+            if len(prompts) > 16000:
+                raise BadRequest()
+            try:
+                prompts = json.loads(prompts)
+            except ValueError as exc:
+                raise BadRequest() from exc
+        # Re-resolve membership and the pinned version for every tool invocation, including refreshes.
+        with request.env.registry.cursor() as cursor:
+            actor, configured = current(request.env(cr=cursor), org)
+            if actor.id != member.id or configured != model:
+                return reply({"state": "changed"}, 409)
+            fresh = current_finding(actor, configured, key, evidence=action == "read" and tool == "read_evidence")
+            if not fresh:
+                return reply({"state": "changed"}, 409)
+            if action == "read":
+                return reply(tool_result(actor, fresh, 6 if tool == "read_evidence" else 3))
+        try:
+            return provider_stream(model, fresh, prompts)
+        except (OSError, HTTPException, ValueError):
+            return reply({"state": "unavailable"}, 503)

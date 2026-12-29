@@ -1,4 +1,5 @@
 """Request-scoped model credentials and the narrow, read-only evidence prompt."""
+from contextlib import closing
 import http.client
 import json
 import re
@@ -12,6 +13,7 @@ SOURCE_INSTRUCTION = (
     "无法回答时说明未知并返回空数组。"
 )
 OUTPUT_BYTES = 131072
+MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,159}")
 
 # For measured results the UI can always fall back to the approved wording.
 # Keep identifiers such as B-03 eligible for ordinary narrative answers.
@@ -160,40 +162,62 @@ class PersonalConnection:
             raise ValueError("此实例尚未设置本机 harness")
         if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,4096}", key):
             raise ValueError("连接凭据无效")
-        if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:@/-]{0,159}", model):
+        if not isinstance(model, str) or not MODEL_ID.fullmatch(model):
             raise ValueError("模型标识无效")
         return cls(provider, model, key, port)
 
+    def _request(self, route, *, body=None, limit=OUTPUT_BYTES):
+        # Do not send provider keys through redirects, environment proxies or a shared session.
+        catalog = body is None
+        timeout = 12 if catalog else 45
+        headers = {"Accept": "application/json"}
+        if self.provider == "anthropic":
+            client = http.client.HTTPSConnection("api.anthropic.com", timeout=timeout)
+            headers.update({"x-api-key": self.key, "anthropic-version": "2023-06-01"})
+        else:
+            if self.provider == "openai":
+                client = http.client.HTTPSConnection("api.openai.com", timeout=timeout)
+            elif self.provider == "harness" and self.port and not catalog:
+                client = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+            else:
+                raise ProviderError("unavailable")
+            headers["Authorization"] = "Bearer " + self.key
+        try:
+            with closing(client):
+                if catalog:
+                    client.request("GET", route, headers=headers)
+                else:
+                    headers["Content-Type"] = "application/json"
+                    client.request("POST", route, json.dumps(body).encode(), headers)
+                response = client.getresponse()
+                if response.status != 200:
+                    errors = {401: "auth", 403: "forbidden" if catalog else "auth", 429: "rate_limit"}
+                    raise ProviderError(errors.get(response.status, "unavailable"))
+                raw = response.read(limit + 1)
+                if len(raw) > limit:
+                    raise ProviderError("unavailable" if catalog else "invalid_answer")
+                return json.loads(raw)
+        except (OSError, http.client.HTTPException):
+            raise ProviderError("unavailable") from None
+
+    def models(self):
+        route = "/v1/models?limit=100" if self.provider == "anthropic" else "/v1/models"
+        return self._request(route, limit=1024 * 1024)
+
     def answer(self, question, cards):
         prompt = source_prompt(question, cards)
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if self.provider == "anthropic":
-            client = http.client.HTTPSConnection("api.anthropic.com", timeout=45)
             route = "/v1/messages"
-            headers.update({"x-api-key": self.key, "anthropic-version": "2023-06-01"})
             body = {"model": self.model, "max_tokens": 1200, "system": SOURCE_INSTRUCTION,
                     "messages": [{"role": "user", "content": prompt}]}
         else:
-            if self.provider == "openai":
-                client = http.client.HTTPSConnection("api.openai.com", timeout=45)
-            else:
-                client = http.client.HTTPConnection("127.0.0.1", self.port, timeout=45)
             route = "/v1/chat/completions"
-            headers["Authorization"] = "Bearer " + self.key
             body = {"model": self.model, "stream": False, "messages": [
                 {"role": "system", "content": SOURCE_INSTRUCTION}, {"role": "user", "content": prompt}]}
             if self.provider == "openai":
                 body.update({"store": False, "max_completion_tokens": 1200, "response_format": {"type": "json_object"}})
         try:
-            client.request("POST", route, json.dumps(body).encode("utf-8"), headers)
-            response = client.getresponse()
-            if response.status != 200:
-                code = {401: "auth", 403: "auth", 429: "rate_limit"}.get(response.status, "unavailable")
-                raise ProviderError(code)
-            raw = response.read(OUTPUT_BYTES+1)
-            if len(raw) > OUTPUT_BYTES:
-                raise ProviderError("invalid_answer")
-            envelope = json.loads(raw)
+            envelope = self._request(route, body=body)
             if self.provider == "anthropic":
                 message = "".join(block["text"] for block in envelope["content"] if block["type"] == "text")
             else:
@@ -201,7 +225,3 @@ class PersonalConnection:
             return {**checked_answer(message, cards), "engine": self.provider}
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
             raise ProviderError("invalid_answer") from None
-        except (OSError, http.client.HTTPException):
-            raise ProviderError("unavailable") from None
-        finally:
-            client.close()

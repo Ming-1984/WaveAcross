@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+  <template id="source_action">
+    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+    <input type="hidden" name="org" t-att-value="selected.external_key"/>
+  </template>
+  <template id="sources" name="组织消息来源">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">组织连接</t>
+      <div class="container py-4 wa-sources">
+        <h1 class="h3 mb-4">组织连接</h1>
+        <nav t-if="groups" class="wa-desk-orgs" aria-label="选择组织">
+          <a t-foreach="groups" t-as="group" t-attf-href="/my/waveacross/sources?org={{group.external_key}}"
+             t-att-aria-current="'true' if group == selected else None" t-out="group.name"/>
+        </nav>
+        <p t-else="">加入组织后，可以在这里查看共享的群消息。</p>
+        <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
+        <section t-if="can_read and not picker" class="my-4" aria-label="个人会议">
+          <a t-if="tencent" class="wa-source-row align-items-center text-decoration-none" t-attf-href="/my/waveacross/sources/tencent?org={{selected.external_key}}">
+            <div><strong>腾讯会议</strong><small>我的录制与智能纪要</small></div>
+            <span>打开 ›</span>
+          </a>
+          <a t-if="zoom_enabled" class="wa-source-row align-items-center text-decoration-none"
+             t-attf-href="/my/waveacross/sources/zoom?org={{selected.external_key}}">
+            <div><strong>Zoom</strong><small>我主持的会议与 AI 摘要</small></div>
+            <span>打开 ›</span>
+          </a>
+          <div t-else="" class="wa-source-row align-items-center text-muted"><span>Zoom</span><small>站点尚未启用</small></div>
+          <a t-if="teams_enabled" class="wa-source-row align-items-center text-decoration-none"
+             t-attf-href="/my/waveacross/sources/teams?org={{selected.external_key}}">
+            <div><strong>Microsoft Teams</strong><small>日历会议与转写摘录</small></div>
+            <span>打开 ›</span>
+          </a>
+          <div t-else="" class="wa-source-row align-items-center text-muted"><span>Microsoft Teams</span><small>站点尚未启用</small></div>
+          <a t-if="meet_enabled"
+             class="wa-source-row align-items-center text-decoration-none" t-attf-href="/my/waveacross/sources/meet?org={{selected.external_key}}">
+            <div><strong>Google Meet</strong><small>我的会议与转写摘录</small></div>
+            <span>打开 ›</span>
+          </a>
+          <div t-else="" class="wa-source-row align-items-center text-muted"><span>Google Meet</span><small>站点尚未启用</small></div>
+        </section>
+        <section t-if="owner and active and not picker" class="my-4" aria-label="已连接的群">
+          <h2 class="h5">已连接的群</h2>
+          <div t-foreach="active" t-as="source" class="wa-source-row">
+            <div>
+              <strong class="text-break" t-out="source._group_name()"/>
+              <small class="text-muted" t-out="source._platform()"/>
+              <t t-if="source.provider == 'slack'">
+                <t t-if="slack_directory and source.account == slack_directory.account and source.username == slack_directory.team and source.channel in slack_directory.channels">
+                  <small t-if="source.problem" role="status" t-out="source.problem"/>
+                  <small t-elif="not source.slack_from">仅实时接收</small>
+                  <small t-elif="not source.checked_at or (source.sync_cursor or {}).get('end')">正在核对频道消息</small>
+                  <small t-else="">上次核对 · <t t-out="local_time(source.checked_at)"/></small>
+                </t>
+                <small t-else="">同步已暂停，频道消息暂不可见。</small>
+                <details>
+                  <summary class="small">断线补收</summary>
+                  <form method="post" action="/my/waveacross/sources/change">
+                    <t t-call="waveacross_workspace.source_action"/>
+                    <input type="hidden" name="source" t-att-value="source.id"/>
+                    <p class="small mb-1">只核对开启后的频道消息和回复。无法核对的原文会暂时隐藏。</p>
+                    <button t-if="source.slack_from" class="btn btn-sm btn-outline-primary" name="action" value="slack_live">改为仅实时接收</button>
+                    <button t-else="" class="btn btn-sm btn-outline-primary" name="action" value="slack_recover">开启自动补收</button>
+                  </form>
+                </details>
+              </t>
+              <p t-elif="source.problem" class="text-danger mb-0" t-out="source.problem"/>
+              <small t-elif="source.checked_at">上次权限检查 · <t t-out="local_time(source.checked_at)"/></small>
+              <small t-else="">等待权限检查</small>
+              <small t-if="source.feishu_event_at and not source.problem">上次收到飞书事件 · <t t-out="local_time(source.feishu_event_at)"/></small>
+              <form t-if="matching or source.matching_allowed" method="post" action="/my/waveacross/sources/change">
+                <t t-call="waveacross_workspace.source_action"/>
+                <input type="hidden" name="source" t-att-value="source.id"/>
+                <button t-if="source.matching_allowed" class="btn btn-link btn-sm p-0" name="action" value="disable_matching">停用本群 AI 匹配</button>
+                <details t-else="">
+                  <summary class="small">本地 AI 匹配</summary>
+                  <p class="small mb-1">成员主动请求时，在本机比较所选消息和本组织议题。</p>
+                  <button class="btn btn-outline-primary btn-sm" name="action" value="allow_matching">允许本群匹配</button>
+                </details>
+              </form>
+            </div>
+            <details>
+              <summary>断开</summary>
+              <form method="post" action="/my/waveacross/sources/change">
+                <t t-call="waveacross_workspace.source_action"/>
+                <input type="hidden" name="source" t-att-value="source.id"/>
+                <p>停止同步，成员将无法再查看此连接的消息。数据库保留已收内容。</p>
+                <button class="btn btn-sm btn-outline-danger" name="action" value="disconnect">确认断开</button>
+              </form>
+            </details>
+          </div>
+        </section>
+        <section t-if="slack_enabled and not picker" class="my-4 col-lg-8" aria-label="Slack 连接" id="slack">
+          <h2 class="h5">Slack<t t-if="slack_directory"> · <t t-out="slack_directory.name"/></t></h2>
+          <p t-if="not slack_directory" class="text-muted">正在等待 Slack 连接，稍后刷新。</p>
+          <form t-elif="slack_groups" method="post" action="/my/waveacross/sources/change">
+            <t t-call="waveacross_workspace.source_action"/>
+            <label class="form-label" for="slack-channel">选择机器人已加入的公开频道</label>
+            <select id="slack-channel" class="form-select" required="required" name="choice">
+              <option value="">选择频道</option>
+              <option t-foreach="slack_groups" t-as="entry" t-att-value="entry['key']">#<t t-out="entry['name']"/></option>
+            </select>
+            <p class="small text-muted mt-2">确认频道成员同意后，新收到的文字将向「<t t-out="selected.name"/>」正式成员开放搜索和引用。</p>
+            <label class="d-block mb-3"><input type="checkbox" name="recover" value="yes" checked="checked"/> 断线后自动补收连接以来的频道消息和回复</label>
+            <button class="btn btn-primary" name="action" value="connect_slack">连接此频道</button>
+          </form>
+          <p t-else="" class="text-muted">没有其他可选频道。将机器人加入工作区内部的公开频道后刷新。</p>
+        </section>
+        <section t-if="owner" class="my-4 col-lg-8" aria-label="飞书连接" id="feishu">
+          <h2 class="h5">飞书</h2>
+          <p t-if="not feishu_enabled" class="text-muted">此组织尚未绑定飞书应用。</p>
+          <t t-elif="picker">
+            <form t-if="picker['groups']" method="post" action="/my/waveacross/sources/change">
+              <t t-call="waveacross_workspace.source_action"/>
+              <input type="hidden" name="cursor" t-att-value="picker['cursor']"/>
+              <label for="feishu-group" class="form-label">选择机器人已加入的群</label>
+              <select id="feishu-group" class="form-select" required="required" name="choice">
+                <option value="">选择飞书群</option>
+                <option t-foreach="picker['groups']" t-as="entry" t-att-value="entry['key']"><t t-out="entry['name']"/> · …<t t-out="entry['suffix']"/></option>
+              </select>
+              <p class="small text-muted mt-2">确认群成员同意后，后续群消息的文字将对「<t t-out="selected.name"/>」正式成员可见，可搜索和引用。</p>
+              <div class="d-flex align-items-center gap-3">
+                <button class="btn btn-primary" name="action" value="connect_feishu">授权并开始同步</button>
+                <a t-attf-href="?org={{selected.external_key}}">取消</a>
+              </div>
+            </form>
+            <p t-else="">机器人尚未加入可选的群。</p>
+            <div class="d-flex gap-3 align-items-center mt-2">
+              <form t-if="picker['next']" method="post" action="/my/waveacross/sources#feishu">
+                <t t-call="waveacross_workspace.source_action"/>
+                <input type="hidden" name="cursor" t-att-value="picker['next']"/>
+                <button class="btn btn-link p-0">更多群</button>
+              </form>
+              <a t-if="not picker['groups']" t-attf-href="?org={{selected.external_key}}">返回</a>
+            </div>
+          </t>
+          <form t-else="" method="post" action="/my/waveacross/sources#feishu">
+            <t t-call="waveacross_workspace.source_action"/>
+            <button class="btn btn-primary">连接飞书群</button>
+          </form>
+        </section>
+        <section t-if="owner and not picker" class="my-4" aria-label="Telegram 连接">
+          <h2 class="h5">Telegram</h2>
+          <p t-if="not configured" class="text-muted">部署者尚未启用专用机器人。</p>
+          <form t-elif="pending" method="post" action="/my/waveacross/sources/change" class="my-3">
+            <t t-call="waveacross_workspace.source_action"/>
+            <input type="hidden" name="source" t-att-value="pending.id"/>
+            <p id="wa-pairing-status" role="status" class="text-danger" t-out="pending.problem or ''"/>
+            <t t-if="pending.state == 'waiting'">
+              <p>请用群管理员账号选择一个群。返回后会自动检查，链接十分钟有效。</p>
+              <a class="btn btn-primary" target="_blank" rel="noreferrer noopener" id="wa-choose-group"
+                 t-attf-href="https://t.me/{{pending.username}}?startgroup={{pending.nonce}}">在 Telegram 选群 ↗</a>
+              <script src="/waveacross_workspace/static/src/source-wait.js"/>
+            </t>
+            <t t-else="">
+              <h3 class="h5" t-out="pending.name"/>
+              <p>确认已获得群内授权后，机器人能收到的新文字会共享给「<t t-out="selected.name"/>」的正式成员，可在地图、搜索和议题中引用。群内删除不会同步，请在这里撤下消息。</p>
+              <p t-if="pending.partial" class="text-muted">机器人开启了隐私模式，通常只能收到发给它的消息和回复。</p>
+              <button class="btn btn-primary" name="action" value="approve">授权并开始同步</button>
+            </t>
+            <button class="btn btn-link" name="action" value="disconnect">取消连接</button>
+          </form>
+          <form t-else="" method="post" action="/my/waveacross/sources/change" class="mt-3">
+            <t t-call="waveacross_workspace.source_action"/>
+            <button class="btn btn-primary" name="action" value="begin">连接 Telegram 群</button>
+          </form>
+        </section>
+        <section t-if="can_read and not picker" class="my-4">
+          <h2 class="h5">共享消息<t t-if="tencent or meet_enabled or zoom_enabled or teams_enabled">与纪要</t></h2>
+          <p t-if="not messages" class="text-muted">还没有共享的<t t-if="tencent or meet_enabled or zoom_enabled or teams_enabled">纪要或</t>群消息。</p>
+          <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
+            <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}"><strong t-out="item.recording_title"/></a>
+            <strong t-else="" t-out="item.source_id._group_name()"/>
+            <small class="text-muted"><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></small>
+            <p class="wa-message-copy" t-out="item.body[:180] if item.recording_title else item.body"/>
+            <div class="d-flex flex-wrap gap-3 small">
+              <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
+              <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}">纪要与提醒</a>
+              <details t-elif="owner">
+                <summary>撤下消息</summary>
+                <form action="/my/waveacross/sources/change" method="post" class="mt-2">
+                  <t t-call="waveacross_workspace.source_action"/>
+                  <input type="hidden" name="source" t-att-value="item.source_id.id"/>
+                  <input type="hidden" name="message" t-att-value="item.id"/>
+                  <button name="action" value="withdraw" class="btn btn-sm btn-outline-danger">撤下原文及议题引用</button>
+                </form>
+              </details>
+            </div>
+          </article>
+          <a t-if="more" t-attf-href="?org={{selected.external_key}}&amp;before={{messages[-1].id}}">更早的消息</a>
+        </section>
+      </div>
+    </t>
+  </template>
+</odoo>

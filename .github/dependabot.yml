@@ -7,6 +7,7 @@ updates:
   - package-ecosystem: npm
     directories:
       - /apps/web/components
+      - /apps/workbench/official-cli
       - /apps/workbench/pi-harness
       - /tests/browser
     schedule:

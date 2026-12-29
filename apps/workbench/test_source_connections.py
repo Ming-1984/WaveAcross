@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock, patch
 
 from room import Room
-from server import Feed
+from source_feed import Feed
 from source_journal import SourceJournal
 from source_connections import ConnectionProblem, SourceConnections
 

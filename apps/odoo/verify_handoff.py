@@ -3,7 +3,7 @@ import json
 import time
 from unittest.mock import patch
 
-from server import Feed
+from source_feed import Feed
 from source_journal import SourceJournal
 
 
@@ -39,10 +39,10 @@ def publish_following_day(room, card):
     def start():
         return Feed(conf, journal=SourceJournal(room, conf))
 
-    with patch("server.api", side_effect=provider):
+    with patch("source_readers.api", side_effect=provider):
         feed = start()
         for at in [meeting_at, *range(note_at, now+1, 3600)]:
-            with patch("server.time.time", return_value=at):
+            with patch("source_readers.time.time", return_value=at):
                 if at == note_at + 26*3600:
                     feed = start()  # No browser has visited; the old chat is now outside the list API window.
                 feed.refresh("tencent")
@@ -60,3 +60,4 @@ def publish_following_day(room, card):
     ]}, reviewer="隔离验收审核人")
     latest = room.finding(card["topic"])["versions"][0]
     assert [item["source_status"] for item in latest["evidence"]] == ["observed", "observed"]
+    return feed.journal
