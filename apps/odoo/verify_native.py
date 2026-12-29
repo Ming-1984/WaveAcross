@@ -128,6 +128,12 @@ def verify_conditions(browser, author, reviewer, analyst, url, root, org, call, 
     expect(article).to_contain_text(text)
     expect(article).to_contain_text("核对条件")
     expect(article).to_contain_text("提交了这条记录，愿意讨论本版议题")
+    # A contact already suggested beside a live source must also be
+    # reachable when the visitor enters through Pi's general people link.
+    report = article.get_attribute("id")
+    viewer.goto(viewer.url.partition("#")[0] + "#contacts")
+    viewer.locator(f'#contacts a[href="#{report}"]').click()
+    expect(article).to_contain_text(text)
     author.goto(url)
     expect(author.locator("#contacts button[value=accept]")).to_have_count(0)
     if screenshots:

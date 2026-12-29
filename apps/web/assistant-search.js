@@ -62,7 +62,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
     return best;
   }
   // Existing navigation and consent shortcuts never need model inference.
-  function memberShortcut(question){
+  function memberShortcut(question,pi=false){
     if(governedMap&&question==='核对条件')return {list:'comparisons'};
     if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
       return {list:'challenges'};
@@ -72,7 +72,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
     }
     if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
       return {list:'recording-actions'};
-    const contact=contactIntent(question);if(contact)return contact;
+    const contact=contactIntent(question,pi);if(contact)return contact;
     const brief=briefIntent(question);if(brief)return brief;
     if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
     if(question==='查看会议')return {list:'meetings'};

@@ -9402,9 +9402,13 @@ function eventTopicLinks(m){
 // Keep only scoped references in memory for the lifetime of each chat turn.
 const contactMatches=new WeakMap();
 
-function contactIntent(question){
+function contactIntent(question,pi=false){
   if(!governedMap)return null;
-  if(/^(谁愿意交流|找人讨论|交流邀请|谁想一起讨论|我的交流)[？?。]?$/.test(question))return {list:'contacts'};
+  if(/^(交流邀请|我的交流)[？?。]?$/.test(question))return {list:'contacts'};
+  // Inside an active Pi thread, even a short question refers to the pinned topic.
+  if(pi&&window.WaveMemberPi.topicTitle)return null;
+  if(/^(谁愿意交流|找人讨论|谁想一起讨论)[？?。]?$/.test(question))return {list:'contacts'};
+  if(pi)return null;
   if(/谁(能|可以|愿意|有兴趣|想|在研究)|找(个?人|同伴|成员|.{1,24}聊)|约个?人|有(没有|没)人|想(和|跟).{0,16}(聊|交流|讨论)|\bwho (can|could|wants)\b/i.test(question))
     return {list:'contacts',byQuestion:true};
   return null;
@@ -9418,7 +9422,7 @@ function contactUrl(f,meeting){
 
 function contactStatus(f){
   const c=f.contact||{};
-  return [c.incoming&&c.incoming+' 个邀请待回应',c.accepted&&c.accepted+' 个邀请已接受',
+  return [c.incoming&&c.incoming+' 个邀请待回应',c.outgoing&&c.outgoing+' 个邀请已发出',c.accepted&&c.accepted+' 个邀请已接受',
     c.available&&c.available+' 人愿意交流'].filter(Boolean).join(' · ');
 }
 
@@ -9559,7 +9563,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
     return best;
   }
   // Existing navigation and consent shortcuts never need model inference.
-  function memberShortcut(question){
+  function memberShortcut(question,pi=false){
     if(governedMap&&question==='核对条件')return {list:'comparisons'};
     if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
       return {list:'challenges'};
@@ -9569,7 +9573,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
     }
     if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
       return {list:'recording-actions'};
-    const contact=contactIntent(question);if(contact)return contact;
+    const contact=contactIntent(question,pi);if(contact)return contact;
     const brief=briefIntent(question);if(brief)return brief;
     if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
     if(question==='查看会议')return {list:'meetings'};
@@ -10027,7 +10031,7 @@ async function refreshRoom(){
 }
 async function sendQuestion(question,lookup=false){
   if(!question.trim()||memberQueryLoading())return;
-  const shortcut=memberAtlas&&memberShortcut(question);
+  const shortcut=memberAtlas&&memberShortcut(question,!lookup&&window.WaveMemberPi?.available);
   if(!lookup&&!shortcut&&window.WaveMemberPi?.available){expandChat();return window.WaveMemberPi.ask(question);}
   if(lookup||shortcut)window.WaveMemberPi?.clear();
   const mode=recipient.value,scope=deliveryScope();

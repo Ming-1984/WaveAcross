@@ -98,7 +98,7 @@ class Contact(models.Model):
         return mine, pairs, offers
 
     @api.model
-    def _summaries(self, member, items, *, include_calls=False):
+    def _summaries(self, member, items, *, include_calls=False, personal=False):
         # Room links are restricted to the two participants on their own maps.
         topics = {item["topic"]: item for item in items}
         if not topics:
@@ -111,6 +111,10 @@ class Contact(models.Model):
                 key = "available"
             elif row.state == "pending" and row.recipient_id == member:
                 key = "incoming"
+            elif personal and row.state == "pending":
+                key = "outgoing"
+            elif personal and row.state == "open" and row.member_id == member:
+                key = "mine"
             elif row.state == "accepted":
                 key = "accepted"
                 if include_calls and row.call_id and row.call_id.organization_id == member.organization_id:

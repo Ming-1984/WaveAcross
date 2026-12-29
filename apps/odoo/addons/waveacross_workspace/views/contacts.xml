@@ -48,6 +48,8 @@
         </div>
         <small t-if="row['state']=='accepted' and not row['ended']" class="text-muted">本组织正式成员都可加入会议、查看会议聊天。结束交流不会关闭会议。</small>
       </form>
+      <a t-foreach="contacts['participants']" t-as="ref" t-attf-href="#report-{{ref}}"
+         class="d-block py-2 text-break">与 <t t-out="ref_value['name']"/> 核对原文</a>
       <details t-if="contacts['offers']" t-att-open="'open' if contacts['total'] &lt;= 3 or request.params.get('people') else None">
         <summary class="small text-muted mb-1"><t t-out="contacts['total']"/> 人愿意交流</summary>
         <form t-foreach="contacts['offers']" t-as="offer" method="post" t-att-action="endpoint" class="border-top py-2">

@@ -77,8 +77,11 @@ window.WaveMemberPi = (() => {
   }
   function refreshRecord(s, signal, record=s.record, reads) {
     const evidence = hasEvidence(s) || reads?.has('read_evidence');
-    const tool = Object.hasOwn(record,'followup') ? 'read_reminder' : evidence ? 'read_evidence' : 'read_finding';
-    return parent.askMemberPi(s.scope,'read',{key:s.key,tool,include_sources:evidence?'1':'0'},signal);
+    const contacts = Object.hasOwn(record,'contact');
+    const tool = Object.hasOwn(record,'followup') ? 'read_reminder'
+      : contacts ? 'read_contacts' : evidence ? 'read_evidence' : 'read_finding';
+    return parent.askMemberPi(s.scope,'read',{key:s.key,tool,
+      include_sources:evidence?'1':'0',include_contacts:contacts?'1':'0'},signal);
   }
   async function ask(question) {
     if (session?.pending || !scope()) return;
@@ -135,7 +138,9 @@ window.WaveMemberPi = (() => {
       // Evidence includes the finding. Prefer its wider projection regardless
       // of which HTTP response arrived last.
       const reminder = pending.reads.get('read_reminder');
-      let record = await (pending.reads.get('read_evidence') || pending.reads.get('read_finding') || reminder);
+      const contacts = pending.reads.get('read_contacts');
+      let record = await (pending.reads.get('read_evidence') || pending.reads.get('read_finding') || reminder || contacts);
+      if (contacts) record.contact = (await contacts).contact;
       if (reminder) record.followup = (await reminder).followup;
       // A committed edit can overtake an in-flight Pi tool response.
       if (pending.revalidate && session===s && s.pending===pending) {
@@ -226,6 +231,7 @@ window.WaveMemberPi = (() => {
         const ref = refs?.find(r=>row.excerpts.some(e=>e.report===r.report));
         if (ref) { review = challengeLink(finding,ref,label); break; }
       }
+      const discuss = text => '<a class="conv-link" target="_parent" href="'+esc(contactUrl(finding))+'">'+esc(text)+' ›</a>';
       const history = s.agent.state.messages.slice(0,s.completed);
       const batch = new Set();
       let initial = true;
@@ -235,40 +241,50 @@ window.WaveMemberPi = (() => {
         batch.add(message.toolName);
         if (history[i+1]?.role==='toolResult') continue;
         const evidence = batch.has('read_evidence'), findingRead = batch.has('read_finding');
-        const reminder = batch.has('read_reminder');
+        const reminder = batch.has('read_reminder'), contacts = batch.has('read_contacts');
         batch.clear();
         const latest = i===history.length-1;
         const detail = [row.conditions && '条件 · '+esc(row.conditions),row.next && '下一步 · '+esc(row.next)]
           .filter(Boolean).join('　');
         // A source-first answer still needs the statement its evidence supports.
-        const reminderOnly = reminder && !findingRead && !evidence;
+        const personalOnly = !findingRead && !evidence;
         let summary = '';
-        if (reminderOnly) {
-          if (!latest || !row.followup) summary = '<p>'+esc(row.next || row.title)+'</p>';
+        if (personalOnly) {
+          if (reminder && (!latest || !row.followup)) summary = '<p>'+esc(row.next || row.title)+'</p>';
         } else {
           if (initial || findingRead) summary = '<p>'+esc(row.finding)+'</p>';
           if (findingRead && detail) summary += '<small>'+detail+'</small>';
           initial = false;
         }
         const references = evidence ? citations([...quotes,...sources])
-          : !reminderOnly && latest && quotes.length ? citations(quotes.slice(0,3)) : '';
+          : !personalOnly && latest && quotes.length ? citations(quotes.slice(0,3)) : '';
         let label = 'Pi · 当前判断';
         if (evidence) {
           label = quotes.length || sources.length
             ? (findingRead ? 'Pi · 判断与出处' : 'Pi · 已核对出处')
             : 'Pi · 暂无可查出处';
         }
-        if (!reminderOnly && row.needs_review) {
+        if (!personalOnly && row.needs_review) {
           label = 'Pi · 依据待复核';
           summary += '<p class="pi-review">v'+esc(row.version)+' 的依据已不完整，请重新核对本版判断。</p>';
         }
-        if (reminderOnly) label = 'Pi · 我的提醒';
+        if (personalOnly) label = contacts ? 'Pi · 交流意愿' : 'Pi · 我的提醒';
+        if (contacts) {
+          // Never freeze someone's availability in an old turn.
+          const status = latest && contactStatus(row);
+          const text = status || (row.contact?.mine ? '你已开放交流' : '本版暂无可邀请的成员');
+          summary += discuss(latest ? text+' · 一起讨论' : '查看当前交流意愿');
+        }
         let actions = '';
         if (latest) {
           const target = reminder ? {...finding,followup:row.followup} : finding;
-          const controls = followupButton(target,true);
-          const links = reminderOnly ? memberFindingButton(finding,'查看议题 · v'+finding.version,false)
-            : review+memberFindingButton(finding);
+          const controls = personalOnly && !reminder ? '' : followupButton(target,true);
+          let links = '';
+          if (!personalOnly) {
+            // Prefer a specific source invitation when available.
+            const available = !contacts && !review && contactStatus(finding);
+            links = (available ? discuss(available) : review)+memberFindingButton(finding);
+          } else if (!contacts) links = memberFindingButton(finding,'查看议题 · v'+finding.version,false);
           actions = reminder ? controls+links : links+controls;
         }
         rows.push(bubble('assistant',label,summary+references,actions));

@@ -180,7 +180,7 @@ async function refreshRoom(){
 }
 async function sendQuestion(question,lookup=false){
   if(!question.trim()||memberQueryLoading())return;
-  const shortcut=memberAtlas&&memberShortcut(question);
+  const shortcut=memberAtlas&&memberShortcut(question,!lookup&&window.WaveMemberPi?.available);
   if(!lookup&&!shortcut&&window.WaveMemberPi?.available){expandChat();return window.WaveMemberPi.ask(question);}
   if(lookup||shortcut)window.WaveMemberPi?.clear();
   const mode=recipient.value,scope=deliveryScope();

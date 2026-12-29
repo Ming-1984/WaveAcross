@@ -2,9 +2,13 @@
 // Keep only scoped references in memory for the lifetime of each chat turn.
 const contactMatches=new WeakMap();
 
-function contactIntent(question){
+function contactIntent(question,pi=false){
   if(!governedMap)return null;
-  if(/^(谁愿意交流|找人讨论|交流邀请|谁想一起讨论|我的交流)[？?。]?$/.test(question))return {list:'contacts'};
+  if(/^(交流邀请|我的交流)[？?。]?$/.test(question))return {list:'contacts'};
+  // Inside an active Pi thread, even a short question refers to the pinned topic.
+  if(pi&&window.WaveMemberPi.topicTitle)return null;
+  if(/^(谁愿意交流|找人讨论|谁想一起讨论)[？?。]?$/.test(question))return {list:'contacts'};
+  if(pi)return null;
   if(/谁(能|可以|愿意|有兴趣|想|在研究)|找(个?人|同伴|成员|.{1,24}聊)|约个?人|有(没有|没)人|想(和|跟).{0,16}(聊|交流|讨论)|\bwho (can|could|wants)\b/i.test(question))
     return {list:'contacts',byQuestion:true};
   return null;
@@ -18,7 +22,7 @@ function contactUrl(f,meeting){
 
 function contactStatus(f){
   const c=f.contact||{};
-  return [c.incoming&&c.incoming+' 个邀请待回应',c.accepted&&c.accepted+' 个邀请已接受',
+  return [c.incoming&&c.incoming+' 个邀请待回应',c.outgoing&&c.outgoing+' 个邀请已发出',c.accepted&&c.accepted+' 个邀请已接受',
     c.available&&c.available+' 人愿意交流'].filter(Boolean).join(' · ');
 }
 

@@ -674,6 +674,32 @@ class TestSourceEvidence(SourceEvidenceFixture):
         contacts.with_user(self.first)._respond(self.members[self.first.id], data, "decline", pair.id)
         self.assertFalse(contacts._participants(member, [citation]))
 
+    def test_personal_contact_counts_follow_the_current_pair(self):
+        _, reader = self._verifier()
+        host = self.members[self.first.id]
+        data = dict(topic="trial", version=2, current_version=2)
+        model = self.env["waveacross.contact"]
+
+        def counts(member, version=2, personal=True):
+            item = dict(topic="trial", version=version)
+            model.with_user(member.user_id)._summaries(member, [item], personal=personal)
+            return item.get("contact", {})
+
+        offers = model.with_user(self.first)
+        offers._respond(host, data, "open")
+        self.assertEqual(counts(reader), {"available": 1})
+        self.assertFalse(counts(reader, version=1))
+        offer = offers._for_topic(host, "trial", 2)[0]
+        model.with_user(reader.user_id)._respond(reader, data, "invite", offer.id)
+        self.assertEqual(counts(reader), {"outgoing": 1})
+        self.assertFalse(counts(reader, personal=False))
+        self.assertEqual(counts(host), {"mine": 1, "incoming": 1})
+        pair = offers._visible(host, inbox=True).ensure_one()
+        offers._respond(host, data, "accept", pair.id)
+        self.assertEqual(counts(reader), {"accepted": 1})
+        offers._respond(host, data, "withdraw", offer.id)
+        self.assertFalse(counts(reader))
+
     def test_reviewer_requires_current_offer_and_unchanged_evidence(self):
         reader, member = self._verifier()
         reader._decide(member, "trial", 2, "claim", {})
@@ -1024,8 +1050,16 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         self.assertFalse(ask("read", tool="read_evidence", key=key).json()["needs_review"])
         self.assertEqual(ask("read", tool="write", key=key).status_code, 400)
         self.assertIn("read_reminder", selected.json()["tools"])
+        self.assertIn("read_contacts", selected.json()["tools"])
         member = self.env["waveacross.membership"].search([
             ("organization_id", "=", self.org.id), ("user_id", "=", self.owner.id)])
+        contacts = self.env["waveacross.contact"].with_user(self.owner)
+        self.assertEqual(ask("read", tool="read_contacts", key=key, action_hint="open").json()["contact"], {})
+        self.assertFalse(contacts._visible(member))
+        contacts._respond(member, dict(topic="trial", version=2, current_version=2), "open")
+        self.assertEqual(ask("read", tool="read_contacts", key=key).json()["contact"], {"mine": 1})
+        self.assertNotIn("contact", ask("read", tool="read_finding", key=key).json())
+        self.assertEqual(ask("read", scope="other", tool="read_contacts", key=key).status_code, 404)
         reminders = self.env["waveacross.followup"].with_user(self.owner)
         reminders._set(member, "other-topic", "day")
         empty = ask("read", tool="read_reminder", key=key, action_hint="day").json()
@@ -1036,6 +1070,8 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         due = reminders._mine(member, ["trial"])._display()
         mine = ask("read", tool="read_reminder", key=key, member_id=0, delay="clear").json()
         self.assertEqual(mine["followup"], due)
+        mixed = ask("read", tool="read_reminder", key=key, include_contacts="1").json()
+        self.assertEqual(mixed, dict(mine, contact={"mine": 1}))
         self.assertEqual(reminders._mine(member, ["trial"])._display(), due)
         self.assertNotIn("followup", ask("read", tool="read_finding", key=key).json())
         self.assertEqual(ask("read", scope="other", tool="read_reminder", key=key).status_code, 404)
@@ -1058,6 +1094,7 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         self.assertEqual(ask("resolve", key=key, question="Trial 的依据").status_code, 409)
         self.assertEqual(ask("read", tool="read_finding", key=key).status_code, 409)
         self.assertEqual(ask("read", tool="read_reminder", key=key).status_code, 409)
+        self.assertEqual(ask("read", tool="read_contacts", key=key).status_code, 409)
 
         self.assertEqual(ask("stream", key=key, prompts='["Next?"]').status_code, 409)
 
@@ -1078,6 +1115,7 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         member.with_user(self.reviewer)._transition("revoke", reason="QA")
         self.assertEqual(ask("read", tool="read_finding", key=key).status_code, 404)
         self.assertEqual(ask("read", tool="read_reminder", key=key).status_code, 404)
+        self.assertEqual(ask("read", tool="read_contacts", key=key).status_code, 404)
 
     def test_automatic_suggestion_across_pages_and_stop(self):
         self.trust_owner()
