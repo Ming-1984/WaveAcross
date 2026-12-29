@@ -10047,7 +10047,7 @@ if(isLive||memberAtlas)setInterval(()=>{if(isLive)refreshRoom();verifySharedAnsw
 </script>
 <script>
 /* One permission-filtered index for the map, time rail, search and drill-down. */
-let atlasRevision=0,atlasIndex=null,windowMemo=null,rangeGroups=null,archiveRows=[];
+let atlasRevision=0,atlasIndex=null,windowMemo=null,archiveRows=[];
 // IBM Carbon categorical palette for light backgrounds. Names remain visible in the legend and filters.
 const orgPalette=['#6929c4','#1192e8','#005d5d','#9f1853','#fa4d56','#570408','#198038','#002d9c','#ee538b','#b28600','#009d9a','#012749','#8a3800','#a56eff'];
 let paletteMembership=null,paletteSize=0,paletteColors=new Map();
@@ -10065,7 +10065,7 @@ function orgColor(id){
   }
   return paletteColors.get(id)||orgPalette[0];
 }
-function invalidateAtlas(){atlasRevision++;atlasIndex=null;windowMemo=null;rangeGroups=null;}
+function invalidateAtlas(){atlasRevision++;atlasIndex=null;windowMemo=null;}
 function projectedSource(type,key,title,start,pub,org,metadata,topic){
   if(!Number.isFinite(start)||!Number.isFinite(pub))return null;
   return {id:type+':'+key,entryType:type,sourceId:key,title,start,end:start+1,pub,org:[org],topic,
@@ -10121,7 +10121,7 @@ function atlasItemsInRange(){
       const planned=m.planned,actual=m.cities;
       if(planned!==actual&&((planned?.length||0)!==(actual?.length||0)||planned?.some((id,i)=>id!==actual[i])))moves.add(m.start);
     }
-    windowMemo={index,key,rows,moves:[...moves].sort((x,y)=>x-y),breaks:[...breaks].sort((x,y)=>x-y),stamp:null,items:[]};
+    windowMemo={index,key,rows,slots:new Uint32Array(rows.length),moves:[...moves].sort((x,y)=>x-y),breaks:[...breaks].sort((x,y)=>x-y),stamp:null,items:[]};
   }
   const cut=visibilityMinute();
   const selected=index.byKey.get(state.selected);
@@ -10129,41 +10129,21 @@ function atlasItemsInRange(){
   const stamp=d3.bisectRight(windowMemo.breaks,cut)+'/'+d3.bisectRight(windowMemo.moves,Math.min(state.t,NOW))+'/'+extra;
   if(stamp!==windowMemo.stamp){
     const items=[];
-    for(const m of windowMemo.rows){
+    for(let i=0;i<windowMemo.rows.length;i++){
+      const m=windowMemo.rows[i];
       const visible=m.id===extra?m:calendarAt(m,cut);
-      if(visible&&visible.start<b&&visible.end>a)items.push(visible);
+      if(visible&&visible.start<b&&visible.end>a){
+        windowMemo.slots[items.length]=i;
+        items.push(visible);
+      }
     }
     windowMemo.items=items;windowMemo.stamp=stamp;
   }
   return windowMemo.items;
 }
 function unknownPlaces(items){
-  if(windowMemo?.tiles?.items===items)return windowMemo.tiles.unknown;
-  if(rangeGroups?.items===items&&rangeGroups.unknown)return rangeGroups.unknown;
+  if(windowMemo?.bucketIndex?.items===items)return windowMemo.bucketIndex.unknown;
   return items.filter(m=>!places(m).length);
-}
-function aggregatePlaces(items){
-  if(rangeGroups?.items===items)return rangeGroups;
-  const nodes=new Map(),unknown=[];
-  for(let i=0;i<items.length;i++){
-    const m=items[i];
-    const spots=places(m);
-    if(!spots.length){unknown.push(m);continue;}
-    for(const id of spots){
-      if(!cities[id])continue;
-      let node=nodes.get(id);
-      if(!node){
-        if(nodes.size+1>=1800){
-          // At this density the map groups nearby coordinates into geographic cells.
-          rangeGroups={items,nodes:null};
-          return rangeGroups;
-        }
-        node={id,count:0,positions:[]};nodes.set(id,node);
-      }
-      if(node.positions.at(-1)!==i){node.count++;node.positions.push(i);}
-    }
-  }
-  rangeGroups={items,nodes:[...nodes.values()].sort((a,b)=>b.count-a.count),unknown};return rangeGroups;
 }
 
 </script>
@@ -10472,53 +10452,78 @@ function paintAtlasLayers(markup){
 }
 const clusterCountFormat=new Intl.NumberFormat('zh-CN',{notation:'compact',maximumFractionDigits:1,useGrouping:false});
 function compactCount(n){return clusterCountFormat.format(n);}
-function geographicGroups(items){
-  const citiesInView=aggregatePlaces(items).nodes;
-  if(citiesInView)return citiesInView;
-  const degrees=state.zoom<1.5?10:state.zoom<2.7?6:3;
-  if(windowMemo.tiles?.items===items&&windowMemo.tiles.degrees===degrees)return windowMemo.tiles.cells;
-  if(windowMemo.tileKeys?.degrees!==degrees)windowMemo.tileKeys={degrees,keys:new Map()};
-  const cells=new Map(),keys=windowMemo.tileKeys.keys,unknown=[];
-  for(let i=0;i<items.length;i++){
-    const row=items[i];
-    const ids=places(row);
-    if(!ids.length){unknown.push(row);continue;}
-    for(const id of ids){
-      let key=keys.get(id);
-      if(key===undefined){const c=cities[id];if(!c)continue;key=Math.floor((c[1]+180)/degrees)*256+Math.floor((c[2]+90)/degrees);keys.set(id,key);}
-      let group=cells.get(key);
-      if(!group){group={id,ids:new Set(),positions:[],count:0};cells.set(key,group);}
-      group.ids.add(id);
-      if(group.positions.at(-1)!==i){group.positions.push(i);group.count++;}
-    }
-  }
-  const result=[...cells.values()].sort((a,b)=>b.count-a.count);
-  windowMemo.tiles={items,degrees,cells:result,unknown};
-  return result;
-}
 function visibleRecordOrgs(row){
   return row.org.filter((id,i,orgs)=>inOrg(id)&&(state.org==='all'||state.org===id)&&orgs.indexOf(id)===i);
 }
-function bucketIndex(nodes,items){
-  let index=windowMemo.bucketIndex;
-  if(index?.items!==items){
+// Reuse only immutable metadata in the current, permission-filtered time window.
+// Publication, calendar revision and position are resolved before aggregation.
+function indexFrame(items){
+  const win=windowMemo;
+  if(!win.spatial){
     const orgNames=owner().orgs.filter(id=>state.org==='all'||state.org===id);
-    const orgIndex=new Map(orgNames.map((id,i)=>[id,i]));
-    const memberships=items.map(row=>row.org.length===1?orgIndex.get(row.org[0]):
-      visibleRecordOrgs(row).map(org=>orgIndex.get(org)));
-    index={items,orgNames,memberships,seen:new Uint32Array(items.length),generation:0};
-    windowMemo.bucketIndex=index;
+    win.spatial={orgNames,orgIndex:new Map(orgNames.map((id,i)=>[id,i])),rows:[],cities:new Map()};
   }
-  if(index.nodes===nodes)return index;
-  index.nodes=nodes;
-  index.cells=nodes.map(node=>node.positions);
+  const {orgNames,orgIndex,rows,cities:known}=win.spatial;
+  const memberships=new Array(items.length),unknown=[],locations=new Array(items.length);
+  let distinct=0;
+  const counted={};
+  for(let i=0;i<items.length;i++){
+    const row=items[i],slot=win.slots[i],ids=places(row);
+    if(!ids.length){unknown.push(row);continue;}
+    let info=rows[slot];
+    if(!info||info.row!==row||info.ids!==ids){
+      const membership=row.org.length===1?orgIndex.get(row.org[0]):visibleRecordOrgs(row).map(id=>orgIndex.get(id));
+      const spots=[];
+      for(const id of ids){
+        if(!cities[id])continue;
+        let spot=known.get(id);
+        if(!spot){spot={id};known.set(id,spot);}
+        spots.push(spot);
+      }
+      info=rows[slot]={row,ids,membership,spots};
+    }
+    memberships[i]=info.membership;
+    locations[i]=info.spots;
+    for(const spot of info.spots)if(spot.frame!==counted){
+      spot.frame=counted;distinct++;
+    }
+  }
+  return {items,orgNames,memberships,unknown,locations,distinct,seen:new Uint32Array(items.length),generation:0};
+}
+
+function geographicGroups(items){
+  let frame=windowMemo.bucketIndex;
+  if(frame?.items!==items)frame=windowMemo.bucketIndex=indexFrame(items);
+  const degrees=frame.distinct<1800?0:state.zoom<1.5?10:state.zoom<2.7?6:3;
+  if(frame.degrees===degrees)return frame.nodes;
+  const groups=new Map(),counted={};
+  for(let i=0;i<items.length;i++){
+    const locations=frame.locations[i];
+    if(!locations)continue;
+    for(const spot of locations){
+      const id=spot.id;
+      if(degrees&&spot.degrees!==degrees){
+        const c=cities[id];
+        spot.tile=Math.floor((c[1]+180)/degrees)*256+Math.floor((c[2]+90)/degrees);
+        spot.degrees=degrees;
+      }
+      const key=degrees?spot.tile:id;
+      let node=groups.get(key);
+      if(!node){node={id,count:0,positions:[],placeCount:0};groups.set(key,node);}
+      if(spot.group!==counted){node.placeCount++;spot.group=counted;}
+      if(node.positions.at(-1)!==i){node.count++;node.positions.push(i);}
+    }
+  }
+  frame.degrees=degrees;
+  frame.nodes=[...groups.values()].sort((a,b)=>b.count-a.count);
+  frame.cells=frame.nodes.map(node=>node.positions);
   // Some legacy sources can supply overlapping IDs. Keep one entry per ID in a hotspot.
   if(windowMemo.index.byKey.size!==windowMemo.index.rows.length){
     const canonical=new Map();
-    for(const cell of index.cells)for(const pos of cell)canonical.set(items[pos].id,pos);
-    index.cells=index.cells.map(cell=>cell.map(pos=>canonical.get(items[pos].id)));
+    for(const cell of frame.cells)for(const pos of cell)canonical.set(items[pos].id,pos);
+    frame.cells=frame.cells.map(cell=>cell.map(pos=>canonical.get(items[pos].id)));
   }
-  return index;
+  return frame.nodes;
 }
 function bucketRecords(indices,index,rows){
   const weights=new Float64Array(index.orgNames.length);
@@ -10550,11 +10555,11 @@ function denseSymbols(items,w,h){
       for(const near of grid.get((gx+dx)+','+(gy+dy))||[])if(Math.hypot(near.x-x,near.y-y)<step){cluster=near;break;}
     }
     if(!cluster){cluster={x,y,places:[],indices:[],placeCount:0};groups.push(cluster);const key=gx+','+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(cluster);}
-    cluster.places.push(node);cluster.indices.push(index);cluster.placeCount+=node.ids?.size||1;
+    cluster.places.push(node);cluster.indices.push(index);cluster.placeCount+=node.placeCount;
   }
   // A pan often moves a symbol without changing which geographic cells it contains.
   // Keep just the last frame for this permission-filtered, time-specific set of nodes.
-  const index=bucketIndex(nodes,items);
+  const index=windowMemo.bucketIndex;
   const minute=state.timeView==='days'?NOW:Math.min(state.t,NOW);
   const changed=index.minute!==minute||index.mode!==state.timeView;
   const previous=windowMemo.bucketCache?.nodes===nodes&&!changed?windowMemo.bucketCache.summaries:null;

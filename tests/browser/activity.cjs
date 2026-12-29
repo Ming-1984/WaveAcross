@@ -7,6 +7,48 @@ const fs = require('node:fs');
 const output = path.resolve(__dirname, '../../test-results/activity');
 fs.mkdirSync(output,{recursive:true});
 
+// Exercise the same time window in both directions. An unpublished place
+// must not affect the tile threshold, organization weights or drill-down.
+async function verifyPlayback(page){
+  const result=await page.evaluate(()=>{
+    const base={org:['lab'],start:NOW-10,end:NOW+1,pub:NOW-30};
+    const row=(id,spots,overrides={})=>({...base,id,cities:spots,planned:spots,...overrides});
+    const other='playback-test';
+    members.lin.orgs.push(other);
+    orgs[other]='另一组织';
+    state.timeView='replay';state.org='all';
+    function sample(t,zoom=1){
+      state.t=t;state.zoom=zoom;
+      const items=atlasItemsInRange(),nodes=geographicGroups(items);
+      return [items.length,nodes.length,nodes.reduce((n,g)=>n+g.placeCount,0),
+        nodes.reduce((n,g)=>n+g.count,0),unknownPlaces(items).length];
+    }
+    local.meetings=Array.from({length:1800},(_,i)=>{
+      const id='u'+i;
+      cities[id]=[id,i/100,1];
+      return row(id,[id,id],i===1799?{pub:NOW-5,org:[other]}:{});
+    });
+    invalidateAtlas();
+    const before=sample(NOW-6),at=sample(NOW-5),zoomed=sample(NOW-5,3);
+    const reverse=sample(NOW-6);
+    state.org='lab';
+    const scoped=sample(NOW);
+    state.org='all';
+    const copy=(id,org,sequence)=>row(id,[id],{sequence,calendarOrg:org,org:[org],pub:NOW-30+sequence*25});
+    const copies=[copy('tokyo','lab',0),copy('london',other,1)];
+    local.meetings=[row('moved',['berlin'],{planned:[]}),calendarMeeting(copies,'calendar')];
+    invalidateAtlas();
+    const phases=[-15,-10,-5,-15].map(dt=>{
+      const stats=sample(NOW+dt);
+      return [stats.at(-1),geographicGroups(atlasItemsInRange()).map(n=>n.id).sort()];
+    });
+    return {before,at,zoomed,reverse,scoped,phases};
+  });
+  const initial=[1799,1799,1799,1799,0];
+  assert.deepEqual(result,{before:initial,at:[1800,2,1800,1800,0],zoomed:[1800,6,1800,1800,0],
+    reverse:initial,scoped:initial,phases:[[1,['tokyo']],[0,['berlin','tokyo']],[0,['berlin','london']],[1,['tokyo']]]});
+}
+
 (async () => {
   const browser = await chromium.launch(require('./chrome-options.cjs'));
   try {
@@ -60,6 +102,7 @@ fs.mkdirSync(output,{recursive:true});
       await page.evaluate(()=>{NOW+=21;state.t=NOW;drawMap();});
       assert.deepEqual(await states(),[]);
       assert.equal(await page.locator('#atlas .activity-flow').count(),0);
+      await verifyPlayback(page);
       assert.deepEqual(errors,[]);
       await page.close();
       console.log(width+'px activity, calendar uncertainty, replay, reduced motion and clustered expiry passed');

@@ -67,6 +67,8 @@ The [Odoo follow-up model](../apps/odoo/addons/waveacross_workspace/followup.py)
 
 The offline map opens from a local file. [The build](../apps/web/build.py) orders classic scripts and embeds them in one HTML document. [Index queries](../apps/web/atlas-index.js) use the bundled [D3 array operations](https://d3js.org/d3-array/bisect). Search, chat rendering and workspace forms have separate entry points. Edit those sources and rebuild the document.
 
+[Spatial grouping](../apps/web/density.js) reuses city and organization lookups within the current time window. Each visible event retains its source slot as the cursor moves. A change of calendar revision or venue invalidates the slot. Counts, representative labels and the switch from individual cities to geographic cells use only places visible at the cursor. A change of member, organization or catalog invalidates the window.
+
 ### Library choices
 
 - The browser needs cancellation, deadlines and explicit handling of writes. [AbortSignal](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/any_static) and Fetch cover these operations. Adding [Ky](https://github.com/sindresorhus/ky) would require configuring its retry policy and shipping another dependency in every offline copy.
