@@ -72,6 +72,83 @@ class TestFeishu(FeishuFixture, TrustedMembers):
                   "binding": self.app["binding"], "event": event}
         self.model.sudo()._push_feishu(**{**params, **values})
 
+    def test_auto_match_needs_consent_and_keeps_conditions_separate(self):
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True)
+        self.push(self.event("om_old", "历史消息"))
+        self.row._set_matching(True, True)
+        topic = "a" * 32
+        self.env["waveacross.publication"].with_user(self.second)._first(self.members[self.second.id], {
+            "topic": topic, "title": "样机续航", "finding": "三次均通过", "conditions": "室温",
+            "next": "补充低温数据", "confirm_publish": "yes",
+        })
+        event = self.event(text="柏林样机续航低温未达标")
+        self.push(event)
+        self.push(event)
+        old, item = self.messages_for_group()
+        self.assertFalse(old.match_due)
+        self.assertTrue(item.match_due)
+        with patch("answers.related_topic", return_value=0) as model:
+            self.messages._match_incoming()
+            self.messages._match_incoming()
+        model.assert_called_once()
+        self.assertEqual(model.call_args.args[0], item.body)
+        self.assertEqual([r["topic"] for r in model.call_args.args[1]], [topic])
+        self.assertEqual(self.messages._suggestions(self.org)[item.id]["conditions"], "室温")
+        self.assertFalse(self.env["waveacross.verification"].search([("source_message_id", "=", item.id)]))
+        self.row.problem = "暂不可读"
+        self.assertFalse(self.messages._suggestions(self.org))
+        self.row.problem = False
+        quote = self.row._citation(item.id)
+        verification = self.env["waveacross.verification"]
+        verification.with_user(self.first)._decide(self.members[self.first.id], topic, 1, "cite", {
+            "source": self.row.id, "message": item.id, "revision": quote["revision"], "kind": "conditions"})
+        self.assertFalse(self.messages._suggestions(self.org))
+        report = verification.search([("source_message_id", "=", item.id)]).ensure_one()
+        verification.with_user(self.second)._decide(self.members[self.second.id], topic, 1, "accept", {
+            "record_id": report.id, "revision": quote["revision"], "category": "条件不同", "note": "室温结果保留"})
+        self.assertEqual(report.state, "accepted")
+        self.assertFalse(self.env["waveacross.challenge"].search([("citation_id", "=", report.id)]))
+        self.assertEqual(self.env["waveacross.publication"]._edition(self.org, topic)["finding"], "三次均通过")
+        item._revise("新版", self.now)
+        # The approval stays in the audit trail. Its superseded quote must disappear.
+        self.assertEqual(report.state, "accepted")
+        self.assertFalse(report._live_quote())
+        with patch("answers.related_topic", return_value=None):
+            self.messages._match_incoming()
+        self.assertFalse(item.suggested_edition_id or item.match_due)
+
+    def test_auto_match_retry_edit_recall_and_revocation(self):
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        self.env["waveacross.publication"].with_user(self.second)._first(self.members[self.second.id], {
+            "topic": "a" * 32, "title": "电池", "finding": "通过", "conditions": "室温",
+            "next": "复测", "confirm_publish": "yes",
+        })
+        self.push(self.event())
+        item = self.messages_for_group()
+        with patch("answers.related_topic", side_effect=TimeoutError):
+            self.messages._match_incoming()
+        self.assertGreater(item.match_due, self.now)
+        item._revise("电池新版", self.now)
+        with patch("answers.related_topic", return_value=0):
+            self.messages._match_incoming()
+            self.assertTrue(self.messages._suggestions(self.org))
+            edition = item.suggested_edition_id
+            edition.current = False
+            self.assertFalse(self.messages._suggestions(self.org))
+            edition.current = True
+            self.row._set_matching(True)
+            self.assertFalse(item.match_basis or item.suggested_edition_id or item.match_due)
+            self.row._set_matching(True, True)
+            self.assertFalse(self.messages._suggestions(self.org))
+            item._revise("新结果", self.now)
+            self.messages._match_incoming()
+            self.assertTrue(self.messages._suggestions(self.org))
+            self.push({"chat_id": self.row.channel, "message_id": "om_a", "deleted": True,
+                       "recall_time": feishu.epoch(self.now) * 1000})
+            self.assertFalse(item.match_basis or item.suggested_edition_id or item.match_due)
+
     def test_imported_edition_uses_the_approved_live_revision(self):
         event = self.event(text="开机记录：低温复测失败，待确认")
         self.push(event)

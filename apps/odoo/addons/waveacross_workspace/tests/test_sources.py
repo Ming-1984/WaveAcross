@@ -601,6 +601,41 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         member.with_user(self.reviewer)._transition("revoke", reason="QA")
         self.assertEqual(ask("read", tool="read_finding", key=key).status_code, 404)
 
+    def test_automatic_suggestion_across_pages_and_stop(self):
+        self.trust_owner()
+        row = self.pair()
+        row._approve()
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.env["waveacross.publication"].sudo().create([{
+            "organization_id": self.org.id, "current": True, "withdrawn": False, "topic": f"test{i:02d}",
+            "version": 1, "published_at": "2026-03-01T00:00:00Z",
+            "payload": {"title": f"Topic {i}", "finding": "QA", "conditions": "室温", "next": "test"},
+        } for i in range(31)])
+        self.authenticate(self.owner.login, "qa-source-only")
+        root = "/my/waveacross"
+        path = root + "/sources?org=" + self.org.external_key
+        doc = html.fromstring(self.url_open(path).content)
+        button = doc.xpath('//button[@value="auto_matching"]')[0]
+        data = {node.get("name"): node.get("value") for node in button.xpath('ancestor::form//input')}
+        self.url_open(root + "/sources/change", data=dict(data, action="auto_matching"))
+        self.push("低温复测失败")
+        self.model._poll_telegram()
+        item = self.messages.search(self.message_domain).ensure_one()
+        with patch("answers.related_topic", return_value=30) as model:
+            self.messages._match_incoming()
+        self.assertEqual(len(model.call_args.args[1]), 31)
+        self.assertIn("建议关联 · Topic 30", self.url_open(path).text)
+        desk = root + "/workspace?org=" + self.org.external_key
+        suggested = html.fromstring(self.url_open(desk).content).get_element_by_id("suggested-evidence")
+        href = suggested.xpath(".//a/@href")[0]
+        self.assertEqual(href, f"{root}/sources/cite/{item.id}")
+        page = html.fromstring(self.url_open(href).content)
+        self.assertIn("Topic 30", page.xpath("//details[@open]")[0].text_content())
+        self.assertIn("条件不同", page.text_content())
+        self.url_open(root + "/sources/change", data=dict(data, action="disable_matching"))
+        self.assertNotIn("suggested-evidence", self.url_open(desk).text)
+        self.assertNotIn("AI 推荐", self.url_open(href).text)
+
     def test_cite_message_from_older_page(self):
         self.trust_owner()
         row = self.pair()

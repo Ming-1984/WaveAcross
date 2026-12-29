@@ -80,6 +80,8 @@ class SourcePortal(http.Controller):
             "feishu_enabled": bool(owner and model._feishu_app(selected)), "picker": picker,
             "pending": sources.filtered(lambda row: row.state in ("waiting", "ready"))[:1],
             "active": sources.filtered(lambda row: row.state == "active"),
+            "automatic": bool(owner and request.env["waveacross.publication"].sudo()._owns(selected)),
+            "suggestions": messages._suggestions(selected, messages=messages[:30]) if messages else {},
             "messages": messages[:30], "more": len(messages) > 30, "local_time": local_time,
             "notice": request.session.pop("wa_source_notice", None),
         }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
@@ -120,20 +122,23 @@ class SourcePortal(http.Controller):
                         record._set_slack_recovery(action == "slack_recover")
                     elif action == "approve":
                         record._approve()
-                    elif action in ("disconnect", "withdraw", "allow_matching", "disable_matching"):
+                    elif action in ("disconnect", "withdraw", "allow_matching", "auto_matching", "disable_matching"):
                         selected._lock()
                         model._require_owner(selected)
                         if action == "disconnect":
                             record._stop("负责人取消")
-                        elif action in ("allow_matching", "disable_matching"):
+                        elif action in ("allow_matching", "auto_matching", "disable_matching"):
                             if record not in model._visible(selected):
                                 raise NotFound()
-                            allow = action == "allow_matching"
+                            allow = action != "disable_matching"
+                            automatic = action == "auto_matching"
+                            if automatic and not request.env["waveacross.publication"].sudo()._owns(selected):
+                                raise BadRequest()
                             if allow and not request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"):
                                 raise BadRequest()
-                            record.matching_allowed = allow
-                            selected._log(request.env.user, "允许群消息匹配议题" if allow else "停用群消息匹配议题",
-                                          note=record.name)
+                            record._set_matching(allow, automatic)
+                            selected._log(request.env.user, "自动匹配新群消息" if automatic else
+                                          "仅允许手动匹配" if allow else "停用群消息匹配议题", note=record.name)
                         else:
                             if selected not in visible or record not in model._visible(selected):
                                 raise NotFound()
