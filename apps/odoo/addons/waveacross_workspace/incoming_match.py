@@ -133,13 +133,16 @@ class IncomingMatch(models.Model):
         editions = self.env["waveacross.publication"].sudo().search([
             ("organization_id", "=", org.id), ("current", "=", True), ("withdrawn", "=", False),
         ], order="topic")
-        choices = [(row, card) for row in editions if (card := row._match_card())]
+        choices = [(row, card) for row in editions if (card := row._match_card(for_ranking=True))]
         deadline = monotonic() + 35
         index = related_topic(quote["text"], [card for _, card in choices], deadline=deadline) if choices else None
         if index is None:
             self._clear_match()
             return
         row, card = choices[index]
+        # The published excerpt is only a retrieval hint. Neither the comparison
+        # model nor the suggestion record gets an extra copy of its text.
+        card.pop("meeting_excerpt", None)
         model = self.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
         comparison = compare(model, quote["text"], card, deadline)
         self.write({"suggested_edition_id": row.id, "match_due": False,
@@ -150,7 +153,7 @@ class IncomingMatch(models.Model):
 class MatchEdition(models.Model):
     _inherit = "waveacross.publication"
 
-    def _match_card(self):
+    def _match_card(self, *, for_ranking=False):
         content, seed = self._content()
         if (self.seed_id or self).seed_revision and not seed:
             return None
@@ -159,5 +162,12 @@ class MatchEdition(models.Model):
                 return None
             if row.payload.get("finding", "") is None and not row.citation_id:
                 return None
-        return dict(topic=self.topic, version=self.version, title=content["title"],
+        card = dict(topic=self.topic, version=self.version, title=content["title"],
                     finding=content["finding"], conditions=content["conditions"])
+        # A later edition can supersede the original observation. Only enrich
+        # a first edition, using the same live excerpt a member can open.
+        if for_ranking and self.version == 1 and seed:
+            excerpt = next((ref["excerpt"] for ref in seed["evidence"] if ref), "")
+            if excerpt and excerpt not in card["finding"][:160]:
+                card["meeting_excerpt"] = excerpt
+        return card

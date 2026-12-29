@@ -143,10 +143,13 @@ def related_topic(text, items, *, introduction=False, deadline=None):
                          "", text.strip(), flags=re.I).strip(" ?")
         if len(subject.split()) >= 3:
             text = subject
-    passages = [
-        " · ".join((item["title"][:72], item["finding"][:160], item["conditions"][:64]))
-        for item in items
-    ]
+    passages = []
+    for item in items:
+        parts = [item["title"][:72], item["finding"][:160], item["conditions"][:64]]
+        if not introduction and item.get("meeting_excerpt"):
+            # Keep the existing worst-case passage size, including separators.
+            parts.append(item["meeting_excerpt"][:48])
+        passages.append(" · ".join(parts)[:302])
     scores = _topic_scores(text, passages, deadline)
     minimum, gap = (0.50, 0.06) if introduction else (0.60, 0.04)
     best = max(scores)

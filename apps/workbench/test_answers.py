@@ -28,6 +28,19 @@ class SharedAnswers(unittest.TestCase):
             related_topic("复测结果", cards)
 
     @patch("answers._ollama")
+    def test_meeting_context_keeps_the_previous_passage_budget(self, model):
+        quote = "星" * 48 + "not sent"
+        rows = [dict(CARD, title="甲" * 72, finding="乙" * 160, conditions="丙" * 64, meeting_excerpt=quote),
+                dict(CARD, meeting_excerpt=quote)]
+        model.return_value = {"embeddings": [[1], [0.8], [0.1]]}
+        self.assertEqual(related_topic("观测", rows), 0)
+        _, long, short = model.call_args.args[2]["input"]
+        self.assertEqual(long, " · ".join([rows[0]["title"], rows[0]["finding"], rows[0]["conditions"]]))
+        self.assertTrue(short.endswith("星" * 48))
+        self.assertEqual(related_topic("观测", rows, introduction=True), 0)
+        self.assertNotIn("星", str(model.call_args))
+
+    @patch("answers._ollama")
     def test_introductions_compare_all_pages_without_participant_data(self, model):
         rows = [dict(CARD, title=str(i), contact={"name":"private-volunteer"}) for i in range(31)]
         first = {"embeddings": [[1]] + [[0.20]] * 29 + [[0.70]]}
