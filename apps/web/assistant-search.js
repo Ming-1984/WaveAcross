@@ -3,7 +3,7 @@ function searchTerms(q){
     return [...new Set(terms)].slice(0,24);
 }
 const {markdownText}=WaveChat;
-const {goButton,refObject,interpret,memberFindingButton,responseFor}=(()=>{
+const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseFor}=(()=>{
   function goButton(route,label,id=''){
     return '<button type="button" class="conv-link" data-go="'+esc(route)+'" data-id="'+esc(id)+'">'+esc(label)+' <span aria-hidden="true">›</span></button>';
   }
@@ -61,18 +61,22 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor}=(()=>{
     for(const m of index.rows){if(m.pub>NOW)continue;if(!m.entryType)consider('meeting',m.id,m.title,termsFor(index,m));else if(['archive-info','room-note'].includes(m.entryType))consider('archive-source',m.id,m.title,termsFor(index,m)+' '+m.body);}
     return best;
   }
+  // Existing navigation and consent shortcuts never need model inference.
+  function memberShortcut(question){
+    if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
+      return {list:'challenges'};
+    if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
+      return {list:question.startsWith('提醒我')?'schedule':'reminders'};
+    if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
+      return {list:'recording-actions'};
+    const contact=contactIntent(question);if(contact)return contact;
+    const brief=briefIntent(question);if(brief)return brief;
+    if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
+    if(question==='查看会议')return {list:'meetings'};
+  }
   function interpret(question){
     if(memberAtlas){
-      if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
-        return {list:'challenges'};
-      if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
-        return {list:question.startsWith('提醒我')?'schedule':'reminders'};
-      if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
-        return {list:'recording-actions'};
-      const contact=contactIntent(question);if(contact)return contact;
-      const brief=briefIntent(question);if(brief)return brief;
-      if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
-      if(question==='查看会议')return {list:'meetings'};
+      const jump=memberShortcut(question);if(jump)return jump;
       const matches=matchObjects(question);
       if(matches.length)return matches.length===1?{ref:matches[0]}:{matches};
       if(contextRef&&refObject(contextRef)&&/它|这场|依据|证据|下一步/.test(question))return {ref:contextRef};
@@ -175,5 +179,5 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor}=(()=>{
     }
     return markdownText('没有找到可以引用的记录。可以用议题名称、会议标题或材料里的关键词再问一次。');
   }
-  return {goButton,refObject,interpret,memberFindingButton,responseFor};
+  return {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseFor};
 })();

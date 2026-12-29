@@ -20,7 +20,8 @@ const sessionPath = path.join(root, '../../odoo/addons/waveacross_workspace/stat
 const session = await build({
   absWorkingDir: root, entryPoints: ['pi-session.js'], bundle: true,
   format:'esm', target:'es2022', minify:true, legalComments:'eof', metafile:true,
-  outfile: sessionPath,
+  // Escape multiline strings without changing whitespace inside provider prompts.
+  supported:{'template-literal':false}, outfile: sessionPath,
 });
 for (const [output, bundle] of [[path.join(vendor,'chat-ui.js'),result],[sessionPath,session]]) {
   const packages = new Set(bundle === result ? ['@picocss/pico'] : []);

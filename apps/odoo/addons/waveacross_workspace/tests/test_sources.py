@@ -458,20 +458,13 @@ class TestChannelConsent(TelegramFixture, HttpCase):
     def test_pi_relevance_before_model_selection(self):
         rows = [dict(topic=str(i), title=title, finding=title+"结论", conditions="") for i, title in
                 enumerate(["甲组实测", "客户访谈", "电池寿命"])]
-        # Even an indiscriminate provider cannot read the first record by default.
-        with patch("answers.structured_local_chat", return_value='{"read_finding":1}') as model:
-            self.assertIsNone(map_agent.choose("天气如何", rows, "fixture", False))
-            self.assertIsNone(map_agent.choose("比较甲组实测和电池寿命", rows, "fixture", False))
-            with patch("answers.related_topic", return_value=None):
-                self.assertIsNone(map_agent.choose("最近有哪几条地铁", rows, "fixture", True))
-            model.assert_not_called()
-            self.assertEqual(map_agent.choose("电池寿命的结论", rows, "fixture", False), rows[2])
-            with patch("answers.related_topic", return_value=1):
-                self.assertEqual(map_agent.choose("怎么付费", rows, "fixture", True), rows[1])
-            self.assertNotIn("甲组实测", model.call_args.args[3])
-            model.return_value = '{"read_finding":2}'
-            with self.assertRaises(ValueError):
-                map_agent.choose("甲组实测", rows, "fixture", False)
+        self.assertIsNone(map_agent.resolve("天气如何", rows, False))
+        self.assertIsNone(map_agent.resolve("比较甲组实测和电池寿命", rows, False))
+        with patch("answers.related_topic", return_value=None):
+            self.assertIsNone(map_agent.resolve("最近有哪几条地铁", rows, True))
+        self.assertEqual(map_agent.resolve("电池寿命的结论", rows, False), rows[2])
+        with patch("answers.related_topic", return_value=1):
+            self.assertEqual(map_agent.resolve("怎么付费", rows, True), rows[1])
 
     def test_pi_tool_rechecks_access_and_version(self):
         self.trust_owner()
@@ -487,34 +480,57 @@ class TestChannelConsent(TelegramFixture, HttpCase):
         def ask(action, scope=org, **data):
             return self.url_open(f"/my/waveacross/map/{scope}/pi/{action}", data={"csrf_token":token, **data})
 
-        with patch.object(map_agent, "choose", side_effect=lambda q, rows, *args: rows[0]):
-            selected = ask("choose", question="Trial")
+        with patch.object(map_agent, "resolve", side_effect=lambda q, rows, *args: rows[0]):
+            selected = ask("resolve", question="Trial")
         self.assertEqual(selected.status_code, 200)
         self.assertNotIn("Result A", selected.text)
         key = selected.json()["key"]
-        self.assertEqual(ask("read", key=key).json()["finding"], "Result A")
+        row.update(next="Bring a sample", private="unpublished", evidence=[
+            dict(excerpt="Visible", name="Log", locator="L1", private="private"),
+            dict(excerpt="Hidden", source_status="denied"), dict(excerpt="Old", share_status="withheld")])
+        shown = ask("read", tool="read_evidence", key=key).json()
+        self.assertEqual(shown["sources"], [dict(name="Log", locator="L1", excerpt="Visible")])
+        self.assertNotIn("sources", ask("read", tool="read_finding", key=key).json())
+        self.assertEqual(ask("read", tool="read_finding", key=key).json()["next"], "Bring a sample")
+        self.assertEqual(ask("read", tool="write", key=key).status_code, 400)
+        for prompts in ("[]", "{}", "[1]", "not-json", '[""]'):
+            self.assertEqual(ask("stream", key=key, prompts=prompts).status_code, 400)
+        with patch.object(map_agent, "HTTPConnection") as connect:
+            upstream = connect.return_value.getresponse.return_value
+            upstream.status = 200
+            upstream.headers.get_content_type.return_value = "text/event-stream"
+            upstream.__iter__.return_value = [b"data: [DONE]\n\n"]
+            result = ask("stream", key=key, prompts='["Trial", "Next?"]', model="wrong", tools="write")
+            self.assertEqual(result.content, b"data: [DONE]\n\n")
+            connect.assert_called_once_with("summary", 11434, timeout=35)
+            body = connect.return_value.request.call_args.args[2].decode()
+            self.assertIn("Next?", body)
+            for hidden in ("private", "Result A", "wrong", "write", "Bring a sample"):
+                self.assertNotIn(hidden, body)
         self.assertEqual(ask("read", scope="other", key=key).status_code, 404)
         row.update(version=3, finding="Result B")
-        self.assertEqual(ask("read", key=key).status_code, 409)
+        self.assertEqual(ask("read", tool="read_finding", key=key).status_code, 409)
+
+        self.assertEqual(ask("stream", key=key, prompts='["Next?"]').status_code, 409)
 
         def change_while_waiting(question, rows, *args):
             row["version"] += 1
             return rows[0]
-        with patch.object(map_agent, "choose", side_effect=change_while_waiting):
-            self.assertEqual(ask("choose", question="Trial").status_code, 409)
+        with patch.object(map_agent, "resolve", side_effect=change_while_waiting):
+            self.assertEqual(ask("resolve", question="Trial").status_code, 409)
         member = self.env["waveacross.membership"].search([
             ("organization_id", "=", self.org.id), ("user_id", "=", self.owner.id)])
         def leave_during_inference(question, rows, *args):
             member.with_user(self.reviewer)._transition("revoke", reason="QA")
             return rows[0]
 
-        with patch.object(map_agent, "choose", side_effect=leave_during_inference):
-            self.assertEqual(ask("choose", question="Trial").status_code, 404)
+        with patch.object(map_agent, "resolve", side_effect=leave_during_inference):
+            self.assertEqual(ask("resolve", question="Trial").status_code, 404)
         # HttpCase rolls back the change made inside the rejected request.
         # Revoke as the reviewer outside it, then test the independent tool request.
         member.invalidate_recordset()
         member.with_user(self.reviewer)._transition("revoke", reason="QA")
-        self.assertEqual(ask("read", key=key).status_code, 404)
+        self.assertEqual(ask("read", tool="read_finding", key=key).status_code, 404)
 
     def test_cite_message_from_older_page(self):
         self.trust_owner()

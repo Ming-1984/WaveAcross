@@ -399,12 +399,12 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     atlas.locator("#utterance").click()
     if analyst.locator('#governed-atlas[data-pi="1"]').count():
         method = atlas.locator("#chat-answer-method")
-        expect(method).to_have_text("问 Pi")
-        method.click()
+        expect(method).to_be_hidden()
         atlas.locator("#utterance").fill("甲组实测的低温测试结果如何？")
-        with analyst.expect_response("**/pi/choose", timeout=65000) as selected:
+        with analyst.expect_response("**/pi/read", timeout=65000) as first_tool, analyst.expect_response("**/pi/stream", timeout=65000) as selected:
             atlas.locator("#send-chat").click()
-        assert selected.value.ok and selected.value.json().get("key"), selected.value.status
+        assert selected.value.ok and "text/event-stream" in selected.value.headers["content-type"]
+        assert first_tool.value.ok and "tool=read_finding" in first_tool.value.request.post_data, "Expected native finding tool call"
         answer = atlas.locator("#messages")
         expect(answer).to_contain_text("低温样机需要复测", timeout=12000)
         expect(answer).to_contain_text(item["finding"])
@@ -414,6 +414,20 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
             assert answer.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
             if screenshots:
                 analyst.screenshot(path=str(screenshots / f"{width}-Pi取证.png"))
+        atlas.locator("#utterance").fill("请核对出处和原文")
+        with analyst.expect_response("**/pi/read", timeout=65000) as second_tool, analyst.expect_response("**/pi/stream", timeout=65000) as followup:
+            atlas.locator("#send-chat").click()
+        assert followup.value.ok and second_tool.value.ok
+        assert "tool=read_evidence" in second_tool.value.request.post_data, "Expected native evidence tool call"
+        expect(answer).to_contain_text("请核对出处和原文")
+        expect(answer).to_contain_text(item["finding"])
+        expect(answer.locator(".reply-quote a")).to_have_attribute("href", re.compile("/calls/"))
+        for width in (1280, 320, 390):
+            analyst.set_viewport_size({"width": width, "height": 844})
+            assert answer.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+            if screenshots:
+                analyst.screenshot(path=str(screenshots / f"{width}-Pi追问.png"))
+        print("Pi follow-up: two native streams, read_finding then read_evidence, refreshed citation passed.")
         # Only a member click may schedule or cancel a reminder. The model cannot write.
         reminder = answer.locator('button[data-followup="qa"]')
         expect(reminder).to_have_attribute("data-remind", "day")

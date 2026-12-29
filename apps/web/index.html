@@ -9413,7 +9413,7 @@ function searchTerms(q){
     return [...new Set(terms)].slice(0,24);
 }
 const {markdownText}=WaveChat;
-const {goButton,refObject,interpret,memberFindingButton,responseFor}=(()=>{
+const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseFor}=(()=>{
   function goButton(route,label,id=''){
     return '<button type="button" class="conv-link" data-go="'+esc(route)+'" data-id="'+esc(id)+'">'+esc(label)+' <span aria-hidden="true">›</span></button>';
   }
@@ -9471,18 +9471,22 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor}=(()=>{
     for(const m of index.rows){if(m.pub>NOW)continue;if(!m.entryType)consider('meeting',m.id,m.title,termsFor(index,m));else if(['archive-info','room-note'].includes(m.entryType))consider('archive-source',m.id,m.title,termsFor(index,m)+' '+m.body);}
     return best;
   }
+  // Existing navigation and consent shortcuts never need model inference.
+  function memberShortcut(question){
+    if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
+      return {list:'challenges'};
+    if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
+      return {list:question.startsWith('提醒我')?'schedule':'reminders'};
+    if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
+      return {list:'recording-actions'};
+    const contact=contactIntent(question);if(contact)return contact;
+    const brief=briefIntent(question);if(brief)return brief;
+    if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
+    if(question==='查看会议')return {list:'meetings'};
+  }
   function interpret(question){
     if(memberAtlas){
-      if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
-        return {list:'challenges'};
-      if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
-        return {list:question.startsWith('提醒我')?'schedule':'reminders'};
-      if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
-        return {list:'recording-actions'};
-      const contact=contactIntent(question);if(contact)return contact;
-      const brief=briefIntent(question);if(brief)return brief;
-      if(/^(发起|安排|创建).*(会议|讨论)/.test(question))return window.WAVEACROSS_GOVERNED_MAP?{newCall:true}:{route:'create'};
-      if(question==='查看会议')return {list:'meetings'};
+      const jump=memberShortcut(question);if(jump)return jump;
       const matches=matchObjects(question);
       if(matches.length)return matches.length===1?{ref:matches[0]}:{matches};
       if(contextRef&&refObject(contextRef)&&/它|这场|依据|证据|下一步/.test(question))return {ref:contextRef};
@@ -9585,7 +9589,7 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor}=(()=>{
     }
     return markdownText('没有找到可以引用的记录。可以用议题名称、会议标题或材料里的关键词再问一次。');
   }
-  return {goButton,refObject,interpret,memberFindingButton,responseFor};
+  return {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseFor};
 })();
 
 </script>
@@ -9674,7 +9678,7 @@ const paintChat=(()=>{
     const queryScope=state.org==='all'&&owner().orgs.length===1?owner().orgs[0]:state.org;
     const queryTitle=queryScope==='all'?'查询已加入的组织':'问'+(orgs[queryScope]||'我的工作区');
     byId('conversation-title').textContent=room?orgs[scope]+' · 讨论室':queryTitle;
-    byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?'共享资料检索 · 仅自己可见':'本机检索 · 仅自己可见';
+    byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?(pi?.available?'本地模型和检索 · 仅自己可见':'共享资料检索 · 仅自己可见'):'本机检索 · 仅自己可见';
     let messages;
     if(pi?.active){
       byId('conversation-title').textContent=orgs[queryScope];
@@ -9926,9 +9930,11 @@ async function refreshRoom(){
     paintChat();
   }
 }
-async function sendQuestion(question){
+async function sendQuestion(question,lookup=false){
   if(!question.trim()||memberQueryLoading())return;
-  if(window.WaveMemberPi?.active)return window.WaveMemberPi.ask(question);
+  const shortcut=memberAtlas&&memberShortcut(question);
+  if(!lookup&&!shortcut&&window.WaveMemberPi?.available){expandChat();return window.WaveMemberPi.ask(question);}
+  if(lookup||shortcut)window.WaveMemberPi?.clear();
   const mode=recipient.value,scope=deliveryScope();
   if(mode!=='private'&&!scope)return;
   const sourceDraft=draftsByAudience;
@@ -9977,7 +9983,7 @@ async function sendQuestion(question){
     }catch{pending.error='发送结果未确认。可以重试，原文已保留。';storeDrafts();}
     finally{roomSending=false;composerState();}
   }else{
-    const answer=interpret(question);
+    const answer=shortcut||interpret(question);
     if(answer.ref)contextRef=answer.ref;
     else if(answer.route||answer.list||answer.matches)contextRef=null;
     const history=privateHistory();
@@ -10028,7 +10034,7 @@ byId('convo').addEventListener('click',e=>{
     searchKind='all';searchOffset=0;byId('search-kind').value='all';
     byId('map-query').value=b.dataset.searchMap;focusAtlasSearch();return;
   }
-  if(b.hasAttribute('data-question'))sendQuestion(b.dataset.question);
+  if(b.hasAttribute('data-question'))sendQuestion(b.dataset.question,true);
   if(memberAtlas&&b.hasAttribute('data-open-finding'))parent.openMemberTopic(b.dataset.openFinding,b.dataset.scope,Number(b.dataset.version));
   if(memberAtlas&&b.hasAttribute('data-open-message')){
     if(governedMap)openAtlasItem('room-note:'+b.dataset.openMessage);

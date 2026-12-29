@@ -82,7 +82,7 @@ const paintChat=(()=>{
     const queryScope=state.org==='all'&&owner().orgs.length===1?owner().orgs[0]:state.org;
     const queryTitle=queryScope==='all'?'查询已加入的组织':'问'+(orgs[queryScope]||'我的工作区');
     byId('conversation-title').textContent=room?orgs[scope]+' · 讨论室':queryTitle;
-    byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?'共享资料检索 · 仅自己可见':'本机检索 · 仅自己可见';
+    byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?(pi?.available?'本地模型和检索 · 仅自己可见':'共享资料检索 · 仅自己可见'):'本机检索 · 仅自己可见';
     let messages;
     if(pi?.active){
       byId('conversation-title').textContent=orgs[queryScope];

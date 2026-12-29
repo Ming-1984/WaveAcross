@@ -4,7 +4,7 @@
 
 ## 成员地图的 Pi 会话
 
-成员选定单个组织后可使用部署方启用的「问 Pi」。[会话入口](pi-session.js) 直接使用 `@earendil-works/pi-agent-core` 和 `@earendil-works/pi-ai` 1.12.0，按需加载 Odoo 的 `static/lib/pi-session.js`。构建脚本将这份模块与离线消息组件分开打包，并分别写入依赖声明。Pi 1.12.0 的 MIT 许可取自[固定版本](https://github.com/earendil-works/pi/blob/v1.12.0/LICENSE)。[查询和权限路径](../../../docs/architecture.md#asking-pi-about-a-published-finding)
+启用组织模型后，成员在地图输入框直接提问。Pi 的 OpenAI Completions 提供方解析本地 Ollama 返回的 SSE 事件并交由 Agent 执行只读工具。[会话入口](pi-session.js) 直接使用 `@earendil-works/pi-agent-core` 和 `@earendil-works/pi-ai` 1.12.0，按需加载 Odoo 的 `static/lib/pi-session.js`。构建脚本将这份模块与离线消息组件分开打包，并分别写入依赖声明。Pi 1.12.0 的 MIT 许可取自[固定版本](https://github.com/earendil-works/pi/blob/v1.12.0/LICENSE)。[查询和权限路径](../../../docs/architecture.md#asking-pi-about-a-published-finding)
 
 ## 更新组件包
 
