@@ -1,5 +1,5 @@
 """Owner-only receipt history. Persist identifiers, never source bodies or credentials."""
-from hashlib import sha256
+from source_readers import scope_key
 import json
 from pathlib import Path
 import re
@@ -75,7 +75,7 @@ class SourceJournal:
 
     def bind(self, provider, conf):
         identity = tencent_scope(conf) if provider=="tencent" else (conf.get("OM_FEISHU_APP_ID"),conf.get("OM_FEISHU_CHAT_ID"))
-        scope = sha256(json.dumps([self.room.org,provider,*identity],ensure_ascii=False).encode()).hexdigest() if identity and all(identity) else ""
+        scope = scope_key(self.room.org, provider, identity)
         with self.room.db() as db:
             db.execute("""UPDATE source_scope SET last_scan_state='unconfigured'
                           WHERE org=? AND provider=? AND scope<>?""",(self.room.org,provider,scope))
