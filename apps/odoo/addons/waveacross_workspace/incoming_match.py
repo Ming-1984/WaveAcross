@@ -6,7 +6,7 @@ from time import monotonic
 
 from odoo import api, fields, models
 
-from .measurement import compare, whole_numbers
+from .measurement import compare, visible_comparison
 from .verification import revision
 
 
@@ -45,13 +45,7 @@ class IncomingMatch(models.Model):
             card = edition._match_card()
             quote = item.source_id._shared_quote(item)
             if card and quote and revision([quote["revision"], card]) == item.match_basis:
-                comparison = item.match_comparison if model else False
-                # Recheck offsets generated before the numeric boundary guard.
-                if comparison and not whole_numbers(quote["text"], comparison["condition"], comparison["result"]):
-                    comparison = False
-                if comparison and comparison.get("hint") == "support":
-                    # Old automated suggestions only. Never alter submitted evidence.
-                    comparison = dict(comparison, hint="review")
+                comparison = visible_comparison(quote["text"], card, item.match_comparison) if model else False
                 result[item.id] = {**card, "message": item, "comparison": comparison,
                                    "href": f"/my/waveacross/sources/cite/{item.id}"}
         return result

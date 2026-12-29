@@ -159,6 +159,7 @@
         <p class="mt-2"><t t-out="card['finding']"/> <a class="small" t-att-href="card['href']">查看议题</a></p>
         <p t-if="card == match and hint" class="small mb-2" role="status">
           <t t-if="hint == 'check'">请核对标出的原文与议题的适用条件。</t>
+          <t t-elif="hint == 'values'">两处数值不同，是否影响原判断？</t>
           <t t-elif="hint == 'challenge'">疑似反例，请核对测试对象与条件。</t>
           <t t-else="">请核对测试对象是否相同，再对照原文判断结果。</t>
         </p>
