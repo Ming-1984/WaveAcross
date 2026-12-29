@@ -45,6 +45,8 @@ class TestRecordings(TrustedMembers):
             self.assertNotIn(ROW["title"], model.call_args.args[3])
         self.assertNotIn("复测", str(self.item.card_refs))
         self.assertNotEqual(generation, self.source._map_revision())
+        delta = self.source._map_changes(generation)
+        self.assertEqual(delta["items"][0]["card"], self.item._shared_card())
         self.assertEqual(self.item._shared_card(), {"points": [0], "follow": 2})
         self.assertFalse(self.reminders._mine(self.peer))
         self.reminders._set(self.peer, False, "day", recording=self.item)
@@ -104,6 +106,41 @@ class TestRecordings(TrustedMembers):
         self.assertIsNone(last._map_page("test", 1000)["next"])
         self.assertEqual((self.item | last)._map_page("test", 1)["next"], self.item.id)
         self.assertIsNone(self.item.browse()._map_page("test", 1000)["next"])
+
+    def test_map_changes_combine_edits_and_appends_without_retaining_text(self):
+        first = self.source._map_revision()
+        self.item._revise("First edit", fields.Datetime.now())
+        second = self.source._map_revision()
+        self.item._revise("Final edit", fields.Datetime.now())
+        last = self.source._share_minutes(self.mine, dict(ROW, id="new"), "Added")
+        for version in (first, second):
+            delta = self.source._map_changes(version)
+            self.assertEqual(delta["revision"], self.source._map_revision())
+            self.assertEqual([item["body"] for item in delta["items"]], ["Final edit", "Added"])
+            self.assertFalse(delta["next"])
+        self.assertNotIn("edit", str(self.source.map_edits))
+        self.assertTrue(self.source._map_changes("missing:0")["reset"])
+        self.assertTrue(self.source.browse()._map_changes(first)["reset"])
+        self.enable_recaps()
+        self.assertTrue(self.source._map_changes(first)["reset"])
+        current = self.source._map_revision()
+        last._revise(False, fields.Datetime.now())
+        self.assertTrue(self.source._map_changes(current)["reset"])
+        self.assertFalse(self.source.map_edits)
+
+    def test_map_changes_are_bounded_and_require_a_continuous_chain(self):
+        original = self.source._map_revision()
+        for i in range(65):
+            self.item._revise(str(i), fields.Datetime.now())
+        self.assertEqual(len(self.source.map_edits), 64)
+        self.assertTrue(self.source._map_changes(original)["reset"])
+        current = self.source._map_revision()
+        self.source._messages_changed()
+        self.assertTrue(self.source._map_changes(current)["reset"])
+        current = self.source._map_revision()
+        self.item._revise("测" * 180000, fields.Datetime.now())
+        self.source._share_minutes(self.mine, dict(ROW, id="another"), "New")
+        self.assertTrue(self.source._map_changes(current)["reset"])
 
     def test_snapshot_scope_reminder_and_revocation(self):
         self.assertEqual(self.item.sent_at.isoformat(), "2026-06-20T02:00:00")
@@ -499,7 +536,12 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         endpoint = "/my/waveacross/map/" + org + "/messages"
         for limit in ("0", "-1", "1001", "many"):
             self.assertEqual(self.url_open(endpoint + "?limit=" + limit).status_code, 400)
-        messages = self.url_open(endpoint + "?limit=1000").json()["items"]
+        page = self.url_open(endpoint + "?limit=1000").json()
+        changes = endpoint.removesuffix("messages") + "changes"
+        self.assertEqual(self.url_open(changes).status_code, 400)
+        self.assertEqual(self.url_open(changes + "?previous=" + page["revision"]).json()["items"], [])
+        self.assertTrue(self.url_open(changes + "?previous=unknown:0").json()["reset"])
+        messages = page["items"]
         self.assertEqual(len(messages), 1)
         self.assertTrue(messages[0]["recording"])
         self.assertNotIn("私人待办", str(messages))
