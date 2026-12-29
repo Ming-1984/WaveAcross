@@ -350,6 +350,7 @@
           <small class="text-muted">本组织正式成员可加入并查看聊天</small>
         </form>
         <section t-if="data['evidence'] or not reports" class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
+          <p t-if="data.get('needs_review')" role="status">本版依据已不完整，请重新核对判断。早期记录仅供对照。</p>
           <p t-if="not data['evidence']" class="text-muted">此版本没有随判断发布的摘录。</p>
           <figure t-foreach="data['evidence']" t-as="e" class="border-start ps-3 my-3">
             <figcaption t-if="e.get('share_status') == 'withheld'" class="text-muted">本版已撤下这段共享摘录</figcaption>

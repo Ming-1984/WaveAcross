@@ -52,9 +52,10 @@ def get_topic(topic: str, version: int = 0, before: int = 0) -> dict[str, object
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def get_evidence(topic: str, version: int = 0) -> dict[str, object]:
-    """Read only approved source excerpts and their locators for this published version."""
+    """Read approved sources. Entries with from_version are historical. If needs_review is true, check the original judgment before relying on it."""
     result = get_topic(topic, version)
-    return {k: result[k] for k in ("topic", "version", "href", "evidence")}
+    fields = ("topic", "version", "href", "evidence", "needs_review")
+    return {k: result[k] for k in fields if k in result}
 
 
 if __name__ == "__main__":

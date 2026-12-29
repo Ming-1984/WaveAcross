@@ -632,7 +632,7 @@ async function verifyPi(newPage,origin){
   const input=frame.locator('#utterance');
   const key='trial.'+'a'.repeat(64),otherKey='battery.'+'b'.repeat(64);
   const other={topic:'battery',version:3,title:'续航复盘',finding:'室温八小时'};
-  let batch=null, available=true, holdRead, reminder=null;
+  let batch=null, available=true, holdRead, reminder=null, earlierOnly=false;
   const writes=[];
   await pi.route('**/research/alpha/common-topic/followup',async route=>{
     const params=new URLSearchParams(route.request().postData());
@@ -704,8 +704,9 @@ async function verifyPi(newPage,origin){
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
       next:'验证下一批样机',conditions:'使用同批电池',
       ...(body.get('tool')==='read_reminder'?{followup:reminder}:{}),
-      sources:evidence&&!withhold?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
-      excerpts:withhold?[]:[{report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
+      needs_review:earlierOnly,
+      sources:evidence&&!withhold&&!earlierOnly?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
+      excerpts:withhold?[]:earlierOnly?[{label:'早期记录 · 首版依据',room:'筹备会',href:base+'/calls/70',text:'最初计划'}]:[{report:208,label:'条件不同',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
     }});
   });
   await pi.goto(origin+base+'/map?pi=1');
@@ -824,6 +825,17 @@ async function verifyPi(newPage,origin){
   await wake();
   await transcript.getByRole('link',{name:'核对条件 ›',exact:true}).waitFor({timeout:3000});
   assert.doesNotMatch(await check.innerText(),/愿意交流/);
+  earlierOnly=true;
+  await wake();
+  await answers.getByText('v2 的依据已不完整，请重新核对本版判断。').waitFor({timeout:3000});
+  assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 依据待复核');
+  assert.match(await answers.innerText(),/早期记录 · 首版依据/);
+  assert.doesNotMatch(await answers.innerText(),/测试引文|本版原始摘录/);
+  assert.equal(await check.count(),0);
+  earlierOnly=false;
+  await wake();
+  await answers.getByText(/测试引文/).waitFor({timeout:3000});
+  assert.equal(await answers.locator('.pi-review').count(),0);
   // Hold a response from before the edit. A second commit must schedule a
   // new read even though Pi is still checking the old quotation.
   let release;

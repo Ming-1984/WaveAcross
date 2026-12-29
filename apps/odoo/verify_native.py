@@ -33,6 +33,10 @@ async def verify_agent(port, member, token, topic, visible):
             assert detail.is_error == (not visible)
             if visible:
                 assert detail.structured_content["version"] == 1
+                sources = await agent.call_tool("get_evidence", {"topic": topic})
+                assert not sources.is_error
+                assert sources.structured_content["needs_review"] is detail.structured_content["needs_review"]
+                assert "finding" not in sources.structured_content
 
 
 def review_result(browser, page, url, base, peer, observation, screenshots):
