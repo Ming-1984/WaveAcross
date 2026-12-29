@@ -80,6 +80,15 @@ class Call(models.Model):
         org._log(self.env.user, "发起站内会议", member, str(room.id))
         return room
 
+    def _discussion_origin(self, member):
+        """An explicit agenda is shared. Only the two parties can follow an accepted invitation."""
+        self.ensure_one()
+        self._require(member, self.organization_id)
+        agenda = self.agenda_id
+        if agenda:
+            return agenda if agenda.organization_id == self.organization_id and not agenda.withdrawn else None
+        return self.env["waveacross.contact"]._visible(member, call=self, limit=1)
+
     def _authorize(self, member):
         self.ensure_one()
         org = self.organization_id

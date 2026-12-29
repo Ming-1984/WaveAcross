@@ -61,11 +61,33 @@ class TestTopicContacts(TrustedMembers, BusCase):
         self.assertFalse(self.view(third)["requests"])
         self.assertFalse(self.model.with_user(observer)._visible(third, call=room))
         for member in (self.one, self.two, third):
+            origin = room.with_user(member.user_id).sudo()._discussion_origin(member)
+            self.assertEqual(origin.id, False if member == third else link)
             items = [{"topic": "alpha", "version": 2}]
             self.model.with_user(member.user_id)._summaries(member, items, include_calls=True)
             self.assertEqual(items[0].get("origins", []), [] if member == third else [{"call": room.id}])
         with self.assertRaises(UserError):
             self.act(third, "close", link)
+
+    def test_closed_invitation_invalidates_an_open_citation_form(self):
+        link = self.invite()
+        self.act(self.two, "accept", link)
+        room = self.act(self.one, "start", link)
+        msg = self.env["mail.message"].create(dict(
+            model="discuss.channel", res_id=room.channel_id.id, message_type="comment",
+            subtype_id=self.env.ref("mail.mt_comment").id, body="Both observatories confirmed the overlap.",
+        ))
+        self.env.cr.flush()  # Dispatch the channel event before closing it in the next request.
+        room._end(self.one)
+        params = dict(kind="context", message=msg.id, call=room.id, revision=room._citation(msg.id)["revision"])
+        manual = self.env["waveacross.verification"].with_user(self.first)
+        with self.assertRaises(UserError):
+            manual._decide(self.one, "other", 2, "cite", dict(params, discussion="1"))
+        self.act(self.one, "close", link)
+        with self.assertRaises(UserError):
+            manual._decide(self.one, "alpha", 2, "cite", dict(params, discussion="1"))
+        # The Discuss message is still shared. An explicit manual choice remains possible.
+        manual._decide(self.one, "alpha", 2, "cite", params)
 
     def test_offer_pages_keep_the_origin_and_limit_forms(self):
         for index in range(9):

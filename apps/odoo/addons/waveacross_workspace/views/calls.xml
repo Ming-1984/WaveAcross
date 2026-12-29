@@ -43,7 +43,11 @@
         <iframe t-if="inside" id="wa-discuss" title="音视频会议" allow="microphone 'self'; camera 'self'; display-capture 'self'; fullscreen 'self'"
                 t-attf-src="/discuss/channel/{{room.channel_id.id}}"/>
         <article t-else="" class="wa-record">
-          <a t-if="contact_topic" t-att-href="contact_topic" class="d-inline-block mb-2">返回交流议题</a>
+          <t t-if="discussion">
+            <t t-set="same_edition" t-value="discussion['started_version'] == discussion['version']"/>
+            <a t-att-href="discussion['href']" class="d-inline-block mb-2"
+               t-out="'返回交流议题' if same_edition else '查看新版议题 · v%s' % discussion['version']"/>
+          </t>
           <div class="text-muted"><t t-if="room.ended_at"><a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}">共享会议</a> / </t><t t-out="organization.name"/> · <t t-out="room.host_id.user_id.name"/> 主持</div>
           <h1 class="mt-3" t-out="room.name"/>
           <p class="text-muted small" t-out="meeting_time"/>
@@ -65,6 +69,8 @@
                     <span><t t-out="quote['text'][:240]"/><t t-if="len(quote['text']) &gt; 240">…</t></span>
                     <small>原文 ↓</small>
                   </a>
+                  <a t-if="discussion and same_edition" class="btn btn-sm btn-outline-secondary my-1 wa-discussion-cite"
+                     t-attf-href="/my/waveacross/calls/{{room.id}}/cite/{{quote['id']}}">补充到本次议题 · v<t t-out="discussion['version']"/></a>
                 </t>
               </section>
               <t t-call="waveacross_workspace.first_edition"/>
@@ -148,12 +154,14 @@
       <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
       <input type="hidden" t-att-name="'source' if external else 'call'" t-att-value="origin.id"/>
       <input type="hidden" name="message" t-att-value="quote['id']"/>
+      <input t-if="card.get('started_version')" type="hidden" name="discussion" value="1"/>
       <input type="hidden" name="revision" t-att-value="quote['revision']"/>
       <input type="hidden" name="version" t-att-value="card['version']"/>
-      <details t-att-open="'open' if card == match or len(entries['items']) == 1 else None">
+      <details t-att-open="'open' if card == match or (not notice and len(entries['items']) == 1) else None">
         <summary>
           <strong t-out="card['title']"/> · v<t t-out="card['version']"/>
-          <span t-if="card == match" role="status" class="ms-2">AI 推荐</span>
+          <span t-if="card == match" role="status" class="ms-2"
+                t-out="'本次会议议题' if card.get('started_version') else 'AI 推荐'"/>
         </summary>
         <p t-if="card.get('conditions')" class="small mb-1 mt-2">适用条件 · <t t-out="card['conditions']"/></p>
         <p class="mt-2"><t t-out="card['finding']"/> <a class="small" t-att-href="card['href']">查看议题</a></p>
