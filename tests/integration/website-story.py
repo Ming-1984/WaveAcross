@@ -17,7 +17,7 @@ from unittest.mock import MagicMock, patch
 from odoo import fields
 from odoo.tests.common import new_test_user
 from odoo.addons.waveacross_governance.models.governance import POLICY_VERSION
-from odoo.addons.waveacross_workspace import sources, tencent
+from odoo.addons.waveacross_workspace import map_agent, sources, tencent
 
 
 def run_case(env, sample, lang):
@@ -115,6 +115,11 @@ def run_case(env, sample, lang):
     assert current["finding"] == sample["fresh"]
     assert [e["excerpt"] for e in current["evidence"]] == [sample["line3"], sample["line1"]]
     assert env["waveacross.publication"]._edition(org, topic, 1)["finding"] == sample["old"]
+    # The public snapshots show a real read_evidence result. Check the tool
+    # projection independently of the local model used to select that tool.
+    evidence = map_agent.tool_result(c, current, limit=6)["excerpts"]
+    assert [entry["text"] for entry in evidence] == [sample["line3"], sample["line1"]]
+    assert all(entry["href"] for entry in evidence)
     print(lang, "verified meeting, conditions, invitation, 24h reminder, challenge, v1/v2 and both citations")
 
 
