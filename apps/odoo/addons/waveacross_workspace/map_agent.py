@@ -125,7 +125,7 @@ def provider_stream(model, row, prompts):
 class MapAgent(http.Controller):
     @http.route("/my/waveacross/map/<string:org>/pi/<string:action>", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)
-    def ask(self, org, action, question="", key="", prompts="", tool="", **kw):
+    def ask(self, org, action, question="", key="", prompts="", tool="", include_sources="", **kw):
         def reply(data, status=200):
             return request.make_json_response(data, status=status, headers=PRIVATE)
 
@@ -164,11 +164,13 @@ class MapAgent(http.Controller):
             actor, configured = current(request.env(cr=cursor), org)
             if actor.id != member.id or configured != model:
                 return reply({"state": "changed"}, 409)
-            fresh = current_finding(actor, configured, key, evidence=action == "read" and tool == "read_evidence")
+            # Revalidate citations still visible in earlier turns against this same version.
+            evidence = action == "read" and (tool == "read_evidence" or include_sources == "1")
+            fresh = current_finding(actor, configured, key, evidence=evidence)
             if not fresh:
                 return reply({"state": "changed"}, 409)
             if action == "read":
-                return reply(tool_result(actor, fresh, 6 if tool == "read_evidence" else 3))
+                return reply(tool_result(actor, fresh, 6 if evidence else 3))
         try:
             return provider_stream(model, fresh, prompts)
         except (OSError, HTTPException, ValueError):

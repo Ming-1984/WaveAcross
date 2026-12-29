@@ -627,6 +627,7 @@ async function verifyPi(newPage,origin){
   const method=frame.locator('#chat-answer-method'),send=frame.locator('#send-chat');
   const input=frame.locator('#utterance');
   const key='trial.'+'a'.repeat(64);
+  let batch=null;
   let reads=[], prompts=[], resolutions=0, revoked=false, hold=true, fail=false;
   await pi.route('**/map/alpha/pi/resolve',async route=>{
     resolutions++;
@@ -646,6 +647,17 @@ async function verifyPi(newPage,origin){
     const chunk=(delta,finish_reason=null)=>'data: '+JSON.stringify({id:'qa',model:'test',object:'chat.completion.chunk',choices:[{index:0,delta,finish_reason}]})+'\n\n';
     if(hold)return route.continue();
     if(fail)return route.fulfill({status:503,json:{state:'unavailable'}});
+    if(batch){
+      // Prevent a regressed loop from generating unbounded test traffic.
+      const {names,reason='tool_calls'}=batch;
+      batch=null;
+      fail=true;
+      const calls=names.map((name,index)=>chunk({tool_calls:[
+        {index,id:'call_'+prompts.length+'_'+index,type:'function',function:{name,arguments:'{}'}}
+      ]})).join('');
+      return route.fulfill({contentType:'text/event-stream',body:
+        chunk({role:'assistant'})+calls+chunk({},reason)+'data: [DONE]\n\n'});
+    }
     await route.fulfill({contentType:'text/event-stream',body:
       chunk({role:'assistant',tool_calls:[{index:0,id:'call_'+prompts.length,type:'function',function:{name,arguments:'{'}}]})+
       chunk({tool_calls:[{index:0,function:{arguments:'}'}}]})+chunk({},'tool_calls')+'data: [DONE]\n\n'});
@@ -655,9 +667,12 @@ async function verifyPi(newPage,origin){
     assert.equal(body.get('key'),key);
     assert.equal(body.has('question'),false);
     reads.push(body.get('tool'));
+    const evidence=body.get('tool')==='read_evidence'||body.get('include_sources')==='1';
+    if(body.get('tool')==='read_finding')await new Promise(resolve=>setTimeout(resolve,80));
     await route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:{
       topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
       next:'验证下一批样机',conditions:'使用同批电池',
+      sources:evidence?[{name:'测试台',excerpt:'本版原始摘录'}]:[],
       excerpts:[{label:'反例',room:'柏林会',href:base+'/calls/71',text:'测试引文 <i>纯文本</i>'}]
     }});
   });
@@ -689,10 +704,47 @@ async function verifyPi(newPage,origin){
   assert.deepEqual(prompts.at(-1),['低温情况','依据呢？']);
   assert.deepEqual(reads,['read_finding','read_finding','read_evidence']);
   assert.equal(await transcript.locator('[data-open-finding]').count(),1);
+  const answers=transcript.locator('vaadin-message[data-chat-role="assistant"]');
+  const sendBatch=async(q,names,reason)=>{
+    const before=prompts.length,start=reads.length;
+    batch={names,reason};
+    await ask(q);
+    await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
+    fail=false;
+    assert.equal(prompts.length,before+1);
+    return reads.slice(start).sort();
+  };
+  const F='read_finding',E='read_evidence';
+  assert.deepEqual(await sendBatch('请查判断',[F,F,F]),[F]);
+  assert.equal(await answers.count(),3);
+  assert.equal(await transcript.getByText(/本版原始摘录/).count(),1);
+  await method.click();
+  assert.deepEqual(await sendBatch('判断与出处',[E,F,E]),[E,F]);
+  assert.equal(await answers.count(),1);
+  assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 判断与出处');
+  assert.match(await answers.innerText(),/已复核/);
+  assert.match(await answers.innerText(),/本版原始摘录/);
+  assert.equal(await transcript.locator('[data-open-finding]').count(),1);
+  for(const width of [320,1280,390]){
+    await pi.setViewportSize({width,height:760});
+    await answers.waitFor();
+    assert.ok(await transcript.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  }
+  for(const [names,reason,expected] of [[[E],'length',[E]],[[F,'unknown'],'tool_calls',[E,F]]]){
+    // A failed batch may refresh the previous citations but never publish a partial answer.
+    assert.deepEqual(await sendBatch('未完成的追问',names,reason),expected);
+    assert.equal(await transcript.getByText(/本版原始摘录/).count(),1);
+    await transcript.getByText('重试').click();
+    await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
+    assert.equal(prompts.at(-1).length,new Set(prompts.at(-1)).size);
+    await method.click();
+    assert.deepEqual(await sendBatch('判断与出处',[F,E]),[E,F]);
+    assert.equal(await answers.count(),1);
+  }
   revoked=true;
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/暂时无法核对/).waitFor();
-  assert.equal(await transcript.getByText(/测试引文|依据呢/).count(),0);
+  assert.equal(await transcript.getByText(/测试引文|本版原始摘录|已复核/).count(),0);
   revoked=false;
   await transcript.getByText('重试').click();
   await transcript.getByText(/测试引文/).waitFor();
@@ -722,5 +774,5 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: one composer, SDK stream, stop, retry, two tools, revoke, no match, fold and switch during streaming passed.');
+  console.log('Pi provider: one composer, SDK stream, stop, retry, deduplicated and mixed tools, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
