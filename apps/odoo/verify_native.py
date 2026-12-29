@@ -139,6 +139,54 @@ def verify_conditions(browser, author, reviewer, analyst, url, root, org, call, 
     print("Condition change surfaced separately, opt-in invitation confirmed, reminder set.")
 
 
+def verify_adoption(author, reviewer, url, root, org, screenshots):
+    """Publish from a live Discuss record while the submitter keeps the map open."""
+    author.goto(f"{root}/map?org={org}")
+    author.wait_for_function("window.memberMapFindingsReady && window.memberMapFindings.length === 1")
+    assert author.evaluate("!memberMapFindings[0].contribution")
+    reviewer.goto(url)
+    draft = reviewer.locator("details.wa-draft").filter(has_text="补充测试条件")
+    draft.locator("summary").first.click()
+    draft.locator("button[value=save_revision]").click()
+    publish = reviewer.locator("details.wa-draft[open] .wa-publish")
+    publish.locator("summary").click()
+    publish.locator("input[name=confirm_publish]").check()
+    publish.locator("button[value=publish_revision]").click()
+    expect(reviewer.locator("#edition-changes")).to_be_visible()
+    expect(reviewer.locator("#contribution")).to_have_count(0)
+    entry = author.locator(".wa-workspace-entry")
+    expect(entry).to_have_attribute("href", f"/my/waveacross/workspace?org={org}#contribution-inbox", timeout=20000)
+    expect(entry).to_have_attribute("aria-label", "工作区，1 项提交已被新版采用")
+    desk = author.context.new_page()
+    desk.goto(entry.evaluate("link => link.href"))
+    link = desk.locator("#contribution-inbox a")
+    expect(link).to_have_count(1)
+    expect(link).to_contain_text("v2 已采用你提交的资料")
+    for width in (320, 390, 1280):
+        desk.set_viewport_size({"width": width, "height": 844})
+        assert desk.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            desk.screenshot(path=str(screenshots / f"{width}-采纳提醒.png"))
+    link.click()
+    receipt = desk.locator("#contribution")
+    expect(receipt).to_be_visible()
+    desk.reload()
+    expect(receipt).to_be_visible()
+    desk.set_viewport_size({"width": 390, "height": 844})
+    assert desk.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if screenshots:
+        desk.screenshot(path=str(screenshots / "390-采用原文.png"))
+    receipt.locator('a[href="#evidence"]').click()
+    expect(desk.locator("#evidence:target")).to_contain_text("5°C")
+    desk.locator("button[value=read_contribution]").click()
+    expect(desk.locator("#contribution")).to_have_count(0)
+    expect(author.locator(".wa-workspace-entry[data-unread]")).to_have_count(0, timeout=20000)
+    author.wait_for_function("memberMapFindings.length === 1 && !memberMapFindings[0].contribution")
+    desk.goto(root + "/workspace?org=" + org)
+    expect(desk.locator("#contribution-inbox")).to_have_count(0)
+    print("Adopted Discuss source reached only the submitter, live map refreshed after publication and acknowledgement.")
+
+
 def verify(port, container, screenshots):
     check_qa(port, None, container)
     name, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(26)
@@ -241,6 +289,7 @@ def verify(port, container, screenshots):
             frame.get_by_text("查看会后记录", exact=True).first.wait_for()
             if screenshots:
                 page.screenshot(path=str(screenshots / f"{width}-原生会议.png"))
+        verify_adoption(page, reviewer, url, root, org, screenshots)
         browser.close()
     removal = html.fromstring(peer.get(url).content).get_element_by_id("withdraw-topic")
     hidden = {i.get("name"): i.get("value") for i in removal.xpath('.//input[@type="hidden"]')}

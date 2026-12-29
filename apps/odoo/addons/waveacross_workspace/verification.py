@@ -176,6 +176,9 @@ class Verification(models.Model):
             return
         unread = set(self.env["waveacross.challenge"]._mine(member, topics).citation_id.ids)
         origins = list(rows._current_origins(org))
+        for edition in self.env["waveacross.publication"]._contributions(member, origins=origins):
+            if versions.get(edition.topic) == edition.version:
+                topics[edition.topic]["contribution"] = True
         suggestions = self.env["waveacross.contact"]._participants(
             member, [row for row, _, _ in origins if row.id in unread], offers=offers)
         for row, target, _ in origins:
@@ -492,6 +495,9 @@ class Membership(models.Model):
             self.sudo().user_id._bus_send("waveacross/map_changed", {})
             self.sudo().organization_id._refresh_maps()
             self.env["waveacross.challenge"].sudo().search([("task_id.membership_id", "=", self.id)]).unlink()
+            self.env["waveacross.publication"].sudo().search([
+                ("citation_id.membership_id", "=", self.id), ("contribution_unread", "=", True),
+            ]).write({"contribution_unread": False})
             self.env["waveacross.verification"].sudo().search([
                 ("membership_id", "=", self.id), ("state", "=", "claimed"),
             ]).write({"state": "released"})

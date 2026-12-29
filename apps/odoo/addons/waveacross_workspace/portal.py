@@ -349,7 +349,7 @@ class ResearchWorkspace(http.Controller):
             ("invitation_deadline", ">", fields.Datetime.now()),
         ], order="id desc", limit=5)
         entries = None
-        ongoing, reviews, challenges, topics = [], [], {}, []
+        ongoing, reviews, challenges, topics, contributions = [], [], {}, [], {}
         contacts, contact_page, more_contacts = [], 1, False
         reminders, reminder_page, more_reminders = [], int(reminders_page) if selected else 1, False
         alerts = request.env["waveacross.recording.alert"]
@@ -371,7 +371,14 @@ class ResearchWorkspace(http.Controller):
         if entries and entries["bound"]:
             current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
             challenges = challenge_links(member, entries)
-            topics = [card for key, card in current_cards.items() if key not in challenges][:5]
+            adopted = request.env["waveacross.publication"]._contributions(member)
+            visible = current_topics(selected, entries, adopted)
+            contributions = {(r.topic, r.version): {
+                "title": visible[r.topic]["title"], "version": r.version, "plan": False,
+                "href": topic_url(selected, r.topic, r.version),
+            } for r in adopted if visible.get(r.topic, {}).get("version") == r.version}
+            highlighted = challenges.keys() | contributions.keys()
+            topics = [card for key, card in current_cards.items() if key not in highlighted][:5]
             verification = request.env["waveacross.verification"]
             recent = verification.sudo().search([
                 ("membership_id", "=", member.id),
@@ -396,6 +403,10 @@ class ResearchWorkspace(http.Controller):
                 latest = card.get("current_version", report.version)
                 outdated = report.version < latest
                 if outdated and report.state == "claimed" and not report.source_revision:
+                    item = contributions.get((report.topic, latest))
+                    if item:
+                        item["plan"] = True
+                        continue
                     anchor = "#next-test"
                 else:
                     latest = report.version
@@ -408,6 +419,7 @@ class ResearchWorkspace(http.Controller):
         devices = request.env["waveacross.push.device"]
         return request.render("waveacross_workspace.workspace", {
             "suggestions": list(suggestions.values()),
+            "contributions": list(contributions.values()),
             "challenges": list(challenges.values()), "desk_topics": topics,
             "push_enabled": bool(devices._current(device_identifier())),
             "push_key": devices._public_key(),
@@ -506,6 +518,7 @@ class ResearchWorkspace(http.Controller):
             "drafts": request.env["waveacross.revision.draft"]._prepare(member, data, reports),
             "open_draft": kw.get("draft"),
             "changes": ledger.sudo()._previous_changes(member.organization_id, data),
+            "contribution": current and bool(ledger._contributions(member, topic=topic)),
             "unread_challenges": unread.keys(),
             "condition_label": CITATION_LABELS["conditions"],
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
@@ -568,6 +581,10 @@ class ResearchWorkspace(http.Controller):
         data = detail(member.organization_id, topic, version)
         try:
             with request.env.cr.savepoint():
+                if action == "read_contribution":
+                    request.env["waveacross.publication"]._read_contribution(member, topic, data["version"])
+                    context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
+                    return request.redirect(data["href"] + context + "#next-test", code=303)
                 if action == "publish_revision":
                     version = request.env["waveacross.revision.draft"]._publish(member, data, values)
                     context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""

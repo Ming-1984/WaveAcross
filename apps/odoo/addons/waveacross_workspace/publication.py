@@ -24,6 +24,9 @@ class Publication(models.Model):
     legacy_audit = fields.Json()
     citation_id = fields.Many2one("waveacross.verification", ondelete="restrict")
     citation_revision = fields.Char()
+    # One edition adopts at most one submission. Do not copy the quote, title
+    # or recipient into a second inbox or backfill pre-existing editions.
+    contribution_unread = fields.Boolean(copy=False)
     # A scope addendum points straight to the edition that established the
     # finding. Never copy its text or walk an unbounded chain of addenda.
     scope_base_id = fields.Many2one("waveacross.publication", ondelete="restrict", copy=False)
@@ -175,6 +178,36 @@ class Publication(models.Model):
         return rows.filtered(lambda r: r.version <= versions[r.topic] and r._valid_link()).citation_id
 
     @api.model
+    def _contributions(self, member, *, topic=None, origins=None):
+        """Only the submitter of the current live citation can see the receipt."""
+        self.env["waveacross.verification"]._check_current(member)
+        org = member.organization_id
+        domain = [("organization_id", "=", org.id), ("current", "=", True), ("withdrawn", "=", False),
+                  ("contribution_unread", "=", True), ("citation_id.membership_id", "=", member.id)]
+        if topic:
+            domain.append(("topic", "=", topic))
+        if origins is not None:
+            # The map has already resolved these revisions against their live sources.
+            ids = [ref.id for ref, _, _ in origins if ref.membership_id == member]
+            if not ids:
+                return self.sudo().browse()
+            domain.append(("citation_id", "in", ids))
+        rows = self.sudo().search(domain, order="id desc").filtered(lambda row: row._valid_link())
+        if origins is not None:
+            return rows
+        live = {ref.id for ref, _, _ in rows.citation_id._current_origins(org)}
+        return rows.filtered(lambda row: row.citation_id.id in live)
+
+    @api.model
+    def _read_contribution(self, member, topic, version):
+        member.organization_id._lock()
+        member.invalidate_recordset()
+        row = self._contributions(member, topic=topic)
+        if row and row.version == version:
+            row.write({"contribution_unread": False})
+            member.user_id._bus_send("waveacross/map_changed", {})
+
+    @api.model
     def _advance(self, member, data, citation, edits):
         org = member.organization_id
         previous = self.search([("organization_id", "=", org.id), ("topic", "=", data["topic"]),
@@ -185,7 +218,7 @@ class Publication(models.Model):
         scope = citation.report == CITATION_LABELS["conditions"]
         if scope and set(edits) != {"next", "change"}:
             raise ValidationError("补充条件时保留原判断和适用条件。")
-        previous.write({"current": False})
+        previous.write({"current": False, "contribution_unread": False})
         previous.flush_recordset(["current"])
         row = self.create({
             "organization_id": org.id, "topic": previous.topic, "version": previous.version + 1,
@@ -194,6 +227,8 @@ class Publication(models.Model):
             "scope_base_id": (previous.scope_base_id or previous).id if scope else False,
             "seed_id": previous.seed_id.id or (previous.id if previous.seed_call_id or previous.seed_recording_id else False),
             "citation_id": citation.id, "citation_revision": citation.source_revision,
+            "contribution_unread": (citation.membership_id != member and citation.membership_id.state == "trusted"
+                                    and citation.membership_id.user_id.active),
         })
         org._refresh_maps()
         org._log(member.user_id, "发布议题修订", member, f"{row.topic} v{row.version} · #{citation.id}")

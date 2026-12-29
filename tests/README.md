@@ -53,6 +53,8 @@ With browser checks enabled, a second step commits a handoff for one synthetic o
 
 [Native publication checks](../apps/odoo/verify_editions.py) use a third organization without a SQLite library. At 320, 390 and 1280 CSS pixels, check the reviewer form and confirm ordinary members cannot manage editions. Publish a first edition, load its card and digest, withdraw it and retry the old links and cached list. Withhold the first excerpt in the migrated organization separately and verify its source link disappears. The browser uses synthetic accounts on real Odoo and PostgreSQL.
 
+[The native portal replay](../apps/odoo/verify_native.py) keeps the submitter’s map open while another member saves and publishes a revision from a Discuss message. It checks the workspace link, the source excerpt and explicit acknowledgement on a second tab. [Source tests](../apps/odoo/addons/waveacross_workspace/tests/test_sources.py) exercise supersession, stale actions, independent review, source edits, feed loss and membership withdrawal.
+
 ### Public example
 
 Run `node docs/site/build.mjs` and `node tests/browser/site.cjs` after installing the browser dependencies. Set `WA_SITE_URL=https://ming-1984.github.io/WaveAcross/` for Pages and `WA_SITE_SHOTS` for screenshots. The checks cover both languages, short screens, source links, keyboard focus, history, delayed imagery and navigation without JavaScript. Language continuity and the current step announcement use `story.js`. The globe also supports drag, wheel, keyboard and touch. The optional screenshots include a 1200 × 630 share card rendered from the same page.
