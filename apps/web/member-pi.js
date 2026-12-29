@@ -168,11 +168,17 @@ window.WaveMemberPi = (() => {
       const finding = memberFindings().find(f=>f.scope===s.scope && f.topic===row.topic && f.version===row.version);
       if (!finding) return [{role:'waveacross-status',text:'议题已更新，请开始新对话。'}];
       const quotes = row.excerpts.map(e=>'<blockquote class="reply-quote">'+esc(e.text)+
-        '<small><a class="pi-source" target="_parent" href="'+esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a></small></blockquote>').join('');
+        '<small><a class="pi-source" target="_parent" href="'+esc(e.href)+'">'+esc(e.label+' · '+e.room)+'</a></small></blockquote>');
       const sources = (row.sources || []).map(item=>'<blockquote class="reply-quote">'+esc(item.excerpt)+
-        '<small>'+esc([item.name,item.locator].filter(Boolean).join(' · '))+'</small></blockquote>').join('');
+        '<small>'+esc([item.name,item.locator].filter(Boolean).join(' · '))+'</small></blockquote>');
+      function citations([first,...more]) {
+        if (!first) return '当前版本没有可查阅的复核引文。';
+        return first+(more.length
+          ? '<details class="pi-more"><summary>另有 '+more.length+' 条出处</summary>'+more.join('')+'</details>' : '');
+      }
       const history = s.agent.state.messages.slice(0,s.completed);
       const batch = new Set();
+      let initial = true;
       for (const [i,message] of history.entries()) {
         if (message.role==='user') rows.push(bubble('user','我',message.content[0].text));
         if (message.role!=='toolResult') continue;
@@ -183,10 +189,14 @@ window.WaveMemberPi = (() => {
         const latest = i===history.length-1;
         const detail = [row.conditions && '条件 · '+esc(row.conditions),row.next && '下一步 · '+esc(row.next)]
           .filter(Boolean).join('　');
-        const summary = findingRead ? '<p>'+esc(row.finding)+'</p>'+(detail?'<small>'+detail+'</small>':'') : '';
-        const citations = evidence ? quotes+sources || '当前版本没有可查阅的复核引文。' : latest ? quotes : '';
+        // A source-first answer still needs the statement its evidence supports.
+        const summary = (initial || findingRead ? '<p>'+esc(row.finding)+'</p>' : '')+
+          (findingRead && detail ? '<small>'+detail+'</small>' : '');
+        initial = false;
+        const references = evidence ? citations([...quotes,...sources])
+          : latest && quotes.length ? citations(quotes.slice(0,3)) : '';
         const label = evidence ? findingRead ? 'Pi · 判断与出处' : 'Pi · 已核对出处' : 'Pi · 当前判断';
-        rows.push(bubble('assistant',label,summary+citations,latest?memberFindingButton(finding)+followupButton(finding):''));
+        rows.push(bubble('assistant',label,summary+references,latest?memberFindingButton(finding)+followupButton(finding):''));
       }
     }
     const question = s.pending?.question || s.failed || s.unmatched;

@@ -723,7 +723,12 @@ async function verifyPi(newPage,origin){
   assert.equal(await answers.count(),1);
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 判断与出处');
   assert.match(await answers.innerText(),/已复核/);
-  assert.match(await answers.innerText(),/本版原始摘录/);
+  const more=answers.locator('.pi-more summary');
+  await more.focus();
+  await pi.keyboard.press('Enter');
+  await answers.getByText(/本版原始摘录/).waitFor();
+  await more.click();
+  assert.ok(await answers.getByText(/本版原始摘录/).isHidden());
   assert.equal(await transcript.locator('[data-open-finding]').count(),1);
   for(const width of [320,1280,390]){
     await pi.setViewportSize({width,height:760});
@@ -741,6 +746,12 @@ async function verifyPi(newPage,origin){
     assert.deepEqual(await sendBatch('判断与出处',[F,E]),[E,F]);
     assert.equal(await answers.count(),1);
   }
+  await method.click();
+  assert.deepEqual(await sendBatch('先看依据',[E]),[E]);
+  assert.equal(await answers.count(),1);
+  assert.match(await answers.innerText(),/已复核/);
+  await more.click();
+  await answers.getByText(/本版原始摘录/).waitFor();
   revoked=true;
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/暂时无法核对/).waitFor();
