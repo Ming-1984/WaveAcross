@@ -66,6 +66,7 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
         await page.locator('.primary').focus();
         await page.keyboard.press('Enter');
         await page.waitForURL('**#product');
+        await page.locator('.records h2:focus').waitFor();
         assert.equal(await page.locator('.records .sz blockquote').innerText(),sample.line1);
         assert.equal(await page.locator('.records .de blockquote').innerText(),sample.line2);
         await page.locator('.records .next').focus();
@@ -125,6 +126,15 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
         await page.locator('.records').waitFor();
         await page.locator('.story-head [href="#map"]').click();
         console.log(id,'pins, source, contact, edition, back, keyboard and navigation passed');
+      }
+      for (const [width,height] of [[568,320],[640,360],[667,375]]) {
+        await page.setViewportSize({width,height});
+        await page.evaluate(()=>scrollTo(0,0));
+        await fits();
+        const cta=await page.locator('.primary').boundingBox();
+        const pin=await page.locator('.pin.berlin').boundingBox();
+        assert.ok(pin.y>=cta.y+cta.height || pin.x>=cta.x+cta.width,'Berlin obscures the action');
+        await shot(lang+width+'-landscape');
       }
       await page.setViewportSize({width:390,height:844});
       for (const fragment of ['berlin','shenzhen','followup','edition','retest']) {

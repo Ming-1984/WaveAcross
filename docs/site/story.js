@@ -13,7 +13,10 @@ function showStage() {
     else link.removeAttribute('aria-current');
   }
   if (!story) return;
-  const heading = (article || story).querySelector('h2');
+  const section = article || story.querySelector('.records');
+  // A keyboard user can already have moved on before hashchange fires.
+  if (section.contains(document.activeElement) && document.activeElement.matches('a')) return;
+  const heading = section.querySelector('h2');
   (target.classList.contains('source') ? target : heading).focus({preventScroll: true});
 }
 window.addEventListener('hashchange', showStage);
