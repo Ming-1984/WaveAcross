@@ -52,6 +52,45 @@ class GovernedWorkspace(unittest.TestCase):
         with Room(self.path, self.room.org).db() as db:
             self.assertTrue(self.room.governed(db, self.room.org))
 
+    def test_published_excerpt_requires_current_receipt(self):
+        from datetime import datetime, timezone
+        from source_journal import SourceJournal
+
+        self.room.enable_governance()
+        reader = publications.PublishedRoom(self.path, self.room.org, initialize=False)
+        journal = SourceJournal(self.room, {"OM_FEISHU_APP_ID": "app", "OM_FEISHU_CHAT_ID": "chat"})
+        now = 1730000000
+        event = dict(id="note", version="v1", sourceRevision=1, body="旧摘录",
+                     at=datetime.fromtimestamp(now, timezone.utc).isoformat())
+        receipt = journal.record("feishu", now-100, now, [event], {})[0]["journalSeq"]
+        original = dict(name="消息来源", locator="第三行", excerpt="旧摘录")
+        manual = dict(name="访谈", locator="第六行", excerpt="手工摘录")
+        for version in (1, 2):
+            self.room.save_finding(dict(topic="heat", version=version, title="温度", finding="需复核",
+                                        conditions="相同批次", next="复测",
+                                        evidence=[dict(original, journal_seq=receipt), manual]))
+
+        def verify(state):
+            expected = original if state == "observed" else dict(name="", locator="", excerpt="")
+            for params in ({}, {"version": 1}):
+                view = reader.publication("findings", "heat", params)
+                self.assertEqual(view["evidence"], [dict(expected, source_status=state), manual])
+
+        verify("observed")
+        journal.scan_state("feishu", "denied")
+        verify("denied")
+        journal.scan_state("feishu", "waiting")
+        verify("unknown")
+        journal.record("feishu", now+3600, now+90000, [], {})
+        verify("expired")
+        journal.record("feishu", now, now+90050, [event], {}, single=True)
+        verify("observed")
+        journal.record("feishu", now+3700, now+90100, [dict(event, version="v2", sourceRevision=2)], {})
+        verify("superseded")
+        journal.record("feishu", now+3800, now+90200, [dict(event, version="v3", sourceRevision=3, deleted=True, body="")], {})
+        verify("withdrawn")
+        self.assertEqual(self.room.finding("heat")["versions"][0]["evidence"][0]["excerpt"], "旧摘录")
+
     def test_publication_reader_pagination_isolation_and_retraction(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), publications.handler(self.path, "test-service"))
         thread = Thread(target=server.serve_forever, daemon=True)

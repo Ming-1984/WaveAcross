@@ -60,3 +60,4 @@ def publish_following_day(room, card):
     ]}, reviewer="隔离验收审核人")
     latest = room.finding(card["topic"])["versions"][0]
     assert [item["source_status"] for item in latest["evidence"]] == ["observed", "observed"]
+    return feed.journal
