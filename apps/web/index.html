@@ -9671,7 +9671,8 @@ const paintChat=(()=>{
       return;
     }
     if(!opened)return;
-    const near=transcript.scrollHeight-transcript.scrollTop-transcript.clientHeight<45;
+    const offset=transcript.scrollTop;
+    const near=transcript.scrollHeight-offset-transcript.clientHeight<45;
     const queryScope=state.org==='all'&&owner().orgs.length===1?owner().orgs[0]:state.org;
     const queryTitle=queryScope==='all'?'查询已加入的组织':'问'+(orgs[queryScope]||'我的工作区');
     byId('conversation-title').textContent=room?orgs[scope]+' · 讨论室':queryTitle;
@@ -9705,7 +9706,11 @@ const paintChat=(()=>{
       if(!current||byId('conversation-panel').hidden)return;
       if(topicReturn){
         if(!page())restoreTopicEvent(transcript);
-      }else if(!keepPosition&&(near||force)){
+      }else if(keepPosition){
+        // Lit replaces the expanded card body before inserting the next page.
+        // Preserve the reader's position through both the pending and ready states.
+        transcript.scrollTop=offset;
+      }else if(near||force){
         const lastAnswer=transcript.querySelector('vaadin-message[data-chat-role="assistant"]:last-child');
         if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){
           transcript.scrollTop+=lastAnswer.getBoundingClientRect().top-transcript.getBoundingClientRect().top-12;
