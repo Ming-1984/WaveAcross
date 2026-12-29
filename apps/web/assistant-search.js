@@ -141,7 +141,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
       const shown=entry.shown||6;
       return rows.slice(0,shown).map(item=>{
         if(!item.callId&&!item.recordingId)return memberFindingButton(item)+followupButton(item);
-        const date=new Date(item.followup.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+        const date=item.followup.when||item.followup.at;
         const path=item.recordingId?'recordings/'+Number(item.recordingId):'calls/'+Number(item.callId);
         return '<a class="conv-link" target="_parent" href="/my/waveacross/'+path+'#followup">'+
           esc(orgs[item.scope]+' · '+item.title+' · '+(item.followup.ready?'待跟进 · ':'')+date)+' ›</a>';

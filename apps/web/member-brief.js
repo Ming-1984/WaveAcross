@@ -190,11 +190,10 @@ function recordingSuggestions(){
 function followupButton(item){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
   const due=item.followup;
-  const date=due?new Date(due.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
   const target=item.callId?' data-call-reminder="'+esc(item.callId)+'"':item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
   return '<button type="button" class="conv-link"'+target+' data-followup="'+esc(item.topic||'')+'" data-scope="'+esc(item.scope)+
     '" data-version="'+esc(item.version)+'" data-remind="'+(due?'clear':'day')+'">'+
-    (due?esc((due.ready?'待跟进':'个人提醒')+' · '+date+' · 取消提醒'):'明天在站内提醒我')+'</button>';
+    (due?esc((due.ready?'待跟进':'个人提醒')+' · '+(due.when||due.at)+' · 取消提醒'):'24 小时后在站内提醒我')+'</button>';
 }
 if(window.WAVEACROSS_GOVERNED_MAP){
   document.addEventListener('click',async event=>{
@@ -208,7 +207,7 @@ if(window.WAVEACROSS_GOVERNED_MAP){
       else if(button.dataset.recordingReminder)
         await parent.setRecordingFollowup(scope,Number(button.dataset.recordingReminder),Number(version),remind);
       else await parent.setMemberFollowup(scope,followup,Number(version),remind);
-      toast(remind==='clear'?'已取消个人提醒':'已设为明天提醒');
+      toast(remind==='clear'?'已取消个人提醒':'已设为 24 小时后提醒');
     }catch{if(button.dataset.callReminder)syncCallCards('invalidate');toast('未确认保存结果，请重新查看「我的提醒」。');}
     finally{button.disabled=false;}
   });
