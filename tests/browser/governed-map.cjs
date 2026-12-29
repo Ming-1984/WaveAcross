@@ -1013,7 +1013,13 @@ async function verifyPi(newPage,origin){
   await panel.getByText('会后回访',{exact:true}).first().waitFor();
   noQuotes=true;
   await wake();
-  await frame.locator('#notice').filter({hasText:'原记录已变化'}).waitFor();
+  const notice=frame.locator('#notice').filter({hasText:'原记录已变化'});
+  await notice.waitFor();
+  assert.ok(await notice.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return box.left>=0 && box.right<=innerWidth && box.bottom<=innerHeight &&
+      Number(getComputedStyle(el).zIndex)>Number(getComputedStyle(document.querySelector('#convo')).zIndex);
+  }));
   await transcript.getByText(/当前版本没有可查阅的复核引文/).waitFor();
   assert.ok(await panel.isHidden());
   noQuotes=false;

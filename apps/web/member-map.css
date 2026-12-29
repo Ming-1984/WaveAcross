@@ -1,5 +1,8 @@
 .governed-atlas :is(#map-add,#map-org,#menu,[data-map-start],[data-act="create"],[data-act="ics"]){display:none!important}
 .governed-atlas #map-brand{display:none}
+/* The open conversation sits at layer 8 on short screens. */
+.governed-atlas #notice{z-index:9;width:max-content;max-width:min(420px,calc(100vw - 28px));bottom:auto}
+@media(max-width:619px){.governed-atlas #notice{top:8px}}
 .governed-atlas #atlas-head{display:grid;grid-template-columns:minmax(0,32rem);grid-template-rows:42px;justify-content:center;height:auto;padding:10px var(--atlas-edge);background:transparent;border:0;box-shadow:none;pointer-events:none}
 .governed-atlas #find-area{grid-column:1;grid-row:1}
 .governed-atlas #map-empty-guide a{color:var(--wa-primary);text-underline-offset:3px}
