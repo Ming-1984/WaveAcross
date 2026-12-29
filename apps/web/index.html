@@ -327,6 +327,8 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 #atlas [data-activity=chat] { color: #285ab1; }
 #atlas [data-activity=evidence] { color: #81531d; }
 #atlas [data-activity=scheduled] { color: #52636a; }
+#atlas [data-activity=challenge] { color: #a13728; }
+#atlas [data-activity=challenge] path { stroke-width: 1.8; }
 #atlas [data-activity=due] { color: #9e3c16; }
 #atlas [data-activity] circle { fill: currentColor; stroke: var(--wa-surface); stroke-width: 1.5; }
 #atlas [data-activity] path { fill: none; stroke: white; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.25; }
@@ -6295,13 +6297,14 @@ function claimTask(k){
 <script>
 // Display at the map clock. Never infer attendance from an invitation or a calendar slot.
 const activityKey = {
+  challenge: ['新反例', 'M0-3V0.5M0 2.6V2.7'],
   due:       ['待跟进', 'M-3 1H3L2 0V-1A2 2 0 0 0-2-1V0ZM-.5 3H.5'],
   live:      ['进行中', 'M-3 0H-2L-1-3 1 3 2 0H3'],
   chat:      ['新讨论', 'M-3-2.5H3V1.5H0L-2.5 3V1.5H-3Z'],
   evidence:  ['新材料', 'M-2.5-3H2.5V3H-2.5ZM-1-1H1M-1 1H0'],
   scheduled: ['日程 · 待确认', 'M0-3A3 3 0 1 0 .01-3M0-1.5V0L1.5 1']
 };
-const activityPriority=['','scheduled','evidence','chat','live','due'];
+const activityPriority=['','scheduled','evidence','chat','live','due','challenge'];
 function hasDueReminder(row){
   const target=row.recordingId?'recording:'+row.recordingId:row.callId?'call:'+row.callId:row.catalogTopic;
   return target&&window.WAVEACROSS_GOVERNED_MAP&&state.timeView==='days'&&
@@ -6310,6 +6313,12 @@ function hasDueReminder(row){
 function activityRank(row){
   const t=state.timeView==='days'?NOW:Math.min(state.t,NOW);
   if(row.pub>t)return 0;
+  if(window.WAVEACROSS_GOVERNED_MAP&&state.timeView==='days'&&parent.memberChallengeEvents?.size){
+    const key=row.callId?'call-'+row.callId:row.recordingId?'source-'+row.recordingId:
+      row.entryType==='room-note'?'source-'+row.sourceId:null;
+    const ref=key&&parent.memberChallengeEvents.get(row.org[0]+'/'+key);
+    if(ref&&(ref.call||ref.edit===row.edit))return 6;
+  }
   if(hasDueReminder(row))return 5;
   if(row.callId)return state.timeView==='days'&&!row.closed&&row.online?4:0;
   if(row.invitationOnly||row.allDay)return 0;
@@ -9274,10 +9283,23 @@ function openTopicEvent(button){
   openAtlasItem(m.id);
 }
 
+function challengeLink(f,ref,label){
+  const href='/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
+    encodeURIComponent(f.topic)+'?version='+Number(f.version)+'#report-'+Number(ref.report);
+  return '<a class="conv-link event-topic" target="_parent" href="'+esc(href)+'">'+esc(label)+' ›</a>';
+}
+
+function challengeMatches(ref,m){
+  return ref.call ? m.callId===ref.call :
+    (m.recordingId===ref.source||m.entryType==='room-note'&&Number(m.sourceId)===ref.source)&&m.edit===ref.edit;
+}
+
 function eventTopicLinks(m){
   if(!governedMap||!m||!known(m)||state.timeView==='replay')return '';
   const cards=topicIndex().byEvent.get(m.id)||[];
   return cards.map(f=>{
+    const ref=f.challenges?.find(r=>challengeMatches(r,m));
+    if(ref)return challengeLink(f,ref,'新反例 · '+f.title+' · v'+f.version);
     const status=contactStatus(f);
     if(m.catalogId&&!status)return '';
     const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');
@@ -9449,6 +9471,8 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function interpret(question){
     if(memberAtlas){
+      if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
+        return {list:'challenges'};
       if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
         return {list:question.startsWith('提醒我')?'schedule':'reminders'};
       if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
@@ -9494,6 +9518,16 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function responseFor(entry){
     if(entry.list==='contacts')return contactResponse(entry);
+    if(entry.list==='challenges'){
+      const rows=memberFindings().flatMap(f=>(f.challenges||[]).map(ref=>({f,ref})));
+      const shown=entry.shown||6;
+      if(!rows.length)return '当前范围内没有待查看的已复核反例。';
+      return '你参与验证的议题有新反例。'+rows.slice(0,shown).map(({f,ref})=>{
+        const m=topicEvents(f).find(item=>challengeMatches(ref,item));
+        return challengeLink(f,ref,orgs[f.scope]+' · '+f.title+' · v'+f.version+' · 查看反例')+
+          (m?topicEventButton(f,m):'');
+      }).join('')+(rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
+    }
     if(entry.list==='recording-actions'){
       if(callCards.loading)return '正在核对会议原文…';
       const limit=entry.shown||6,shown=Math.min(limit,callCards.visible||limit),rows=meetingSuggestions(shown);
@@ -9682,6 +9716,9 @@ const paintChat=(()=>{
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP){
         const due=memberReminderCount();
+        const challenges=memberFindings().reduce((n,f)=>n+(f.challenges?.length||0),0);
+        if(!obj&&challenges&&privateHistory().at(-1)?.list!=='challenges')
+          shortcuts+='<button data-question="新反例">'+challenges+' 条新反例</button>';
         if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&meetingSuggestions().length)
           shortcuts+='<button data-question="会后跟进">会后跟进</button>';
         const contacts=memberFindings().filter(f=>f.contact);

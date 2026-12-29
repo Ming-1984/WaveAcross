@@ -189,6 +189,15 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     expect(evidence).to_contain_text("反例")
     expect(evidence.locator('button[value="accept"]')).to_have_count(0)
     assert "低温样机需要复测" not in host.request.get(f"{path}/map/{org}/findings").text()
+    analyst = sign_in("-analyst", 390, 0, 0)
+    analyst.goto(target)
+    analyst.locator("#verification input[name=independent]").check()
+    analyst.locator("#verification button[value=claim]").click()
+    expect(analyst.locator("#verification button[value=release]")).to_be_visible()
+    assert "低温样机需要复测" not in analyst.locator("#verification").inner_text()
+    analyst.goto(path + "/map?org=" + org)
+    analyst.wait_for_function("window.memberMapFindings?.length")
+    expect(analyst.locator(".wa-workspace-entry")).not_to_have_attribute("data-unread", "1")
     peer.goto(f"{path}/workspace?org={org}")
     peer.locator("#review-inbox a").filter(has_text="会议发言").click()
     review = peer.locator("#verification article").filter(has_text="低温样机需要复测")
@@ -205,6 +214,8 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     expect(evidence).to_contain_text("已在会议中核对")
     expect(observer.locator("#verification")).to_contain_text("成员复测：低温四次成功")
     print("Meeting evidence, different organization, old version, independent review and source return passed.")
+    check_challenge(analyst, host, peer, path, org, other, screenshots)
+    analyst.context.close()
 
     host.context.grant_permissions([], origin=base)
     host.goto(path + "/map?org=" + other)
@@ -343,3 +354,62 @@ def verify_media(host, frame1, peer, frame2, screenshots):
     expect(warning).to_have_count(0)
     check_media()
     print("Camera disconnected, audio continued and two-way media recovered after explicit restart.")
+
+
+def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
+    from playwright.sync_api import expect
+
+    endpoint = f"{path}/map/{org}/findings"
+    for actor in (author, reviewer):
+        assert not any(i.get("challenges") for i in actor.request.get(endpoint).json()["items"])
+    assert analyst.request.get(f"{path}/map/{other}/findings").status == 404
+    analyst.evaluate("() => refreshContext()")
+    entry = analyst.locator(".wa-workspace-entry")
+    expect(entry).to_have_attribute("data-unread", "1")
+    assert entry.get_attribute("href").endswith("#challenge-inbox")
+    response = analyst.request.get(endpoint)
+    assert "低温样机需要复测" not in response.text()
+    item, = [i for i in response.json()["items"] if i.get("challenges")]
+    ref, = item["challenges"]
+    anchor = "#report-" + str(ref["report"])
+    atlas = analyst.frame_locator("#atlas")
+    expect(atlas.locator("[data-activity=challenge]").first).to_be_visible()
+    atlas.locator("#utterance").click()
+    atlas.get_by_role("button", name="1 条新反例").click()
+    answer = atlas.locator("#messages")
+    expect(answer).to_contain_text("查看反例")
+    expect(answer).to_contain_text("跨城研究讨论")
+    if screenshots:
+        analyst.screenshot(path=str(screenshots / "390-反例助手.png"))
+    answer.locator("[data-topic-event]").click()
+    preview = atlas.locator("#panel").get_by_role("link", name="新反例", exact=False)
+    expect(preview).to_be_visible()
+    assert preview.get_attribute("href").endswith(anchor)
+    if screenshots:
+        analyst.screenshot(path=str(screenshots / "390-反例预览.png"))
+    entry.click()
+    link = analyst.locator("#challenge-inbox .wa-challenge")
+    expect(link).to_contain_text("低温样机需要复测")
+    expect(analyst.get_by_text("甲组实测", exact=False)).to_have_count(1)
+    expect(link).to_contain_text("甲组实测")
+    assert link.get_attribute("href").endswith(anchor)
+    for width in (320, 1280, 390):
+        analyst.set_viewport_size({"width": width, "height": 844})
+        assert analyst.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if screenshots:
+            analyst.screenshot(path=str(screenshots / f"{width}-验证动态.png"))
+    link.click()
+    article = analyst.locator("#verification article:target")
+    expect(article).to_contain_text("低温样机需要复测")
+    expect(article).to_contain_text("核对")
+    if screenshots:
+        analyst.screenshot(path=str(screenshots / "390-反例原文.png"))
+    article.get_by_role("button", name="标为已读").click()
+    expect(article.locator("button[value=read_challenge]")).to_have_count(0)
+    expect(article).to_contain_text("低温样机需要复测")
+    after = analyst.request.get(endpoint, headers={"If-None-Match": response.headers["etag"]})
+    assert after.status == 200 and not any(i.get("challenges") for i in after.json()["items"])
+    analyst.goto(f"{path}/workspace?org={org}")
+    expect(analyst.locator("#challenge-inbox")).to_have_count(0)
+    expect(analyst.locator("a").filter(has_text="继续验证")).to_be_visible()
+    print("Challenge: independent assignee saw the marker, assistant, meeting preview and reviewed quote. Private receipt cleared, verification retained.")

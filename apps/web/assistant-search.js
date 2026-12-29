@@ -62,6 +62,8 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function interpret(question){
     if(memberAtlas){
+      if(governedMap&&/^(?:新反例|我的反例|查看反例|有哪些新反例|有新反例吗|我的验证)[？?。]?$/.test(question))
+        return {list:'challenges'};
       if(window.WAVEACROSS_GOVERNED_MAP&&/^(我的提醒|查看提醒|待跟进|提醒我跟进)[？?。]?$/.test(question))
         return {list:question.startsWith('提醒我')?'schedule':'reminders'};
       if(governedMap&&/^(?:哪些会议需要跟进|会后跟进|会议待办|会议跟进|最近的?会议有哪些待办|会议下一步)[？?。]?$/.test(question))
@@ -107,6 +109,16 @@ const {goButton,refObject,interpret,memberFindingButton,responseFor,markdownText
   }
   function responseFor(entry){
     if(entry.list==='contacts')return contactResponse(entry);
+    if(entry.list==='challenges'){
+      const rows=memberFindings().flatMap(f=>(f.challenges||[]).map(ref=>({f,ref})));
+      const shown=entry.shown||6;
+      if(!rows.length)return '当前范围内没有待查看的已复核反例。';
+      return '你参与验证的议题有新反例。'+rows.slice(0,shown).map(({f,ref})=>{
+        const m=topicEvents(f).find(item=>challengeMatches(ref,item));
+        return challengeLink(f,ref,orgs[f.scope]+' · '+f.title+' · v'+f.version+' · 查看反例')+
+          (m?topicEventButton(f,m):'');
+      }).join('')+(rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
+    }
     if(entry.list==='recording-actions'){
       if(callCards.loading)return '正在核对会议原文…';
       const limit=entry.shown||6,shown=Math.min(limit,callCards.visible||limit),rows=meetingSuggestions(shown);

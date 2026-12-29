@@ -192,6 +192,93 @@ class TestSourceEvidence(TrustedMembers):
     def decide(self, actor, action, **data):
         self.model.with_user(actor)._decide(self.members[actor.id], "trial", 2, action, data)
 
+    def _verifier(self, name="listener"):
+        actor = new_test_user(self.env, login="qa-" + name, groups="base.group_portal",
+                              context={"no_reset_password": True})
+        member = self.trust(actor).sudo()
+        return self.model.with_user(actor), member
+
+    def _approve(self, values):
+        self.decide(self.first, "cite", **values)
+        citation = self.model.with_user(self.second)._to_review(self.members[self.second.id]).ensure_one()
+        self.decide(self.second, "accept", record_id=citation.id, category=citation.report,
+                    revision=values["revision"], note="Reviewed")
+        return citation
+
+    def test_challenge_is_personal_and_read_is_revision_bound(self):
+        reader, member = self._verifier()
+        other, peer = self._verifier("independent")
+        reader._decide(member, "trial", 2, "claim", {})
+        other._decide(peer, "trial", 2, "claim", {"independent": "yes"})
+        self.decide(self.first, "claim", independent="yes")
+        self.decide(self.second, "claim", independent="yes")
+        notices = self.env["waveacross.challenge"].with_user(member.user_id)
+        with self.assertRaises(AccessError):
+            notices.search_read([], ["citation_id"])
+
+        def findings(model=reader, target=member, version=2):
+            items = [{"topic": "trial", "version": version}]
+            model._map_origins(target, items)
+            return items[0].get("challenges", [])
+
+        self.decide(self.first, "cite", **self.values)
+        self.assertFalse(findings())
+        citation = self._approve(self.values)
+        refs = [{"report": citation.id, "source": self.item.id, "edit": self.item.edit_number}]
+        self.assertEqual(findings(), refs)
+        self.assertFalse(findings(version=1))
+        for actor in (self.first, self.second):
+            self.assertFalse(findings(self.model.with_user(actor), self.members[actor.id]))
+        task = notices._mine(member).task_id
+        self.assertEqual(self.env["waveacross.challenge"].sudo().search_count([("citation_id", "=", citation.id)]), 2)
+        payload = {"record_id": citation.id, "revision": self.values["revision"]}
+        with self.assertRaises(UserError):
+            reader._decide(member, "trial", 2, "read_challenge", dict(payload, revision="old"))
+        with self.assertRaises(AccessError):
+            reader._decide(peer, "trial", 2, "read_challenge", payload)
+        original = (task.write_date, citation.write_date)
+        reader._decide(member, "trial", 2, "read_challenge", payload)
+        self.assertFalse(findings())
+        self.assertEqual(findings(other, peer), refs)
+        self.assertEqual((task.write_date, citation.write_date), original)
+        self.assertFalse(self.env["waveacross.followup"].with_user(member.user_id)._mine(member))
+
+        self.item._revise("Edited", self.item.revision)
+        self.assertFalse(findings(other, peer))
+        with self.assertRaises(UserError):
+            other._decide(peer, "trial", 2, "read_challenge", payload)
+        self._approve(dict(self.values, revision=self.row._citation(self.item.id)["revision"]))
+        self.assertTrue(findings())
+        with self.assertRaises(UserError):
+            reader._decide(member, "trial", 2, "read_challenge", payload)
+        other._decide(peer, "trial", 2, "release", {})
+        other._decide(peer, "trial", 2, "claim", {"independent": "yes"})
+        self.assertFalse(findings(other, peer))
+        self.row._stop("QA")
+        self.assertFalse(findings())
+        member.with_user(self.owner)._transition("revoke", reason="QA")
+        self.assertFalse(notices.sudo().search([("task_id", "=", task.id)]))
+        with self.assertRaises(AccessError):
+            findings()
+
+    def test_only_active_work_receives_new_challenges(self):
+        reader, member = self._verifier()
+        notices = self.env["waveacross.challenge"].with_user(member.user_id)
+        reader._decide(member, "trial", 2, "claim", {})
+        self._approve(dict(self.values, kind="support"))
+        self.assertFalse(notices._mine(member))
+        self.item._revise("Changed", self.item.revision)
+        reader._decide(member, "trial", 2, "submit", {"report": "Result", "locator": "Lab"})
+        self.decide(self.first, "cite", **dict(self.values, revision=self.row._citation(self.item.id)["revision"]))
+        records = self.model.with_user(self.second)._to_review(self.members[self.second.id])
+        citation = records.filtered("source_revision").ensure_one()
+        task = records - citation
+        self.decide(self.second, "accept", record_id=citation.id, category=citation.report,
+                    revision=citation.source_revision, note="Reviewed")
+        self.assertEqual(notices._mine(member).citation_id, citation)
+        self.decide(self.second, "accept", record_id=task.id, note="Reviewed")
+        self.assertFalse(notices._mine(member))
+
     def test_edited_or_disconnected_source_requires_new_review(self):
         self.decide(self.first, "claim")
         self.decide(self.first, "cite", **self.values)

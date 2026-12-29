@@ -41,6 +41,14 @@ for title in ('研究甲','研究乙'):
     with patch.object(fields.Datetime,'now',return_value=m.sudo().review_after+timedelta(seconds=1)):
         m.with_user(reviewer)._transition('promote',reason='隔离测试推进试用期时钟')
     if not items:
+        analyst = new_test_user(env, login=prefix+'-analyst', name='独立验证人', password=password, groups='base.group_portal')
+        task_member = env['waveacross.membership'].with_user(owner)._nominate(org.id,analyst.login,'internal')
+        task_member.with_user(analyst)._transition('claim')
+        task_member.with_user(owner)._transition('business')
+        task_member.with_user(reviewer)._transition('security')
+        task_member.with_user(analyst)._transition('accept',policy=POLICY_VERSION)
+        with patch.object(fields.Datetime,'now',return_value=task_member.sudo().review_after+timedelta(seconds=1)):
+            task_member.with_user(reviewer)._transition('promote',reason='隔离测试推进试用期时钟')
         p = env['waveacross.membership'].with_user(owner)._nominate(org.id,peer.login,'internal')
         p.with_user(peer)._transition('claim')
         p.with_user(owner)._transition('business')

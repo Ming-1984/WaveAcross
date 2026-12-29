@@ -14,28 +14,36 @@ let disconnected = false;
 let findingPages = new Map();
 const workspace = document.querySelector(".wa-workspace-entry");
 const workspaceHome = workspace?.getAttribute("href");
-function showRecordingNotice(results) {
+function showWorkspaceNotice(results) {
     if (!workspace) return;
-    const invited = results.flat().filter(page => page.items.some(item => item.contact?.incoming));
-    const first = results.find(([page]) => page.newRecordings > 0);
-    if (invited.length) {
-        const count = invited.flatMap(page => page.items).reduce((n, item) => n + (item.contact?.incoming || 0), 0);
-        const recordings = results.reduce((sum, [page]) => sum + page.newRecordings, 0);
-        workspace.dataset.unread = String(count + recordings);
-        workspace.setAttribute("aria-label", "工作区，" + count + " 个交流邀请待回应" + (recordings ? "，" + recordings + " 条新纪要" : ""));
-        workspace.setAttribute("href", "/my/waveacross/workspace?org=" + encodeURIComponent(invited[0].org) + "#contact-inbox");
-        return;
+    const links = [
+        {anchor:"contact-inbox", label:" 个交流邀请待回应", count:item => item.contact?.incoming || 0},
+        {anchor:"challenge-inbox", label:" 条新反例", count:item => item.challenges?.length || 0},
+        {anchor:"new-recordings", label:" 条新纪要"},
+    ];
+    const labels = [];
+    let total = 0, href = workspaceHome;
+    for (const link of links) {
+        let count = 0;
+        for (const pages of results) {
+            const n = link.count ? pages.reduce((sum, page) =>
+                sum + page.items.reduce((v, item) => v + link.count(item), 0), 0) : pages[0].newRecordings;
+            if (n && !total && !count) {
+                href = "/my/waveacross/workspace?org=" + encodeURIComponent(pages[0].org) + "#" + link.anchor;
+            }
+            count += n;
+        }
+        if (count) labels.push(count + link.label);
+        total += count;
     }
-    if (!first) {
+    if (total) {
+        workspace.dataset.unread = String(total);
+        workspace.setAttribute("aria-label", "工作区，" + labels.join("，") + (labels.length === 1 && href.endsWith("#new-recordings") ? "，仅自己可见" : ""));
+    } else {
         workspace.removeAttribute("data-unread");
         workspace.removeAttribute("aria-label");
-        workspace.setAttribute("href", workspaceHome);
-        return;
     }
-    const count = results.reduce((sum, [page]) => sum + page.newRecordings, 0);
-    workspace.dataset.unread = String(count);
-    workspace.setAttribute("aria-label", "工作区，" + count + " 条新纪要，仅自己可见");
-    workspace.setAttribute("href", "/my/waveacross/workspace?org=" + encodeURIComponent(first[0].org) + "#new-recordings");
+    workspace.setAttribute("href", href);
 }
 window.memberOrganizations = groups;
 window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";
@@ -45,6 +53,7 @@ window.memberCallReminders = [];
 window.memberMapMessages = [];
 window.memberMapFindings = [];
 window.memberDueTopics = new Set();
+window.memberChallengeEvents = new Map();
 
 // The host covers the download; the embedded map reports progress once its UI mounts.
 let openingTimer;
@@ -76,7 +85,7 @@ function disconnect(accessChanged = false) {
     disconnected = true;
     allowed.clear();
     findingPages.clear();
-    showRecordingNotice([]);
+    showWorkspaceNotice([]);
     groups.length = 0;
     mapRegion.removeAttribute("data-groups");
     mapRegion.removeAttribute("data-org");
@@ -87,6 +96,7 @@ function disconnect(accessChanged = false) {
     window.memberMapMessages = [];
     window.memberMapFindings = [];
     window.memberDueTopics.clear();
+    window.memberChallengeEvents.clear();
     atlas?.remove();
     const picker = document.getElementById("org-selector");
     if (picker) {
@@ -286,9 +296,16 @@ async function refreshContext() {
         if (disconnected || revision !== refreshRevision) return;
         if (checked.size === findingPages.size && [...checked].every(([key,page]) => page === findingPages.get(key))) return;
         findingPages = checked;
-        showRecordingNotice(results);
+        showWorkspaceNotice(results);
         window.memberMapFindingsReady = true;
         window.memberMapFindings = results.flat().flatMap(page => page.items);
+        window.memberChallengeEvents.clear();
+        for (const item of window.memberMapFindings) {
+            for (const ref of item.challenges || []) {
+                const key = ref.call ? "call-" + ref.call : "source-" + ref.source;
+                window.memberChallengeEvents.set(item.scope + "/" + key, ref);
+            }
+        }
         window.memberMapCalls = results.flatMap(([first]) => first.calls.concat(first.history || []));
         window.memberCallReminders = results.flatMap(([first]) => first.reminders);
         window.memberMapMessages = results.flatMap(pages => pages[0].messages || []);
