@@ -219,6 +219,11 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
             if screenshots:
                 page.screenshot(path=str(screenshots / f"{width}-修订已发布.png"), full_page=True)
         page.locator("#evidence a").click()
+        original = page.locator("#original-message")
+        expect(original.locator("blockquote")).to_contain_text("低温样机需要复测")
+        expect(page.locator(".wa-chat-line")).to_have_count(0)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        original.get_by_role("link", name="查看会议上下文").click()
         expect(page.locator(".wa-chat-line:target")).to_contain_text("低温样机需要复测")
         page.goto(url + "?version=2")
         expect(page.locator("p.lead").first).to_have_text("低温结果仍需复测")

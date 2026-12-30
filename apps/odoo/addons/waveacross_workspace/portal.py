@@ -302,6 +302,22 @@ def citation_form(origin, member, message_id, after, revision):
     if not quote:
         raise NotFound()
     org = member.organization_id
+    # The old revision identifies what the reader followed. It never authorizes
+    # access or retrieves a historical copy. Read only the live source above.
+    original = request.httprequest.args.get("original")
+    if original is not None and request.httprequest.method == "GET":
+        stamp = evidence_revision([member.id, quote["revision"], quote["room"]])
+        if "X-WaveAcross-Evidence" in request.httprequest.headers:
+            return evidence_check(stamp)
+        external = origin._name == "waveacross.source"
+        context = (f"/my/waveacross/sources?org={org.external_key}&" if external
+                   else f"/my/waveacross/calls/{origin.id}?")
+        return request.render("waveacross_workspace.original_message", {
+            "organization": org, "quote": quote, "live_stamp": stamp,
+            "changed": original != quote["revision"], "local_time": local_time,
+            "context_url": f"{context}before={message_id + 1}#message-{message_id}",
+            "external": external,
+        }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
     try:
         entries = cards(org, after)
     except ServiceUnavailable:

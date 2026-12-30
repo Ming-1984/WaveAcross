@@ -169,11 +169,12 @@ class Source(models.Model):
         if not item or not item.body:
             return None
         note = {"id": item.id, "at": item.sent_at.isoformat() + "Z", "text": item.body}
+        stamp = quote_revision([self.provider, self.id, item.edit_number, item.revision.isoformat(), note])
         return {
             **note,
             "room": f"{self._platform()} · {item.recording_title or self._group_name()}",
-            "revision": quote_revision([self.provider, self.id, item.edit_number, item.revision.isoformat(), note]),
-            "href": f"/my/waveacross/sources?org={self.organization_id.external_key}&before={item.id + 1}#message-{item.id}",
+            "revision": stamp,
+            "href": f"/my/waveacross/sources/cite/{item.id}?original={stamp}",
         }
 
     def _map_revision(self):
