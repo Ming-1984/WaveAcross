@@ -209,6 +209,7 @@ async function test(){
     includeCall=false;
     messageRevision='';
     await verifyShortNames(newPage,origin);
+    await verifyScopedList(newPage,origin);
     // Only an explicit choice sends the question to the selected organization's model.
     const lookup=await newPage(320),chat=lookup.frameLocator('#atlas'),queries=[];
     let offer=true;
@@ -1154,6 +1155,35 @@ async function verifyPi(newPage,origin){
   console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
 
+async function verifyScopedList(newPage,origin){
+  const page=await newPage(390),map=page.frameLocator('#atlas');
+  let withdrawn=false;
+  try{
+    await page.route('**/map/*/meetings*',route=>{
+      const url=new URL(route.request().url());
+      const items=url.pathname.includes('/alpha/')?Array.from({length:24},(_,i)=>({
+        id:520+i,revision:i+1,published:at-10,seen:at-10,
+        card:{title:(i===0?'交接窗口':'轮值')+i,start:at-5,end:at+5,kind:'scheduled',cities:['berlin'],join:''}
+      })).slice(withdrawn?1:0):[];
+      return route.fulfill({json:{items:items.slice(+url.searchParams.get('after')),after:items.length,
+        more:false,visibility:withdrawn?1:0,bound:true}});
+    });
+    await page.goto(origin+base+'/map?org=alpha');
+    await map.locator('#day-records').getByText(/24 场/).waitFor();
+    await map.locator('#day-records').click();
+    const input=map.locator('#list-query');
+    await input.fill('交接窗口');
+    assert.equal(await map.locator('#list-results [data-item]').count(),1);
+    withdrawn=true;
+    await page.frames().find(f=>f!==page.mainFrame()).evaluate(()=>syncCatalog());
+    assert.equal(await input.inputValue(),'交接窗口');
+    assert.equal(await input.evaluate(el=>el===document.activeElement),true);
+    assert.match(await map.locator('#list-results').innerText(),/没有匹配/);
+    await input.fill('');
+    assert.match(await map.locator('#list-results').innerText(),/23 条记录/);
+    console.log('Member day list: withdrawal removed the open match and retained query focus.');
+  }finally{await page.close();}
+}
 async function verifyShortNames(newPage,origin){
   const page=await newPage(390),chat=page.frameLocator('#atlas');
   await page.route('**/map/alpha/findings*',route=>route.fulfill({json:{bound:true,items:[

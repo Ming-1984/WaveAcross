@@ -115,7 +115,7 @@ function libraryToolbar(type,id){
   const tabs=libraryGroups[type],active=libraryTab(type,id),q=libraryQueries.get(libraryKey(type,active))||'';
   const label=type==='meetings'?'搜索会议':type==='topics'?'搜索议题':'搜索资料';
   return '<div class="library-toolbar"><nav aria-label="列表筛选">'+tabs.map(([k,n])=>'<a '+attr(type,k)+' href="'+routeHref(type,k)+'"'+(k===active?' class="active" aria-current="page"':'')+'>'+esc(n)+'</a>').join('')+'</nav>'+
-   '<label class="library-search">'+icon('search')+'<input id="library-query" type="search" aria-label="'+label+'" placeholder="'+label+'" value="'+esc(q)+'"></label></div>';
+   listSearch('library-query',label,q)+'</div>';
 }
 function libraryRows(type,id){
   const tab=libraryTab(type,id),q=(libraryQueries.get(libraryKey(type,tab))||'').trim().toLowerCase(),has=(...parts)=>!q||parts.some(p=>String(p||'').toLowerCase().includes(q));
@@ -161,7 +161,7 @@ function libraryView(type,id){
 document.addEventListener('change',e=>{
   if(e.target.id!=='work-scope')return;
   const org=e.target.value;if(org!=='all'&&!inOrg(org))return;
-  state.org=org;activeList=null;state.selected=null;saveIdentity();
+  state.org=org;listState=null;state.selected=null;saveIdentity();
   const group=workGroup(page()?.type);
   navigate([...workNav,...workUtilities].some(([r])=>r===group)?group:'menu');syncConversationScope();
 });

@@ -58,6 +58,7 @@ function update(){
 function stopPlay(){if(timer!==null)clearInterval(timer);timer=null;state.playing=false;byId('play').innerHTML=icon('play');byId('play').setAttribute('aria-label','播放时间线');}
 function setCursor(t){
   const [a,b]=range();state.t=Math.round(Math.max(a,Math.min(b-1,t)));
+  if(page()?.type==='atlas-list'){closePanel();return;}
   if(page()&&['preview','city','agenda','routes'].includes(page().type)){
     if(state.selected&&!visibleMeetings().some(m=>m.id===state.selected)){closePanel();return;}renderPanel();
   }

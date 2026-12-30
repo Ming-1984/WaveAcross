@@ -109,7 +109,7 @@ async function syncCatalog(full=false){
     if(changed||recovered){
       invalidateAtlas();refreshClock();
       refreshMapPanels();
-      if(page()?.type==='preview'||page()?.type==='meeting'&&!document.querySelector('.catalog-share:focus-within'))renderPanel();
+      if(page()?.type==='meeting'&&!document.querySelector('.catalog-share:focus-within'))renderPanel();
       if(memberAtlas&&parent!==window)parent.memberMapReady?.(window);
     }
   };
@@ -121,10 +121,8 @@ function pullCatalog(full=false){
   syncCatalog(full).then(()=>{if(memberAtlas){byId('catalog-sync').hidden=true;byId('catalog-loading').hidden=true;}}).catch(()=>{
     catalogAvailable=false;catalogReadFailed=true;
     if(memberAtlas){
-      catalogCards.clear();catalogOffsets.clear();invalidateAtlas();update();
-      if(!byId('conversation-panel').hidden)paintChat();
-      if(page()?.type==='preview')renderPanel();
-      if(!byId('discovery').hidden)showDiscovery();byId('catalog-sync').hidden=false;byId('catalog-loading').hidden=true;
+      catalogCards.clear();catalogOffsets.clear();invalidateAtlas();refreshMapPanels();
+      byId('catalog-sync').hidden=false;byId('catalog-loading').hidden=true;
     }else renderMapContext();
   });
 }
@@ -282,6 +280,7 @@ function startMeetingCatalog(){
 }
 function refreshMapPanels(){
   update();
+  if(['preview','atlas-list'].includes(page()?.type))renderPanel();
   if(governedMap){
     const count=memberReminderCount(),trigger=byId('expand-chat');
     trigger.toggleAttribute('data-due',count>0);
@@ -298,7 +297,7 @@ function memberContextChanged(){
   invalidateAtlas();
   if(!memberMapHostVisible())return;
   refreshMapPanels();
-  if(page()?.type==='activity'||(governedMap&&['preview','atlas-list','archive-source'].includes(page()?.type)))renderPanel();
+  if(page()?.type==='activity'||(governedMap&&page()?.type==='archive-source'))renderPanel();
 }
 async function issueMemberAccess(type,data,button){
   const box=byId('member-credential');if(!box||button.disabled)return;
