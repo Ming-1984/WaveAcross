@@ -9,7 +9,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import new_test_user
 
-from .. import feishu, measurement
+from .. import feishu, measurement, topic_ranking
 from .test_verification import TrustedMembers
 
 
@@ -170,6 +170,7 @@ class TestFeishu(FeishuFixture, TrustedMembers):
             self.messages._match_incoming()
             self.messages._match_incoming()
         model.assert_called_once()
+        self.assertTrue(model.call_args.kwargs["background"])
         self.assertEqual(model.call_args.args[0], item.body)
         self.assertEqual([r["topic"] for r in model.call_args.args[1]], [topic])
         self.assertEqual(self.messages._suggestions(self.org)[item.id]["conditions"], "室温")
@@ -205,6 +206,30 @@ class TestFeishu(FeishuFixture, TrustedMembers):
         with patch("answers.related_topic", return_value=None):
             self.messages._match_incoming()
         self.assertFalse(item.suggested_edition_id or item.match_due)
+
+    def test_shared_name_alone_does_not_alert_the_claimant(self):
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        member, topic = self.members[self.first.id], "b" * 32
+        self.env["waveacross.publication"].with_user(self.second)._first(self.members[self.second.id], {
+            "topic": topic, "title": "B07 runtime", "finding": "The battery ran for eight hours.",
+            "conditions": "20 C", "next": "Check the battery", "confirm_publish": "yes",
+        })
+        self.env["waveacross.verification"].with_user(self.first)._decide(member, topic, 1, "claim", {})
+        self.push(self.event(text="B07 这趟公交车每八分钟一班。"))
+        item = self.messages_for_group().ensure_one()
+        inbox = self.messages.with_user(self.first)
+        replies = [{"embeddings": [[1], [s]]} for s in (.62, .51, .62, .68)]
+        with patch.object(topic_ranking, "worker_cache", return_value=None), patch(
+                "answers._ollama", side_effect=replies):
+            self.messages._match_incoming()
+            self.assertFalse(item.suggested_edition_id or item.match_due)
+            self.assertFalse(inbox._review_queue(member, personal_only=True))
+            item._revise("B07 这次电池没能撑满八小时。", self.now)
+            self.messages._match_incoming()
+            self.assertEqual(inbox._review_queue(member, personal_only=True)[0]["message"], item)
+            item._revise("更正，B07 是公交车。", self.now)
+            self.assertFalse(inbox._review_queue(member, personal_only=True))
 
     def test_measurement_abstains_on_different_specimens_and_unusable_spans(self):
         from time import monotonic

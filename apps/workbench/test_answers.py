@@ -79,6 +79,28 @@ class SharedAnswers(unittest.TestCase):
             related_topic("query", rows, cache=cache, deadline=0)
 
     @patch("answers._ollama")
+    def test_background_match_needs_context_near_the_cutoff(self, model):
+        rows = [dict(CARD, title="B07 runtime", meeting_excerpt="B07", contact="private"),
+                dict(CARD, title="Other", topic="other")]
+        weak = {"embeddings": [[1], [.62], [.54]]}
+        model.side_effect = [weak, {"embeddings": [[1], [.51]]}]
+        self.assertIsNone(related_topic("B07 bus", rows, background=True))
+        self.assertEqual(model.call_args.args[2]["input"], ["B07 bus", "同一输入时一致 · 相同输入"])
+        self.assertNotIn("private", str(model.call_args_list))
+
+        model.side_effect = [weak, {"embeddings": [[1], [.58]]}]
+        self.assertEqual(related_topic("B07 battery", rows, background=True), 0)
+        model.side_effect = [weak]
+        self.assertEqual(related_topic("B07 bus", rows), 0)  # user can inspect candidates
+        model.side_effect = [{"embeddings": [[1], [.65], [.55]]}]
+        self.assertEqual(related_topic("B07 battery", rows, background=True), 0)
+        model.side_effect = [{"embeddings": [[1], [.62], [.61]]}]
+        self.assertIsNone(related_topic("two options", rows, background=True))
+        model.side_effect = [weak, TimeoutError]
+        with self.assertRaises(TimeoutError):
+            related_topic("B07", rows, background=True)
+
+    @patch("answers._ollama")
     def test_local_topic_match_abstains_and_sends_only_visible_fields(self, model):
         cards = [dict(CARD, title="会议", evidence="hidden"), dict(CARD, title="复测")]
         model.return_value = {"embeddings": [[1, 0], [0, 1], [1, 0]]}
