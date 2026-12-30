@@ -13,6 +13,17 @@ class SharedAnswers(unittest.TestCase):
         self.room=MagicMock()
         self.room.findings.return_value=[CARD]
 
+    @patch("answers.http.client.HTTPConnection")
+    def test_busy_model_is_distinct_from_invalid_requests(self, connection):
+        from answers import structured_local_chat
+
+        response = connection.return_value.getresponse.return_value
+        for status, error in ((429, ConnectionError), (503, ConnectionError), (400, ValueError), (404, ValueError)):
+            response.status = status
+            with self.assertRaises(error):
+                structured_local_chat("summary", "test", "", "", {})
+        response.read.assert_not_called()
+
     @patch("answers._ollama")
     def test_worker_reuses_only_current_edition_vectors(self, model):
         cache, inputs = {}, []

@@ -89,6 +89,8 @@ def _ollama(host, path, body, limit=100000, *, timeout=35):
         else:
             client.request("POST", path, json.dumps(body).encode(), {"Content-Type": "application/json"})
         res = client.getresponse()
+        if res.status in (408, 429, 502, 503, 504):
+            raise ConnectionError("模型暂时不可用")
         if res.status != 200:
             raise ValueError("模型未就绪")
         return json.loads(res.read(limit))

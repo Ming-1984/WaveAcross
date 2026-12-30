@@ -159,6 +159,7 @@ class CallPortal(http.Controller):
             {
                 "ended": bool(room.ended_at),
                 "pending": room.recap_pending,
+                "retrying": bool(room.recap_retry_at),
                 "count": len(partners),
                 "joined": member.user_id.partner_id in partners,
             },

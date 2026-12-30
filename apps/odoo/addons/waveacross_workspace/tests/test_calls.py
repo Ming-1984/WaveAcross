@@ -11,7 +11,15 @@ from odoo.exceptions import AccessError, UserError
 from .test_verification import TrustedMembers
 
 
-class TestCalls(TrustedMembers, BusCase):
+class RecapCase(TrustedMembers):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Leave existing meetings out of the test transaction's cron queue.
+        cls.env["waveacross.call"].search([("recap_pending", "=", True)]).write({"recap_pending": False})
+
+
+class TestCalls(RecapCase, BusCase):
     def setUp(self):
         super().setUp()
         self.model = self.env["waveacross.call"].with_user(self.first)
@@ -260,6 +268,70 @@ class TestCalls(TrustedMembers, BusCase):
         first.unlink()
         self.assertFalse(self.room._card(self.room._chat()[0]))
 
+    def _queue_meeting(self, title):
+        self.room = self.model._start_room(self.host, title)
+        note = self._comment(title)
+        self.room._end(self.host)
+        self.assertTrue(self.room.recap_pending)
+        return self.room, note
+
+    def test_retry_yields_to_other_meetings_and_rereads_discuss(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = False
+        self.room._end(self.host)
+        first, note = self._queue_meeting("Before")
+        second, _ = self._queue_meeting("Another")
+        with patch("answers.structured_local_chat", side_effect=TimeoutError):
+            self.model._generate_recaps()
+        self.assertTrue(first.recap_pending)
+        self.assertTrue(first._card(first._chat()[0])["retrying"])
+        self.assertGreater(first.recap_retry_at, fields.Datetime.now())
+        with patch("answers.structured_local_chat", return_value='{"points":["1"]}') as model:
+            self.model._generate_recaps()
+            self.assertTrue(second.recap_refs)
+            self.model._generate_recaps()
+            model.assert_called_once()
+            note.write({"body": "Corrected"})
+            first.recap_retry_at = fields.Datetime.now()
+            self.model._generate_recaps()
+            self.assertIn("Corrected", model.call_args.args[3])
+            self.assertNotIn("Before", model.call_args.args[3])
+        self.assertFalse(first.recap_pending or first.recap_retry_at)
+        self.assertTrue(first._card(first._chat()[0])["ai"])
+
+    def test_retry_stops_after_second_failure_or_permission_change(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = False
+        self.room._end(self.host)
+        room, note = self._queue_meeting("Failed")
+        with patch("answers.structured_local_chat", side_effect=ConnectionError) as model:
+            for _ in range(2):
+                self.model._generate_recaps()
+                self.assertTrue(room.recap_retry_at)
+                room.recap_retry_at = fields.Datetime.now()
+                self.model._generate_recaps()
+                self.assertFalse(room.recap_pending or room.recap_retry_at or room.recap_refs)
+                room._queue_recap()
+            self.assertEqual(model.call_count, 4)
+            self.model._generate_recaps()
+            room.recap_retry_at = fields.Datetime.now()
+            params.set_bool("waveacross.call_recaps", False)
+            self.model._generate_recaps()
+            self.assertEqual(model.call_count, 5)
+            self.assertFalse(room.recap_pending or room.recap_retry_at)
+            params.set_bool("waveacross.call_recaps", True)
+            room._queue_recap()
+            self.model._generate_recaps()
+            note.unlink()
+            room.recap_retry_at = fields.Datetime.now()
+            self.model._generate_recaps()
+            self.assertEqual(model.call_count, 6)
+            self.assertFalse(room.recap_pending or room.recap_retry_at or room.recap_refs)
+
     def test_map_cards_advance_past_edited_calls(self):
         from ..verification import revision
 
@@ -439,7 +511,7 @@ class TestCalls(TrustedMembers, BusCase):
 
 
 @tagged("post_install", "-at_install")
-class TestCallCards(TrustedMembers, HttpCase):
+class TestCallCards(RecapCase, HttpCase):
     def test_read_one_discuss_message_only_while_shareable(self):
         self.first.password = "qa-original"
         self.authenticate(self.first.login, "qa-original")
