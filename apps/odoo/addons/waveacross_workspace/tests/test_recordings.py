@@ -321,7 +321,8 @@ class TestRecordings(TrustedMembers):
         self.assertIn("早期记录 · v2", result["excerpts"][1]["label"])
         self.assertIn("早期记录 · 首版依据", result["excerpts"][2]["label"])
         self.assertFalse(result["sources"])
-        self.assertEqual(result["excerpts"][-1]["href"], f"/my/waveacross/recordings/{self.item.id}#line-1")
+        href = self.source._citation(self.item.id)["href"]
+        self.assertEqual(result["excerpts"][-1]["href"], f"{href}&line=1#line-1")
         self.assertTrue(latest["evidence"][-1]["href"].endswith("#line-3"))
         self.assertEqual(len(map_agent.tool_result(self.peer, latest, limit=4)["excerpts"]), 4)
         self.assertIn("Limit 1", latest["versions"][1]["change"])
@@ -856,9 +857,55 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         values.update(action="first", confirm_publish="yes", title=form.xpath('.//input[@name="title"]/@value')[0])
         published = html.fromstring(self.url_open(form.get("action"), data=values).content)
         links = published.xpath('//*[@id="evidence"]//figcaption/a/@href')
-        self.assertEqual(links, [path + "#line-1", path + "#line-3"])
+        original = source._citation(item.id)["href"]
+        self.assertEqual(links, [f"{original}&line={n}#line-{n}" for n in (1, 3)])
         for link, text in zip(links, values["finding"].splitlines()):
+            page = html.fromstring(self.url_open(link).content)
             self.assertEqual(page.get_element_by_id(link.split("#")[1]).text, text)
+            self.assertEqual(page.xpath("//blockquote")[0].text_content(), item.body)
+            self.assertIn(path, page.xpath('//*[@id="original-message"]//a/@href'))
+
+    def test_supplement_opens_full_source_and_never_marks_a_replacement_line(self):
+        from .. import map_agent
+
+        self.second.password = "qa-only"
+        self.authenticate(self.second.login, "qa-only")
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        sources = self.env["waveacross.source"].with_user(self.first)
+        self.patch(tencent, "profile", lambda key: MagicMock())
+        mine = self.members[self.first.id].sudo()
+        sources._connect_meetings(mine, KEY)
+        source = sources._personal_meetings(mine)
+        first = "Chile started at 03:00. " + "Exposure < 5s & clear. " * 14 + "End."
+        item = source._share_minutes(mine, ROW, first + "\n\nHawaii started at 10:30.", recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["2"]}'):
+            item._generate_recording_cards()
+        reviewer = self.members[self.second.id].sudo()
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        form = ledger._proposal(reviewer, item=item)
+        values = dict(form, **form["defaults"], adopt_0="yes", include_0="yes", confirm_publish="yes")
+        topic = ledger._first(reviewer, dict(values, finding=""))
+        view = ledger.sudo()._edition(self.org.sudo(), topic)
+        link = map_agent.tool_result(reviewer, view)["excerpts"][0]["href"]
+        self.assertEqual(link, view["evidence"][0]["href"])
+        self.assertTrue(link.endswith("&line=1#line-1"))
+        body = html.fromstring(self.url_open(link).content).get_element_by_id("original-message")
+        self.assertEqual(body.xpath(".//mark/text()"), [first])
+        for n in ("0", "2", "99", "unknown"):
+            invalid = link.replace("&line=1", f"&line={n}")
+            self.assertFalse(html.fromstring(self.url_open(invalid).content).xpath("//mark"))
+        headers = {"X-WaveAcross-Evidence": body.get("data-evidence-stamp")}
+        self.assertEqual(self.url_open(link, headers=headers).status_code, 204)
+        source._share_minutes(mine, ROW, "Replacement")
+        self.assertEqual(self.url_open(link, headers=headers).status_code, 409)
+        page = html.fromstring(self.url_open(link).content)
+        self.assertFalse(page.xpath("//mark"))
+        self.assertNotIn("03:00", page.text_content())
+        self.assertIn("原文已更正", page.text_content())
+        item.recording_paused = True
+        self.assertEqual(self.url_open(link).status_code, 404)
 
     def test_preview_confirm_and_disconnect(self):
         self.first.password = "qa-only"

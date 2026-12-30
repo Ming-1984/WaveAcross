@@ -91,14 +91,13 @@ class MeetingProposal(models.Model):
                 return None
             lines = item.body.split("\n")
             title, refs = item.recording_title, item.card_refs
-            href = f"/my/waveacross/recordings/{item.id}"
             notes = item._card_lines()
             ids = card["points"][:count]
             if extra:
                 ids = sorted([*ids, *extra])
             if not set(ids) <= {note["id"] for note in notes}:
                 return None
-            quotes = [dict(quote, text=lines[i].strip(), href=f"{href}#line-{i + 1}" if len(ids) > 1 else href)
+            quotes = [dict(quote, text=lines[i].strip(), href=f"{quote['href']}&line={i + 1}#line-{i + 1}")
                       for i in ids]
             action = lines[card["follow"]].strip() if card["follow"] is not None else ""
             target = {"source": item.id, "edit": item.edit_number}

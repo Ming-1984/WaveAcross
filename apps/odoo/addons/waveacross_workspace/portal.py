@@ -314,7 +314,7 @@ def citation_stamp(member, quote, enabled, rows):
     return evidence_revision([member.id, quote["revision"], quote["room"], enabled, visible])
 
 
-def citation_form(origin, member, message_id, after, revision):
+def citation_form(origin, member, message_id, after, revision, *, recording=False):
     """Render the same member-controlled preview and review form for both origins."""
     quote = origin._citation(message_id)
     if not quote:
@@ -330,10 +330,24 @@ def citation_form(origin, member, message_id, after, revision):
         external = origin._name == "waveacross.source"
         context = (f"/my/waveacross/sources?org={org.external_key}&" if external
                    else f"/my/waveacross/calls/{origin.id}?")
+        context_url = f"{context}before={message_id + 1}#message-{message_id}"
+        changed = original != quote["revision"]
+        focus = None
+        if recording:
+            context_url = f"/my/waveacross/recordings/{message_id}"
+            # Line numbers only describe the cited revision. Never mark the
+            # same position in an edited document as the original observation.
+            number = request.httprequest.args.get("line", type=int)
+            if number and not changed:
+                lines = quote["text"].split("\n")
+                if 0 < number <= len(lines) and lines[number - 1].strip():
+                    focus = dict(number=number, text=lines[number - 1],
+                                 before="".join(t + "\n" for t in lines[:number - 1]),
+                                 after="".join("\n" + t for t in lines[number:]))
         return request.render("waveacross_workspace.original_message", {
             "organization": org, "quote": quote, "live_stamp": stamp,
-            "changed": original != quote["revision"], "local_time": local_time,
-            "context_url": f"{context}before={message_id + 1}#message-{message_id}",
+            "changed": changed, "local_time": local_time, "focus": focus,
+            "context_url": context_url, "recording": recording,
             "external": external,
         }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
     try:
