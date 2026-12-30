@@ -241,6 +241,18 @@ async function test(){
       return route.fulfill({status:404,body:''});
     });
     await lookup.goto(origin+base+'/map?model=1');
+    const atlasFrame=lookup.frames().find(f=>f!==lookup.mainFrame());
+    await chat.locator('#utterance').click();
+    await chat.locator('#quick-actions').getByText('找人讨论').waitFor();
+    assert.deepEqual(await atlasFrame.evaluate(()=>{
+      const topic={comparisons:[{canDiscuss:true}],contact:{available:1}};
+      const other={contact:{available:1}};
+      const quick=(items,shown=6)=>contactShortcut(items,{list:'comparisons',shown});
+      const more=[{comparisons:Array(6).fill({})},topic];
+      return [quick([topic]),quick([topic,other]),quick([{contact:{}}]),
+        quick([topic,{contact:{incoming:2}}]),quick(more),quick(more,12),
+        quick([{contact:{outgoing:1}}]),quick([{contact:{mine:true}}])];
+    }),['','找人讨论','','2 个邀请待回应','找人讨论','','我的交流','我的交流']);
     await chat.locator('#utterance').fill('谁愿意聊低温开机');
     await chat.locator('#send-chat').click();
     const choose=chat.locator('[data-match-scope="group:alpha"]'),messages=chat.locator('#messages');
@@ -271,7 +283,6 @@ async function test(){
       await target.waitFor();
       assert.ok(await target.evaluate(el=>document.activeElement===el));
     }
-    const atlasFrame=lookup.frames().find(f=>f!==lookup.mainFrame());
     assert.deepEqual(await atlasFrame.evaluate(()=>{
       const topic=memberFindings().find(f=>f.topic==='boot'&&f.scope==='group:alpha');
       switchTimeline('replay');
@@ -340,6 +351,7 @@ async function test(){
     await map.locator('#send-chat').click();
     const reminder=map.locator('a[href$="/calls/71#followup"]').first();
     await reminder.waitFor();
+    assert.equal(await map.locator('#quick-actions [data-question="我的提醒"]').count(),0);
     assert.match(await reminder.innerText(),/会后回访.*1970-01-01 08:00[+]08:00/);
     includeCall=false;
     await page.evaluate(()=>refreshContext());
@@ -349,10 +361,10 @@ async function test(){
     bound.delete('alpha');
     await map.locator('#day-records').getByText(/1 场/).waitFor();
     await map.locator('#map-query').fill('会议');
-    await map.getByText(data.beta.name,{exact:true}).waitFor();
+    await map.locator('#discovery').getByText(data.beta.name,{exact:true}).waitFor();
     assert.equal(await map.getByText(data.alpha.name,{exact:true}).count(),0);
     bound.add('alpha');
-    await map.getByText(data.alpha.name,{exact:true}).waitFor();
+    await map.locator('#discovery').getByText(data.alpha.name,{exact:true}).waitFor();
     await map.locator('#map-query').press('Escape');
     assert.ok(await page.locator('#org-selector').isVisible());
     assert.ok(await map.locator('#map-org').isHidden(),'the portal already owns the organization selector');
@@ -372,10 +384,10 @@ async function test(){
     await map.locator('#flat').click();
     assert.equal(await map.locator('#search-kind [value=info]').textContent(),'群消息');
     await map.locator('#map-query').fill('会议');
-    await map.getByText(data.alpha.name,{exact:true}).waitFor();
-    await map.getByText(data.beta.name,{exact:true}).waitFor();
+    await map.locator('#discovery').getByText(data.alpha.name,{exact:true}).waitFor();
+    await map.locator('#discovery').getByText(data.beta.name,{exact:true}).waitFor();
     await capture(page,'双组织检索');
-    await map.getByText(data.beta.name,{exact:true}).click();
+    await map.locator('#discovery').getByText(data.beta.name,{exact:true}).click();
     await map.getByRole('heading',{name:data.beta.name}).waitFor();
     const deepLink=await map.getByRole('link',{name:/成员地图链接/}).getAttribute('href');
     const deep=new URL(deepLink,origin);
@@ -393,11 +405,19 @@ async function test(){
     await page.waitForURL(origin+base+'/map?org=alpha');
     await map.locator('#day-records').getByText(/1 场/).waitFor();
     await page.waitForFunction(()=>window.memberMapFindings?.length===1);
+    const caption=map.locator('#atlas [data-map-caption]');
+    await caption.getByText(data.alpha.name,{exact:true}).waitFor();
+    assert.match(await caption.textContent(),/柏林.*11:55.*待跟进/);
+    assert.equal(await map.locator('#atlas [data-hit]').count(),1);
+    await map.locator('#atlas [data-hit]').press('Enter');
+    await map.getByRole('heading',{name:data.alpha.name}).waitFor();
+    await map.locator('#panel [data-act=close]').click();
+    await caption.waitFor();
     const selectedReads=reads.slice(beforeSwitch);
     assert.ok(selectedReads.some(r=>r.kind==='findings') && selectedReads.some(r=>r.kind==='meetings'));
     assert.ok(selectedReads.every(r=>r.org==='alpha'),JSON.stringify(selectedReads));
     await map.locator('#map-query').fill('会议');
-    await map.getByText(data.alpha.name,{exact:true}).waitFor();
+    await map.locator('#discovery').getByText(data.alpha.name,{exact:true}).waitFor();
     assert.equal(await map.getByText(data.beta.name,{exact:true}).count(),0);
     await map.locator('#map-query').fill('范围');await map.getByText(data.alpha.title,{exact:true}).click();
     await page.waitForURL(origin+base+'/research/alpha/common-topic');
@@ -630,7 +650,7 @@ async function test(){
     assert.equal((await page.request.get(origin+base+'/map?org=alpha&meeting=41')).status(),404);
     await page.getByRole('link',{name:'重新进入'}).click();
     await map.locator('#day-records').getByText(/1 场/).waitFor();
-    await map.locator('#map-query').fill('会议');await map.getByText(data.beta.name,{exact:true}).waitFor();
+    await map.locator('#map-query').fill('会议');await map.locator('#discovery').getByText(data.beta.name,{exact:true}).waitFor();
     assert.equal(await map.getByText(data.alpha.name,{exact:true}).count(),0);
     await page.waitForFunction(()=>window.memberMapFindings.length===1);
     // Hold a response that was authorized before signout, then let the normal catalog polling revalidate.

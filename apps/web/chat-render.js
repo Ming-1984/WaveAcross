@@ -132,21 +132,20 @@ const paintChat=(()=>{
     if(recipient.value==='private'&&!pi?.active){
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP&&!memberQueryLoading()){
-        const due=memberReminderCount();
-        const challenges=memberFindings().reduce((n,f)=>n+(f.challenges?.length||0),0);
-        if(!obj&&challenges&&privateHistory().at(-1)?.list!=='challenges')
-          shortcuts+='<button data-question="新反例">'+challenges+' 条新反例</button>';
-        const comparisons=memberFindings().reduce((n,f)=>n+(f.comparisons?.length||0),0);
-        if(!obj&&comparisons&&privateHistory().at(-1)?.list!=='comparisons')
-          shortcuts+='<button data-question="核对条件">'+comparisons+' 条条件差异</button>';
-        if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&meetingSuggestions().length)
-          shortcuts+='<button data-question="会后跟进">会后跟进</button>';
-        const contacts=memberFindings().filter(f=>f.contact);
-        if(!obj&&contacts.length&&privateHistory().at(-1)?.list!=='contacts'){
-          const count=contacts.reduce((n,f)=>n+(f.contact.incoming||0),0);
-          shortcuts+='<button data-question="谁愿意交流">'+(count?count+' 个邀请待回应':'议题交流')+'</button>';
+        const due=memberReminderCount(),last=privateHistory().at(-1),list=last?.list;
+        if(!obj){
+          const findings=memberFindings();
+          for(const [key,question,label] of [['challenges','新反例','条新反例'],['comparisons','核对条件','条条件差异']]){
+            if(list===key)continue;
+            const n=findings.reduce((count,f)=>count+(f[key]?.length||0),0);
+            if(n)shortcuts+='<button data-question="'+question+'">'+n+' '+label+'</button>';
+          }
+          if(list!=='recording-actions'&&meetingSuggestions().length)
+            shortcuts+='<button data-question="会后跟进">会后跟进</button>';
+          const people=contactShortcut(findings,last);
+          if(people)shortcuts+='<button data-question="谁愿意交流">'+people+'</button>';
         }
-        if(due||memberReminders().length)
+        if(list!=='reminders'&&(due||memberReminders().length))
           shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
       }
     }

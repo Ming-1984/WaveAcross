@@ -32,10 +32,10 @@ blockquote{white-space:pre-wrap;overflow-wrap:anywhere}.panelbody h1:focus{outli
 @media(max-width:900px){.zone{display:none}}
 @media(pointer:coarse){.mark:before{content:"";position:absolute;inset:-4px -3px}.row{min-height:44px}}
 @media(max-height:540px) and (min-width:651px){:root{--rail:85px}.panelbody h1{font-size:20px}}
-[data-map-caption] rect{fill:#fffffd;stroke:#d5d3e3;stroke-width:.9}
-[data-map-caption] circle{fill:#5544b5}
-.caption-meta{fill:#66617f;font:10px "Microsoft YaHei UI",sans-serif}
-.caption-title{fill:#272338;font-size:13px;font-weight:650}
+[data-map-caption] rect{fill:var(--wa-surface);stroke:var(--wa-line)}
+[data-map-caption] circle{fill:var(--wa-primary)}
+.caption-meta{fill:var(--wa-muted);font-size:11px}
+.caption-title{fill:var(--wa-ink);font-size:13px;font-weight:650}
 .edition{display:inline-block;border:1px solid #ccc5ed;border-radius:4px;color:#423590;padding:1px 6px;font:600 12px/1.5 Consolas,monospace;letter-spacing:.04em}
 .finding{background:#f4f3f9;border-color:#6752bf;padding:15px 18px}
 .finding p{font-size:17px;line-height:1.65;margin:6px 0 8px;color:#282539}

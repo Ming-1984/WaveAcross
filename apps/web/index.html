@@ -132,10 +132,10 @@ blockquote{white-space:pre-wrap;overflow-wrap:anywhere}.panelbody h1:focus{outli
 @media(max-width:900px){.zone{display:none}}
 @media(pointer:coarse){.mark:before{content:"";position:absolute;inset:-4px -3px}.row{min-height:44px}}
 @media(max-height:540px) and (min-width:651px){:root{--rail:85px}.panelbody h1{font-size:20px}}
-[data-map-caption] rect{fill:#fffffd;stroke:#d5d3e3;stroke-width:.9}
-[data-map-caption] circle{fill:#5544b5}
-.caption-meta{fill:#66617f;font:10px "Microsoft YaHei UI",sans-serif}
-.caption-title{fill:#272338;font-size:13px;font-weight:650}
+[data-map-caption] rect{fill:var(--wa-surface);stroke:var(--wa-line)}
+[data-map-caption] circle{fill:var(--wa-primary)}
+.caption-meta{fill:var(--wa-muted);font-size:11px}
+.caption-title{fill:var(--wa-ink);font-size:13px;font-weight:650}
 .edition{display:inline-block;border:1px solid #ccc5ed;border-radius:4px;color:#423590;padding:1px 6px;font:600 12px/1.5 Consolas,monospace;letter-spacing:.04em}
 .finding{background:#f4f3f9;border-color:#6752bf;padding:15px 18px}
 .finding p{font-size:17px;line-height:1.65;margin:6px 0 8px;color:#282539}
@@ -427,7 +427,7 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 .camera-zoom { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--rule); }
 .camera-zoom button { width: 38px; font-size: 21px; }
 #camera-scale { font: 13px/1.4 ui-monospace,monospace; }
-#app:has(#conversation-panel:not([hidden])) #map-controls { display: none; }
+#app:has(#conversation-panel:not([hidden])) :is(#map-controls, [data-map-caption]) { display: none; }
 .cluster-count { text-anchor: middle; font-size: 11px; fill: #1e4034; font-weight: 650; pointer-events: none; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
 .cluster-name { font-size: 12px; font-weight: 600; fill: var(--wa-primary); stroke: var(--wa-paper); stroke-width: 3px; paint-order: stroke; pointer-events: none; }
 #app:not(.work-mode) #rail { height: var(--rail); padding-inline: var(--atlas-edge); display: grid; grid-template-columns: auto auto minmax(0,1fr); align-content: center; column-gap: 25px; }
@@ -6426,7 +6426,9 @@ function frameVisibleRecords(records,w=atlas.clientWidth,h=atlas.clientHeight){
   const coords=groups.map(group=>point(group.id));
   const centroid=d3.geoCentroid({type:'MultiPoint',coordinates:coords});
   const center=centroid.every(Number.isFinite)?centroid:coords[0];
-  state.zoom=1;
+  // Fill portrait space around a lone site without changing manual zoom or multi-site framing.
+  state.zoom=state.proj==='flat'&&coords.length===1&&w<650
+    ? Math.max(1,Math.min(1.7,h/w*1.05)) : 1;
   centerOnCoordinates(center,w,h);
   if(state.proj==='flat'&&coords.length>1){
     const projection=projectionFor(w,h);
@@ -6472,6 +6474,19 @@ function previewProjection(w,h){
   }
   const {fit,dx,dy}=view.frame,[tx,ty]=projection.translate();
   return projection.scale(projection.scale()*fit).translate([tx+dx,ty+dy]);
+}
+// The whole caption belongs to its existing keyboard target. Never add a second tab stop.
+function mapCaption(title,x,y,w,meta,above=false){
+  const chars=Array.from(title);
+  const short=chars.length>15?chars.slice(0,14).join('')+'…':title;
+  const width=Math.min(w-20,252,Math.max(154,Array.from(short).length*14+32,meta.length*10+26));
+  const side=x+width+20<w?x+16:x-width-16;
+  const left=Math.min(w-width-8,Math.max(8,above?x-width/2:side));
+  const top=Math.max(8,y-(above?65:48));
+  return '<g data-map-caption transform="translate('+dp(left)+' '+dp(top)+')">'+
+    '<rect width="'+width+'" height="46" rx="9"/><circle cx="13" cy="14" r="3"/>'+
+    '<text x="22" y="18" class="caption-meta">'+esc(meta)+'</text>'+
+    '<text x="11" y="37" class="caption-title">'+esc(short)+'</text></g>';
 }
 function drawMap(){
   const w=atlas.clientWidth,h=atlas.clientHeight;if(!w||!h)return;
@@ -6530,8 +6545,7 @@ function drawMap(){
     const [x,y]=project(pos),c=lineStyle(m).color;
     labels+='<g transform="translate('+dp(x)+' '+dp(y)+')" '+hit('route',[m.id],m.title)+'><circle r="15" fill="transparent"/><circle r="12" fill="#e1eee3" opacity=".9"/><path d="M0 -7 L7 0 0 7 -7 0Z" fill="white" stroke="'+c+'" stroke-width="2.3"/></g>';
     if((phase(m)==='进行中'||(phase(m)==='已结束'&&state.t-m.end<90))&&!pinned.has('title')){
-      const width=Math.min(w-20,246,Math.max(135,m.title.length*14+28)),left=Math.min(w-width-8,Math.max(8,x+width+20<w?x+16:x-width-16)),top=Math.max(8,y-48);
-      labels+='<g data-map-caption '+hit('route',[m.id],m.title)+' transform="translate('+dp(left)+' '+dp(top)+')"><rect width="'+width+'" height="44" rx="7"/><circle cx="12" cy="12" r="2.5"/><text x="19" y="15" class="caption-meta">'+esc(phase(m))+' · '+places(m).length+' 城</text><text x="10" y="34" class="caption-title">'+esc(m.title.length>15?m.title.slice(0,14)+'…':m.title)+'</text></g>';
+      labels+='<g '+hit('route',[m.id],m.title)+'>'+mapCaption(m.title,x,y,w,phase(m)+' · '+places(m).length+' 城')+'</g>';
       pinned.add('title');
     }
   }
@@ -6540,6 +6554,10 @@ function drawMap(){
     if(!screenVisible(point(id),w,h))continue;
     const [x,y]=project(point(id)),name=cities[id][0],rank=Math.max(...ms.map(activityRank)),single=ms.some(m=>places(m).length===1);
     const m=ms.find(v=>v.id===state.selected)||ms[ms.length-1],color=owner().orgs.length===1?'var(--wa-primary)':orgColor(visibleRecordOrgs(m)[0]||'lab');
+    const lone=nodeEvents.size===1&&ms.length===1&&state.timeView==='days'&&!page()&&known(m)&&
+      y>110&&y<h-55&&w>=280;
+    const title=lone?discussionTitle(m):m.title;
+    const meta=lone?name+' · '+(m.allDay?'全天':clock(m.start))+(rank?activityState(rank):' · '+phase(m,NOW)):'';
     const fs=w<650?12:14, len=name.length*fs;
     let align=id==='sf'||id==='london'?-1:1;
     if(x+11+len>w-4)align=-1;
@@ -6548,10 +6566,12 @@ function drawMap(){
     let yy=y-9;
     if(occupied.some(([a,b])=>Math.abs(a-x0)<len+8&&Math.abs(b-yy)<17))yy=y+20;
     occupied.push([x0,yy]);
-    labels+='<g '+hit('city',[id],name+' · '+ms.length+' 条活动'+activityState(rank))+'><circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="14" fill="transparent"/>'+
+    labels+='<g '+hit('city',[id],lone?meta+' · '+title:name+' · '+ms.length+' 条活动'+activityState(rank))+'>'+
+      '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="'+(lone?22:14)+'" fill="transparent"/>'+
       (rank ? activityBadge(rank,x,y,9,rank>=3&&pulses++<6) :
         (single?'<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="7" fill="none" stroke="'+color+'" opacity=".42"/>':'')+
-        '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-surface)" stroke-width="1.3"/>')+'<text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+name+'</text></g>';
+        '<circle cx="'+dp(x)+'" cy="'+dp(y)+'" r="4.6" fill="'+color+'" stroke="var(--wa-surface)" stroke-width="1.3"/>')+
+      (lone?mapCaption(title,x,y,w,meta,true):'<text x="'+dp(dx)+'" y="'+dp(yy)+'" class="city-label" style="pointer-events:all" font-size="'+fs+'" text-anchor="'+(align<0?'end':'start')+'">'+esc(name)+'</text>')+'</g>';
   }
   paintAtlasLayers(routesSvg+targets+labels);
   syncVisiblePlaces();
@@ -6566,13 +6586,13 @@ function zoomBy(mult){cameraAdjusted=true;state.zoom=Math.max(.75,Math.min(3.8,s
 function activateHit(elem){
   const item=hitEntries[Number(elem.dataset.hit)];if(!item)return;
   if(item.action==='bucket'){openBucket(item.ids[0]);return;}
-  const index=atlasIndexForScope();
-  if(item.action==='city'){
-    const city=item.ids[0],rows=atlasItemsInRange().filter(m=>places(m).includes(city));
-    openAtlasList(cities[city][0],rows.sort((a,b)=>activityRank(b)-activityRank(a)||b.start-a.start));return;
-  }
-  const rows=item.ids.map(id=>index.byKey.get(id)).filter(Boolean);
-  if(rows.length===1)openAtlasItem(rows[0].id,rows[0].entryType);else openAtlasList('这条连线上的讨论',rows);
+  const city=item.action==='city'?item.ids[0]:null;
+  const rows=city?atlasItemsInRange().filter(m=>places(m).includes(city)):
+    item.ids.map(id=>atlasIndexForScope().byKey.get(id)).filter(Boolean);
+  if(!rows.length)return;
+  if(rows.length===1){openAtlasItem(rows[0].id,rows[0].entryType);return;}
+  if(city)rows.sort((a,b)=>activityRank(b)-activityRank(a)||b.start-a.start);
+  openAtlasList(city?cities[city][0]:'这条连线上的讨论',rows);
 }
 let gesture=null,ignoreClick=false;
 const pointers=new Map();
@@ -6585,7 +6605,7 @@ atlas.addEventListener('pointerdown',e=>{
 atlas.addEventListener('pointermove',e=>{
   if(!gesture||!pointers.has(e.pointerId)){
     const el=e.target.closest('[data-hit]'),tip=byId('tip');
-    if(el&&e.pointerType==='mouse'&&!gesture){tip.textContent=hitEntries[el.dataset.hit]?.title||'';tip.hidden=false;tip.style.left=Math.max(8,Math.min(atlas.clientWidth-tip.offsetWidth-8,e.offsetX+12))+'px';tip.style.top=Math.max(5,e.clientY-38)+'px';}else tip.hidden=true;
+    if(el&&!el.querySelector('[data-map-caption]')&&e.pointerType==='mouse'&&!gesture){tip.textContent=hitEntries[el.dataset.hit]?.title||'';tip.hidden=false;tip.style.left=Math.max(8,Math.min(atlas.clientWidth-tip.offsetWidth-8,e.offsetX+12))+'px';tip.style.top=Math.max(5,e.clientY-38)+'px';}else tip.hidden=true;
     return;
   }
   pointers.set(e.pointerId,[e.clientX,e.clientY]);const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
@@ -9288,6 +9308,14 @@ function topicIndex(){
   return index.topics={byEvent,find:f=>byTopic.get(key(f.scope,f.topic))};
 }
 
+// A meeting keeps its own title after the research is withdrawn. Only the
+// live member view may label an agenda discussion with its readable topic.
+function discussionTitle(m){
+  if(!governedMap||!m.callId||state.timeView!=='days')return m.title;
+  const agenda=memberFindings().find(f=>f.scope===m.org[0]&&f.discussions?.includes(m.callId));
+  return agenda?.title||m.title;
+}
+
 function topicEvents(f){
   if(!governedMap)return [];
   const bucket=topicIndex().find(f);
@@ -9379,6 +9407,10 @@ function showTopicEvent(m){
   openAtlasItem(m.id);
 }
 
+function reviewRows(findings,key){
+  return findings.flatMap(f=>(f[key]||[]).map(ref=>({f,ref})));
+}
+
 function challengeLink(f,ref,label){
   const href='/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
     encodeURIComponent(f.topic)+'?version='+Number(f.version)+'#report-'+Number(ref.report);
@@ -9436,6 +9468,25 @@ function contactStatus(f){
   const c=f.contact||{};
   return [c.incoming&&c.incoming+' 个邀请待回应',c.outgoing&&c.outgoing+' 个邀请已发出',c.accepted&&c.accepted+' 个邀请已接受',
     c.available&&c.available+' 人愿意交流',!c.available&&!c.incoming&&!c.outgoing&&!c.accepted&&c.mine&&'你已开放交流'].filter(Boolean).join(' · ');
+}
+
+function contactShortcut(findings,last){
+  if(last?.list==='contacts'&&!last.byQuestion)return '';
+  const active=findings.filter(f=>f.contact&&contactStatus(f));
+  const incoming=active.reduce((n,f)=>n+(f.contact.incoming||0),0);
+  if(incoming)return incoming+' 个邀请待回应';
+  if(active.some(f=>f.contact.outgoing||f.contact.accepted))return '我的交流';
+  if(last?.list==='contacts')return '';
+  // A visible source already leads to its willing author or reviewer.
+  const key=last?.list;
+  const covered=new Set();
+  if(key==='challenges'||key==='comparisons'){
+    for(const {f,ref} of reviewRows(findings,key).slice(0,last.shown||6))
+      if(ref.canDiscuss||ref.reviewerAvailable)covered.add(f);
+  }
+  if(active.some(f=>f.contact.available&&!covered.has(f)))return '找人讨论';
+  if(active.some(f=>f.contact.mine&&!covered.has(f)))return '我的交流';
+  return '';
 }
 
 function contactLink(f,reason=false,showStatus=true){
@@ -9641,7 +9692,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
     if(entry.list==='contacts')return contactResponse(entry);
     if(entry.list==='challenges'||entry.list==='comparisons'){
       const comparison=entry.list==='comparisons';
-      const rows=memberFindings().flatMap(f=>(f[entry.list]||[]).map(ref=>({f,ref})));
+      const rows=reviewRows(memberFindings(),entry.list);
       const shown=entry.shown||6;
       if(!rows.length)return comparison?'当前没有待核对的条件差异。':'当前范围内没有待查看的已复核反例。';
       const lead=comparison?'新记录的测试条件不同，原判断仍保留。':'你参与验证的议题有新反例。';
@@ -9845,21 +9896,20 @@ const paintChat=(()=>{
     if(recipient.value==='private'&&!pi?.active){
       if(obj)shortcuts='<button data-clear-context aria-label="移除当前上下文">接续提问 · '+esc(obj.title||obj.name)+' <span aria-hidden="true">×</span></button>';
       if(window.WAVEACROSS_GOVERNED_MAP&&!memberQueryLoading()){
-        const due=memberReminderCount();
-        const challenges=memberFindings().reduce((n,f)=>n+(f.challenges?.length||0),0);
-        if(!obj&&challenges&&privateHistory().at(-1)?.list!=='challenges')
-          shortcuts+='<button data-question="新反例">'+challenges+' 条新反例</button>';
-        const comparisons=memberFindings().reduce((n,f)=>n+(f.comparisons?.length||0),0);
-        if(!obj&&comparisons&&privateHistory().at(-1)?.list!=='comparisons')
-          shortcuts+='<button data-question="核对条件">'+comparisons+' 条条件差异</button>';
-        if(!obj&&privateHistory().at(-1)?.list!=='recording-actions'&&meetingSuggestions().length)
-          shortcuts+='<button data-question="会后跟进">会后跟进</button>';
-        const contacts=memberFindings().filter(f=>f.contact);
-        if(!obj&&contacts.length&&privateHistory().at(-1)?.list!=='contacts'){
-          const count=contacts.reduce((n,f)=>n+(f.contact.incoming||0),0);
-          shortcuts+='<button data-question="谁愿意交流">'+(count?count+' 个邀请待回应':'议题交流')+'</button>';
+        const due=memberReminderCount(),last=privateHistory().at(-1),list=last?.list;
+        if(!obj){
+          const findings=memberFindings();
+          for(const [key,question,label] of [['challenges','新反例','条新反例'],['comparisons','核对条件','条条件差异']]){
+            if(list===key)continue;
+            const n=findings.reduce((count,f)=>count+(f[key]?.length||0),0);
+            if(n)shortcuts+='<button data-question="'+question+'">'+n+' '+label+'</button>';
+          }
+          if(list!=='recording-actions'&&meetingSuggestions().length)
+            shortcuts+='<button data-question="会后跟进">会后跟进</button>';
+          const people=contactShortcut(findings,last);
+          if(people)shortcuts+='<button data-question="谁愿意交流">'+people+'</button>';
         }
-        if(due||memberReminders().length)
+        if(list!=='reminders'&&(due||memberReminders().length))
           shortcuts+='<button data-question="我的提醒">'+(due?due+' 项待跟进':'我的提醒')+'</button>';
       }
     }
@@ -12008,13 +12058,13 @@ function catalogPreview(m){
       const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+anchor+'">'+
         (anchor?'核对原文':'查看会后记录')+'</a>';
       return panelFrame('站内会议'+(card?' · AI 摘选':''),
-        '<div class="recording-preview">'+title(m.title)+'<div class="recording-meta">'+
+        '<div class="recording-preview">'+title(discussionTitle(m))+'<div class="recording-meta">'+
         esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+
         eventTopicLinks(m)+meetingSummary(m,'preview',link)+'</div>');
     }
     const link='<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+
       button('catalog-call',m.id,'打开入会预览',true);
-    return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
+    return panelFrame('站内会议',title(discussionTitle(m))+'<div class="meta">'+esc(shownOrg(m))+' · '+
       esc(phase(m))+'</div><div class="preview-when">'+esc(eventClock(m))+
       '<small>'+esc(locationLabel(m))+'</small></div>'+eventTopicLinks(m)+actions(link));
   }

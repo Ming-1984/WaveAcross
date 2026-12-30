@@ -26,6 +26,25 @@ function contactStatus(f){
     c.available&&c.available+' 人愿意交流',!c.available&&!c.incoming&&!c.outgoing&&!c.accepted&&c.mine&&'你已开放交流'].filter(Boolean).join(' · ');
 }
 
+function contactShortcut(findings,last){
+  if(last?.list==='contacts'&&!last.byQuestion)return '';
+  const active=findings.filter(f=>f.contact&&contactStatus(f));
+  const incoming=active.reduce((n,f)=>n+(f.contact.incoming||0),0);
+  if(incoming)return incoming+' 个邀请待回应';
+  if(active.some(f=>f.contact.outgoing||f.contact.accepted))return '我的交流';
+  if(last?.list==='contacts')return '';
+  // A visible source already leads to its willing author or reviewer.
+  const key=last?.list;
+  const covered=new Set();
+  if(key==='challenges'||key==='comparisons'){
+    for(const {f,ref} of reviewRows(findings,key).slice(0,last.shown||6))
+      if(ref.canDiscuss||ref.reviewerAvailable)covered.add(f);
+  }
+  if(active.some(f=>f.contact.available&&!covered.has(f)))return '找人讨论';
+  if(active.some(f=>f.contact.mine&&!covered.has(f)))return '我的交流';
+  return '';
+}
+
 function contactLink(f,reason=false,showStatus=true){
   const url=contactUrl(f),status=contactStatus(f);
   const basis=reason?'<div>'+esc((f.finding||'').slice(0,96))+'</div>':'';
