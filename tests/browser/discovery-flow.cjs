@@ -39,6 +39,7 @@ async function layout(browser,width,height,touch){
     await page.locator('#panel [data-item]').first().click();
     await observe(()=>page()?.type==='preview');
     await page.locator('#panel [data-act=meeting]').click();
+    await page.locator('.docbar .work-views summary').click();
     await page.locator('.docbar [data-act=search]').click();
     const query=page.locator('#map-query');
     await query.fill('林地观测启动');await observe(()=>byId('found-items').children.length===1&&byId('found-items').textContent.includes('林地'));
