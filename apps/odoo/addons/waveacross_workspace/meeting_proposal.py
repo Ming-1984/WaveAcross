@@ -80,11 +80,14 @@ class MeetingProposal(models.Model):
         # Append rather than replace the original revision so a previously
         # issued one-point review token cannot publish a second observation.
         fingerprint = [refs["revision"], refs["points"], refs.get("follow"), *[q["revision"] for q in quotes]]
-        return dict(defaults=defaults, evidence=evidence, target=target, points=texts if reviewer else [],
+        return dict(defaults=defaults, evidence=evidence, target=target, finding_slot=finding_slot,
+                    points=texts if reviewer else [],
                     stamp=revision([org.id, target, title, fingerprint]))
 
     @api.model
     def _proposal(self, member, *, room=None, item=None):
+        from .recap import is_correction
+
         org = member.organization_id
         if not org.native_editions or not self._can_manage(member):
             return None
@@ -94,6 +97,10 @@ class MeetingProposal(models.Model):
         selected = self._selection(org, room, item, member)
         if not selected:
             return None
+        points = selected["points"]
+        if len(points) == 2 and is_correction(points[1]):
+            selected["correction"] = True
+            selected["defaults"]["finding"] = points[1]
         return dict(self._new_form(), **selected, kind="call" if room else "recording", origin=origin.id)
 
     @api.model
@@ -112,6 +119,8 @@ class MeetingProposal(models.Model):
             payload["seed_slots"] = [True, True]
             # Keeping either verbatim line is still a live reference.
             points = proposal["points"]
+            if proposal.get("correction") and payload["finding"] == "\n".join(points):
+                raise UserError("第二条记录标有更正，请核对后再发布当前判断。")
             if payload["finding"] in points:
                 payload["seed_finding"] = points.index(payload["finding"])
                 payload["finding"] = ""

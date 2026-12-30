@@ -78,6 +78,25 @@ class TestRecordings(TrustedMembers):
         model.assert_not_called()
         self.assertFalse(msg.suggested_edition_id)
 
+    def test_recording_correction_keeps_both_line_links_and_expires_with_source(self):
+        self.enable_recaps()
+        texts = ["Hawaii started at 11:00.", "Correction: Hawaii started at 10:30."]
+        self.source._share_minutes(self.mine, ROW, "\n".join(texts), recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+            self.item._generate_recording_cards()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        form = reviewer._proposal(self.peer, item=self.item)
+        self.assertEqual(form["defaults"]["finding"], texts[1])
+        topic = reviewer._first(self.peer, dict(form, **form["defaults"], confirm_publish="yes"))
+        view = ledger._edition(self.org.sudo(), topic)
+        self.assertEqual(view["finding"], texts[1])
+        self.assertEqual([q["href"].split("#")[-1] for q in view["evidence"]], ["line-1", "line-2"])
+        self.item.recording_paused = True
+        expired = ledger._edition(self.org.sudo(), topic)
+        self.assertNotIn("Hawaii", str(expired))
+        self.assertIn("待重新核对", expired["finding"])
+
     def test_recording_and_two_challenges_preserve_live_lineage(self):
         from .. import map_agent, sources
         self.enable_recaps()
