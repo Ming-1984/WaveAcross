@@ -36,12 +36,12 @@ def named_topics(question, rows):
     return [row for row in rows if mentioned(normalized(row["title"]))]
 
 
-def rank_evidence(org, text, rows, deadline, *, background=False):
-    """Return a single semantic suggestion or explicit choices for the reader."""
+def rank_evidence(org, text, rows, deadline, *, nearby=None):
+    """Explicit mentions always take precedence over a similarity sort."""
     named = named_topics(text, rows)
     if len(named) > 1 or not rows:
         return None, named
-    index = rank(org, text, rows, deadline=deadline, background=background)
+    index = rank(org, text, rows, deadline=deadline, evidence=True, nearby=None if named else nearby)
     if index is None or (named and rows[index] != named[0]):
         return None, named
     return index, []

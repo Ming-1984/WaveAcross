@@ -10,6 +10,7 @@ from odoo.tests import HttpCase, tagged
 from odoo.tests.common import new_test_user
 
 from .. import feishu, measurement, topic_ranking
+from .test_sources import IsolatedMatchQueue
 from .test_verification import TrustedMembers
 
 
@@ -46,7 +47,7 @@ class FeishuFixture:
         return {"data": data}
 
 
-class TestFeishu(FeishuFixture, TrustedMembers):
+class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
     def setUp(self):
         super().setUp()
         self.now = fields.Datetime.now()
@@ -170,7 +171,8 @@ class TestFeishu(FeishuFixture, TrustedMembers):
             self.messages._match_incoming()
             self.messages._match_incoming()
         model.assert_called_once()
-        self.assertTrue(model.call_args.kwargs["background"])
+        self.assertTrue(model.call_args.kwargs["evidence"])
+        self.assertIsNone(model.call_args.kwargs["nearby"])
         self.assertEqual(model.call_args.args[0], item.body)
         self.assertEqual([r["topic"] for r in model.call_args.args[1]], [topic])
         self.assertEqual(self.messages._suggestions(self.org)[item.id]["conditions"], "室温")
