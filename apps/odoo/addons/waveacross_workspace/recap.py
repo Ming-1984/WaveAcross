@@ -38,6 +38,15 @@ LABEL = re.compile(
 )
 
 
+# An explicit editorial cue can guide a new draft. It does not establish
+# that two measurements concern the same thing or invalidate earlier editions.
+CORRECTION = re.compile(r"^(?:更正|勘误|correction)\s*[:：,，]\s*\S", re.IGNORECASE)
+
+
+def is_correction(text):
+    return bool(CORRECTION.match(text)) and not text.endswith(("?", "？"))
+
+
 def select_messages(model, notes):
     from answers import structured_local_chat
 
@@ -101,9 +110,17 @@ def select_messages(model, notes):
             or any(key not in facts for key in points)
             or (actions and action not in actions)):
         raise ValueError("Invalid source selection")
+    # If the model returned only the earlier observation, keep a subsequent
+    # explicit correction visible for review. Never guess a match among
+    # multiple candidates or add a line from outside the eligible facts.
+    selected = sorted(set(map(int, points)))
+    if len(facts) == 2 and len(selected) == 1:
+        later = max(map(int, facts))
+        if later > selected[0] and is_correction(notes[later - 1]["text"]):
+            selected.append(later)
     return {
         "revision": revision(notes),
-        "points": [notes[i - 1]["id"] for i in sorted(set(map(int, points)))],
+        "points": [notes[i - 1]["id"] for i in selected],
         "follow": notes[int(action) - 1]["id"] if action else None,
     }
 

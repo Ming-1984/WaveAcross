@@ -177,6 +177,46 @@ class TestCalls(RecapCase, BusCase):
         self.assertEqual(ledger._edition(org, topic)["evidence"][0]["share_status"], "withheld")
         self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))
 
+    def test_correction_guides_new_review_without_rewriting_the_two_receipts(self):
+        from .. import map_agent
+
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.env.cr.flush()
+        self.room.recap_allowed = True
+        texts = ["夏威夷在 11:00 接拍。", "更正，夏威夷在 10:30 接拍。"]
+        for line in texts:
+            self._comment(line, author_id=self.first.partner_id.id)
+        self.room._end(self.host)
+        with patch("answers.structured_local_chat", return_value='{"points":["2","1"]}'):
+            self.model._generate_recaps()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        org = self.org.sudo()
+        form = reviewer._proposal(self.peer, room=self.room)
+        self.assertTrue(form["correction"])
+        self.assertEqual(form["defaults"]["finding"], texts[1])
+        # Existing editions without a chosen slot still resolve both points.
+        previous = ledger._selection(org, self.room, None, slots=[True, True])
+        self.assertEqual(previous["defaults"]["finding"], "\n".join(texts))
+        values = dict(form, **form["defaults"], confirm_publish="yes")
+        with self.assertRaisesRegex(UserError, "更正"):
+            reviewer._first(self.peer, dict(values, finding="\r\n".join(texts)))
+        topic = reviewer._first(self.peer, values)
+        current = ledger._edition(org, topic)
+        self.assertEqual(current["finding"], texts[1])
+        self.assertEqual([e["excerpt"] for e in current["evidence"]], texts)
+        excerpts = map_agent.tool_result(self.peer, current)["excerpts"]
+        self.assertEqual([q["label"] for q in excerpts], ["首版背景", "首版依据"])
+        reviewer._remove_shared(self.peer, topic, 1, "withhold",
+                                dict(slot=1, expected=ledger._stamp(current), confirm="yes"))
+        changed = ledger._edition(org, topic)
+        self.assertIn("待重新核对", changed["finding"])
+        result = map_agent.tool_result(self.peer, changed)
+        self.assertNotIn(texts[1], str(result))
+        self.assertEqual([q["label"] for q in result["excerpts"]], ["首版背景"])
+
     def test_two_observations_have_independent_receipts_and_one_map_origin(self):
         from .. import map_agent
 
@@ -375,6 +415,23 @@ class TestCalls(RecapCase, BusCase):
                     '{"points":["3"],"action":null}', '{"points":["2"]}', '[]'):
             with patch("answers.structured_local_chat", return_value=raw), self.assertRaises(ValueError):
                 select_messages("test", notes)
+
+    def test_only_attach_an_explicit_correction_to_an_unambiguous_earlier_pick(self):
+        from ..recap import select_messages
+
+        def picks(*texts, answer='{"points":["1"]}'):
+            notes = [dict(id=i, text=line) for i, line in enumerate(texts, 1)]
+            with patch("answers.structured_local_chat", return_value=answer):
+                return select_messages("test", notes)["points"]
+
+        original, corrected = "夏威夷在 11:00 接拍。", "更正，夏威夷在 10:30 接拍。"
+        self.assertEqual(picks(original, "文件 8", corrected), [1, 3])
+        self.assertEqual(picks(original, corrected, answer='{"points":[]}'), [])
+        self.assertEqual(picks(original, corrected, answer='{"points":["2"]}'), [2])
+        self.assertEqual(picks(original, "另一组已完成。", corrected), [1])
+        self.assertEqual(picks(original, "更正，改成 10:30 吗？"), [1])
+        self.assertEqual(picks(original, "更正记录已经提交。"), [1])
+        self.assertEqual(picks(original, "另一站在 11:30 开始。"), [1])
 
     def test_bare_labels_do_not_compete_with_measurements_or_actions(self):
         from ..recap import select_messages

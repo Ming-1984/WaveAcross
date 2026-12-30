@@ -52,9 +52,11 @@ def tool_result(member, row, limit=3):
             break
     if len(excerpts) < limit:
         for _, source in ledger._meeting_sources(member.organization_id, versions):
-            for quote in source["evidence"]:
+            for index, quote in enumerate(source["evidence"]):
                 if quote and not any(item["href"] == quote["href"] for item in excerpts):
-                    label = "早期记录 · 首版依据" if row["version"] > 1 else "首版依据"
+                    label = "首版依据" if source["finding_slot"] in (None, index) else "首版背景"
+                    if row["version"] > 1:
+                        label = "早期记录 · " + label
                     excerpts.append({"label": label, "text": quote["excerpt"], "room": quote["name"],
                                      "href": quote["href"], **source["target"]})
                     if len(excerpts) == limit:

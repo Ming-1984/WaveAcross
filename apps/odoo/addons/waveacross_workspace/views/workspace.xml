@@ -12,6 +12,9 @@
         </t>
         <label t-foreach="first_form['fields']" t-as="field" class="d-block mb-3">
           <t t-out="field[1]"/>
+          <span t-if="field[0] == 'finding' and first_form.get('correction')" class="d-block small text-muted mb-1">
+            第 2 条标有更正。请核对两条记录是否指同一件事。两条原文都会保留。
+          </span>
           <input t-if="field[0] == 'title'" class="form-control" required="required" name="title" t-att-value="first_form.get('defaults', {}).get('title', '')" t-att-maxlength="field[2]"/>
           <textarea t-else="" class="form-control" t-att-name="field[0]" t-out="first_form.get('defaults', {}).get(field[0], '')" required="required" t-att-maxlength="field[2]" t-att-rows="3 if field[0] == 'finding' else 2"/>
         </label>
