@@ -429,7 +429,7 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 #camera-scale { font: 13px/1.4 ui-monospace,monospace; }
 #app:has(#conversation-panel:not([hidden])) #map-controls { display: none; }
 .cluster-count { text-anchor: middle; font-size: 11px; fill: #1e4034; font-weight: 650; pointer-events: none; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
-.cluster-name { font-size: 11px; font-weight: 600; fill: #415e50; stroke: #fafcf8; stroke-width: 3px; paint-order: stroke; pointer-events: none; }
+.cluster-name { font-size: 12px; font-weight: 600; fill: var(--wa-primary); stroke: var(--wa-paper); stroke-width: 3px; paint-order: stroke; pointer-events: none; }
 #app:not(.work-mode) #rail { height: var(--rail); padding-inline: var(--atlas-edge); display: grid; grid-template-columns: auto auto minmax(0,1fr); align-content: center; column-gap: 25px; }
 #rail .identity { gap: 1px; align-items: start; }
 #rail .date-button { padding: 4px 2px; min-height: 32px; color: #2c4839; font-weight: 550; }
@@ -10747,15 +10747,20 @@ function denseSymbols(items,w,h){
   const bottom=compose.height?compose.top-frame.top:h;
   const controlsBelow=controls.top-frame.top>(top+bottom)/2;
   const overlaps=(x,margin)=>controls.height&&x+margin>controls.left-frame.left&&x-margin<controls.right-frame.left;
+  const upperEdge=(x,margin)=>!controlsBelow&&overlaps(x,margin)?Math.max(top,controls.bottom-frame.top):top;
   const lowerEdge=(x,margin)=>controlsBelow&&overlaps(x,margin)?Math.min(bottom,controls.top-frame.top):bottom;
   const nodes=geographicGroups(items);
-  const step=Math.max(w<650?54:58,Math.sqrt(w*h/170)),grid=new Map(),groups=[];
-  const radius=count=>Math.min(step*.34,8+Math.log2(count+1)*.88);
-  const inset=Math.ceil(radius(items.length))+4;
+  // Leave space for touch targets and state badges at world scale. Preserve
+  // finer detail for local views and small sets of distinct places.
+  const base=w<650?54:58;
+  const spacing=nodes.length>48?Math.max(base,(w<650?76:68)/Math.max(1,state.zoom)):base;
+  const step=Math.max(spacing,Math.sqrt(w*h/170)),grid=new Map(),groups=[];
+  const radius=count=>Math.min(21,Math.max(13,count>=1000?19:0,8+Math.log2(count+1)*.88));
+  const inset=27;
   for(const [index,node] of nodes.entries()){
     const coord=point(node.id);if(!screenVisible(coord,w,h))continue;
     const projected=project(coord),x=Math.max(inset,Math.min(w-inset,projected[0]));
-    const upper=!controlsBelow&&overlaps(x,inset)?Math.max(top,controls.bottom-frame.top):top;
+    const upper=upperEdge(x,inset);
     const y=Math.max(upper+inset,Math.min(lowerEdge(x,inset)-inset,projected[1]));
     const gx=Math.floor(x/step),gy=Math.floor(y/step);let cluster=null;
     for(let dx=-1;dx<=1&&!cluster;dx++)for(let dy=-1;dy<=1&&!cluster;dy++){
@@ -10790,26 +10795,31 @@ function denseSymbols(items,w,h){
     const r=radius(c.count),circle=2*Math.PI*r;
     const ranked=[...c.orgs].sort((a,b)=>b[1]-a[1]),total=d3.sum(ranked,entry=>entry[1]);
     const label=cities[c.places[0].id][0]+(c.placeCount>1?' 等 '+c.placeCount+' 处地点':'')+' · '+c.count+' 条活动记录'+activityState(summary.rank);
-    symbols+='<g transform="translate('+dp(c.x)+' '+dp(c.y)+')" '+hit('bucket',[i],label)+'><title>'+esc(label)+'</title><circle r="'+(r+2)+'" fill="var(--wa-surface)" stroke="var(--wa-muted)" stroke-width=".9"/><circle r="'+r+'" fill="var(--wa-paper)" stroke="var(--wa-line)" stroke-width="3"/>';
+    symbols+='<g transform="translate('+dp(c.x)+' '+dp(c.y)+')" '+hit('bucket',[i],label)+'><title>'+esc(label)+'</title><circle r="22" fill="transparent"/><circle r="'+(r+2)+'" fill="var(--wa-surface)"/><circle r="'+r+'" fill="var(--wa-paper)" stroke="var(--wa-line)" stroke-width="2"/>';
     let offset=0;
     for(const [org,count] of ranked.slice(0,3)){
       const seg=Math.max(.01,circle*count/total);
       symbols+='<circle r="'+r+'" fill="none" stroke="'+orgColor(org)+'" stroke-width="3" stroke-dasharray="'+dp(seg)+' '+dp(circle-seg)+'" stroke-dashoffset="'+dp(-offset)+'" transform="rotate(-90)"/>';offset+=seg;
     }
     if(captions.length<(w<650?3:7)){
-      const name=cities[c.places[0].id][0],length=Array.from(name).length*11;
-      const x=c.x,y=c.y+r+14;
-      if(length<110&&x-length/2>12&&x+length/2<w-12&&y<lowerEdge(x,length/2)-12&&
-        !groups.some(g=>g!==c&&Math.abs(g.x-x)<length/2+20&&Math.abs(g.y-y)<24)&&
-        !captions.some(g=>Math.abs(g.x-x)<(length+g.length)/2+5&&Math.abs(g.y-y)<15)){
-        captions.push({x,y,length,name});
+      const name=cities[c.places[0].id][0],x=c.x;
+      const half=Array.from(name).length*6+4;
+      if(half<=64&&x>=half&&x<=w-half){
+        // Reserve the lower right for the activity badge. Keep text outside
+        // all other tap areas, even before their summaries have been drawn.
+        for(const y of [c.y-34,c.y+38]){
+          if(y<upperEdge(x,half)+10||y>lowerEdge(x,half)-10)continue;
+          if(groups.some(g=>g!==c&&Math.abs(g.x-x)<half+26&&Math.abs(g.y-y)<36))continue;
+          if(captions.some(g=>Math.abs(g.x-x)<half+g.half&&Math.abs(g.y-y)<21))continue;
+          captions.push({x,y,half,name});break;
+        }
       }
     }
     const badge=summary.rank>1?activityBadge(summary.rank,0,0,r+2,summary.rank>=3&&pulses++<6):'';
     symbols+='<text class="cluster-count" dy=".34em">'+compactCount(c.count)+'</text>'+badge+'</g>';
   }
   const selected=atlasIndexForScope().byKey.get(state.selected);
-  symbols+=captions.map(c=>'<text class="cluster-name" text-anchor="middle" x="'+dp(c.x)+'" y="'+dp(c.y)+'">'+esc(c.name)+'</text>').join('');
+  symbols+=captions.map(c=>'<text class="cluster-name" dy=".34em" text-anchor="middle" x="'+dp(c.x)+'" y="'+dp(c.y)+'">'+esc(c.name)+'</text>').join('');
   if(!selected){
     // Show a bounded set of real multi-city links. Never connect cluster centroids.
     let paths='';

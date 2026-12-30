@@ -259,8 +259,25 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
     assert.notEqual(turned,initial);
     assert.ok((await page.locator('.route .land').getAttribute('d')).length>100);
     assert.equal(await page.evaluate(()=>scrollY),0);
-    await page.keyboard.press('ArrowLeft');
+    const checkPins=async view=>{
+      const pins=view.locator('.earth .pin:visible');
+      assert.equal(await pins.count(),2);
+      const frame=await view.locator('.earth').boundingBox();
+      for(const pin of await pins.all()){
+        const b=await pin.boundingBox();
+        assert.ok(b.x>=frame.x && b.x+b.width<=frame.x+frame.width+.1 &&
+          b.y>=frame.y && b.y+b.height<=frame.y+frame.height+.1,'rotated pin outside globe');
+      }
+    };
+    await checkPins(page);
+    await shot('zh-CN1440-wheel');
+    await page.locator('.pin.chile').hover();
+    await page.mouse.wheel(0,-70);
     await page.waitForFunction(d=>document.querySelector('.route .link').getAttribute('d')!==d,turned);
+    assert.equal(await page.evaluate(()=>scrollY),0);
+    const overCity=await routePath();
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(d=>document.querySelector('.route .link').getAttribute('d')!==d,overCity);
     await page.keyboard.press('Escape');
     assert.equal(await routePath(),initial);
     assert.ok(await earth.evaluate(el=>el.dispatchEvent(new WheelEvent('wheel',{ctrlKey:true,deltaY:100,cancelable:true}))));
@@ -287,6 +304,7 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
     };
     await swipe(90,0);
     await mobile.locator('.route.turned').waitFor({timeout:8000});
+    await checkPins(mobile);
     await mobile.locator('.reset').tap();
     await swipe(0,-140);
     await mobile.waitForFunction(()=>scrollY>0);

@@ -31,7 +31,7 @@
 <div class="copy">
 <p class="eyebrow">{{network}}</p>
 <h1>{{headline}}</h1>
-<p class="intro">{{intro}}</p>
+<p class="intro">{{intro}} <span>{{question}}</span></p>
 <div class="actions"><a class="primary" href="#product" aria-label="{{open}} · {{sample}}">{{open}} <span>→</span></a><span class="sample-label">{{sample}}</span></div>
 </div>
 </section>
@@ -61,9 +61,9 @@
 </svg>
 </div>
 <a class="pin hawaii" style="{{hawaiiPoint}}" href="#hawaii"><b>{{hawaii}}</b><span class="initial">{{date2}} · {{hawaiiStatus}}</span><span class="agreed">{{date2}} · {{response}}</span></a>
-<a class="pin handoff-pin revised" style="{{hawaiiPoint}}" href="#handoff"><b>{{hawaii}}</b>{{date3}} · 10:30–15:00</a>
-<a class="pin chile" style="{{chilePoint}}" href="#chile"><b>{{chile}}</b>{{date1}} · {{chileStatus}}</a>
-<a class="pin chile-slot revised" style="{{chilePoint}}" href="#handoff"><b>{{chile}}</b>{{date3}} · 03:00–11:00</a>
+<a class="pin handoff-pin revised" style="{{hawaiiPoint}}" href="#handoff"><b>{{hawaii}}</b><span>{{date3}} · 10:30–15:00</span></a>
+<a class="pin chile" style="{{chilePoint}}" href="#chile"><b>{{chile}}</b><span>{{date1}} · {{chileStatus}}</span></a>
+<a class="pin chile-slot revised" style="{{chilePoint}}" href="#handoff"><b>{{chile}}</b><span>{{date3}} · 03:00–11:00</span></a>
 </div>
 </figure>
 <section id="product" tabindex="-1" aria-label="{{pathLabel}}">
