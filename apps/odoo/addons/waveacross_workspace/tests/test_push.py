@@ -12,7 +12,7 @@ from odoo.tests import HttpCase, tagged
 from odoo.addons.mail.tools.jwt import generate_vapid_keys
 from odoo.exceptions import AccessError
 
-from .. import push, tencent
+from .. import portal, push, tencent
 from .test_verification import TrustedMembers
 
 
@@ -33,6 +33,7 @@ class TestReminders(TrustedMembers):
         self.patch(push, "push_to_end_point", self.payload)
         self.cards = Mock(return_value={"items": [{"topic": "draft", "version": 2}]})
         self.patch(push, "published", self.cards)
+        self.patch(portal, "published", self.cards)
         self.sub = {"endpoint": "https://fcm.googleapis.com/fcm/send/example",
                     "keys": {"p256dh": generate_vapid_keys()[1], "auth": "A" * 22}}
         self.devices._enable("one", json.dumps(self.sub))
@@ -53,16 +54,54 @@ class TestReminders(TrustedMembers):
         self.assertFalse(sent["allow_redirects"])
         self.assertEqual(sent["headers"]["Content-Encoding"], "aes128gcm")
         self.assertNotIn(b"followup", sent["data"])
-        self.assertTrue(self.device._target(self.device.last_id).endswith("/draft?version=2"))
+        self.assertTrue(self.device._open_target().endswith("/draft?version=2#followup"))
         self.tick(10)
         self.post.assert_called_once()
         self.reminders._set(self.member, "draft", "hour")
-        self.assertFalse(self.device._target(self.device.last_id))
+        self.assertFalse(self.device._open_target())
         self.tick(60)
         self.assertEqual(self.post.call_count, 2)
         self.reminders._set(self.member, "draft", "clear")
         self.device.invalidate_recordset()
-        self.assertFalse(self.device.last_id)
+        self.assertFalse(self.device._open_target())
+
+    def test_newest_canceled_after_delivery_and_later_silent_poll(self):
+        calls = self.env["waveacross.call"].with_user(self.first)
+        earlier = calls._start_room(self.member, "First")
+        earlier._end(self.member)
+        self.reminders._set(self.member, False, "hour", call=earlier)
+        self.tick(1)
+        latest = calls._start_room(self.member, "Latest")
+        latest._end(self.member)
+        self.reminders._set(self.member, False, "hour", call=latest)
+        self.tick(60)
+        self.post.assert_called_once()
+        self.assertTrue(self.device._open_target().endswith("&due=1#my-reminders"))
+        sent = self.device.notified_at
+        self.reminders._set(self.member, False, "clear", call=latest)
+        direct = f"/my/waveacross/calls/{earlier.id}#followup"
+        self.assertEqual(self.device._open_target(), direct)
+        self.reminders._set(self.member, "unavailable", "hour")
+        self.cards.return_value = {"items": []}
+        self.tick(60)
+        self.assertGreater(self.device.through, sent)
+        self.assertEqual(self.device.notified_at, sent)
+        self.assertEqual(self.device._open_target(), direct)
+        self.post.assert_called_once()
+        self.reminders._set(self.member, False, "week", call=earlier)
+        self.assertFalse(self.device._open_target())
+
+    def test_previous_device_record_and_rejected_retry(self):
+        self.reminders._set(self.member, "draft", "hour")
+        self.post.return_value.status_code = 429
+        self.tick(60)
+        self.assertFalse(self.device._open_target())
+        row = self.reminders._mine(self.member).ensure_one()
+        self.device.write({"last_id": row.id, "through": self.now, "enabled_at": False})
+        self.assertTrue(self.device._open_target().endswith("/draft?version=2#followup"))
+        self.reminders._set(self.member, "draft", "clear")
+        self.device.invalidate_recordset()
+        self.assertFalse(self.device._open_target())
 
     def test_two_devices_burst_and_retry_after_publication_recovers(self):
         other = dict(self.sub, endpoint=self.sub["endpoint"] + "2")
@@ -129,7 +168,7 @@ class TestReminders(TrustedMembers):
         self.reminders._set(self.member, "draft", "clear")
         self.post.return_value.status_code = 201
         self.tick(1)
-        self.assertEqual(self.device._target(self.device.last_id), f"/my/waveacross/calls/{call.id}")
+        self.assertEqual(self.device._open_target(), f"/my/waveacross/calls/{call.id}#followup")
         self.reminders._set(self.member, "draft", "hour")
         self.post.return_value.status_code = 410
         self.tick(60)
@@ -150,9 +189,9 @@ class TestReminders(TrustedMembers):
         self.reminders._set(self.member, False, "hour", recording=item)
         self.tick(60)
         self.post.assert_called_once()
-        self.assertTrue(self.device._target(self.device.last_id).endswith(f"/recordings/{item.id}"))
+        self.assertTrue(self.device._open_target().endswith(f"/recordings/{item.id}#followup"))
         item.recording_paused = True
-        self.assertFalse(self.device._target(self.device.last_id))
+        self.assertFalse(self.device._open_target())
 
 
 @tagged("post_install", "-at_install")
@@ -177,7 +216,7 @@ class TestReminderPortal(TrustedMembers, HttpCase):
         device = device_model.search([("user_id", "=", self.first.id)]).ensure_one()
         row = reminders._mine(member).ensure_one()
         row.due = fields.Datetime.now() - timedelta(seconds=1)
-        device.through = row.due - timedelta(seconds=1)
+        device.enabled_at = device.through = row.due - timedelta(seconds=1)
         with patch.object(push, "session_store") as store, patch.object(push, "push_to_end_point") as send:
             store.return_value.get_missing_session_identifiers.return_value = set()
             device._deliver(fields.Datetime.now())
@@ -195,16 +234,58 @@ class TestReminderPortal(TrustedMembers, HttpCase):
         self.assertTrue(target().endswith(single))  # not due yet
         second.due = row.due - timedelta(days=2)
         self.assertTrue(target().endswith(single))  # outside the push window
+        second.due = device.enabled_at
+        self.assertTrue(target().endswith(single))  # before subscription
         second.due = row.due
-        grouped = f"/my/waveacross/workspace?org={member.organization_id.external_key}#my-reminders"
+        grouped = f"/my/waveacross/workspace?org={member.organization_id.external_key}&due=1#my-reminders"
         self.assertTrue(target().endswith(grouped))
         page = html.fromstring(self.url_open(grouped).content)
         links = page.xpath('//*[@id="my-reminders"]//a/@href')
         self.assertIn(single, links)
         self.assertIn(f"/my/waveacross/calls/{other.id}#followup", links)
+        extra = []
+        for i in range(5):
+            meeting = self.env["waveacross.call"].with_user(self.first)._start_room(member, f"Follow-up {i}")
+            meeting._end(member)
+            reminders._set(member, False, "hour", call=meeting)
+            extra.append(meeting.id)
+        extra_rows = reminders._mine(member, calls=extra)
+        extra_rows.write({"due": row.due})
+        first_page = html.fromstring(self.url_open(grouped).content).get_element_by_id("my-reminders")
+        self.assertEqual(len(first_page.xpath('.//a[@class="wa-desk-row"]')), 6)
+        next_link = first_page.xpath('.//nav[@aria-label="我的提醒翻页"]//a/@href')[0]
+        self.assertIn("&due=1&reminders_page=2", next_link)
+        last_page = html.fromstring(self.url_open("/my/waveacross/workspace" + next_link).content)
+        self.assertEqual(last_page.get_element_by_id("my-reminders").xpath('.//a[@class="wa-desk-row"]/@href'), [single])
+        extra_rows.unlink()
         reminders._set(member, False, "day", call=other)
         self.assertTrue(target().endswith(single))
+        partner = self.env["waveacross.organization"].with_user(self.owner).create({"name": "Sky", "proof": "QA"})
+        partner.with_user(self.reviewer)._transition("approve", "QA review")
+        peer = self.trust(self.first, partner)
+        joint = self.env["waveacross.call"].with_user(self.first)._start_room(peer, "Other telescope")
+        joint._end(peer)
+        reminders._set(peer, False, "hour", call=joint)
+        third = reminders._mine(peer, calls=joint.ids)
+        third.due = row.due
+        across = f"/my/waveacross/workspace?org={partner.sudo().external_key}&due=1#my-reminders"
+        self.assertTrue(target().endswith(across))
+        for address, visible, hidden in [(across, joint, call), (grouped, call, joint)]:
+            page = html.fromstring(self.url_open(address).content)
+            section = page.get_element_by_id("my-reminders")
+            self.assertEqual(len(section.xpath('.//nav//a[@aria-current="true"]')), 1)
+            self.assertEqual(len(section.xpath('.//nav//a')), 2)
+            self.assertIn(f"/my/waveacross/calls/{visible.id}#followup", section.xpath(".//a/@href"))
+            self.assertNotIn(f"/my/waveacross/calls/{hidden.id}#followup", section.xpath(".//a/@href"))
+            self.assertNotIn(hidden.name, section.text_content())
+            self.assertNotIn(other.name, section.text_content())
+        peer.with_user(self.first)._transition("leave")
+        self.assertTrue(target().endswith(single))
+        self.assertEqual(self.url_open(across).status_code, 404)
+        second.due = row.due
         reminders._set(member, False, "clear", call=call)
+        self.assertTrue(target().endswith(f"/my/waveacross/calls/{other.id}#followup"))
+        reminders._set(member, False, "clear", call=other)
         self.assertTrue(target().endswith("/my/waveacross/workspace"))
         self.url_open("/web/session/logout", data={"csrf_token": token}, allow_redirects=False)
         self.assertFalse(device.exists())
