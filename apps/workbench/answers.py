@@ -191,7 +191,7 @@ def related_topic(text, items, **options):
     return _finish(topic_steps(text, items, **options))
 
 
-def topic_steps(text, items, *, introduction=False, deadline=None, cache=None):
+def topic_steps(text, items, *, introduction=False, background=False, deadline=None, cache=None):
     """Compare scores across pages. Never substitute a more available topic."""
     if not items or not text.strip():
         return None
@@ -218,6 +218,16 @@ def topic_steps(text, items, *, introduction=False, deadline=None, cache=None):
     index = scores.index(best)
     if introduction and not _confirm_introduction(text, items, scores, index, deadline):
         return None
+    if background and best < 0.65:
+        # A shared project name can outweigh an unrelated subject. Before
+        # notifying a watcher, check the winning finding without its title.
+        # Allow one ranking margin below the original cutoff. Never promote
+        # a runner-up or re-rank the whole catalogue for this check.
+        winner = items[index]
+        body = " · ".join((winner["finding"][:160], winner["conditions"][:64]))
+        support, = yield from _score_pages(text, [body], deadline)
+        if support < minimum - gap:
+            return None
     return index
 
 

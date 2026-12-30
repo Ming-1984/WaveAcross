@@ -133,7 +133,7 @@ class IncomingMatch(models.Model):
             return
         deadline = monotonic() + 35
         choices = self.env["waveacross.publication"]._match_choices(org)
-        index, _ = rank_evidence(org, quote["text"], [card for _, card in choices], deadline)
+        index, _ = rank_evidence(org, quote["text"], [card for _, card in choices], deadline, background=True)
         if index is None:
             self._clear_match()
             return
