@@ -177,6 +177,47 @@ class TestCalls(RecapCase, BusCase):
         self.assertEqual(ledger._edition(org, topic)["evidence"][0]["share_status"], "withheld")
         self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))
 
+    def test_reviewer_can_restore_an_independent_observation_from_this_call_only(self):
+        from .. import map_agent
+
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.env.cr.flush()
+        self.room.recap_allowed = True
+        lines = ["智利从 03:00 开始。", "夏威夷从 11:00 开始。", "更正：夏威夷从 10:30 开始。"]
+        first, _, last = [self._comment(t, author_id=self.first.partner_id.id) for t in lines]
+        own = self._comment("我的判断", author_id=self.second.partner_id.id)
+        question = self._comment("几点结束？", author_id=self.first.partner_id.id)
+        self.room._end(self.host)
+        with patch("answers.structured_local_chat", return_value='{"points":["2","3"]}'):
+            self.model._generate_recaps()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        form = reviewer._proposal(self.peer, room=self.room)
+        self.assertEqual(form["points"], lines[1:])
+        self.assertEqual([note["id"] for note in form["other"]], [first.id])
+        values = dict(form, **form["defaults"], adopt_1="yes", confirm_publish="yes")
+        values["finding"] = ""
+        for key in [own.id, question.id, last.id, 0]:
+            with self.assertRaises(UserError):
+                reviewer._first(self.peer, {**values, f"include_{key}": "yes"})
+        values[f"include_{first.id}"] = "yes"
+        topic = reviewer._first(self.peer, values)
+        org = self.org.sudo()
+        view = ledger._edition(org, topic)
+        self.assertEqual(view["finding"], "\n".join(lines[::2]))
+        self.assertEqual([e["excerpt"] for e in view["evidence"]], lines)
+        row = ledger.search([("topic", "=", topic)]).ensure_one()
+        self.assertEqual(row.payload["seed_extra"], [first.id])
+        self.assertNotIn("03:00", str(row.payload))
+        self.assertEqual([q["text"] for q in map_agent.tool_result(self.peer, view)["excerpts"]],
+                         [lines[0], lines[2], lines[1]])
+        first.write({"body": "Edited"})
+        changed = ledger._edition(org, topic)
+        self.assertIn("待重新核对", changed["finding"])
+        self.assertNotIn("03:00", str(map_agent.tool_result(self.peer, changed)))
+
     def test_correction_guides_new_review_without_rewriting_the_two_receipts(self):
         from .. import map_agent
 

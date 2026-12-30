@@ -16,6 +16,12 @@ ROW = {"id": "file_a", "title": "研究组周会", "at": "2026-06-20T10:00:00+08
 
 
 class TestRecordings(TrustedMembers):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # A pending job in a different fixture must not consume the mocked response.
+        cls.env["waveacross.source.message"].search([("card_state", "=", "pending")]).write({"card_state": False})
+
     def setUp(self):
         super().setUp()
         self.mine = self.members[self.first.id].sudo()
@@ -92,6 +98,8 @@ class TestRecordings(TrustedMembers):
         topic = reviewer._first(self.peer, dict(values, finding=""))
         view = ledger._edition(self.org.sudo(), topic)
         self.assertEqual(view["finding"], texts[1])
+        row = ledger.search([("topic", "=", topic)]).ensure_one()
+        self.assertNotIn("11:00", str(row._match_card(for_ranking=True)))
         self.assertEqual([q["href"].split("#")[-1] for q in view["evidence"]], ["line-1", "line-2"])
         self.item.recording_paused = True
         expired = ledger._edition(self.org.sudo(), topic)
@@ -128,6 +136,69 @@ class TestRecordings(TrustedMembers):
         changed = ledger._edition(org, topic)
         self.assertIn("待重新核对", changed["finding"])
         self.assertNotIn(texts[0], str(map_agent.tool_result(self.peer, changed)))
+
+    def test_full_page_supplements_and_stale_review(self):
+        self.enable_recaps()
+        lines = [f"Station {i} reported success." for i in range(31)]
+        self.source._share_minutes(self.mine, ROW, "\n".join(lines), recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["1"]}'):
+            self.item._generate_recording_cards()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        form = reviewer._proposal(self.peer, item=self.item)
+        self.assertEqual([n["id"] for n in form["other"]], list(range(2, 31)))
+        values = dict(form, **form["defaults"], choose_lines="yes", confirm_publish="yes")
+        values["finding"] = ""
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, values)
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, dict(values, include_0="yes"))
+        values.update({f"include_{i}": "yes" for i in range(2, 31)})
+        values["adopt_0"] = "yes"
+        with self.assertRaisesRegex(UserError, "不一致"):
+            reviewer._first(self.peer, dict(values, finding="\n".join(lines[1::2])))
+        with self.assertRaisesRegex(UserError, "变化"), self.env.cr.savepoint():
+            self.item.body = "\n".join(lines[:-1] + ["Edited"])
+            reviewer._first(self.peer, values)
+        topic = reviewer._first(self.peer, values)
+        view = ledger._edition(self.org.sudo(), topic)
+        self.assertEqual(view["finding"], "\n".join(lines[1:]))
+        self.assertEqual(len(view["evidence"]), 30)
+
+    def test_supplement_uses_original_line_numbers_and_does_not_share_other_options(self):
+        self.enable_recaps()
+        lines = ["Chile started at 03:00.", "", "Image 22", "Hawaii started at 11:00.",
+                 "Correction: Hawaii started at 10:30.", "Unrelated.", "Please confirm the time."]
+        self.source._share_minutes(self.mine, ROW, "\n".join(lines), recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":["4"],"action":"6"}'):
+            self.item._generate_recording_cards()
+        ledger = self.env["waveacross.publication"]
+        reviewer = ledger.with_user(self.second)
+        form = reviewer._proposal(self.peer, item=self.item)
+        self.assertEqual(form["points"], [lines[4]])
+        self.assertTrue(form["correction"])
+        self.assertEqual([n["id"] for n in form["other"]], [0, 3, 5])
+        values = dict(form, **form["defaults"], adopt_0="yes", include_0="yes", confirm_publish="yes")
+        values["finding"] = ""
+        for key in (1, 2, 6, 7):
+            with self.assertRaises(UserError):
+                reviewer._first(self.peer, {**values, f"include_{key}": "yes"})
+        self.item.recording_paused = True
+        with self.assertRaises(UserError):
+            reviewer._first(self.peer, values)
+        self.item.recording_paused = False
+        topic = reviewer._first(self.peer, values)
+        org = self.org.sudo()
+        view = ledger._edition(org, topic)
+        self.assertEqual(view["finding"], "\n".join([lines[0], lines[4]]))
+        self.assertNotIn("Unrelated", str(view))
+        self.assertEqual([e["href"].split("#")[-1] for e in view["evidence"]], ["line-1", "line-5"])
+        reviewer._remove_shared(self.peer, topic, 1, "withhold",
+                                dict(slot=0, expected=ledger._stamp(view), confirm="yes"))
+        changed = ledger._edition(org, topic)
+        self.assertNotIn("03:00", str(changed))
+        self.assertIn("待重新核对", changed["finding"])
+        self.assertIsNone(ledger.search([("topic", "=", topic)])._match_card(for_ranking=True))
 
     def test_third_line_corrects_one_observation_without_dropping_the_other(self):
         from .. import map_agent

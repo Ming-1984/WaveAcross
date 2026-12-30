@@ -47,9 +47,8 @@ def is_correction(text):
     return bool(CORRECTION.match(text)) and not text.endswith(("?", "？"))
 
 
-def select_messages(model, notes):
-    from answers import structured_local_chat
-
+def message_choices(notes):
+    """One set of eligible rows for inference and for independent review."""
     # The prompt contains only local ordinal numbers and the permitted prefix.
     # Keep the latest exact repeat. Two different endings behind the same
     # prefix cannot be distinguished within the input budget. Fail closed.
@@ -76,6 +75,13 @@ def select_messages(model, notes):
         if (not cancelled and len(text) <= 96 and ACTION.search(text)
                 and not re.search(r"[?？]|是否|要不要|可能|如果|需要吗|已.{0,8}完成", text)):
             actions.append(key)
+    return choices, actions
+
+
+def select_messages(model, notes):
+    from answers import structured_local_chat
+
+    choices, actions = message_choices(notes)
     if not choices:
         return {"revision": revision(notes), "points": [], "follow": None}
     facts = [key for key in choices if key not in actions]
@@ -243,7 +249,11 @@ class CallRecap(models.Model):
         self.ensure_one()
         if not row or row.res_id != self.channel_id.id:
             return None
-        note = self._comment_text(row)
+        return self._note_quote(self._comment_text(row))
+
+    def _note_quote(self, note):
+        """Format an entry just resolved through this room's share domain."""
+        self.ensure_one()
         if not note["text"]:
             return None
         stamp = revision([self.id, note])
@@ -251,7 +261,7 @@ class CallRecap(models.Model):
             **note,
             "room": self.name,
             "revision": stamp,
-            "href": f"/my/waveacross/calls/{self.id}/cite/{row.id}?original={stamp}",
+            "href": f"/my/waveacross/calls/{self.id}/cite/{note['id']}?original={stamp}",
         }
 
     def _chat(self, before=0, *, history=False):
