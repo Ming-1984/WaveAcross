@@ -57,7 +57,11 @@
                 <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
                   <h2 class="mb-0" t-out="'会后要点' if card.get('ai') else '最近发言'"/>
                   <small t-if="card.get('ai')" class="text-muted">AI 选自<t t-if="older">最近 30 条</t>会议聊天</small>
-                  <small t-elif="card.get('pending')" role="status">正在整理要点…</small>
+                  <t t-elif="card.get('pending')">
+                    <t t-set="retry_message" t-value="'模型暂不可用，稍后自动重试一次'"/>
+                    <small role="status" t-att-data-retry="retry_message"
+                           t-out="retry_message if card.get('retrying') else '正在整理要点…'"/>
+                  </t>
                   <form t-elif="card.get('retry')" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
                     <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                     <button class="btn btn-sm btn-link p-0" name="action" value="recap">重新整理</button>
@@ -104,7 +108,7 @@
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
           </form>
         </article>
-        <script src="/waveacross_workspace/static/src/call.js?v=2"/>
+        <script src="/waveacross_workspace/static/src/call.js?v=3"/>
       </section>
     </t>
   </template>

@@ -37,6 +37,10 @@
       failures = 0;
       if (recorded) {
         if (pending && !state.pending) location.reload();
+        else if (pending && state.retrying) {
+          const hint = pending.querySelector('[data-retry]');
+          if (hint && hint.textContent !== hint.dataset.retry) hint.textContent = hint.dataset.retry;
+        }
         return;
       }
       if (state.ended || (connected && !state.joined)) {

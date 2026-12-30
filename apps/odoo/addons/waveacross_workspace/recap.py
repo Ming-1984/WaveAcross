@@ -99,6 +99,7 @@ class CallRecap(models.Model):
 
     recap_allowed = fields.Boolean(copy=False)
     recap_pending = fields.Boolean(copy=False, index=True)
+    recap_retry_at = fields.Datetime(copy=False)
     recap_refs = fields.Json(copy=False)
     # This flag only identifies candidates. Always resolve
     # the original messages again before showing or acting on a suggestion.
@@ -242,7 +243,7 @@ class CallRecap(models.Model):
             and self.organization_id.state == "approved"
             and self._recap_model()
         ):
-            self.recap_pending = True
+            self.write({"recap_pending": True, "recap_retry_at": False})
             self.env.ref("waveacross_workspace.cron_recap").sudo()._trigger()
 
     def _card(self, notes):
@@ -258,24 +259,33 @@ class CallRecap(models.Model):
             ids = refs.get("points", [])
             if (ids or refs.get("follow") in by_id) and all(i in by_id for i in ids):
                 return {"points": [by_id[i] for i in ids], "follow": by_id.get(refs.get("follow")), "ai": True}
-        return {"points": notes[-1:], "pending": enabled and self.recap_pending, "retry": bool(enabled)}
+        return {"points": notes[-1:], "pending": enabled and self.recap_pending,
+                "retrying": bool(self.recap_retry_at), "retry": bool(enabled)}
 
     @api.model
     def _generate_recaps(self):
         # Work on one meeting per transaction. The worker never holds the org lock during inference.
-        queued = self.sudo().search([("recap_pending", "=", True)], order="id", limit=2)
+        queued = self.sudo().search([
+            ("recap_pending", "=", True),
+            "|", ("recap_retry_at", "=", False), ("recap_retry_at", "<=", fields.Datetime.now()),
+        ], order="id", limit=2)
         if not queued:
             return
         room = queued[0]
-        selection = False
+        selection = retry_at = False
         model = self._recap_model()
         if model and room.recap_allowed and room.organization_id.state == "approved":
             notes, _ = room._chat()
             if notes:
                 try:
                     selection = select_messages(model, notes)
-                except (OSError, HTTPException, ValueError, TypeError, KeyError):
+                except (OSError, HTTPException):
+                    # One retry on the existing minute cron. The next attempt
+                    # rechecks consent, organization and live Discuss messages.
+                    if not room.recap_retry_at:
+                        retry_at = fields.Datetime.add(fields.Datetime.now(), minutes=1)
+                except (ValueError, TypeError, KeyError):
                     pass
-        room.write({"recap_pending": False, "recap_refs": selection})
+        room.write({"recap_pending": bool(retry_at), "recap_retry_at": retry_at, "recap_refs": selection})
         if len(queued) > 1:
             self.env.ref("waveacross_workspace.cron_recap").sudo()._trigger()
