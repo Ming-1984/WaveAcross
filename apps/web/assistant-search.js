@@ -126,7 +126,7 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
     if(entry.list==='contacts')return contactResponse(entry);
     if(entry.list==='challenges'||entry.list==='comparisons'){
       const comparison=entry.list==='comparisons';
-      const rows=memberFindings().flatMap(f=>(f[entry.list]||[]).map(ref=>({f,ref})));
+      const rows=reviewRows(memberFindings(),entry.list);
       const shown=entry.shown||6;
       if(!rows.length)return comparison?'当前没有待核对的条件差异。':'当前范围内没有待查看的已复核反例。';
       const lead=comparison?'新记录的测试条件不同，原判断仍保留。':'你参与验证的议题有新反例。';

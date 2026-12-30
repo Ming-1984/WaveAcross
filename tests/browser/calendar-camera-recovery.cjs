@@ -134,6 +134,24 @@ async function checkCamera(browser,width,view){
     assert.ok(await point.isHidden());
     await move.click();await point.waitFor();
     assert.ok(await move.isHidden());
+    const caption=point.locator('[data-map-caption]');
+    await caption.getByText('西海岸研究讨论').waitFor();
+    if(width===390)await caption.tap();else await point.press('Enter');
+    await page.getByRole('heading',{name:'西海岸研究讨论'}).waitFor();
+    assert.equal(await page.locator('#panel[data-view=atlas-list]').count(),0);
+    await page.locator('#panel [data-act=close]').click();
+    await page.evaluate(()=>{
+      const row=atlasItemsInRange()[0];
+      const ids=places(row);
+      local.meetings.push({id:'second',title:'同城另一场',org:row.org,start:row.start,end:row.end,
+        pub:row.pub,planned:ids,cities:ids,platform:'测试',level:null});
+      invalidateAtlas();update();
+    });
+    await point.waitFor();
+    assert.equal(await caption.count(),0);
+    await point.press('Enter');
+    await page.locator('#panel[data-view=atlas-list]').waitFor();
+    assert.equal(await page.locator('#panel [data-item]').count(),2);
   }finally{await page.close();}
 }
 (async()=>{

@@ -187,13 +187,13 @@ function catalogPreview(m){
       const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+anchor+'">'+
         (anchor?'核对原文':'查看会后记录')+'</a>';
       return panelFrame('站内会议'+(card?' · AI 摘选':''),
-        '<div class="recording-preview">'+title(m.title)+'<div class="recording-meta">'+
+        '<div class="recording-preview">'+title(discussionTitle(m))+'<div class="recording-meta">'+
         esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+
         eventTopicLinks(m)+meetingSummary(m,'preview',link)+'</div>');
     }
     const link='<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+
       button('catalog-call',m.id,'打开入会预览',true);
-    return panelFrame('站内会议',title(m.title)+'<div class="meta">'+esc(shownOrg(m))+' · '+
+    return panelFrame('站内会议',title(discussionTitle(m))+'<div class="meta">'+esc(shownOrg(m))+' · '+
       esc(phase(m))+'</div><div class="preview-when">'+esc(eventClock(m))+
       '<small>'+esc(locationLabel(m))+'</small></div>'+eventTopicLinks(m)+actions(link));
   }

@@ -93,7 +93,7 @@
 .camera-zoom { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--rule); }
 .camera-zoom button { width: 38px; font-size: 21px; }
 #camera-scale { font: 13px/1.4 ui-monospace,monospace; }
-#app:has(#conversation-panel:not([hidden])) #map-controls { display: none; }
+#app:has(#conversation-panel:not([hidden])) :is(#map-controls, [data-map-caption]) { display: none; }
 .cluster-count { text-anchor: middle; font-size: 11px; fill: #1e4034; font-weight: 650; pointer-events: none; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
 .cluster-name { font-size: 12px; font-weight: 600; fill: var(--wa-primary); stroke: var(--wa-paper); stroke-width: 3px; paint-order: stroke; pointer-events: none; }
 #app:not(.work-mode) #rail { height: var(--rail); padding-inline: var(--atlas-edge); display: grid; grid-template-columns: auto auto minmax(0,1fr); align-content: center; column-gap: 25px; }

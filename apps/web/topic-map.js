@@ -32,6 +32,14 @@ function topicIndex(){
   return index.topics={byEvent,find:f=>byTopic.get(key(f.scope,f.topic))};
 }
 
+// A meeting keeps its own title after the research is withdrawn. Only the
+// live member view may label an agenda discussion with its readable topic.
+function discussionTitle(m){
+  if(!governedMap||!m.callId||state.timeView!=='days')return m.title;
+  const agenda=memberFindings().find(f=>f.scope===m.org[0]&&f.discussions?.includes(m.callId));
+  return agenda?.title||m.title;
+}
+
 function topicEvents(f){
   if(!governedMap)return [];
   const bucket=topicIndex().find(f);
@@ -121,6 +129,10 @@ function showTopicEvent(m){
     state.t=Math.min(NOW,(state.day+1)*DAY-1);
   }
   openAtlasItem(m.id);
+}
+
+function reviewRows(findings,key){
+  return findings.flatMap(f=>(f[key]||[]).map(ref=>({f,ref})));
 }
 
 function challengeLink(f,ref,label){

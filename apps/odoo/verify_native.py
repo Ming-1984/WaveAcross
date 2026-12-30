@@ -110,11 +110,23 @@ def verify_conditions(browser, author, reviewer, analyst, url, root, org, call, 
     expect(atlas.locator("[data-activity=comparison]").first).to_be_visible()
     if screenshots:
         viewer.screenshot(path=str(screenshots / "390-地图标记.png"))
+    pin = atlas.locator("[data-map-caption]")
+    expect(pin).to_contain_text("柏林")
+    expect(pin).to_contain_text("核对条件")
+    expect(pin).to_contain_text("上周样机续航复盘")
+    pin.click()
+    expect(atlas.locator("#panel .event-topic")).to_contain_text("提交人愿意交流")
+    expect(atlas.locator("#panel h1")).to_have_text("上周样机续航复盘")
+    if screenshots:
+        viewer.screenshot(path=str(screenshots / "390-单点预览.png"))
+    atlas.locator("#panel [data-act=close]").click()
     atlas.locator("#utterance").click()
     atlas.get_by_role("button", name="1 条条件差异").click()
     answer = atlas.locator("#messages")
     expect(answer).to_contain_text("原判断仍保留")
+    expect(pin).to_be_hidden()
     expect(answer).to_contain_text("提交人愿意交流")
+    expect(atlas.locator('#quick-actions [data-question="谁愿意交流"]')).to_have_count(0)
     if screenshots:
         viewer.screenshot(path=str(screenshots / "390-条件差异.png"))
     entry.click()
@@ -335,9 +347,17 @@ else:
         expect(page.locator("#cite [name=discussion], #cite details[open]")).to_have_count(0)
         reviewer.goto(url)
         expect(reviewer.locator("article[data-evidence-stamp]")).to_be_visible()
+        monitor = ctx.new_page()
+        monitor.goto(f"{root}/map?org={org}")
+        marker = monitor.frame_locator("#atlas").locator("[data-map-caption] .caption-title")
+        expect(marker).to_have_text("上周样机续航复盘")
         removal = html.fromstring(peer.get(url).content).get_element_by_id("withdraw-topic")
         hidden = {i.get("name"): i.get("value") for i in removal.xpath('.//input[@type="hidden"]')}
         peer.post(root + "/editions/" + org, data=dict(hidden, action="withdraw_topic", confirm="yes")).raise_for_status()
+        # The call remains readable, but the withdrawn agenda must disappear in place.
+        expect(marker).to_have_text("议题讨论", timeout=20000)
+        expect(monitor.frame_locator("#atlas").locator("#atlas [aria-label*=上周样机续航复盘]")).to_have_count(0)
+        monitor.close()
         # A transaction in a separate client invalidates both already-open pages.
         for tab in (page, reviewer):
             expect(tab.locator("#wa-evidence-notice")).to_be_visible(timeout=20000)
