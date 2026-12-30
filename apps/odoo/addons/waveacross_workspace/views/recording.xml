@@ -27,7 +27,7 @@
     </label>
   </template>
   <template id="recording_card">
-    <section id="recording-card" t-att-data-edit="str(item.edit_number)" t-att-data-pending="'1' if pending else None">
+    <section id="recording-card" t-att-data-recap-stamp="live_stamp" t-att-data-edit="str(item.edit_number)" t-att-data-pending="'1' if pending else None">
       <t t-if="card">
         <div class="wa-recap my-3">
           <small class="text-muted">AI 摘自共享纪要<t t-if="len(lines) &gt; 30">末尾 30 行</t></small>
@@ -58,14 +58,15 @@
   <template id="recording" name="会议纪要">
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title">会议纪要</t>
-      <main class="container py-4 wa-sources">
+      <t t-call="waveacross_workspace.evidence_notice"/>
+      <main class="container py-4 wa-sources" t-att-data-evidence-stamp="live_stamp"
+            t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id']">
         <div class="col-lg-8 mx-auto wa-record">
           <a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}#shared-minutes">‹ 共享会议</a>
           <h1 class="h3 mt-4" t-out="item.recording_title"/>
           <p class="text-muted"><t t-out="'转写摘录' if item.source_id.provider == 'meet' else 'Microsoft Teams · 转写摘录' if item.source_id.provider == 'teams' else ('Zoom · AI 摘要摘录' if item.source_id.provider == 'zoom' else item.source_id._platform())"/> · <t t-out="local_time(item.sent_at)"/> · <t t-out="organization.name"/></p>
           <p t-if="item.recording_cities" class="text-muted text-break">日程地点 · <t t-out="'、'.join(item.recording_cities)"/></p>
           <t t-call="waveacross_workspace.recording_card"/>
-          <script t-if="pending" src="/waveacross_workspace/static/src/recording.js?v=1"></script>
           <div class="d-flex gap-3 align-items-center mt-4">
             <a class="btn btn-primary" t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
             <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;recording={{item.id}}#map">在地图查看</a>

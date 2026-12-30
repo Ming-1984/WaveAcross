@@ -46,6 +46,8 @@ function watchEvidence(article) {
     const headers = {"X-WaveAcross-Evidence": article.dataset.evidenceStamp};
     if (article.dataset.extraTopics) headers["X-WaveAcross-Extra-Topics"] = article.dataset.extraTopics;
     let stopped = false, running = false, pending = false, generation = 0;
+    let waiting = article.querySelector("[data-recap-stamp][data-pending]");
+    let timer;
     const mask = message => {
         article.hidden = true;
         article.inert = true;
@@ -60,23 +62,34 @@ function watchEvidence(article) {
         }
         const current = generation;
         running = true;
-        let status;
+        let status, replacement;
         try {
             const response = await fetch(article.dataset.evidenceUrl || location.href, {
                 headers, mode: "same-origin", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8000),
             });
             status = response.status;
+            if (status === 200 && waiting) {
+                const page = new DOMParser().parseFromString(await response.text(), "text/html");
+                replacement = page.querySelector("[data-recap-stamp]");
+            }
         } catch {
             // A connection error is not proof of revocation.
         } finally {
             running = false;
         }
         if (stopped || document.hidden) return;
-        if (current !== generation || (pending && status === 204)) {
+        if (current !== generation || (pending && (status === 204 || replacement))) {
             pending = false;
             return check();
         }
         pending = false;
+        if (replacement) {
+            waiting.replaceWith(replacement);
+            article.dataset.evidenceStamp = headers["X-WaveAcross-Evidence"] = replacement.dataset.recapStamp;
+            waiting = replacement.hasAttribute("data-pending") ? replacement : null;
+            poll();
+            status = 204;
+        }
         if (status === 204) {
             notice.hidden = true;
             article.inert = false;
@@ -86,6 +99,11 @@ function watchEvidence(article) {
             stopped = true;
             window.clearInterval(timer);
             article.remove();
+            if (waiting && status === 409) {
+                // The source changed during extraction. Never mix the old chat and new recap.
+                location.reload();
+                return;
+            }
             mask(status === 409 ? "资料已更新，请重新核对" : "这份资料已无法查看");
             reopen.hidden = status !== 409;
             (reopen.hidden ? notice.querySelector("a:last-child") : reopen).focus();
@@ -113,8 +131,13 @@ function watchEvidence(article) {
             reopen.hidden = true;
         }
     });
-    // Also catch changes made without a bus notification, e.g. an expired grant.
-    const timer = window.setInterval(check, 45000);
+    // Only pending cards need frequent checks. Keep the slower permission
+    // check for changes made without a bus notification, e.g. expired grants.
+    function poll() {
+        window.clearInterval(timer);
+        timer = window.setInterval(check, waiting ? 3500 : 45000);
+    }
+    poll();
     onWillDestroy(() => { stopped = true; refresh.cancel(); window.clearInterval(timer); });
     return refresh;
 }

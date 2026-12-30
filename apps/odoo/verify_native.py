@@ -266,7 +266,17 @@ def verify(port, container, screenshots):
             frame.get_by_text(text, exact=True).first.wait_for()
         page.once("dialog", lambda dialog: dialog.accept())
         page.get_by_role("button", name="结束会议").click()
-        page.locator(".wa-record-page").wait_for()
+        record = page.locator(".wa-record-page[data-evidence-stamp]")
+        record.wait_for()
+        # Let the lazy portal bundle subscribe before interrupting its network.
+        page.wait_for_load_state("networkidle")
+        page.context.set_offline(True)
+        try:
+            expect(page.locator("#wa-evidence-notice")).to_contain_text("连接已断开")
+            expect(record).to_be_hidden()
+        finally:
+            page.context.set_offline(False)
+        expect(record).to_be_visible()
         assert "返回交流议题" in page.content()
         cite_url = page.locator(".wa-chat-line").filter(has_text=observation).get_by_text("关联议题").evaluate("a=>a.href")
         reviewer = review_result(browser, page, url, base, peer, observation, screenshots)
