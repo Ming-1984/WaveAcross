@@ -49,6 +49,48 @@ async function verifyPlayback(page){
     reverse:initial,scoped:initial,phases:[[1,['tokyo']],[0,['berlin','tokyo']],[0,['berlin','london']],[1,['tokyo']]]});
 }
 
+// Check the painted labels, activity badges and hit areas against real UI
+// bounds. A rotation or zoom may change the grouping but must not lose a cell.
+async function verifyDenseLayout(page){
+  const checks=await page.evaluate(()=>{
+    local.meetings=Array.from({length:400},(_,i)=>{
+      const key='station'+i;
+      cities[key]=[i%3?'观测站 '+i:'Station '+i,(i*137.5)%360-180,(i%31)*5-75];
+      return {id:key,org:['lab'],title:key,start:NOW-3,end:NOW+15,pub:NOW-4,
+        cities:[key],planned:[key],instantDiscussion:i%2===0};
+    });
+    state.timeView='days';state.org='all';state.t=NOW;
+    invalidateAtlas();update();
+    const errors=[];
+    const intersects=(a,b)=>a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top;
+    const bounds=el=>el.getBoundingClientRect();
+    let frames=0,labels=0;
+    for(const proj of ['flat','globe'])for(const zoom of [1,2])for(const lon of [-125,0,55]){
+      state.proj=proj;state.zoom=zoom;state.rot=[lon,-15];state.lon=lon;drawMap();
+      const visible=geographicGroups(atlasItemsInRange()).filter(n=>screenVisible(point(n.id),atlas.clientWidth,atlas.clientHeight));
+      const targets=[...atlas.querySelectorAll('g[data-hit]')];
+      if(!targets.length||activeBuckets.flatMap(b=>b.places).length!==visible.length)errors.push('missing place');
+      const occupied=['map-controls','composer','atlas-head'].map(id=>bounds(byId(id)));
+      for(const target of targets){
+        const area=bounds(target.querySelector('circle'));
+        const hit=document.elementFromPoint(area.x+area.width/2,area.y+area.height/2);
+        if(area.width<43.9||!target.contains(hit)||occupied.some(r=>intersects(area,r)))errors.push('blocked '+proj+' '+zoom);
+      }
+      occupied.push(...targets.map(bounds));
+      for(const caption of atlas.querySelectorAll('.cluster-name')){
+        const box=bounds(caption);
+        if(box.left<0||box.right>innerWidth||occupied.some(r=>intersects(box,r)))errors.push(caption.textContent);
+        labels++;occupied.push(box);
+      }
+      frames++;
+    }
+    return {errors,frames,labels};
+  });
+  assert.deepEqual(checks.errors,[]);
+  assert.ok(checks.labels>0);
+  console.log(page.viewportSize().width+'px dense layout',checks.frames,'views',checks.labels,'labels');
+}
+
 (async () => {
   const browser = await chromium.launch(require('./chrome-options.cjs'));
   try {
@@ -125,6 +167,13 @@ async function verifyPlayback(page){
       });
       assert.deepEqual(blocked,[]);
       await verifyPlayback(page);
+      await verifyDenseLayout(page);
+      if(width===320){
+        for(const size of [{width:320,height:568},{width:820,height:820}]){
+          await page.setViewportSize(size);
+          await verifyDenseLayout(page);
+        }
+      }
       // A due reminder must not hide reviewed evidence in the same cluster.
       assert.deepEqual(await page.evaluate(()=>{
         const index={orgNames:[],generation:0,seen:new Uint32Array(3),memberships:[],

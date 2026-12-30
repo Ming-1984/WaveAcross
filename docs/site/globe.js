@@ -31,7 +31,11 @@
       for(const el of pins[i].labels){
         el.style.left=x/6.4+'%';
         el.style.top=y/6.4+'%';
-        el.style.visibility=visible && Math.abs(longitude)<14 && Math.abs(latitude)<12?'':'hidden';
+        // Anchor the same fraction of the label and the globe at the site.
+        // This keeps the whole link on the disc's bounding box near either limb.
+        el.style.setProperty('--anchor',x/6.4+'%');
+        el.classList.toggle('under',y<144 || (i===1 && y<496));
+        el.style.visibility=visible?'':'hidden';
       }
     }
   };

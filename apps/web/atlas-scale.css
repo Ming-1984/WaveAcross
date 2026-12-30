@@ -95,7 +95,7 @@
 #camera-scale { font: 13px/1.4 ui-monospace,monospace; }
 #app:has(#conversation-panel:not([hidden])) #map-controls { display: none; }
 .cluster-count { text-anchor: middle; font-size: 11px; fill: #1e4034; font-weight: 650; pointer-events: none; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
-.cluster-name { font-size: 11px; font-weight: 600; fill: #415e50; stroke: #fafcf8; stroke-width: 3px; paint-order: stroke; pointer-events: none; }
+.cluster-name { font-size: 12px; font-weight: 600; fill: var(--wa-primary); stroke: var(--wa-paper); stroke-width: 3px; paint-order: stroke; pointer-events: none; }
 #app:not(.work-mode) #rail { height: var(--rail); padding-inline: var(--atlas-edge); display: grid; grid-template-columns: auto auto minmax(0,1fr); align-content: center; column-gap: 25px; }
 #rail .identity { gap: 1px; align-items: start; }
 #rail .date-button { padding: 4px 2px; min-height: 32px; color: #2c4839; font-weight: 550; }

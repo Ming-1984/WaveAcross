@@ -85,8 +85,9 @@ globe.addEventListener('pointermove',e=>{
   drag=e;
 });
 globe.addEventListener('lostpointercapture',()=>{drag=null;});
-globe.addEventListener('pointerleave',()=>{if(!drag)globe.blur();});
-globe.addEventListener('wheel',e=>{
+const sphere = globe.parentElement;
+sphere.addEventListener('pointerleave',()=>{if(!drag)globe.blur();});
+sphere.addEventListener('wheel',e=>{
   if(e.ctrlKey || e.metaKey || document.activeElement!==globe) return;
   const delta=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY;
   if(e.cancelable) e.preventDefault();
