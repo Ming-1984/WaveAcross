@@ -24,11 +24,40 @@
       <a t-if="older" t-attf-href="?org={{organization.external_key}}&amp;before={{older}}">更早的站内会议</a>
     </section>
   </template>
+  <template id="call_card">
+    <div t-att-data-recap-stamp="live_stamp" t-att-data-pending="'1' if pending else None">
+      <t t-set="same_edition" t-value="discussion and discussion['started_version'] == discussion['version']"/>
+      <section t-if="card" id="recap" class="wa-recap">
+        <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+          <h2 class="mb-0" t-out="'会后要点' if card.get('ai') else '最近发言'"/>
+          <small t-if="card.get('ai')" class="text-muted">AI 选自<t t-if="older">最近 30 条</t>会议聊天</small>
+          <small t-elif="pending" role="status" t-out="'模型暂不可用，稍后自动重试一次' if retrying else '正在整理要点…'"/>
+          <form t-elif="card.get('retry')" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
+            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+            <button class="btn btn-sm btn-link p-0" name="action" value="recap">重新整理</button>
+          </form>
+        </div>
+        <t t-foreach="card['points'] + ([card['follow']] if card.get('follow') else [])" t-as="quote">
+          <strong t-if="quote == card.get('follow')" class="d-block mt-3">跟进线索</strong>
+          <a class="wa-quote mt-1" t-attf-href="#message-{{quote['id']}}">
+            <span><t t-out="quote['text'][:240]"/><t t-if="len(quote['text']) &gt; 240">…</t></span>
+            <small>原文 ↓</small>
+          </a>
+          <a t-if="discussion and same_edition" class="btn btn-sm btn-outline-secondary my-1 wa-discussion-cite"
+             t-attf-href="/my/waveacross/calls/{{room.id}}/cite/{{quote['id']}}">补充到本次议题 · v<t t-out="discussion['version']"/></a>
+        </t>
+      </section>
+      <t t-call="waveacross_workspace.first_edition"/>
+    </div>
+  </template>
   <template id="call_room" name="组织会议">
     <t t-call="{{'waveacross_workspace.member_layout' if room.ended_at else 'portal.frontend_layout'}}" no_footer="True">
       <t t-set="no_header" t-value="True"/>
-      <t t-set="additional_title" t-value="room.name"/>
-      <section id="wa-call" t-att-class="'wa-member wa-call-screen' if inside else 'container wa-record-page' if room.ended_at else 'wa-member container wa-desk'"
+      <t t-set="additional_title" t-value="'会议记录' if room.ended_at else room.name"/>
+      <t t-if="live_stamp" t-call="waveacross_workspace.evidence_notice"/>
+      <section id="wa-call" t-att-data-evidence-stamp="live_stamp"
+               t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id'] if live_stamp else None"
+               t-att-class="'wa-member wa-call-screen' if inside else 'container wa-record-page' if room.ended_at else 'wa-member container wa-desk'"
                t-attf-data-path="/my/waveacross/calls/{{room.id}}" t-att-data-csrf="request.csrf_token()">
         <header t-if="not room.ended_at" class="wa-call-bar">
           <a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}">共享会议</a>
@@ -53,31 +82,7 @@
           <p class="text-muted small" t-out="meeting_time"/>
           <t t-if="room.ended_at">
             <t t-if="not before">
-              <section t-if="card" id="recap" class="wa-recap" t-att-data-pending="'1' if card.get('pending') else None">
-                <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
-                  <h2 class="mb-0" t-out="'会后要点' if card.get('ai') else '最近发言'"/>
-                  <small t-if="card.get('ai')" class="text-muted">AI 选自<t t-if="older">最近 30 条</t>会议聊天</small>
-                  <t t-elif="card.get('pending')">
-                    <t t-set="retry_message" t-value="'模型暂不可用，稍后自动重试一次'"/>
-                    <small role="status" t-att-data-retry="retry_message"
-                           t-out="retry_message if card.get('retrying') else '正在整理要点…'"/>
-                  </t>
-                  <form t-elif="card.get('retry')" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
-                    <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-                    <button class="btn btn-sm btn-link p-0" name="action" value="recap">重新整理</button>
-                  </form>
-                </div>
-                <t t-foreach="card['points'] + ([card['follow']] if card.get('follow') else [])" t-as="quote">
-                  <strong t-if="quote == card.get('follow')" class="d-block mt-3">跟进线索</strong>
-                  <a class="wa-quote mt-1" t-attf-href="#message-{{quote['id']}}">
-                    <span><t t-out="quote['text'][:240]"/><t t-if="len(quote['text']) &gt; 240">…</t></span>
-                    <small>原文 ↓</small>
-                  </a>
-                  <a t-if="discussion and same_edition" class="btn btn-sm btn-outline-secondary my-1 wa-discussion-cite"
-                     t-attf-href="/my/waveacross/calls/{{room.id}}/cite/{{quote['id']}}">补充到本次议题 · v<t t-out="discussion['version']"/></a>
-                </t>
-              </section>
-              <t t-call="waveacross_workspace.first_edition"/>
+              <t t-call="waveacross_workspace.call_card"/>
               <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-3"
                     t-attf-action="/my/waveacross/calls/{{room.id}}/action">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -108,7 +113,7 @@
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
           </form>
         </article>
-        <script src="/waveacross_workspace/static/src/call.js?v=3"/>
+        <script t-if="not room.ended_at" src="/waveacross_workspace/static/src/call.js?v=4"/>
       </section>
     </t>
   </template>

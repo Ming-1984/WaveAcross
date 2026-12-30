@@ -289,6 +289,24 @@ def evidence_check(stamp):
     return request.make_response("", headers=PRIVATE, status=204 if stamp == current else 409)
 
 
+def meeting_page(template, fragment, scope, values):
+    """Only replace a pending summary while the rest of this reader's page still matches."""
+    base = evidence_revision(scope)
+    proposal = values.get("first_form")
+    if values.get("pending"):
+        state = "retrying" if values.get("retrying") else "pending"
+    else:
+        state = evidence_revision([values["card"], values.get("retry"), proposal and proposal["stamp"]])
+    stamp = values["live_stamp"] = f"{base}.{state}"
+    previous = request.httprequest.headers.get("X-WaveAcross-Evidence")
+    if previous is not None:
+        if previous == stamp or previous not in (f"{base}.pending", f"{base}.retrying"):
+            return evidence_check(stamp)
+        template = fragment
+    return request.render("waveacross_workspace." + template, values,
+                          headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
+
+
 def citation_stamp(member, quote, enabled, rows):
     # Ignore display order and UI-only decorations. Include matches from later pages.
     visible = sorted((row["topic"], row["version"], row["title"], row["finding"], row.get("conditions"))

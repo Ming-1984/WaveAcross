@@ -561,8 +561,33 @@ class TestCallCards(RecapCase, HttpCase):
         self.env.cr.flush()
         room._end(host)
         self.assertFalse(self.url_open(endpoint).json()["items"])
+        def version(response, key):
+            node, = html.fromstring(response.content).xpath(f"//*[@{key}]")
+            return {"X-WaveAcross-Evidence": node.get(key)}
+
+        page = self.url_open(path)
+        pending = version(page, "data-evidence-stamp")
+        self.assertEqual(self.url_open(path, headers=pending).status_code, 204)
+        history_url = path + f"?before={messages[1].id}"
+        older = version(self.url_open(history_url), "data-evidence-stamp")
+        self.assertEqual(self.url_open(history_url, headers=pending).status_code, 409)
+        with patch("answers.structured_local_chat", side_effect=TimeoutError):
+            model._generate_recaps()
+        waiting = self.url_open(path, headers=pending)
+        self.assertIn("自动重试", waiting.text)
+        self.assertNotIn('id="followup"', waiting.text)
+        retry = version(waiting, "data-recap-stamp")
+        self.assertEqual(self.url_open(path, headers=retry).status_code, 204)
+        room.recap_retry_at = fields.Datetime.now()
         with patch("answers.structured_local_chat", return_value='{"points":["1"],"action":"2"}'):
             model._generate_recaps()
+        partial = self.url_open(path, headers=retry)
+        self.assertIn("会后要点", partial.text)
+        self.assertNotIn("Private", partial.text)
+        self.assertNotIn('id="messages"', partial.text)
+        live = version(partial, "data-recap-stamp")
+        self.assertEqual(self.url_open(path, headers=live).status_code, 204)
+        self.assertEqual(self.url_open(history_url, headers=older).status_code, 204)
         for query in ("?room=-1", "?room=1&after=1", "?after=3000000000"):
             self.assertEqual(self.url_open(endpoint + query).status_code, 400)
         items = self.url_open(endpoint).json()["items"]
@@ -595,6 +620,10 @@ class TestCallCards(RecapCase, HttpCase):
         self.assertIn("请重新确认", edited.text_content())
         self.assertFalse(edited.xpath(".//a"))
         self.assertEqual(self.url_open(path + f"/cite/{messages[0].id}").status_code, 404)
+        for url, headers in ((path, live), (path, pending), (history_url, older)):
+            invalid = self.url_open(url, headers=headers)
+            self.assertEqual(invalid.status_code, 409)
+            self.assertFalse(invalid.content)
         messages[0].body = "Corrected"
         self.assertFalse(self.url_open(endpoint).json()["items"])
         self.assertEqual(save("day").status_code, 409)

@@ -9,7 +9,7 @@ from werkzeug.exceptions import BadRequest, NotFound
 
 from .recap import PAGE, select_messages
 from .verification import revision
-from .portal import PRIVATE, ResearchWorkspace, local_time
+from .portal import PRIVATE, ResearchWorkspace, local_time, meeting_page
 
 HEADERS = PRIVATE + [("Referrer-Policy", "no-referrer")]
 
@@ -225,7 +225,8 @@ class RecordingPortal(http.Controller):
         source = item.source_id
         org = source.organization_id
         member = ResearchWorkspace._trusted(request.env.uid, organization_id=org.id)
-        if not member or not source._citation(item.id):
+        quote = source._citation(item.id) if member else None
+        if not quote:
             raise NotFound()
         mine = member == source.membership_id
         reminders = request.env["waveacross.followup"]
@@ -257,18 +258,17 @@ class RecordingPortal(http.Controller):
                 return request.make_response("", status=409, headers=HEADERS)
             if enabled and item.card_state == "pending":
                 return request.make_response("", status=202, headers=HEADERS)
-        return request.render(
-            "waveacross_workspace.recording_card" if kw.get("section") == "card" else "waveacross_workspace.recording",
-            {
-                "card": card, "lines": item.body.split("\n") if card else [],
-                "first_form": request.env["waveacross.publication"]._proposal(member, item=item) if card else None,
-                "pending": enabled and item.card_state == "pending",
-                "retry": enabled and mine and item.card_state == "failed",
-                "organization": org,
-                "item": item,
-                "can_withdraw": mine or request.env.user == org.owner_id,
-                "reminder": reminders._mine(member, recordings=item.ids),
-                "local_time": local_time,
-            },
-            headers=HEADERS,
-        )
+        template = "recording_card" if kw.get("section") == "card" else "recording"
+        scope = ["recording", member.id, quote["revision"], item.recording_title, item.recording_cities,
+                 org.name, mine, request.env.user == org.owner_id]
+        return meeting_page(template, "recording_card", scope, {
+            "card": card, "lines": item.body.split("\n") if card else [],
+            "first_form": request.env["waveacross.publication"]._proposal(member, item=item) if card else None,
+            "pending": enabled and item.card_state == "pending",
+            "retry": enabled and mine and item.card_state == "failed",
+            "organization": org,
+            "item": item,
+            "can_withdraw": mine or request.env.user == org.owner_id,
+            "reminder": reminders._mine(member, recordings=item.ids),
+            "local_time": local_time,
+        })

@@ -769,6 +769,24 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         self.assertEqual(self.url_open(view, data=dict(form, action="clear")).json(), {"saved": True})
         self.assertEqual(self.url_open(view + "?section=card&edit=999").status_code, 409)
         self.assertEqual(self.url_open(view + "?section=card&edit=0").status_code, 200)
+        config = self.env["ir.config_parameter"]
+        config.set_bool("waveacross.call_recaps", True)
+        config.set_str("waveacross.summary_model", "test")
+        item._set_card(True)
+        doc = html.fromstring(self.url_open(view).content)
+        pending = {"X-WaveAcross-Evidence": doc.xpath("//@data-evidence-stamp")[0]}
+        self.assertEqual(self.url_open(view, headers=pending).status_code, 204)
+        with patch("answers.structured_local_chat", return_value='{"points":["1"]}'):
+            item._generate_recording_cards()
+        partial = self.url_open(view, headers=pending)
+        self.assertIn("公开摘要", partial.text)
+        self.assertNotIn("私人待办", partial.text)
+        self.assertNotIn('id="followup"', partial.text)
+        stamp = html.fromstring(partial.content).xpath("//@data-recap-stamp")[0]
+        live = {"X-WaveAcross-Evidence": stamp}
+        self.assertEqual(self.url_open(view, headers=live).status_code, 204)
+        config.set_bool("waveacross.call_recaps", False)
+        self.assertEqual(self.url_open(view, headers=live).status_code, 409)
         self.assertIn("开启提醒", post("watch", binding_id="0").text)
         self.assertIn("关闭提醒", post("watch", binding_id=binding).text)
         source = self.env["waveacross.source"].sudo().browse(int(binding))
@@ -813,3 +831,4 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         post("disconnect", binding_id=binding)
         self.assertFalse(self.url_open(endpoint).json()["items"])
         self.assertEqual(self.url_open(detail.url).status_code, 404)
+        self.assertEqual(self.url_open(view, headers=live).status_code, 404)

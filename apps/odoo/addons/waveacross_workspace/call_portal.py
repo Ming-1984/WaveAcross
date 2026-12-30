@@ -7,7 +7,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from .portal import PRIVATE, ResearchWorkspace, citation_form, discussion_card, local_time
+from .portal import PRIVATE, ResearchWorkspace, citation_form, discussion_card, local_time, meeting_page
 
 
 class CallPortal(http.Controller):
@@ -67,27 +67,25 @@ class CallPortal(http.Controller):
             if start[:10] == end[:10] and start[17:] == end[17:]:
                 start, end = start[:16], end[11:]
             start += " – " + end
-        return request.render(
-            "waveacross_workspace.call_room",
-            {
-                "room": room,
-                "discussion": discussion,
-                "meeting_time": start,
-                "organization": room.organization_id,
-                "inside": inside,
-                "notes": notes,
-                "older": older,
-                "before": int(before),
-                "card": card,
-                "first_form": request.env["waveacross.publication"]._proposal(member, room=room) if card.get("ai") and not discussion else None,
-                "reminder": reminder,
-                "recaps_enabled": room.recap_allowed and bool(room._recap_model()),
-                "can_close": member == room.host_id or member.user_id == room.organization_id.owner_id,
-                "local_time": local_time,
-                "count": len(room._participants()),
-            },
-            headers=PRIVATE,
-        )
+        values = {
+            "room": room, "discussion": discussion, "meeting_time": start,
+            "organization": room.organization_id, "inside": inside, "notes": notes,
+            "older": older, "before": int(before), "card": card, "reminder": reminder,
+            "recaps_enabled": room.recap_allowed and bool(room._recap_model()),
+            "can_close": member == room.host_id or member.user_id == room.organization_id.owner_id,
+            "local_time": local_time,
+        }
+        if not room.ended_at:
+            values.update(count=len(room._participants()), live_stamp=None)
+            return request.render("waveacross_workspace.call_room", values, headers=PRIVATE)
+        if card.get("ai") and not discussion:
+            values["first_form"] = request.env["waveacross.publication"]._proposal(member, room=room)
+        else:
+            values["first_form"] = None
+        values.update(pending=card.get("pending"), retrying=card.get("retrying"))
+        scope = ["call", member.id, room.id, room.name, room.host_id.user_id.name,
+                 room.organization_id.name, int(before), older, notes, discussion and discussion["href"]]
+        return meeting_page("call_room", "call_card", scope, values)
 
     @http.route(
         "/my/waveacross/calls/<int:room_id>/cite/<int:message_id>",

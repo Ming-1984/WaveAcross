@@ -287,5 +287,7 @@ class CallRecap(models.Model):
                 except (ValueError, TypeError, KeyError):
                     pass
         room.write({"recap_pending": bool(retry_at), "recap_retry_at": retry_at, "recap_refs": selection})
+        if not retry_at:
+            room.organization_id._refresh_maps()
         if len(queued) > 1:
             self.env.ref("waveacross_workspace.cron_recap").sudo()._trigger()
