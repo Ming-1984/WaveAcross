@@ -220,3 +220,38 @@ assert.deepEqual(intervalRows('spring-day'),saved);
 assert.equal(run('local.calendarHistory.length'),historySize);
 assert.equal(sync(seriesDay).changed,0);
 console.log('Calendar day, week, elapsed hours, recurrence, half-hour DST and cache recovery passed.');
+
+// Calendar windows are half-open. A moved copy can fall on either side of the
+// visible row's sort key, and must not leak across membership or replay cuts.
+run(`
+  state.org='all';state.span=1;state.timeView='replay';state.day=TODAY-40;
+  const origin=state.day*DAY;
+  state.t=origin-2;
+  local.calendarHistory=[];
+  local.meetings=[];
+  function slot(id,start,end,org='lab'){
+    return {id,title:id,org:[org],start:origin+start,end:origin+end,pub:origin-5,cities:[],planned:[]};
+  }
+  local.meetings.push(slot('past',-15,0),slot('tomorrow',DAY,DAY+1),slot('cross',-DAY,1),
+    slot('late',DAY-1,DAY),slot('same-a',0,1),slot('same-b',0,1));
+  for(const [name,when] of [['forward',7*DAY],['backward',-7*DAY]]){
+    const a={...slot(name+'1',2,3),calendarOrg:'lab',sequence:1};
+    const b={...slot(name+'2',when,when+1,'field'),calendarOrg:'field',sequence:2,pub:origin-1};
+    a.calendarKey=b.calendarKey=name;
+    local.meetings.push(a,b);
+  }
+  members.lin.orgs=['lab','field'];
+  local.meetings.push(slot('other',5,6,'field'));
+  invalidateAtlas();
+`);
+const inWindow=()=>Array.from(run('atlasItemsInRange().map(m=>m.title)')).sort();
+assert.deepEqual(inWindow(),['backward1','cross','forward1','late','other','same-a','same-b']);
+run('state.t=origin');
+assert.deepEqual(inWindow(),['cross','late','other','same-a','same-b']);
+run("members.lin.orgs=['lab']");
+assert.deepEqual(inWindow(),['backward1','cross','forward1','late','same-a','same-b']);
+run('state.day+=7');
+assert.deepEqual(inWindow(),[]);
+run('state.day-=6');
+assert.deepEqual(inWindow(),['tomorrow']);
+console.log('Map windows preserve overlap, same-time events, moved copies, replay and scope.');
