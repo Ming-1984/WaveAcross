@@ -14,7 +14,7 @@ from odoo.exceptions import AccessError
 from odoo.http.session import session_store
 from odoo.tools import SQL
 
-from .portal import published, topic_url
+from .portal import published, reminder_target, resolve_topics
 
 PUBLIC = "waveacross.push_public"
 PRIVATE = "waveacross.push_private"
@@ -111,18 +111,29 @@ class PushDevice(models.Model):
             self.env["waveacross.verification"].with_user(self.user_id)._check_current(member)
         except AccessError:
             return
-        if row.call_id:
-            if row.call_id.organization_id == org and row.call_id.ended_at:
-                return f"/my/waveacross/calls/{row.call_id.id}"
-        elif row.recording_id:
-            rec = row.recording_id
-            if rec.source_id.organization_id == org and rec.recording_title and rec.source_id._citation(rec.id):
-                return f"/my/waveacross/recordings/{rec.id}"
-        elif row.topic:
+        topics = {}
+        if row.topic:
             data = published(org, "findings", {"topics": row.topic})
-            for card in data["items"]:
-                if card["topic"] == row.topic:
-                    return topic_url(org, row.topic, card["version"])
+            topics = {card["topic"]: card for card in data["items"]}
+        if target := reminder_target(row, topics):
+            return target[1]
+
+    def _open_target(self):
+        """Keep single clicks direct, but expose other due work in this organization."""
+        self.ensure_one()
+        row = self.last_id
+        if not row or row.due > self.through or not (href := self._target(row)):
+            return None
+        org = row.membership_id.organization_id
+        others = self.env["waveacross.followup"].sudo().search([
+            ("membership_id", "=", row.membership_id.id), ("id", "!=", row.id),
+            ("due", ">=", self.through - timedelta(days=1)), ("due", "<=", self.through),
+        ])
+        if others:
+            topics = resolve_topics(org, others)
+            if any(reminder_target(other, topics) for other in others):
+                return f"/my/waveacross/workspace?org={org.external_key}#my-reminders"
+        return href + "#followup"
 
     def _deliver(self, now):
         self.ensure_one()

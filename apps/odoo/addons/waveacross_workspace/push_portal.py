@@ -51,11 +51,11 @@ class PushPortal(http.Controller):
     @http.route("/my/waveacross/reminder", type="http", auth="user", methods=["GET"], sitemap=False)
     def open_reminder(self, **kw):
         device = request.env["waveacross.push.device"]._current(device_identifier())
-        if device and device.last_id and device.last_id.due <= device.through:
+        if device:
             try:
-                href = device._target(device.last_id)
+                href = device._open_target()
             except (BadRequest, NotFound, ServiceUnavailable):
                 href = None
             if href:
-                return request.redirect(href + "#followup", code=303)
+                return request.redirect(href, code=303)
         return request.redirect("/my/waveacross/workspace", code=303)
