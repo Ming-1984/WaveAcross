@@ -9,7 +9,7 @@ const context=vm.createContext({URL,crypto:require('node:crypto').webcrypto,wind
   roomRows:[],roomFailure:'',document:{addEventListener(){}},location:{href:'https://example.test/'},localStorage:storage,sessionStorage:storage});
 const run=code=>vm.runInContext(code,context);
 const sourceRules=fs.readFileSync(path.join(root,'../workbench/source_signals.json'),'utf8').trim();
-for(const name of ['vendor/geo','vendor/ical','vendor/places','model','metadata','research','calendar','intake','atlas-index','discovery','dayline']){
+for(const name of ['vendor/geo','vendor/ical','vendor/places','model','metadata','research','calendar','intake','source-intake','atlas-index','discovery','dayline']){
   run(fs.readFileSync(path.join(root,name+'.js'),'utf8').replace('/* SOURCE_RULES */null',()=>sourceRules));
 }
 run("NOW=readInstant('2026-03-08T12:00:00Z');TODAY=dayOf(NOW);state.t=NOW;state.day=TODAY;");

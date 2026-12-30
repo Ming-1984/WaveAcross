@@ -3,6 +3,8 @@ import os
 from pathlib import Path
 import shutil
 
+CLI_PROJECT = Path(__file__).resolve().parent
+
 
 def npm_command(node, env):
     if os.name == "nt":

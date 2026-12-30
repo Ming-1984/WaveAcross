@@ -6,12 +6,10 @@ from pathlib import Path
 import secrets
 import threading
 import time
-from vendor_cli import ProviderCLI, auth_url, identifier, login_url, moment
+from shared import CLI_PROJECT, ProviderCLI, auth_url, feishu_text, identifier, login_url, moment
 from room import Room
-from source_readers import feishu_text
 
 
-CLI_PROJECT = Path(__file__).with_name("official-cli")
 _PACKAGES = json.loads((CLI_PROJECT / "package-lock.json").read_text(encoding="utf-8"))["packages"]
 TOOLS = {
     "tencent": ("tmeet", _PACKAGES["node_modules/@tencentcloud/tmeet"]["version"]),

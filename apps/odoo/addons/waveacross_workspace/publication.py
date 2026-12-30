@@ -1,7 +1,7 @@
 """Organization-owned editions. Import into an empty ledger only, with no public ORM access."""
 from datetime import UTC, datetime
 
-import source_readers as readers
+from waveacross_runtime import source_readers as readers
 from odoo import Command, api, fields, models
 from odoo.exceptions import AccessError, ValidationError
 

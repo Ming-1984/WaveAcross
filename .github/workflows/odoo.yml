@@ -6,6 +6,7 @@ on:
       - .github/workflows/odoo.yml
       - apps/odoo/**
       - apps/workbench/**
+      - packages/**
       - apps/web/index.html
       - apps/mcp/**
       - assets/brand/png/wordmark-black.png
@@ -35,10 +36,11 @@ jobs:
           native=waveacross-governance-qa-native
           # Only the disposable checkout and database receive the synthetic patch version.
           mkdir "$RUNNER_TEMP/native-src"
-          git archive HEAD | tar -x -C "$RUNNER_TEMP/native-src"
+          git archive HEAD -- . ':(exclude)apps/workbench' | tar -x -C "$RUNNER_TEMP/native-src"
           cd "$RUNNER_TEMP/native-src"
           launch() { python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981 "$@"; }
           container_id() { docker inspect --format '{{.Id}}' "$native-$1-1"; }
+          test ! -e apps/workbench
           launch
           python apps/odoo/verify_native.py --container "$native-odoo-1" --port 18981
           db=$(container_id db)
@@ -62,6 +64,8 @@ jobs:
           test "$after" = "$(container_id odoo)"
           test "$db" = "$(container_id db)"
           python apps/odoo/verify_restore.py --container "$native-odoo-1" --port 18981
+          # Restore the historical reader's dependencies only for migration rehearsals.
+          git -C "$GITHUB_WORKSPACE" archive HEAD apps/workbench | tar -x
           # Exercise rollback and retirement with the same two QA organizations and database.
           launch --legacy-publications
           reader=$(container_id publications)

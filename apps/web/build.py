@@ -94,14 +94,16 @@ def workspace(fragments, *, member=False):
         "vendor/chat-ui.js", "vendor/geo.js", *local("vendor/ical.js", "vendor/caption-time.js"), "model.js", "vendor/places.js",
         "metadata.js", "research.js", "activity.js", "atlas.js", shell + "workspace-sidebar.js", "views.js",
         *local("source-api.js", "official-sources.js", "source-settings.js", "workspace.js", "calendar.js"),
-        "intake.js", *local("source-sync.js"), "pages.js", "finding-detail.js", "shared.js", *local("agent-connection.js"), "member-brief.js", "call-cards.js",
+        "intake.js", *local("source-intake.js", "source-sync.js"), "pages.js", "finding-detail.js", "shared.js", *local("agent-connection.js"), "member-brief.js", "call-cards.js",
         *(["member-pi.js"] if member else []),
         "topic-map.js", "contact-search.js", "assistant-search.js", "chat-render.js", "conversation.js", "atlas-index.js", "discovery.js", "density.js", *local("archive.js"),
         *local(shell + "workspace-drawer.js", "workbench.js", "receipt-agent.js"), "dayline.js", "meeting-catalog.js",
         "navigation.js", "timeline-controls.js", *local("workspace-forms.js"), "app.js", "map-controls.js",
     ]
-    rules = (project/"apps/workbench/source_signals.json").read_text(encoding="utf-8")
-    code = inline_scripts(scripts).replace("/* SOURCE_RULES */null", rules.strip())
+    code = inline_scripts(scripts)
+    if not member:
+        rules = (project / "apps/workbench/source_signals.json").read_text(encoding="utf-8")
+        code = code.replace("/* SOURCE_RULES */null", rules.strip())
     return template.replace("<!-- STYLE -->", "<style>\n" + style + "\n</style>").replace("<!-- SCRIPTS -->", code)
 
 

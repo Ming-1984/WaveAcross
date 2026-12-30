@@ -60,6 +60,18 @@ def iso(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).isoformat()
 
 
+def tencent_scope(conf):
+    """Keep pinned installations' original scope digest. Discovery has a distinct shape."""
+    user = conf.get("OM_TENCENT_OPEN_ID")
+    if not user:
+        return ()
+    if conf.get("OM_TENCENT_MEETING_ID"):
+        return (user, conf["OM_TENCENT_MEETING_ID"])
+    if conf.get("OM_TENCENT_DISCOVERY") == "user-recordings":
+        return (user, "user-recordings", 1)
+    return ()
+
+
 def scope_key(org, provider, identity):
     if not identity or not all(identity):
         return ""
@@ -73,8 +85,6 @@ def receipt(provider, key, millis, text, **fields):
 
 
 def tencent(conf, *, now=None, unavailable=None, recording_metadata=None):
-    from source_journal import tencent_scope
-
     if not tencent_scope(conf):
         raise SourceError("未选择腾讯会议读取范围")
     identity = conf["OM_TENCENT_OPEN_ID"]

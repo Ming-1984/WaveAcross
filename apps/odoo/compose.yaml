@@ -29,10 +29,7 @@ services:
     volumes:
       - &addons ./addons:/mnt/extra-addons:ro
       - &meeting-tools ${WA_STATE_DIR:?}/tools:/opt/waveacross/tools:ro
-      - &vendor ../workbench/vendor_cli.py:/opt/waveacross/python/vendor_cli.py:ro
-      - &readers ../workbench/source_readers.py:/opt/waveacross/python/source_readers.py:ro
-      - &answers ../workbench/answers.py:/opt/waveacross/python/answers.py:ro
-      - &model ../workbench/model_connection.py:/opt/waveacross/python/model_connection.py:ro
+      - &runtime ../../packages/waveacross_runtime:/opt/waveacross/python/waveacross_runtime:ro
       - ./start_odoo.py:/opt/waveacross/start_odoo.py:ro
       - ../../assets/brand/png/wordmark-black.png:/opt/waveacross/wordmark.png:ro
       - ${WA_STATE_DIR:?}/web:/opt/waveacross/web:ro
@@ -58,11 +55,8 @@ services:
     restart: on-failure
     volumes:
       - *addons
-      - *vendor
+      - *runtime
       - &event-db ./event_db.py:/opt/waveacross/python/event_db.py:ro
-      - *readers
-      - *answers
-      - *model
     secrets: [database, feishu_apps]
     networks: [database, web]
 
@@ -91,10 +85,7 @@ services:
       - *addons
       - *event-db
       - *meeting-tools
-      - *vendor
-      - *readers
-      - *answers
-      - *model
+      - *runtime
       - ./tencent_events.py:/opt/events/tencent.py:ro
       - type: volume
         source: filestore

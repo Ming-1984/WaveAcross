@@ -4,7 +4,7 @@
 
 ## 启动
 
-在仓库根目录使用 Python 3.12 虚拟环境。先启动[组织门户](../odoo/README.md#连接实际工作台)，按部署说明设置组织 UUID 和来源库，再运行以下命令。
+在仓库根目录使用 Python 3.12 虚拟环境，保留同级的 [packages](../../packages/) 目录。先启动[组织门户](../odoo/README.md#连接实际工作台)，按部署说明设置组织 UUID 和来源库，再运行以下命令。
 
 ```sh
 python -m pip install -r apps/workbench/requirements.txt

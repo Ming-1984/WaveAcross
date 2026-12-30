@@ -3,7 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-from answers import answer_room, related_topic
+from answers import answer_room
+from shared import related_topic
 from room import Room
 
 CARD = {"topic":"t1","version":1,"title":"复测条件","finding":"同一输入时一致","conditions":"相同输入","next":"复测另一台设备"}
@@ -13,9 +14,9 @@ class SharedAnswers(unittest.TestCase):
         self.room=MagicMock()
         self.room.findings.return_value=[CARD]
 
-    @patch("answers.http.client.HTTPConnection")
+    @patch("waveacross_runtime.inference.http.client.HTTPConnection")
     def test_busy_model_is_distinct_from_invalid_requests(self, connection):
-        from answers import structured_local_chat
+        from shared import structured_local_chat
 
         response = connection.return_value.getresponse.return_value
         for status, error in ((429, ConnectionError), (503, ConnectionError), (400, ValueError), (404, ValueError)):
@@ -24,7 +25,7 @@ class SharedAnswers(unittest.TestCase):
                 structured_local_chat("summary", "test", "", "", {})
         response.read.assert_not_called()
 
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._ollama")
     def test_worker_reuses_only_current_edition_vectors(self, model):
         cache, inputs = {}, []
         digest = "a" * 64
@@ -57,12 +58,12 @@ class SharedAnswers(unittest.TestCase):
         match([a, b], scope=("other", 1))
         digest = "b" * 64
         match([a, b])
-        with patch("answers.monotonic", return_value=10**12):
+        with patch("waveacross_runtime.inference.monotonic", return_value=10**12):
             match([a, b])
         self.assertEqual([len(batch) for batch in inputs[-4:]], [3, 3, 3, 3])
 
-    @patch("answers._embedding_revision")
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._embedding_revision")
+    @patch("waveacross_runtime.inference._ollama")
     def test_warm_ranking_never_picks_a_partial_or_mixed_model_result(self, model, revision):
         cache = ({}, ("db", 1))
         rows = [dict(CARD, topic=str(i), title=str(i)) for i in range(31)]
@@ -89,7 +90,7 @@ class SharedAnswers(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             related_topic("query", rows, cache=cache, deadline=0)
 
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._ollama")
     def test_evidence_match_needs_context_near_the_cutoff(self, model):
         rows = [dict(CARD, title="B07 runtime", meeting_excerpt="B07", contact="private"),
                 dict(CARD, title="Other", topic="other")]
@@ -111,7 +112,7 @@ class SharedAnswers(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             related_topic("B07", rows, evidence=True)
 
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._ollama")
     def test_uncertain_evidence_can_sort_manual_choices_without_selecting_one(self, model):
         cards = [dict(CARD, title=str(i)) for i in range(32)]
         for scores, expected in (([.64, .62], [31, 30]), ([.57, .48], [31]), ([.54, .51], [])):
@@ -125,7 +126,7 @@ class SharedAnswers(unittest.TestCase):
         self.assertIsNone(related_topic("bus", cards[:2], evidence=True, nearby=nearby))
         self.assertEqual(nearby, [])
 
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._ollama")
     def test_local_topic_match_abstains_and_sends_only_visible_fields(self, model):
         cards = [dict(CARD, title="会议", evidence="hidden"), dict(CARD, title="复测")]
         model.return_value = {"embeddings": [[1, 0], [0, 1], [1, 0]]}
@@ -139,7 +140,7 @@ class SharedAnswers(unittest.TestCase):
         with self.assertRaises(ValueError):
             related_topic("复测结果", cards)
 
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._ollama")
     def test_meeting_context_keeps_the_previous_passage_budget(self, model):
         quote = "星" * 48 + "not sent"
         rows = [dict(CARD, title="甲" * 72, finding="乙" * 160, conditions="丙" * 64, meeting_excerpt=quote),
@@ -152,7 +153,7 @@ class SharedAnswers(unittest.TestCase):
         self.assertEqual(related_topic("观测", rows, introduction=True), 0)
         self.assertNotIn("星", str(model.call_args))
 
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._ollama")
     def test_introductions_compare_all_pages_without_participant_data(self, model):
         rows = [dict(CARD, title=str(i), contact={"name":"private-volunteer"}) for i in range(31)]
         first = {"embeddings": [[1]] + [[0.20]] * 29 + [[0.70]]}
@@ -168,7 +169,7 @@ class SharedAnswers(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             related_topic("找人聊", rows, introduction=True, deadline=0)
 
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._ollama")
     def test_introductions_leave_uncertain_choices_to_the_member(self, model):
         rows = [dict(CARD,title="电池续航", finding="低温下放电"), dict(CARD,title="创业研究")]
         self.assertIsNone(related_topic("谁愿意聊低温？", rows[:1], introduction=True))
@@ -180,7 +181,7 @@ class SharedAnswers(unittest.TestCase):
         rows[1]["title"] = rows[0]["title"]
         self.assertIsNone(related_topic("低温下的电池放电", rows, introduction=True))
 
-    @patch("answers._ollama")
+    @patch("waveacross_runtime.inference._ollama")
     def test_cross_script_topic_needs_agreement_on_titles(self, model):
         rows = [dict(CARD,title="海水淡化"), dict(CARD,title="雨水回收")]
         full = {"embeddings":[[1], [0.34], [0.55]]}
@@ -241,7 +242,7 @@ class SharedAnswers(unittest.TestCase):
         self.assertEqual(answer_room(self.room,"请列出最近的议题进展？")["refs"],[unrelated])
         self.assertEqual(answer_room(self.room,"复测条件的下一步是什么？")["refs"],[unrelated])
 
-    @patch("answers.http.client.HTTPConnection")
+    @patch("waveacross_runtime.inference.http.client.HTTPConnection")
     def test_model_receives_shared_record_and_returns_valid_citation(self, connect):
         response=connect.return_value.getresponse.return_value
         response.status=200

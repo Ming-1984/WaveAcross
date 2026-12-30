@@ -10,7 +10,7 @@ The root MIT license applies to original WaveAcross software except where a comp
 | ical.js | Mozilla Public License 2.0, reproduced in the [bundle](apps/web/vendor/ical.js). [Upstream source](https://github.com/kewisch/ical.js). |
 | Hanken Grotesk in the WaveAcross wordmark | [SIL Open Font License](assets/brand/source/OFL-Hanken-Grotesk.txt). [Brand assets](assets/brand/README.md). |
 | Optional Microsoft Teams reader | [MSAL Python](https://github.com/AzureAD/microsoft-authentication-library-for-python), [PyJWT](https://github.com/jpadilla/pyjwt) and [webvtt-py](https://github.com/glut23/webvtt-py) (MIT), installed from [pinned wheels](apps/odoo/teams-requirements.txt). |
-| Optional Tencent Meeting connector | [Tencent Meeting CLI](https://github.com/TencentCloud/tencentmeeting-cli/tree/v1.1.5) (MIT), installed separately from the [locked npm distribution](apps/workbench/official-cli/package-lock.json). |
+| Optional Tencent Meeting connector | [Tencent Meeting CLI](https://github.com/TencentCloud/tencentmeeting-cli/tree/v1.1.5) (MIT), installed separately from the [locked npm distribution](packages/official_cli/package-lock.json). |
 | Slack event worker | [Slack Python SDK](https://github.com/slackapi/python-slack-sdk) ([MIT](https://github.com/slackapi/python-slack-sdk/blob/main/LICENSE)), installed only in the [optional worker image](apps/odoo/slack_events/requirements.txt). |
 | Feishu event worker | [Lark OpenAPI Python SDK](https://github.com/larksuite/oapi-sdk-python) (MIT), installed only in the [optional worker image](apps/odoo/feishu_events/requirements.txt). |
 | Optional model, server images and external connectors | Downloaded separately by the operator. Their respective upstream license and service terms apply. |

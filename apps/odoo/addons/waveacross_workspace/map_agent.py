@@ -140,7 +140,7 @@ def provider_stream(model, row, prompts):
 
 def resolving(member, model, question, rows):
     """Release the request cursor while Ollama works. Recheck access between batches."""
-    from answers import topic_steps
+    from waveacross_runtime.inference import topic_steps
 
     org = member.organization_id
     registry, uid = request.env.registry, request.env.uid

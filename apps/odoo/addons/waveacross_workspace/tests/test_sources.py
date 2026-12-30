@@ -528,7 +528,7 @@ class TestSourceEvidence(IsolatedMatchQueue, SourceEvidenceFixture):
         def queue():
             return messages.with_user(self.first)._review_queue(author, personal_only=True)
 
-        with patch("answers.related_topic", return_value=0):
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
             messages._match_incoming()
             self.assertEqual([(r["message"].id, r["watching"]) for r in queue()], [(msg.id, True)])
             self.assertFalse(messages.with_user(self.second)._review_queue(reviewer, personal_only=True))
@@ -1225,12 +1225,12 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
                 enumerate(["甲组实测", "客户访谈", "电池寿命"])]
         self.assertIsNone(map_agent.resolve(self.org, "天气如何", rows, False))
         self.assertIsNone(map_agent.resolve(self.org, "比较甲组实测和电池寿命", rows, False))
-        with patch("answers.related_topic", return_value=None):
+        with patch("waveacross_runtime.inference.related_topic", return_value=None):
             self.assertIsNone(map_agent.resolve(self.org, "最近有哪几条地铁", rows, True))
         self.assertEqual(map_agent.resolve(self.org, "电池寿命的结论", rows, False), rows[2])
         self.assertEqual(map_agent.named_topics("Explain the trial", [{"title": "AI"}, {"title": "Trial"}]),
                          [{"title": "Trial"}])
-        with patch("answers.related_topic", return_value=1):
+        with patch("waveacross_runtime.inference.related_topic", return_value=1):
             self.assertEqual(map_agent.resolve(self.org, "怎么付费", rows, True), rows[1])
 
     def test_pi_search_progress_rechecks_the_directory_before_continuing(self):
@@ -1257,20 +1257,20 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         first = {"embeddings": [[1]] + [[0.1]] * 30}
         last = {"embeddings": [[1], [0.95]]}
         with patch.object(map_agent, "candidates", return_value=rows), patch(
-            "answers._embedding_revision", return_value="ok-test"
-        ), patch("answers._ollama", side_effect=[first, first, last]):
+            "waveacross_runtime.inference._embedding_revision", return_value="ok-test"
+        ), patch("waveacross_runtime.inference._ollama", side_effect=[first, first, last]):
             events = lookup()
         self.assertEqual(events[:-1], [{"done": 30, "total": 61}, {"done": 60, "total": 61}])
         self.assertTrue(events[-1]["key"].startswith("trial60."))
         # The middle batch arrives after an edition has been withdrawn.
         with patch.object(map_agent, "candidates", side_effect=[rows, rows, rows[:-1]]), patch(
-            "answers._embedding_revision", return_value="changed-test"
-        ), patch("answers._ollama", side_effect=[first, first]) as model:
+            "waveacross_runtime.inference._embedding_revision", return_value="changed-test"
+        ), patch("waveacross_runtime.inference._ollama", side_effect=[first, first]) as model:
             self.assertEqual(lookup(), [{"done": 30, "total": 61}, {"state": "unavailable"}])
             self.assertEqual(model.call_count, 2)
         with patch.object(map_agent, "candidates", return_value=rows), patch(
-            "answers._embedding_revision", return_value="timeout-test"
-        ), patch("answers._ollama", side_effect=[first, TimeoutError()]):
+            "waveacross_runtime.inference._embedding_revision", return_value="timeout-test"
+        ), patch("waveacross_runtime.inference._ollama", side_effect=[first, TimeoutError()]):
             self.assertEqual(lookup(), [{"done": 30, "total": 61}, {"state": "timeout"}])
 
     def test_pi_tool_rechecks_access_and_version(self):
@@ -1292,7 +1292,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertEqual(selected.status_code, 200)
         self.assertNotIn("Result A", selected.text)
         key = selected.json()["key"]
-        with patch("answers.related_topic", side_effect=AssertionError("unexpected model lookup")):
+        with patch("waveacross_runtime.inference.related_topic", side_effect=AssertionError("unexpected model lookup")):
             self.assertEqual(ask("resolve", key=key, question="依据呢？").json(), {"key": key})
             self.assertEqual(ask("resolve", key=key, question="继续问 trial").json(), {"key": key})
             switched = ask("resolve", key=key, question="改看研究 Ｂ，依据呢？")
@@ -1413,7 +1413,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
             self.assertEqual(response.status_code, 200)
             return html.fromstring(response.content)
 
-        with patch("answers.related_topic", return_value=30) as model:
+        with patch("waveacross_runtime.inference.related_topic", return_value=30) as model:
             for after in ("", "?after=test29"):
                 result = match(after)
                 self.assertEqual(len(model.call_args.args[1]), 31)
@@ -1426,7 +1426,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
                 self.assertEqual(check.status_code, 204)
                 self.assertEqual(len(result.xpath("//summary/strong[text()='Topic 30']")), 1)
                 self.assertFalse(result.xpath("//select[@name='kind']/option[@selected]"))
-        with patch("answers.related_topic", return_value=0):
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
             result = match()
             self.assertNotIn("AI 推荐", result.text_content())
             self.assertIn("原文提及", result.text_content())
@@ -1434,7 +1434,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
             item.invalidate_recordset()
             self.assertFalse(item.suggested_edition_id)
         item._revise("Topic 2 and TOPIC 30: check overlap", fields.Datetime.now())
-        with patch("answers.related_topic", side_effect=AssertionError("ambiguous evidence")):
+        with patch("waveacross_runtime.inference.related_topic", side_effect=AssertionError("ambiguous evidence")):
             self.messages._match_incoming()
             self.assertFalse(item.suggested_edition_id)
             result = match()
@@ -1447,7 +1447,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
             yield from ()
             return [.2] * 29 + [.60, .62]
 
-        with patch("answers._score_pages", side_effect=close_scores):
+        with patch("waveacross_runtime.inference._score_pages", side_effect=close_scores):
             result = match()
             self.assertIn("有 2 个相近议题", result.text_content())
             self.assertNotIn("AI 推荐", result.text_content())
@@ -1468,8 +1468,8 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
             item._revise("Updated overlap", fields.Datetime.now())
             self.assertEqual(self.url_open(path, headers=headers).status_code, 409)
         rows = portal.evidence_candidates(self.org, float("inf"))
-        for lookup in (patch("answers.related_topic", return_value=30),
-                       patch("answers._score_pages", side_effect=close_scores)):
+        for lookup in (patch("waveacross_runtime.inference.related_topic", return_value=30),
+                       patch("waveacross_runtime.inference._score_pages", side_effect=close_scores)):
             with lookup, patch.object(portal, "evidence_candidates", side_effect=[rows, rows[:-1]]):
                 result = match()
                 self.assertNotIn("AI 推荐", result.text_content())
@@ -1498,8 +1498,8 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         item = self.messages.search(self.message_domain).ensure_one()
         self.env["ir.config_parameter"].set_str("waveacross.summary_model", "fixture")
         observation = '{"kind":"measured","condition":"低温","result":"失败"}'
-        with patch("answers.related_topic", return_value=30) as model, patch(
-            "answers.structured_local_chat", return_value=observation
+        with patch("waveacross_runtime.inference.related_topic", return_value=30) as model, patch(
+            "waveacross_runtime.inference.structured_local_chat", return_value=observation
         ) as local:
             self.messages._match_incoming()
         self.assertEqual(len(model.call_args.args[1]), 31)
@@ -1575,7 +1575,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         text = "B07 在 25°C 复测，电池只能维持 7.5 小时。"
         self.push(text)
         self.model._poll_telegram()
-        with patch("answers.related_topic", return_value=0), patch("answers.structured_local_chat", side_effect=[
+        with patch("waveacross_runtime.inference.related_topic", return_value=0), patch("waveacross_runtime.inference.structured_local_chat", side_effect=[
             '{"kind":"measured","condition":"25°C","result":"7.5小时"}',
             '{"subject":"same","outcome":"support"}',
         ]):

@@ -18,7 +18,7 @@ async function run() {
   const common = `import os,sys,time
 sys.path.insert(0,'apps/workbench')
 import server
-import source_readers
+from shared import source_readers
 from collections import Counter
 from source_journal import SourceJournal
 from room import Room
@@ -33,7 +33,7 @@ def archived():
 feed=server.Feed(os.environ,journal=SourceJournal(Room(os.environ['OM_ROOM_DB'],'journal-qa'),os.environ))
 earlier=int(os.environ['QA_ARCHIVE_AT'])
 row=source_readers.feishu_event(archived(),Counter(),Counter(),{})
-with patch('source_readers.time.time',return_value=earlier),patch('source_readers.feishu',return_value=([row],'ok')):
+with patch('waveacross_runtime.source_readers.time.time',return_value=earlier),patch('waveacross_runtime.source_readers.feishu',return_value=([row],'ok')):
     feed.refresh('feishu')`;
   let browser, service, closed;
   try {

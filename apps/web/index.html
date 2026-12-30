@@ -7925,6 +7925,12 @@ let sourceAdmin={};
 let pendingSources={items:[],next:null},olderSources=null,sourceRequest=0,latestSourceResponse=0;
 let wecomArchiveStatus=null;
 
+function receiptCandidate(chat){
+  return local.materials.findLast(m=>!m.withdrawn&&m.topic===chat.topic&&m.refs?.includes(chat.key));
+}
+
+</script>
+<script>
 function matchingWords(a,b){
   const keys=liveConfig?.keywords||[];
   return keys.filter(key=>[a,b].every(e=>e.body.toLowerCase().includes(key.toLowerCase())));
@@ -7990,9 +7996,6 @@ function possibleRecordings(chat,events){
     const why=conflict?'型号未完全对应：'+other.join('、'):[same.length?'同一型号 '+same.join('、'):'',words.length?'共同关键词 '+words.join('、'):''].filter(Boolean).join(' · ')||'仅同一议题';
     return {event:e,why,score:conflict?-1:same.length?1000+words.length:words.length};
   }).sort((a,b)=>b.score-a.score||String(a.event.name).localeCompare(String(b.event.name)));
-}
-function receiptCandidate(chat){
-  return local.materials.findLast(m=>!m.withdrawn&&m.topic===chat.topic&&m.refs?.includes(chat.key));
 }
 function nominateReceipt(chat,events,signal){
   const existing=receiptCandidate(chat);

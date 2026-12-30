@@ -17,7 +17,7 @@ from pi_profile import PiProfileBridge, PiProfileError
 from receipt_agent import ReceiptAgent
 from room import Room
 from source_feed import Feed, required
-from source_readers import SourceError, iso
+from shared import SourceError, iso
 from source_journal import SourceJournal
 
 
@@ -42,7 +42,7 @@ class AutomaticReceiptTest(unittest.TestCase):
         return room,feed,agent
 
     def source(self, events, name="feishu", failure=None, feed=None):
-        with patch("source_readers.time.time",return_value=self.now),patch("source_readers."+name,return_value=(events,"同步"),side_effect=failure):
+        with patch("waveacross_runtime.source_readers.time.time",return_value=self.now),patch("waveacross_runtime.source_readers."+name,return_value=(events,"同步"),side_effect=failure):
             (feed or self.feed).refresh(name)
 
     def event(self, key, version="1", at=None, **extra):
@@ -252,7 +252,7 @@ class AutomaticReceiptTest(unittest.TestCase):
 import os,time
 from pathlib import Path
 import server
-import source_readers
+from shared import source_readers
 class Bridge(server.PiProfileBridge):
     def _run(self, mode, payload=None):
         if mode=='probe':

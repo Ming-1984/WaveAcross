@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+PACKAGES = HERE.parents[1] / "packages"
 
 
 def prepare(directory, legacy=False):
@@ -63,8 +64,8 @@ def teams_path(directory, install):
 def install_tmeet(directory):
     """Install the Linux binary from the same locked npm distribution as the Windows workbench."""
     import shutil
-    sys.path.insert(0, str(HERE.parent / "workbench"))
-    from node_tools import npm_command
+    sys.path.insert(0, str(PACKAGES))
+    from official_cli import CLI_PROJECT, npm_command
     npm = npm_command(shutil.which("node"), os.environ)
     if not npm:
         raise SystemExit("Install Node.js and npm to provision the Tencent Meeting CLI.")
@@ -74,7 +75,7 @@ def install_tmeet(directory):
         raise SystemExit("Tencent Meeting requires an x86-64 or ARM64 Docker server.")
     with tempfile.TemporaryDirectory() as tmp:
         for name in ("package.json", "package-lock.json"):
-            shutil.copyfile(HERE.parent / "workbench/official-cli" / name, Path(tmp) / name)
+            shutil.copyfile(CLI_PROJECT / name, Path(tmp) / name)
         subprocess.run([*npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"], cwd=tmp, check=True)
         binary, = (Path(tmp) / "node_modules/@tencentcloud/tmeet/dist").rglob("tmeet-Linux-" + target)
         target_file = directory / "tmeet"
@@ -262,15 +263,14 @@ def main():
         page = subprocess.check_output([sys.executable, str(HERE.parent / "web/build.py"), "--member"])
         atlas.parent.mkdir(exist_ok=True)
     if not args.stop:
-        workbench = HERE.parent / "workbench"
         addons = (p for p in (HERE / "addons").rglob("*") if p.is_file()
                   and p.suffix in {".py", ".xml", ".po", ".csv", ".js", ".css", ".png", ".webmanifest"}
                   and "tests" not in p.relative_to(HERE).parts)
         env["WA_ODOO_REVISION"] = runtime_revision(
             HERE / "start_odoo.py", HERE.parent.parent / "assets/brand/png/wordmark-black.png",
-            workbench / "vendor_cli.py", workbench / "source_readers.py", workbench / "answers.py",
-            workbench / "model_connection.py", *addons)
+            *(PACKAGES / "waveacross_runtime").rglob("*.py"), *addons)
         if legacy:
+            workbench = HERE.parent / "workbench"
             env["WA_READER_REVISION"] = runtime_revision(
                 HERE / "publications.py", workbench / "room.py", workbench / "catalog.py")
     env["WA_TEAMS_PATH"] = teams_path(state / "tools", args.teams and not args.stop)

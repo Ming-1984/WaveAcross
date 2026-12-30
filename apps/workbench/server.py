@@ -23,12 +23,12 @@ from official_sources import VendorCLI
 from official_review import OfficialReview
 from member_access import coverage_state, snapshot as member_snapshot
 from wecom_archive import wecom_status
-from source_journal import SourceJournal, tencent_scope
+from source_journal import SourceJournal
 from source_connections import SourceConnections, ConnectionProblem
 from pi_profile import PiProfileBridge, PiProfileError
 from receipt_agent import ReceiptAgent
 from source_feed import Feed, required
-import source_readers
+from shared import source_readers, tencent_scope
 
 
 def main():

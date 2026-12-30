@@ -79,7 +79,7 @@ def message_choices(notes):
 
 
 def select_messages(model, notes):
-    from answers import structured_local_chat
+    from waveacross_runtime.inference import structured_local_chat
 
     choices, actions = message_choices(notes)
     if not choices:

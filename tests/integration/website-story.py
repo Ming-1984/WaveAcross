@@ -52,7 +52,7 @@ def run_case(env, sample, lang):
     row = dict(id="file_a", title=sample["topic"], at="2026-06-12T10:00:00+08:00", pending=False)
     body = sample["line1"]
     item = source._share_minutes(a, row, body, recap=True)
-    with patch("answers.structured_local_chat", return_value='{"points":["1"]}'):
+    with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"]}'):
         item._generate_recording_cards()
     ledger = env["waveacross.publication"].with_user(reviewer)
     proposal = ledger._proposal(b, item=item)

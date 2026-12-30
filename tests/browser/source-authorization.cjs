@@ -17,7 +17,7 @@ async function run(){
   const fixture=`import sys,time,os,json
 sys.path.insert(0,'apps/workbench')
 import server
-import source_readers
+from shared import source_readers
 server.__file__=os.environ['TEST_SERVER_FILE']
 def provider(host,path,*,body=None,params=None,headers=None):
     if host=='meeting.tencent.com' and path.endswith('/access_token'):

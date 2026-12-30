@@ -8,7 +8,7 @@ from threading import RLock
 import time
 from urllib.parse import quote, urlencode, urlsplit
 from source_apps import SourceAppStore
-from source_readers import feishu_auth
+from shared import feishu_auth
 
 
 class ConnectionProblem(ValueError):
