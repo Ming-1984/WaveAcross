@@ -260,14 +260,17 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
     assert.ok((await page.locator('.route .land').getAttribute('d')).length>100);
     assert.equal(await page.evaluate(()=>scrollY),0);
     const checkPins=async view=>{
-      const pins=view.locator('.earth .pin:visible');
-      assert.equal(await pins.count(),2);
-      const frame=await view.locator('.earth').boundingBox();
-      for(const pin of await pins.all()){
-        const b=await pin.boundingBox();
-        assert.ok(b.x>=frame.x && b.x+b.width<=frame.x+frame.width+.1 &&
-          b.y>=frame.y && b.y+b.height<=frame.y+frame.height+.1,'rotated pin outside globe');
-      }
+      // Touch inertia can move the entire page between two Playwright calls.
+      // Read all rectangles in one frame, in the globe's coordinate system.
+      const pins=await view.locator('.earth').evaluate(el=>{
+        const frame=el.getBoundingClientRect();
+        return [...el.querySelectorAll('.pin')].filter(pin=>pin.checkVisibility({visibilityProperty:true})).map(pin=>{
+          const b=pin.getBoundingClientRect();
+          return [b.left-frame.left,b.top-frame.top,frame.right-b.right,frame.bottom-b.bottom];
+        });
+      });
+      assert.equal(pins.length,2);
+      for(const margins of pins)assert.ok(Math.min(...margins)>=0,'rotated pin outside globe '+margins);
     };
     await checkPins(page);
     await shot('zh-CN1440-wheel');
@@ -308,18 +311,19 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
     await mobile.locator('.reset').tap();
     await swipe(0,-140);
     await mobile.waitForFunction(()=>scrollY>0);
-    await mobile.setViewportSize({width:320,height:568});
-    await mobile.goto(landing+'#followup');
-    await mobile.locator('.route').focus();
-    await mobile.waitForFunction(()=>typeof window.drawEarth==='function');
-    await mobile.evaluate(()=>{
+    await mobile.close();
+    const small=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:320,height:568}});
+    await small.goto(landing+'#followup');
+    await small.locator('.route').focus();
+    await small.waitForFunction(()=>typeof window.drawEarth==='function');
+    await small.evaluate(()=>{
       document.querySelector('.route').classList.add('turned');
       drawEarth(-15,45);
     });
-    await checkPins(mobile);
-    assert.equal(await mobile.locator('.earth .agreed').isVisible(),false);
-    assert.equal(await mobile.locator('.track .agreed').isVisible(),true);
-    await mobile.close();
+    await checkPins(small);
+    assert.equal(await small.locator('.earth .agreed').isVisible(),false);
+    assert.equal(await small.locator('.track .agreed').isVisible(),true);
+    await small.close();
     console.log('Globe wheel, keyboard, drag, touch, reset and page scrolling passed');
     const replay=await browser.newPage({viewport:{width:390,height:844}});
     await replay.goto(new URL('zh.html#edition',base).href);
