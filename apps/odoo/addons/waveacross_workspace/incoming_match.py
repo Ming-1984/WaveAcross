@@ -206,8 +206,10 @@ class MatchEdition(models.Model):
 
     def _match_card(self, *, for_ranking=False):
         content, seed = self._content()
-        if (self.seed_id or self).seed_revision and not seed:
-            return None
+        root = self.seed_id or self
+        if root.seed_revision or root.seed_call_id or root.seed_recording_id:
+            if not seed or not all(seed["evidence"][i] for i in seed["finding_slots"]):
+                return None
         for row in self | self.scope_base_id:
             if row.citation_id and not (row._valid_link() and row.citation_id._live_quote()):
                 return None
@@ -218,7 +220,8 @@ class MatchEdition(models.Model):
         # A later edition can supersede the original observation. Only enrich
         # a first edition, using the same live excerpt a member can open.
         if for_ranking and self.version == 1 and seed:
-            excerpt = next((ref["excerpt"] for ref in seed["evidence"] if ref), "")
+            # Earlier background may have been explicitly corrected.
+            excerpt = seed["evidence"][seed["finding_slots"][0]]["excerpt"]
             if excerpt and excerpt not in card["finding"][:160]:
                 card["meeting_excerpt"] = excerpt
         return card

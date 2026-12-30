@@ -1,11 +1,35 @@
 """Turn an approved recap into a reviewable edition without copying its lines."""
-from itertools import combinations
-
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from .revision_draft import reviewed_changes
 from .verification import CITATION_LABELS, revision
+
+
+def _verbatim(points, finding):
+    """Find an ordered excerpt without enumerating subsets of a transcript."""
+    prefixes = {0: []}
+    for i, text in enumerate(points):
+        for start, path in list(prefixes.items()):
+            fragment = ("\n" if start else "") + text
+            if finding.startswith(fragment, start):
+                end = start + len(fragment)
+                if end == len(finding):
+                    return [*path, i]
+                prefixes.setdefault(end, [*path, i])
+    return None
+
+
+def _other_lines(notes, ids, excluded):
+    from .recap import message_choices
+
+    try:
+        choices, actions = message_choices(notes)
+    except ValueError:  # An older receipt may predate stricter fragment checks.
+        return []
+    return [note for i, note in enumerate(notes, 1)
+            if str(i) in choices and str(i) not in actions and note["id"] not in ids
+            and note["id"] not in excluded and len(note["text"]) <= 1500]
 
 
 class MeetingProposal(models.Model):
@@ -20,25 +44,37 @@ class MeetingProposal(models.Model):
     _one_recording = models.Constraint("UNIQUE(seed_recording_id)", "纪要已有议题。")
 
     @api.model
-    def _selection(self, org, room, item, reviewer=None, *, slots=None, finding_slots=None):
+    def _selection(self, org, room, item, reviewer=None, *, slots=None, finding_slots=None, extra=()):
         """Bind new reviews to every point. Older publications approved only the first."""
+        from .recap import PAGE
+
         if not self.env["waveacross.call"]._recap_model():
             return None
         # Before paired reviews the form only displayed the first point,
         # even if the recap itself contained two observations.
-        count = len(slots) if slots is not None else 3
+        count = len(slots) if slots is not None else PAGE
+        excluded = set()
         if room:
             if room.organization_id != org or room.agenda_id or not room.ended_at:
                 return None
-            card = room._card(room._chat()[0])
+            notes = room._chat()[0]
+            card = room._card(notes)
             if not card.get("ai") or not card["points"]:
                 return None
             points, follow = card["points"], card.get("follow")
+            ids = [p["id"] for p in points[:count]]
+            if extra:
+                ids = sorted([*ids, *extra])
+            by_id = {note["id"]: note for note in notes}
+            if not set(ids) <= by_id.keys():
+                return None
             if reviewer:
-                ids = [p["id"] for p in points] + ([follow["id"]] if follow else [])
-                if room.host_id == reviewer or reviewer.user_id.partner_id in self.env["mail.message"].sudo().browse(ids).author_id:
+                messages = self.env["mail.message"].sudo().browse(list(by_id))
+                excluded = {m.id for m in messages if m.author_id == reviewer.user_id.partner_id}
+                if room.host_id == reviewer or excluded.intersection(ids) or (follow and follow["id"] in excluded):
                     return None
-            quotes = [room._citation(p["id"]) for p in points[:count]]
+            # _chat already applied the share domain to this exact page.
+            quotes = [room._note_quote(by_id[i]) for i in ids]
             if not all(quotes):
                 return None
             title, refs = room.name, room.recap_refs
@@ -56,19 +92,24 @@ class MeetingProposal(models.Model):
             lines = item.body.split("\n")
             title, refs = item.recording_title, item.card_refs
             href = f"/my/waveacross/recordings/{item.id}"
-            selected = card["points"][:count]
-            quotes = [dict(quote, text=lines[i].strip(), href=f"{href}#line-{i + 1}" if len(selected) > 1 else href)
-                      for i in selected]
+            notes = item._card_lines()
+            ids = card["points"][:count]
+            if extra:
+                ids = sorted([*ids, *extra])
+            if not set(ids) <= {note["id"] for note in notes}:
+                return None
+            quotes = [dict(quote, text=lines[i].strip(), href=f"{href}#line-{i + 1}" if len(ids) > 1 else href)
+                      for i in ids]
             action = lines[card["follow"]].strip() if card["follow"] is not None else ""
             target = {"source": item.id, "edit": item.edit_number}
 
         if slots is None:
             slots = [True] * len(quotes)
-        if not 1 <= len(slots) == len(quotes) <= 3 or not any(slots):
+        if not 1 <= len(slots) == len(quotes) <= PAGE or not any(slots):
             return None
         texts = [q["text"] for q in quotes]
-        text = "\n".join(texts)
-        if not all(texts) or len(text) > 1500 or len(action) > 300 or len(title) > 120:
+        if (not all(texts) or (not extra and len("\n".join(texts)) > 1500)
+                or len(action) > 300 or len(title) > 120):
             return None
         # The original receipt stored a single index when a reviewer kept
         # only one line. Never let withdrawal silently shrink a joint finding.
@@ -88,7 +129,10 @@ class MeetingProposal(models.Model):
         # Append rather than replace the original revision so a previously
         # issued one-point review token cannot publish a second observation.
         fingerprint = [refs["revision"], refs["points"], refs.get("follow"), *[q["revision"] for q in quotes]]
+        if extra:
+            fingerprint.append(list(extra))
         return dict(defaults=defaults, evidence=evidence, target=target, finding_slots=finding_slots,
+                    ids=ids, other=_other_lines(notes, ids, excluded) if reviewer and not extra else [],
                     points=texts if reviewer else [],
                     stamp=revision([org.id, target, title, fingerprint]))
 
@@ -106,15 +150,17 @@ class MeetingProposal(models.Model):
         if not selected:
             return None
         points = selected["points"]
-        if any(is_correction(text) for text in points[1:]):
+        other = selected["other"]
+        if any(is_correction(text) for text in points[1:]) or (other and (
+                is_correction(points[0]) or any(is_correction(row["text"]) for row in other))):
             selected["correction"] = True
         return dict(self._new_form(), **selected, kind="call" if room else "recording", origin=origin.id)
 
     @api.model
     def _review_proposal(self, member, values):
         """Resolve a review choice against the current quotes under the organization lock."""
-        kept = {key for key in values if key.startswith("adopt_")}
-        if not kept and not {"stamp", "kind", "origin"}.intersection(values):
+        kept = {key for key in values if key.startswith(("adopt_", "include_"))}
+        if not kept and not {"stamp", "kind", "origin", "choose_lines"}.intersection(values):
             return None, values
         kind, ref = values.get("kind"), int(values.get("origin", 0))
         if kind not in ("call", "recording") or not 0 < ref < 2**31:
@@ -124,19 +170,27 @@ class MeetingProposal(models.Model):
         proposal = self._proposal(member, **({"room": source} if call else {"item": source}))
         if not proposal or proposal["stamp"] != values.get("stamp"):
             raise UserError("会后要点已变化或已有议题，请重新核对。")
-        if proposal.get("correction"):
-            points = proposal["points"]
-            allowed = {f"adopt_{i}": i for i in range(len(points))}
-            if not kept <= allowed.keys() or any(values[k] != "yes" for k in kept):
+        choices = proposal.get("correction") or proposal["other"]
+        if proposal.get("correction") or kept or "choose_lines" in values:
+            allowed = {f"adopt_{i}": key for i, key in enumerate(proposal["ids"])}
+            additional = {f"include_{row['id']}": row["id"] for row in proposal["other"]}
+            allowed.update(additional)
+            if not choices or not kept <= allowed.keys() or any(values[k] != "yes" for k in kept):
                 raise UserError("请重新核对更正记录。")
             if not kept:
-                raise UserError("会议中有更正，请选择仍然有效的记录。")
-            proposal["adopted"] = sorted(allowed[k] for k in kept)
+                raise UserError("请核对更正，至少选择一条仍然有效的记录。" if proposal.get("correction") else "请至少选择一条记录。")
+            extra = sorted(additional[k] for k in kept if k in additional)
+            if extra:
+                resolved = self._selection(member.organization_id, source if call else None,
+                                           None if call else source, member, extra=extra)
+                if not resolved:
+                    raise UserError("会议原文已变化，请重新核对。")
+                proposal.update(resolved, extra=extra)
+            adopted = {allowed[k] for k in kept}
+            proposal["adopted"] = [i for i, key in enumerate(proposal["ids"]) if key in adopted]
             if not values.get("finding", "").strip():
-                selected = "\n".join(points[i] for i in proposal["adopted"])
+                selected = "\n".join(proposal["points"][i] for i in proposal["adopted"])
                 values = dict(values, finding=selected)
-        elif kept:
-            raise UserError("会后要点已变化，请重新核对。")
         return proposal, values
 
     @api.model
@@ -149,13 +203,12 @@ class MeetingProposal(models.Model):
             adopted = proposal.get("adopted", list(range(len(points))))
             # A verbatim rewrite must not detach even a subset of the quotes
             # from withdrawal checks, or contradict the reviewer's selection.
-            verbatim = {
-                "\n".join(points[i] for i in indexes): list(indexes)
-                for count in range(1, len(points) + 1)
-                for indexes in combinations(range(len(points)), count)
-            }
-            if matched := verbatim.get(payload["finding"]):
-                if "adopted" in proposal and matched != adopted:
+            if proposal.get("extra"):
+                payload["seed_extra"] = proposal["extra"]
+            if payload["finding"] == "\n".join(points[i] for i in adopted):
+                payload["finding"] = ""
+            elif matched := _verbatim(points, payload["finding"]):
+                if "adopted" in proposal:
                     raise UserError("改写内容与勾选的原文不一致，请重新核对。")
                 adopted = matched
                 payload["finding"] = ""
@@ -174,7 +227,7 @@ class MeetingProposal(models.Model):
             return None
         selected = self._selection(self.organization_id, root.seed_call_id, root.seed_recording_id,
                                    slots=root.payload.get("seed_slots", [True]),
-                                   finding_slots=root.payload.get("seed_finding"))
+                                   finding_slots=root.payload.get("seed_finding"), extra=root.payload.get("seed_extra", ()))
         return selected if selected and root.seed_revision == selected["stamp"] else None
 
     @api.model

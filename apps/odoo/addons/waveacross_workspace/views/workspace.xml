@@ -11,13 +11,22 @@
           <p class="small text-muted">原文变更后，引用会隐藏。你改写的判断将独立保留。</p>
         </t>
         <t t-foreach="first_form['fields']" t-as="field">
-          <fieldset t-if="field[0] == 'finding' and first_form.get('correction')" class="wa-correction mb-3">
-            <legend class="float-none fs-6 fw-semibold mb-1">更正后，哪些记录仍然有效？</legend>
-            <p class="small text-muted mb-1">勾选的原文将作为当前判断，其余保留为背景。</p>
+          <fieldset t-if="field[0] == 'finding' and (first_form.get('correction') or first_form.get('other'))" class="wa-correction mb-3">
+            <legend class="float-none fs-6 fw-semibold mb-1" t-out="'更正后，哪些记录仍然有效？' if first_form.get('correction') else '当前判断'"/>
+            <p class="small text-muted mb-1">按原文顺序引用。未选的建议保留为背景。</p>
             <label t-foreach="first_form['points']" t-as="point" class="d-flex gap-2 py-2 align-items-start">
-              <input class="form-check-input flex-shrink-0" type="checkbox" t-attf-name="adopt_{{point_index}}" value="yes"/>
+              <input class="form-check-input flex-shrink-0" type="checkbox" t-attf-name="adopt_{{point_index}}" value="yes"
+                     t-att-checked="'checked' if not first_form.get('correction') else None"/>
               <span class="text-break" t-out="point"/>
             </label>
+            <details t-if="first_form.get('other')" class="my-2" t-att-open="'open' if len(first_form['other']) &lt;= 3 else None">
+              <summary class="small text-primary">从其他原文补选（<t t-out="len(first_form['other'])"/>）</summary>
+              <label t-foreach="first_form['other']" t-as="line" class="d-flex gap-2 py-2 align-items-start">
+                <input class="form-check-input flex-shrink-0" type="checkbox" t-attf-name="include_{{line['id']}}" value="yes"/>
+                <span class="text-break" t-out="line['text']"/>
+              </label>
+            </details>
+            <input type="hidden" name="choose_lines" value="yes"/>
             <textarea class="form-control mt-2" name="finding" aria-label="改写判断" rows="2"
                       placeholder="改写判断（可选）" t-att-maxlength="field[2]"/>
           </fieldset>
