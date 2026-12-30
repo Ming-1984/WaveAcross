@@ -53,7 +53,7 @@ const url=pathToFileURL(path.join(root,'apps/web/index.html')).href;
         if(distribution==='cities')await page.screenshot({path:path.join(dir,device+'-cities-globe-100k.png')});
         const drill=await page.evaluate(()=>{
           const idx=activeBuckets.findIndex(b=>b.count>30),expectedCount=activeBuckets[idx].count,begin=performance.now();
-          openBucket(idx);const count=activeList.length;
+          openBucket(idx);const count=listState.ids.length;
           const rows=panel.querySelectorAll('[data-item]').length;
           const drillMs=performance.now()-begin;closePanel();
           return {drillMs:+drillMs.toFixed(1),count,expectedCount,firstPage:rows};

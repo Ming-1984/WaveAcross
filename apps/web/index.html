@@ -400,6 +400,14 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 #search-kind { flex: none; max-width: 126px; min-height: 35px; padding: 0 25px 0 8px; font-size: 12px; background-color: var(--wa-wash); border: 1px solid var(--wa-edge); border-radius: 7px; }
 #found-items { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 #discovery #found-items .atlas-result, #panel .atlas-result { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; border: 0; border-radius: 7px; min-height: 54px; padding: 9px; background: transparent; }
+.library-search{display:flex;gap:7px;align-items:center;background:#fff;padding:6px 9px;border:1px solid #d0dad2;border-radius:7px;color:#6b786f}
+.library-search .ico{width:15px;height:15px}
+.library-search input{min-width:0;width:135px;border:0;background:transparent;font-size:13px;outline:none}
+.library-search:focus-within{outline:2px solid #44765a;outline-offset:1px}
+#panel[data-view="atlas-list"]:has(#list-query) { height: var(--panel-room); }
+#panel[data-view="atlas-list"] h1 { font-size: 20px; line-height: 1.35; }
+#panel[data-view="atlas-list"] .library-search { min-height: 42px; margin-block: 10px; }
+#panel #list-query { width: 100%; min-height: 0; padding: 0; border: 0; box-shadow: none; font-size: 16px; }
 .atlas-result>i { width: 7px; height: 7px; flex: none; border-radius: 50%; }
 .atlas-result>span { display: grid; gap: 3px; min-width: 0; flex: 1; text-align: left; font-size: 14px; }
 .atlas-result strong, .atlas-result small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -594,7 +602,7 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 .work-shell .focus-card{padding:clamp(20px,3vw,32px);border:1px solid #cbd9cc;border-radius:14px;background:var(--wa-subtle)}.focus-context{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#42694f}.focus-context .ico{width:16px;height:16px}.work-shell .focus-card h2{margin:13px 0 5px;font-size:clamp(21px,2.1vw,28px);font-weight:650;line-height:1.4;letter-spacing:-.035em}.work-shell .focus-card p{font-size:14px;color:#53675a;margin:0 0 20px}.focus-card .primary{margin-top:3px}
 .work-section,.source-choices{margin:0}.work-shell .list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:28px 0 5px}.work-shell .list-heading h2{margin:0;font-size:18px;font-weight:650;letter-spacing:-.025em}
 .work-shell .row{min-height:62px;padding:13px 8px;gap:13px;align-items:center;min-width:0;border-bottom:1px solid var(--edge);border-radius:0;color:var(--ink);text-decoration:none}.work-shell .row:hover{background:var(--wa-wash)}.work-shell .row>.ico:first-child{color:#637a69;width:18px}.work-shell .row strong{font-size:15px;font-weight:600;line-height:1.5}.work-shell .row small{font-size:13px;line-height:1.5;color:#5d6b61;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.work-shell .row>span{min-width:0}.work-shell .row .arrow{color:#63746b}
-.library-toolbar{display:flex;justify-content:space-between;align-items:center;gap:15px;border-bottom:1px solid var(--edge);flex-wrap:wrap}.library-toolbar nav{display:flex;gap:18px}.library-toolbar a{display:inline-flex;align-items:center;min-height:46px;color:#65736b;text-decoration:none;font-size:14px;border-bottom:2px solid transparent}.library-toolbar a.active{color:#164c35;border-color:#286748;font-weight:650}.library-search{display:flex;gap:7px;align-items:center;background:#fff;padding:6px 9px;border:1px solid #d0dad2;border-radius:7px;color:#6b786f}.library-search .ico{width:15px;height:15px}.library-search input{min-width:0;width:135px;border:0;background:transparent;font-size:13px;outline:none}.library-search:focus-within{outline:2px solid #44765a;outline-offset:1px}
+.library-toolbar{display:flex;justify-content:space-between;align-items:center;gap:15px;border-bottom:1px solid var(--edge);flex-wrap:wrap}.library-toolbar nav{display:flex;gap:18px}.library-toolbar a{display:inline-flex;align-items:center;min-height:46px;color:#65736b;text-decoration:none;font-size:14px;border-bottom:2px solid transparent}.library-toolbar a.active{color:#164c35;border-color:#286748;font-weight:650}
 .quiet-empty{padding:27px 6px;color:var(--wa-muted);font-size:14px}.directory .atlas-pager{padding:16px 0;border:0}.work-shell .atlas-pager button{min-height:40px}
 .work-shell .field{font-size:14px;font-weight:550;gap:7px;margin:16px 0}.work-shell input:not([type=checkbox]):not([type=radio]):not(#library-query):not(.pico *),.work-shell textarea:not(.pico *),.work-shell select:not(#work-scope):not(.pico *){border:1px solid #c4d0c6;border-radius:8px;background:#fff;color:#233d2e;padding:10px 12px;font-size:15px}.work-shell .reader form{max-width:680px}.work-shell .actions{gap:9px;align-items:center;margin:14px 0}.work-shell .hint{font-size:13px;color:#5e7064;line-height:1.65}
 .meeting-facts{margin:20px 0;display:grid;gap:10px}.meeting-facts>div{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px}.meeting-facts dt{font-size:14px;color:#607368}.meeting-facts dd{margin:0;font-size:15px;overflow-wrap:anywhere}.meeting-tools{margin:22px 0;border-block:1px solid var(--edge);padding:0 2px}.meeting-tools summary,.work-shell .ledger summary{cursor:pointer;min-height:44px;line-height:1.5;padding:12px 0;font-size:14px;font-weight:580}.work-shell .meeting-tools .actions{margin-top:0;flex-wrap:wrap}
@@ -10425,7 +10433,7 @@ function unknownPlaces(items){
 
 </script>
 <script>
-let activeList=null,listOffset=0,listTitle='',searchOffset=0,searchActive=-1,searchKind='all';
+let listState=null,searchOffset=0,searchActive=-1,searchKind='all';
 let searchFrame=0;
 const resultPageSize=18;
 function termsFor(index,m){
@@ -10442,7 +10450,7 @@ function matchesSearchCity(term,id){
 }
 function matchesMeetingTerms(index,row,title,lookups){
   for(const term of lookups){
-    if(title.includes(term.text)||row.platform?.toLowerCase().includes(term.text)
+    if(title.includes(term.text)||row.authorName?.toLowerCase().includes(term.text)||row.platform?.toLowerCase().includes(term.text)
       ||row.calendarLocation?.toLowerCase().includes(term.text))continue;
     if(term.orgs.size&&row.org.some(id=>term.orgs.has(id)))continue;
     if(row.cities?.some(id=>matchesSearchCity(term,id)))continue;
@@ -10453,8 +10461,14 @@ function matchesMeetingTerms(index,row,title,lookups){
   }
   return true;
 }
-function discoveryResults(q,offset=0,limit=resultPageSize){
+function discoveryResults(q,offset=0,limit=resultPageSize,within=null){
+  const kind=within?'all':searchKind;
   const index=atlasIndexForScope(),query=q.trim().toLowerCase(),terms=query.split(/\s+/).filter(Boolean);
+  function slicePage(ordered,total){
+    const start=Math.min(offset,Math.max(0,Math.floor((total-1)/limit)*limit));
+    return {hits:ordered.slice(start,start+limit),total,terms,start};
+  }
+  if(within&&!query)return slicePage(within,within.length);
   const buckets=[[],[],[],[]],counts=[0,0,0,0];
   function add(item,title=query?item.title.toLowerCase():''){
     let rank=3;
@@ -10464,24 +10478,24 @@ function discoveryResults(q,offset=0,limit=resultPageSize){
     counts[rank]++;
     if(buckets[rank].length<offset+limit)buckets[rank].push(item);
   }
-  if(searchKind==='all'||searchKind==='topic')for(const [id,t] of allTopics()){
+  if(!within&&(kind==='all'||kind==='topic'))for(const [id,t] of allTopics()){
     const finding=latestFinding(id);
     if(terms.every(v=>(t.title+' '+finding).toLowerCase().includes(v)))add({id,title:t.title,body:finding,entryType:'topic',org:[t.org]});
   }
-  if(memberAtlas&&(searchKind==='all'||searchKind==='topic'))for(const t of parent.memberMapFindings||[]){
+  if(!within&&memberAtlas&&(kind==='all'||kind==='topic'))for(const t of parent.memberMapFindings||[]){
     const scope=t.scope||'lab';
     if(inScope([scope])&&terms.every(v=>(t.title+' '+t.finding).toLowerCase().includes(v)))add({id:t.topic,title:t.title,body:t.finding,entryType:'topic',org:[scope]});
   }
-  if(searchKind!=='topic'){
+  if(kind!=='topic'){
     const cut=visibilityMinute();
     const lookups=terms.map(text=>({text,cities:new Map(),orgs:new Set(owner().orgs.filter(id=>orgs[id]?.toLowerCase().includes(text)))}));
-    for(const m of index.rows){
-      if(m.pub>(m.calendarKey?cut:NOW)||(searchKind==='meeting'&&m.entryType)||(searchKind==='info'&&!m.entryType))continue;
+    for(const m of within||index.rows){
+      if(m.pub>(m.calendarKey?cut:NOW)||(kind==='meeting'&&m.entryType)||(kind==='info'&&!m.entryType))continue;
       const title=query?m.title.toLowerCase():'';
       if(matchesMeetingTerms(index,m,title,lookups))add(m,title);
     }
   }
-  return {hits:buckets.flat().slice(offset,offset+limit),total:counts.reduce((a,b)=>a+b,0)};
+  return slicePage(buckets.flat(),counts.reduce((a,b)=>a+b,0));
 }
 function bodyMatch(m,terms){
   if(!m.body||!terms?.length)return '';
@@ -10517,16 +10531,44 @@ function openAtlasItem(id,type,scope){
   }
   selectMeeting(id);
 }
+function listSearch(id,label,value){
+  return '<label class="library-search">'+icon('search')+'<input id="'+id+'" type="search" autocomplete="off" aria-label="'+label+'" placeholder="'+label+'" value="'+esc(value)+'"></label>';
+}
+// Only keep the last selection in memory. Resolve each ID against the current
+// permitted index and playback cursor before matching text or rendering a row.
 function openAtlasList(title,rows){
-  activeList=rows;listOffset=0;listTitle=title;hideDiscovery();openPanel('atlas-list');
+  listState={ids:rows.map(m=>m.id),heading:title,query:'',offset:0};
+  openPanel('atlas-list');
+}
+function listScope(){
+  return JSON.stringify([state.member,state.org,owner().orgs,history.state?.depth,page()?.id]);
+}
+function listRows(){
+  const kind=page()?.id;
+  if(kind==='day'||kind==='unlocated-day'){
+    const all=atlasItemsInRange(),unlocated=unknownPlaces(all);
+    return {rows:kind==='day'?all:unlocated,all,unlocated};
+  }
+  const index=atlasIndexForScope(),cut=visibilityMinute(),rows=[];
+  for(const id of listState.ids||[]){
+    const row=index.byKey.get(id),visible=row&&calendarAt(row,cut);
+    if(visible)rows.push(visible);
+  }
+  return {rows};
+}
+function mapListResults(rows){
+  const {hits,total,terms,start}=discoveryResults(listState.query,listState.offset,resultPageSize,rows);
+  listState.offset=start;
+  const count=total?total+' 条记录 · '+(start+1)+'–'+(start+hits.length):'当前列表没有匹配记录';
+  return '<p class="hint" role="status">'+count+'</p>'+hits.map(m=>itemButton(m,null,terms)).join('')+pageControls(start,total,'list');
 }
 function atlasListView(){
-  const kind=page()?.id,dayList=kind==='day'||kind==='unlocated-day';
-  const index=atlasIndexForScope();
-  let rows,heading,options='';
-  if(dayList){
-    const all=atlasItemsInRange(),unlocated=unknownPlaces(all);
-    rows=kind==='unlocated-day'?unlocated:all;
+  const scope=listScope();
+  if(!listState||(listState.scope&&listState.scope!==scope))listState={query:'',offset:0};
+  listState.scope=scope;
+  const kind=page()?.id,{rows,all,unlocated}=listRows();
+  let heading=listState.heading,options='';
+  if(all){
     heading=dateLabel(state.day*DAY)+'的记录';
     if(unlocated.length || kind==='unlocated-day'){
       options='<div class="chips">'+chip('atlas-list','day','全部 '+all.length,kind==='day')+chip('atlas-list','unlocated-day','未定位 '+unlocated.length,kind==='unlocated-day')+'</div>';
@@ -10540,14 +10582,28 @@ function atlasListView(){
         options+=actions(button('create','','发起讨论'),button('ics','','导入日程'));
       }
     }
-  }else{
-    rows=(activeList||[]).map(m=>index.byKey.get(m.id)).filter(Boolean).map(m=>calendarAt(m,visibilityMinute())).filter(Boolean);
-    heading=listTitle||'当前范围';
+  }else if(!rows.length){
+    return panelFrame('地图结果',title('请在地图上重新选择范围'));
   }
-  listOffset=Math.min(listOffset,Math.max(0,Math.floor((rows.length-1)/resultPageSize)*resultPageSize));
-  const batch=rows.slice(listOffset,listOffset+resultPageSize);
-  return panelFrame('地图结果',title(heading)+options+(rows.length?'<p class="hint">'+rows.length+' 条记录 · '+(listOffset+1)+'–'+(listOffset+batch.length)+'</p>':'')+
-    batch.map(m=>itemButton(m)).join('')+pageControls(listOffset,rows.length,'list'));
+  const search=rows.length>resultPageSize||listState.query?listSearch('list-query','在这些记录中搜索',listState.query):'';
+  return panelFrame('地图结果',title(heading)+options+search+'<div id="list-results">'+(rows.length?mapListResults(rows):'')+'</div>');
+}
+function filterMapList(input){
+  if(listState?.scope!==listScope()){renderPanel();return;}
+  if(listState.query===input.value)return;
+  listState.query=input.value;listState.offset=0;
+  const rows=page().id==='day'?atlasItemsInRange():listRows().rows;
+  byId('list-results').innerHTML=mapListResults(rows);
+}
+function resumeMapList(){
+  if(!listState?.selection)return;
+  const {id,scroll}=listState.selection;
+  delete listState.selection;
+  const row=[...panel.querySelectorAll('[data-item]')].find(el=>el.dataset.item===id);
+  if(!row)return;
+  panel.querySelector('.panelbody').scrollTop=scroll;
+  row.focus({preventScroll:true});
+  row.scrollIntoView({block:'nearest'});
 }
 function pageControls(offset,total,mode){
   if(total<=resultPageSize)return '';
@@ -10555,7 +10611,7 @@ function pageControls(offset,total,mode){
 }
 function setOrganization(org){
   if(org!=='all'&&!inOrg(org))return;
-  state.org=org;state.selected=null;activeList=null;saveIdentity();searchOffset=0;
+  state.org=org;state.selected=null;listState=null;saveIdentity();searchOffset=0;
   if(page())navigate('map');else update();
 }
 function paintOrgChoices(){
@@ -10593,14 +10649,10 @@ function showDiscovery(){
   cancelAnimationFrame(searchFrame);searchFrame=0;
   const box=byId('discovery');if(page()&&isDocument(page().type))return;
   const query=byId('map-query').value;
-  let {hits,total}=discoveryResults(query,searchOffset);
-  if(searchOffset && !hits.length){
-    searchOffset=Math.max(0,Math.floor((total-1)/resultPageSize)*resultPageSize);
-    if(total)hits=discoveryResults(query,searchOffset).hits;
-  }
+  const {hits,total,terms,start}=discoveryResults(query,searchOffset);
+  searchOffset=start;
   box.dataset.value=query;box.hidden=false;byId('map-query').setAttribute('aria-expanded','true');searchActive=-1;
   byId('map-query').removeAttribute('aria-activedescendant');
-  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   byId('found-items').innerHTML=hits.map((item,i)=>itemButton(item,i,terms)).join('');
   byId('found-count').textContent=total?total+' 个结果 · '+(searchOffset+1)+'–'+(searchOffset+hits.length):'当前组织范围没有匹配内容';
   byId('found-pages').innerHTML=pageControls(searchOffset,total,'search');
@@ -10613,6 +10665,22 @@ function focusAtlasSearch(){
 }
 function bindDiscovery(){
   const input=byId('map-query'),box=byId('discovery'),area=byId('find-area');
+  panel.addEventListener('input',e=>{
+    if(e.target.id==='list-query'&&!e.isComposing)filterMapList(e.target);
+  });
+  panel.addEventListener('compositionend',e=>{
+    if(e.target.id==='list-query')filterMapList(e.target);
+  });
+  panel.addEventListener('keydown',e=>{
+    if(e.target.id!=='list-query')return;
+    if(e.isComposing){e.stopPropagation();return;}
+    if(e.key==='Escape'&&e.target.value){
+      e.stopPropagation();e.preventDefault();e.target.value='';filterMapList(e.target);
+    }
+    if(e.key==='Enter'){
+      e.preventDefault();panel.querySelector('#list-results [data-item]')?.click();
+    }
+  });
   input.addEventListener('focus',showDiscovery);
   input.addEventListener('click',()=>{if(box.hidden)showDiscovery();});
   function queueSearch(e){
@@ -10653,10 +10721,16 @@ function bindDiscovery(){
   byId('map-org').addEventListener('change',e=>{setOrganization(e.target.value);closeTools();});
   byId('search-kind').addEventListener('change',e=>{searchKind=e.target.value;searchOffset=0;showDiscovery();});
   document.addEventListener('click',e=>{
-    const item=e.target.closest('[data-item]');if(item){openAtlasItem(item.dataset.item,item.dataset.kind,item.dataset.scope);return;}
+    const item=e.target.closest('[data-item]');if(item){
+      if(item.closest('#list-results'))listState.selection={id:item.dataset.item,scroll:panel.querySelector('.panelbody').scrollTop};
+      openAtlasItem(item.dataset.item,item.dataset.kind,item.dataset.scope);return;
+    }
     const turn=e.target.closest('[data-turn]');if(!turn)return;
     const step=Number(turn.dataset.step)*resultPageSize;
-    if(turn.dataset.turn==='list'){listOffset=Math.max(0,listOffset+step);renderPanel();}
+    if(turn.dataset.turn==='list'){
+      listState.offset=Math.max(0,listState.offset+step);renderPanel();
+      panel.querySelector('#list-results [data-item]')?.focus();
+    }
     else if(turn.dataset.turn==='directory'){
       directoryOffset=Math.max(0,directoryOffset+step);renderPanel();panel.scrollTop=0;
       (panel.querySelector('#library-results a,.directory a,.agenda-line')||byId('panel-title'))?.focus({preventScroll:true});
@@ -11357,7 +11431,7 @@ function libraryToolbar(type,id){
   const tabs=libraryGroups[type],active=libraryTab(type,id),q=libraryQueries.get(libraryKey(type,active))||'';
   const label=type==='meetings'?'搜索会议':type==='topics'?'搜索议题':'搜索资料';
   return '<div class="library-toolbar"><nav aria-label="列表筛选">'+tabs.map(([k,n])=>'<a '+attr(type,k)+' href="'+routeHref(type,k)+'"'+(k===active?' class="active" aria-current="page"':'')+'>'+esc(n)+'</a>').join('')+'</nav>'+
-   '<label class="library-search">'+icon('search')+'<input id="library-query" type="search" aria-label="'+label+'" placeholder="'+label+'" value="'+esc(q)+'"></label></div>';
+   listSearch('library-query',label,q)+'</div>';
 }
 function libraryRows(type,id){
   const tab=libraryTab(type,id),q=(libraryQueries.get(libraryKey(type,tab))||'').trim().toLowerCase(),has=(...parts)=>!q||parts.some(p=>String(p||'').toLowerCase().includes(q));
@@ -11403,7 +11477,7 @@ function libraryView(type,id){
 document.addEventListener('change',e=>{
   if(e.target.id!=='work-scope')return;
   const org=e.target.value;if(org!=='all'&&!inOrg(org))return;
-  state.org=org;activeList=null;state.selected=null;saveIdentity();
+  state.org=org;listState=null;state.selected=null;saveIdentity();
   const group=workGroup(page()?.type);
   navigate([...workNav,...workUtilities].some(([r])=>r===group)?group:'menu');syncConversationScope();
 });
@@ -12016,7 +12090,7 @@ async function syncCatalog(full=false){
     if(changed||recovered){
       invalidateAtlas();refreshClock();
       refreshMapPanels();
-      if(page()?.type==='preview'||page()?.type==='meeting'&&!document.querySelector('.catalog-share:focus-within'))renderPanel();
+      if(page()?.type==='meeting'&&!document.querySelector('.catalog-share:focus-within'))renderPanel();
       if(memberAtlas&&parent!==window)parent.memberMapReady?.(window);
     }
   };
@@ -12028,10 +12102,8 @@ function pullCatalog(full=false){
   syncCatalog(full).then(()=>{if(memberAtlas){byId('catalog-sync').hidden=true;byId('catalog-loading').hidden=true;}}).catch(()=>{
     catalogAvailable=false;catalogReadFailed=true;
     if(memberAtlas){
-      catalogCards.clear();catalogOffsets.clear();invalidateAtlas();update();
-      if(!byId('conversation-panel').hidden)paintChat();
-      if(page()?.type==='preview')renderPanel();
-      if(!byId('discovery').hidden)showDiscovery();byId('catalog-sync').hidden=false;byId('catalog-loading').hidden=true;
+      catalogCards.clear();catalogOffsets.clear();invalidateAtlas();refreshMapPanels();
+      byId('catalog-sync').hidden=false;byId('catalog-loading').hidden=true;
     }else renderMapContext();
   });
 }
@@ -12189,6 +12261,7 @@ function startMeetingCatalog(){
 }
 function refreshMapPanels(){
   update();
+  if(['preview','atlas-list'].includes(page()?.type))renderPanel();
   if(governedMap){
     const count=memberReminderCount(),trigger=byId('expand-chat');
     trigger.toggleAttribute('data-due',count>0);
@@ -12205,7 +12278,7 @@ function memberContextChanged(){
   invalidateAtlas();
   if(!memberMapHostVisible())return;
   refreshMapPanels();
-  if(page()?.type==='activity'||(governedMap&&['preview','atlas-list','archive-source'].includes(page()?.type)))renderPanel();
+  if(page()?.type==='activity'||(governedMap&&page()?.type==='archive-source'))renderPanel();
 }
 async function issueMemberAccess(type,data,button){
   const box=byId('member-credential');if(!box||button.disabled)return;
@@ -12269,7 +12342,7 @@ function renderPanel(focus=false){
   if(!v){panel.innerHTML='';document.title='WaveAcross · 会议地图';return;}
   panel.dataset.view=v.type;panel.setAttribute('role',full?'main':'dialog');
   const oldScroll=focus?0:panel.scrollTop;
-  const active=document.activeElement,restoreQuery=!focus&&active?.id==='library-query';
+  const active=document.activeElement,restoreQuery=!focus&&['library-query','list-query'].includes(active?.id);
   const querySelection=restoreQuery?[active.selectionStart,active.selectionEnd]:null;
   const expanded=!focus&&panel.querySelector('.meeting-tools')?.open;
   const sharing=focus?null:panel.querySelector('.catalog-share[open]');
@@ -12288,7 +12361,10 @@ function renderPanel(focus=false){
     if(replacement.querySelector('input')&&typeof shareJoin==='boolean')replacement.querySelector('input').checked=shareJoin;
   }
   if(keepDrawer&&document.querySelector('.work-shell'))toggleWorkNav(true);
-  if(restoreQuery&&byId('library-query')){byId('library-query').focus({preventScroll:true});try{byId('library-query').setSelectionRange(...querySelection);}catch{}}
+  if(restoreQuery&&byId(active.id)){
+    const input=byId(active.id);
+    input.focus({preventScroll:true});input.setSelectionRange(...querySelection);
+  }
   document.title=(panel.querySelector('h1')?.textContent||'工作区')+' · WaveAcross';
   if(focus)(panel.querySelector('#search-input')||panel.querySelector('#panel-title')||panel.querySelector('button'))?.focus({preventScroll:true});
 }
@@ -12300,7 +12376,7 @@ function saveMap(){
 }
 function navigate(type,id='',replaceEntry=false){
   if(type==='calendar')calendarMonth=null;
-  if(type==='atlas-list'&&id)listOffset=0;
+  if(type==='atlas-list'&&id)listState=null;
   hideDiscovery();if(type==='search'){focusAtlasSearch();return;}
   stopPlay();byId('tip').hidden=true;
   if(!page())returnFocus=document.activeElement;
@@ -12336,7 +12412,14 @@ function readRoute(){
     clearTimeout(noticeTimer);byId('notice').hidden=true;
   }
   state.selected=['meeting','preview','activity'].includes(type)?id:null;
-  renderPanel(true);if(!isDocument(type))update();else panel.scrollTop=history.state?.scroll||0;
+  const resume=type==='atlas-list'&&listState?.selection&&listState.scope===listScope();
+  if(resume&&history.state?.atlas){
+    const {manualCamera,...map}=history.state.atlas;
+    Object.assign(state,map);cameraAdjusted=manualCamera;
+  }
+  renderPanel(true);
+  if(resume)resumeMapList();
+  if(!isDocument(type))update();else panel.scrollTop=history.state?.scroll||0;
   if(type==='map'&&previous){
     const fallback=state.timeView==='days'?byId('day-points').querySelector('[aria-pressed=true]'):track;
     (returnFocus?.isConnected && returnFocus!==document.body && returnFocus.getClientRects().length?returnFocus:fallback)?.focus({preventScroll:true});
@@ -12416,6 +12499,7 @@ function update(){
 function stopPlay(){if(timer!==null)clearInterval(timer);timer=null;state.playing=false;byId('play').innerHTML=icon('play');byId('play').setAttribute('aria-label','播放时间线');}
 function setCursor(t){
   const [a,b]=range();state.t=Math.round(Math.max(a,Math.min(b-1,t)));
+  if(page()?.type==='atlas-list'){closePanel();return;}
   if(page()&&['preview','city','agenda','routes'].includes(page().type)){
     if(state.selected&&!visibleMeetings().some(m=>m.id===state.selected)){closePanel();return;}renderPanel();
   }

@@ -1,4 +1,4 @@
-let activeList=null,listOffset=0,listTitle='',searchOffset=0,searchActive=-1,searchKind='all';
+let listState=null,searchOffset=0,searchActive=-1,searchKind='all';
 let searchFrame=0;
 const resultPageSize=18;
 function termsFor(index,m){
@@ -15,7 +15,7 @@ function matchesSearchCity(term,id){
 }
 function matchesMeetingTerms(index,row,title,lookups){
   for(const term of lookups){
-    if(title.includes(term.text)||row.platform?.toLowerCase().includes(term.text)
+    if(title.includes(term.text)||row.authorName?.toLowerCase().includes(term.text)||row.platform?.toLowerCase().includes(term.text)
       ||row.calendarLocation?.toLowerCase().includes(term.text))continue;
     if(term.orgs.size&&row.org.some(id=>term.orgs.has(id)))continue;
     if(row.cities?.some(id=>matchesSearchCity(term,id)))continue;
@@ -26,8 +26,14 @@ function matchesMeetingTerms(index,row,title,lookups){
   }
   return true;
 }
-function discoveryResults(q,offset=0,limit=resultPageSize){
+function discoveryResults(q,offset=0,limit=resultPageSize,within=null){
+  const kind=within?'all':searchKind;
   const index=atlasIndexForScope(),query=q.trim().toLowerCase(),terms=query.split(/\s+/).filter(Boolean);
+  function slicePage(ordered,total){
+    const start=Math.min(offset,Math.max(0,Math.floor((total-1)/limit)*limit));
+    return {hits:ordered.slice(start,start+limit),total,terms,start};
+  }
+  if(within&&!query)return slicePage(within,within.length);
   const buckets=[[],[],[],[]],counts=[0,0,0,0];
   function add(item,title=query?item.title.toLowerCase():''){
     let rank=3;
@@ -37,24 +43,24 @@ function discoveryResults(q,offset=0,limit=resultPageSize){
     counts[rank]++;
     if(buckets[rank].length<offset+limit)buckets[rank].push(item);
   }
-  if(searchKind==='all'||searchKind==='topic')for(const [id,t] of allTopics()){
+  if(!within&&(kind==='all'||kind==='topic'))for(const [id,t] of allTopics()){
     const finding=latestFinding(id);
     if(terms.every(v=>(t.title+' '+finding).toLowerCase().includes(v)))add({id,title:t.title,body:finding,entryType:'topic',org:[t.org]});
   }
-  if(memberAtlas&&(searchKind==='all'||searchKind==='topic'))for(const t of parent.memberMapFindings||[]){
+  if(!within&&memberAtlas&&(kind==='all'||kind==='topic'))for(const t of parent.memberMapFindings||[]){
     const scope=t.scope||'lab';
     if(inScope([scope])&&terms.every(v=>(t.title+' '+t.finding).toLowerCase().includes(v)))add({id:t.topic,title:t.title,body:t.finding,entryType:'topic',org:[scope]});
   }
-  if(searchKind!=='topic'){
+  if(kind!=='topic'){
     const cut=visibilityMinute();
     const lookups=terms.map(text=>({text,cities:new Map(),orgs:new Set(owner().orgs.filter(id=>orgs[id]?.toLowerCase().includes(text)))}));
-    for(const m of index.rows){
-      if(m.pub>(m.calendarKey?cut:NOW)||(searchKind==='meeting'&&m.entryType)||(searchKind==='info'&&!m.entryType))continue;
+    for(const m of within||index.rows){
+      if(m.pub>(m.calendarKey?cut:NOW)||(kind==='meeting'&&m.entryType)||(kind==='info'&&!m.entryType))continue;
       const title=query?m.title.toLowerCase():'';
       if(matchesMeetingTerms(index,m,title,lookups))add(m,title);
     }
   }
-  return {hits:buckets.flat().slice(offset,offset+limit),total:counts.reduce((a,b)=>a+b,0)};
+  return slicePage(buckets.flat(),counts.reduce((a,b)=>a+b,0));
 }
 function bodyMatch(m,terms){
   if(!m.body||!terms?.length)return '';
@@ -90,16 +96,44 @@ function openAtlasItem(id,type,scope){
   }
   selectMeeting(id);
 }
+function listSearch(id,label,value){
+  return '<label class="library-search">'+icon('search')+'<input id="'+id+'" type="search" autocomplete="off" aria-label="'+label+'" placeholder="'+label+'" value="'+esc(value)+'"></label>';
+}
+// Only keep the last selection in memory. Resolve each ID against the current
+// permitted index and playback cursor before matching text or rendering a row.
 function openAtlasList(title,rows){
-  activeList=rows;listOffset=0;listTitle=title;hideDiscovery();openPanel('atlas-list');
+  listState={ids:rows.map(m=>m.id),heading:title,query:'',offset:0};
+  openPanel('atlas-list');
+}
+function listScope(){
+  return JSON.stringify([state.member,state.org,owner().orgs,history.state?.depth,page()?.id]);
+}
+function listRows(){
+  const kind=page()?.id;
+  if(kind==='day'||kind==='unlocated-day'){
+    const all=atlasItemsInRange(),unlocated=unknownPlaces(all);
+    return {rows:kind==='day'?all:unlocated,all,unlocated};
+  }
+  const index=atlasIndexForScope(),cut=visibilityMinute(),rows=[];
+  for(const id of listState.ids||[]){
+    const row=index.byKey.get(id),visible=row&&calendarAt(row,cut);
+    if(visible)rows.push(visible);
+  }
+  return {rows};
+}
+function mapListResults(rows){
+  const {hits,total,terms,start}=discoveryResults(listState.query,listState.offset,resultPageSize,rows);
+  listState.offset=start;
+  const count=total?total+' 条记录 · '+(start+1)+'–'+(start+hits.length):'当前列表没有匹配记录';
+  return '<p class="hint" role="status">'+count+'</p>'+hits.map(m=>itemButton(m,null,terms)).join('')+pageControls(start,total,'list');
 }
 function atlasListView(){
-  const kind=page()?.id,dayList=kind==='day'||kind==='unlocated-day';
-  const index=atlasIndexForScope();
-  let rows,heading,options='';
-  if(dayList){
-    const all=atlasItemsInRange(),unlocated=unknownPlaces(all);
-    rows=kind==='unlocated-day'?unlocated:all;
+  const scope=listScope();
+  if(!listState||(listState.scope&&listState.scope!==scope))listState={query:'',offset:0};
+  listState.scope=scope;
+  const kind=page()?.id,{rows,all,unlocated}=listRows();
+  let heading=listState.heading,options='';
+  if(all){
     heading=dateLabel(state.day*DAY)+'的记录';
     if(unlocated.length || kind==='unlocated-day'){
       options='<div class="chips">'+chip('atlas-list','day','全部 '+all.length,kind==='day')+chip('atlas-list','unlocated-day','未定位 '+unlocated.length,kind==='unlocated-day')+'</div>';
@@ -113,14 +147,28 @@ function atlasListView(){
         options+=actions(button('create','','发起讨论'),button('ics','','导入日程'));
       }
     }
-  }else{
-    rows=(activeList||[]).map(m=>index.byKey.get(m.id)).filter(Boolean).map(m=>calendarAt(m,visibilityMinute())).filter(Boolean);
-    heading=listTitle||'当前范围';
+  }else if(!rows.length){
+    return panelFrame('地图结果',title('请在地图上重新选择范围'));
   }
-  listOffset=Math.min(listOffset,Math.max(0,Math.floor((rows.length-1)/resultPageSize)*resultPageSize));
-  const batch=rows.slice(listOffset,listOffset+resultPageSize);
-  return panelFrame('地图结果',title(heading)+options+(rows.length?'<p class="hint">'+rows.length+' 条记录 · '+(listOffset+1)+'–'+(listOffset+batch.length)+'</p>':'')+
-    batch.map(m=>itemButton(m)).join('')+pageControls(listOffset,rows.length,'list'));
+  const search=rows.length>resultPageSize||listState.query?listSearch('list-query','在这些记录中搜索',listState.query):'';
+  return panelFrame('地图结果',title(heading)+options+search+'<div id="list-results">'+(rows.length?mapListResults(rows):'')+'</div>');
+}
+function filterMapList(input){
+  if(listState?.scope!==listScope()){renderPanel();return;}
+  if(listState.query===input.value)return;
+  listState.query=input.value;listState.offset=0;
+  const rows=page().id==='day'?atlasItemsInRange():listRows().rows;
+  byId('list-results').innerHTML=mapListResults(rows);
+}
+function resumeMapList(){
+  if(!listState?.selection)return;
+  const {id,scroll}=listState.selection;
+  delete listState.selection;
+  const row=[...panel.querySelectorAll('[data-item]')].find(el=>el.dataset.item===id);
+  if(!row)return;
+  panel.querySelector('.panelbody').scrollTop=scroll;
+  row.focus({preventScroll:true});
+  row.scrollIntoView({block:'nearest'});
 }
 function pageControls(offset,total,mode){
   if(total<=resultPageSize)return '';
@@ -128,7 +176,7 @@ function pageControls(offset,total,mode){
 }
 function setOrganization(org){
   if(org!=='all'&&!inOrg(org))return;
-  state.org=org;state.selected=null;activeList=null;saveIdentity();searchOffset=0;
+  state.org=org;state.selected=null;listState=null;saveIdentity();searchOffset=0;
   if(page())navigate('map');else update();
 }
 function paintOrgChoices(){
@@ -166,14 +214,10 @@ function showDiscovery(){
   cancelAnimationFrame(searchFrame);searchFrame=0;
   const box=byId('discovery');if(page()&&isDocument(page().type))return;
   const query=byId('map-query').value;
-  let {hits,total}=discoveryResults(query,searchOffset);
-  if(searchOffset && !hits.length){
-    searchOffset=Math.max(0,Math.floor((total-1)/resultPageSize)*resultPageSize);
-    if(total)hits=discoveryResults(query,searchOffset).hits;
-  }
+  const {hits,total,terms,start}=discoveryResults(query,searchOffset);
+  searchOffset=start;
   box.dataset.value=query;box.hidden=false;byId('map-query').setAttribute('aria-expanded','true');searchActive=-1;
   byId('map-query').removeAttribute('aria-activedescendant');
-  const terms=query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   byId('found-items').innerHTML=hits.map((item,i)=>itemButton(item,i,terms)).join('');
   byId('found-count').textContent=total?total+' 个结果 · '+(searchOffset+1)+'–'+(searchOffset+hits.length):'当前组织范围没有匹配内容';
   byId('found-pages').innerHTML=pageControls(searchOffset,total,'search');
@@ -186,6 +230,22 @@ function focusAtlasSearch(){
 }
 function bindDiscovery(){
   const input=byId('map-query'),box=byId('discovery'),area=byId('find-area');
+  panel.addEventListener('input',e=>{
+    if(e.target.id==='list-query'&&!e.isComposing)filterMapList(e.target);
+  });
+  panel.addEventListener('compositionend',e=>{
+    if(e.target.id==='list-query')filterMapList(e.target);
+  });
+  panel.addEventListener('keydown',e=>{
+    if(e.target.id!=='list-query')return;
+    if(e.isComposing){e.stopPropagation();return;}
+    if(e.key==='Escape'&&e.target.value){
+      e.stopPropagation();e.preventDefault();e.target.value='';filterMapList(e.target);
+    }
+    if(e.key==='Enter'){
+      e.preventDefault();panel.querySelector('#list-results [data-item]')?.click();
+    }
+  });
   input.addEventListener('focus',showDiscovery);
   input.addEventListener('click',()=>{if(box.hidden)showDiscovery();});
   function queueSearch(e){
@@ -226,10 +286,16 @@ function bindDiscovery(){
   byId('map-org').addEventListener('change',e=>{setOrganization(e.target.value);closeTools();});
   byId('search-kind').addEventListener('change',e=>{searchKind=e.target.value;searchOffset=0;showDiscovery();});
   document.addEventListener('click',e=>{
-    const item=e.target.closest('[data-item]');if(item){openAtlasItem(item.dataset.item,item.dataset.kind,item.dataset.scope);return;}
+    const item=e.target.closest('[data-item]');if(item){
+      if(item.closest('#list-results'))listState.selection={id:item.dataset.item,scroll:panel.querySelector('.panelbody').scrollTop};
+      openAtlasItem(item.dataset.item,item.dataset.kind,item.dataset.scope);return;
+    }
     const turn=e.target.closest('[data-turn]');if(!turn)return;
     const step=Number(turn.dataset.step)*resultPageSize;
-    if(turn.dataset.turn==='list'){listOffset=Math.max(0,listOffset+step);renderPanel();}
+    if(turn.dataset.turn==='list'){
+      listState.offset=Math.max(0,listState.offset+step);renderPanel();
+      panel.querySelector('#list-results [data-item]')?.focus();
+    }
     else if(turn.dataset.turn==='directory'){
       directoryOffset=Math.max(0,directoryOffset+step);renderPanel();panel.scrollTop=0;
       (panel.querySelector('#library-results a,.directory a,.agenda-line')||byId('panel-title'))?.focus({preventScroll:true});

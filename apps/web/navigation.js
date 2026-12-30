@@ -10,7 +10,7 @@ function renderPanel(focus=false){
   if(!v){panel.innerHTML='';document.title='WaveAcross · 会议地图';return;}
   panel.dataset.view=v.type;panel.setAttribute('role',full?'main':'dialog');
   const oldScroll=focus?0:panel.scrollTop;
-  const active=document.activeElement,restoreQuery=!focus&&active?.id==='library-query';
+  const active=document.activeElement,restoreQuery=!focus&&['library-query','list-query'].includes(active?.id);
   const querySelection=restoreQuery?[active.selectionStart,active.selectionEnd]:null;
   const expanded=!focus&&panel.querySelector('.meeting-tools')?.open;
   const sharing=focus?null:panel.querySelector('.catalog-share[open]');
@@ -29,7 +29,10 @@ function renderPanel(focus=false){
     if(replacement.querySelector('input')&&typeof shareJoin==='boolean')replacement.querySelector('input').checked=shareJoin;
   }
   if(keepDrawer&&document.querySelector('.work-shell'))toggleWorkNav(true);
-  if(restoreQuery&&byId('library-query')){byId('library-query').focus({preventScroll:true});try{byId('library-query').setSelectionRange(...querySelection);}catch{}}
+  if(restoreQuery&&byId(active.id)){
+    const input=byId(active.id);
+    input.focus({preventScroll:true});input.setSelectionRange(...querySelection);
+  }
   document.title=(panel.querySelector('h1')?.textContent||'工作区')+' · WaveAcross';
   if(focus)(panel.querySelector('#search-input')||panel.querySelector('#panel-title')||panel.querySelector('button'))?.focus({preventScroll:true});
 }
@@ -41,7 +44,7 @@ function saveMap(){
 }
 function navigate(type,id='',replaceEntry=false){
   if(type==='calendar')calendarMonth=null;
-  if(type==='atlas-list'&&id)listOffset=0;
+  if(type==='atlas-list'&&id)listState=null;
   hideDiscovery();if(type==='search'){focusAtlasSearch();return;}
   stopPlay();byId('tip').hidden=true;
   if(!page())returnFocus=document.activeElement;
@@ -77,7 +80,14 @@ function readRoute(){
     clearTimeout(noticeTimer);byId('notice').hidden=true;
   }
   state.selected=['meeting','preview','activity'].includes(type)?id:null;
-  renderPanel(true);if(!isDocument(type))update();else panel.scrollTop=history.state?.scroll||0;
+  const resume=type==='atlas-list'&&listState?.selection&&listState.scope===listScope();
+  if(resume&&history.state?.atlas){
+    const {manualCamera,...map}=history.state.atlas;
+    Object.assign(state,map);cameraAdjusted=manualCamera;
+  }
+  renderPanel(true);
+  if(resume)resumeMapList();
+  if(!isDocument(type))update();else panel.scrollTop=history.state?.scroll||0;
   if(type==='map'&&previous){
     const fallback=state.timeView==='days'?byId('day-points').querySelector('[aria-pressed=true]'):track;
     (returnFocus?.isConnected && returnFocus!==document.body && returnFocus.getClientRects().length?returnFocus:fallback)?.focus({preventScroll:true});
