@@ -135,7 +135,7 @@ summary{cursor:pointer;color:var(--wa-primary);font-weight:600;padding:12px 0}
   main:not(:has(#followup:target,#edition:target,#edition :target,#start:target)) .steps a:first-child,
   #product:has(#followup:target) .steps [href="#followup"],main:has(#edition:target,#edition :target,#start:target) .steps [href="#edition"]{border-color:var(--wa-focus);color:var(--wa-primary)}
   .journey:has(#followup:target) .initial{display:none}
-  .journey:has(#followup:target) .agreed{display:grid}
+  .journey:has(:where(#followup:target)) .agreed{display:grid}
   .journey:has(#chile:target) :is(.pin,.track a)[href="#chile"],
   .journey:has(#hawaii:target,#followup:target) :is(.pin,.track a)[href="#hawaii"],
   main:has(#edition:target,#edition :target,#start:target) .revised:not(.chile-slot){background:var(--wa-subtle);border-color:var(--wa-focus)}

@@ -308,6 +308,17 @@ if (shots) fs.mkdirSync(shots, {recursive:true});
     await mobile.locator('.reset').tap();
     await swipe(0,-140);
     await mobile.waitForFunction(()=>scrollY>0);
+    await mobile.setViewportSize({width:320,height:568});
+    await mobile.goto(landing+'#followup');
+    await mobile.locator('.route').focus();
+    await mobile.waitForFunction(()=>typeof window.drawEarth==='function');
+    await mobile.evaluate(()=>{
+      document.querySelector('.route').classList.add('turned');
+      drawEarth(-15,45);
+    });
+    await checkPins(mobile);
+    assert.equal(await mobile.locator('.earth .agreed').isVisible(),false);
+    assert.equal(await mobile.locator('.track .agreed').isVisible(),true);
     await mobile.close();
     console.log('Globe wheel, keyboard, drag, touch, reset and page scrolling passed');
     const replay=await browser.newPage({viewport:{width:390,height:844}});
