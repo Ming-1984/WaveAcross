@@ -54,11 +54,11 @@ def tool_result(member, row, limit=3):
         for _, source in ledger._meeting_sources(member.organization_id, versions):
             # The first excerpt is expanded on the map. Keep the edition
             # chronological but surface the adopted quote before background.
-            chosen = source["finding_slot"]
+            chosen = source["finding_slots"]
             quotes = enumerate(source["evidence"])
-            for index, quote in sorted(quotes, key=lambda pair: pair[0] != chosen):
+            for index, quote in sorted(quotes, key=lambda pair: pair[0] not in chosen):
                 if quote and not any(item["href"] == quote["href"] for item in excerpts):
-                    label = "首版依据" if chosen in (None, index) else "首版背景"
+                    label = "首版依据" if index in chosen else "首版背景"
                     if row["version"] > 1:
                         label = "早期记录 · " + label
                     excerpts.append({"label": label, "text": quote["excerpt"], "room": quote["name"],

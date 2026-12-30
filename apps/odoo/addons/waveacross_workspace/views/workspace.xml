@@ -10,14 +10,23 @@
           <input t-foreach="('stamp', 'origin', 'kind')" t-as="key" type="hidden" t-att-name="key" t-att-value="first_form[key]"/>
           <p class="small text-muted">原文变更后，引用会隐藏。你改写的判断将独立保留。</p>
         </t>
-        <label t-foreach="first_form['fields']" t-as="field" class="d-block mb-3">
-          <t t-out="field[1]"/>
-          <span t-if="field[0] == 'finding' and first_form.get('correction')" class="d-block small text-muted mb-1">
-            第 2 条标有更正。请核对两条记录是否指同一件事。两条原文都会保留。
-          </span>
-          <input t-if="field[0] == 'title'" class="form-control" required="required" name="title" t-att-value="first_form.get('defaults', {}).get('title', '')" t-att-maxlength="field[2]"/>
-          <textarea t-else="" class="form-control" t-att-name="field[0]" t-out="first_form.get('defaults', {}).get(field[0], '')" required="required" t-att-maxlength="field[2]" t-att-rows="3 if field[0] == 'finding' else 2"/>
-        </label>
+        <t t-foreach="first_form['fields']" t-as="field">
+          <fieldset t-if="field[0] == 'finding' and first_form.get('correction')" class="wa-correction mb-3">
+            <legend class="float-none fs-6 fw-semibold mb-1">更正后，哪些记录仍然有效？</legend>
+            <p class="small text-muted mb-1">勾选的原文将作为当前判断，其余保留为背景。</p>
+            <label t-foreach="first_form['points']" t-as="point" class="d-flex gap-2 py-2 align-items-start">
+              <input class="form-check-input flex-shrink-0" type="checkbox" t-attf-name="adopt_{{point_index}}" value="yes"/>
+              <span class="text-break" t-out="point"/>
+            </label>
+            <textarea class="form-control mt-2" name="finding" aria-label="改写判断" rows="2"
+                      placeholder="改写判断（可选）" t-att-maxlength="field[2]"/>
+          </fieldset>
+          <label t-else="" class="d-block mb-3">
+            <t t-out="field[1]"/>
+            <input t-if="field[0] == 'title'" class="form-control" required="required" name="title" t-att-value="first_form.get('defaults', {}).get('title', '')" t-att-maxlength="field[2]"/>
+            <textarea t-else="" class="form-control" t-att-name="field[0]" t-out="first_form.get('defaults', {}).get(field[0], '')" required="required" t-att-maxlength="field[2]" t-att-rows="3 if field[0] == 'finding' else 2"/>
+          </label>
+        </t>
         <label class="d-block mb-3"><input required="required" type="checkbox" name="confirm_publish" value="yes"/>
           允许「<t t-out="organization.name"/>」的正式成员和获授权的 Agent 查阅</label>
         <button type="submit" name="action" value="first" class="btn btn-primary">发布首版</button>

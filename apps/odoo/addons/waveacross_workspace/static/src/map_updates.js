@@ -47,6 +47,16 @@ function watchEvidence(article) {
     if (article.dataset.extraTopics) headers["X-WaveAcross-Extra-Topics"] = article.dataset.extraTopics;
     let stopped = false, running = false, pending = false, generation = 0;
     let waiting = article.querySelector("[data-recap-stamp][data-pending]");
+    // The correction choices can arrive with a completed recap.
+    useListener(article, "submit", event => {
+        const choices = event.target.querySelector(".wa-correction");
+        if (!choices || choices.querySelector(":checked")) return;
+        event.preventDefault();
+        const first = choices.querySelector("input");
+        first.setCustomValidity("请至少选择一条仍然有效的记录。");
+        first.reportValidity();
+        first.setCustomValidity("");
+    });
     let timer;
     const mask = message => {
         article.hidden = true;

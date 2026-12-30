@@ -1,4 +1,6 @@
 """Turn an approved recap into a reviewable edition without copying its lines."""
+from itertools import combinations
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
@@ -18,13 +20,13 @@ class MeetingProposal(models.Model):
     _one_recording = models.Constraint("UNIQUE(seed_recording_id)", "纪要已有议题。")
 
     @api.model
-    def _selection(self, org, room, item, reviewer=None, *, slots=None, finding_slot=None):
+    def _selection(self, org, room, item, reviewer=None, *, slots=None, finding_slots=None):
         """Bind new reviews to every point. Older publications approved only the first."""
         if not self.env["waveacross.call"]._recap_model():
             return None
         # Before paired reviews the form only displayed the first point,
         # even if the recap itself contained two observations.
-        count = len(slots) if slots is not None else 2
+        count = len(slots) if slots is not None else 3
         if room:
             if room.organization_id != org or room.agenda_id or not room.ended_at:
                 return None
@@ -62,15 +64,21 @@ class MeetingProposal(models.Model):
 
         if slots is None:
             slots = [True] * len(quotes)
-        if not 1 <= len(slots) == len(quotes) <= 2 or not any(slots):
+        if not 1 <= len(slots) == len(quotes) <= 3 or not any(slots):
             return None
         texts = [q["text"] for q in quotes]
         text = "\n".join(texts)
         if not all(texts) or len(text) > 1500 or len(action) > 300 or len(title) > 120:
             return None
-        finding = text if all(slots) else ""
-        if finding_slot is not None:
-            finding = texts[finding_slot] if slots[finding_slot] else ""
+        # The original receipt stored a single index when a reviewer kept
+        # only one line. Never let withdrawal silently shrink a joint finding.
+        if finding_slots is None:
+            finding_slots = list(range(len(texts)))
+        elif isinstance(finding_slots, int):
+            finding_slots = [finding_slots]
+        if not finding_slots or not all(0 <= i < len(slots) for i in finding_slots):
+            return None
+        finding = "\n".join(texts[i] for i in finding_slots) if all(slots[i] for i in finding_slots) else ""
         defaults = dict(title=title.strip(), finding=finding,
                         conditions="仅限本次会议记录，适用范围待验证。",
                         next=action or "核对原始记录，确认适用范围。")
@@ -80,7 +88,7 @@ class MeetingProposal(models.Model):
         # Append rather than replace the original revision so a previously
         # issued one-point review token cannot publish a second observation.
         fingerprint = [refs["revision"], refs["points"], refs.get("follow"), *[q["revision"] for q in quotes]]
-        return dict(defaults=defaults, evidence=evidence, target=target, finding_slot=finding_slot,
+        return dict(defaults=defaults, evidence=evidence, target=target, finding_slots=finding_slots,
                     points=texts if reviewer else [],
                     stamp=revision([org.id, target, title, fingerprint]))
 
@@ -98,13 +106,16 @@ class MeetingProposal(models.Model):
         if not selected:
             return None
         points = selected["points"]
-        if len(points) == 2 and is_correction(points[1]):
+        if any(is_correction(text) for text in points[1:]):
             selected["correction"] = True
-            selected["defaults"]["finding"] = points[1]
         return dict(self._new_form(), **selected, kind="call" if room else "recording", origin=origin.id)
 
     @api.model
-    def _bind_proposal(self, member, values, payload):
+    def _review_proposal(self, member, values):
+        """Resolve a review choice against the current quotes under the organization lock."""
+        kept = {key for key in values if key.startswith("adopt_")}
+        if not kept and not {"stamp", "kind", "origin"}.intersection(values):
+            return None, values
         kind, ref = values.get("kind"), int(values.get("origin", 0))
         if kind not in ("call", "recording") or not 0 < ref < 2**31:
             raise UserError("请重新打开会议。")
@@ -113,21 +124,48 @@ class MeetingProposal(models.Model):
         proposal = self._proposal(member, **({"room": source} if call else {"item": source}))
         if not proposal or proposal["stamp"] != values.get("stamp"):
             raise UserError("会后要点已变化或已有议题，请重新核对。")
+        if proposal.get("correction"):
+            points = proposal["points"]
+            allowed = {f"adopt_{i}": i for i in range(len(points))}
+            if not kept <= allowed.keys() or any(values[k] != "yes" for k in kept):
+                raise UserError("请重新核对更正记录。")
+            if not kept:
+                raise UserError("会议中有更正，请选择仍然有效的记录。")
+            proposal["adopted"] = sorted(allowed[k] for k in kept)
+            if not values.get("finding", "").strip():
+                selected = "\n".join(points[i] for i in proposal["adopted"])
+                values = dict(values, finding=selected)
+        elif kept:
+            raise UserError("会后要点已变化，请重新核对。")
+        return proposal, values
+
+    @api.model
+    def _bind_proposal(self, proposal, payload):
         # Empty slots are live references. The reviewer may publish their own
         # wording separately but verbatim defaults never become a second copy.
-        if len(proposal["evidence"]) == 2:
-            payload["seed_slots"] = [True, True]
-            # Keeping either verbatim line is still a live reference.
-            points = proposal["points"]
-            if proposal.get("correction") and payload["finding"] == "\n".join(points):
-                raise UserError("第二条记录标有更正，请核对后再发布当前判断。")
-            if payload["finding"] in points:
-                payload["seed_finding"] = points.index(payload["finding"])
+        points = proposal["points"]
+        if len(points) > 1:
+            payload["seed_slots"] = [True] * len(points)
+            adopted = proposal.get("adopted", list(range(len(points))))
+            # A verbatim rewrite must not detach even a subset of the quotes
+            # from withdrawal checks, or contradict the reviewer's selection.
+            verbatim = {
+                "\n".join(points[i] for i in indexes): list(indexes)
+                for count in range(1, len(points) + 1)
+                for indexes in combinations(range(len(points)), count)
+            }
+            if matched := verbatim.get(payload["finding"]):
+                if "adopted" in proposal and matched != adopted:
+                    raise UserError("改写内容与勾选的原文不一致，请重新核对。")
+                adopted = matched
                 payload["finding"] = ""
+            if len(adopted) < len(points):
+                payload["seed_finding"] = adopted[0] if len(adopted) == 1 else adopted
         for key, text in proposal["defaults"].items():
             if payload[key] == text:
                 payload[key] = ""
-        return {"seed_call_id" if call else "seed_recording_id": ref, "seed_revision": proposal["stamp"]}
+        field = "seed_call_id" if proposal["kind"] == "call" else "seed_recording_id"
+        return {field: proposal["origin"], "seed_revision": proposal["stamp"]}
 
     def _seed(self):
         self.ensure_one()
@@ -136,7 +174,7 @@ class MeetingProposal(models.Model):
             return None
         selected = self._selection(self.organization_id, root.seed_call_id, root.seed_recording_id,
                                    slots=root.payload.get("seed_slots", [True]),
-                                   finding_slot=root.payload.get("seed_finding"))
+                                   finding_slots=root.payload.get("seed_finding"))
         return selected if selected and root.seed_revision == selected["stamp"] else None
 
     @api.model

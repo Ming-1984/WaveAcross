@@ -196,14 +196,15 @@ class TestCalls(RecapCase, BusCase):
         org = self.org.sudo()
         form = reviewer._proposal(self.peer, room=self.room)
         self.assertTrue(form["correction"])
-        self.assertEqual(form["defaults"]["finding"], texts[1])
+        self.assertEqual(form["defaults"]["finding"], "\n".join(texts))
         # Existing editions without a chosen slot still resolve both points.
         previous = ledger._selection(org, self.room, None, slots=[True, True])
         self.assertEqual(previous["defaults"]["finding"], "\n".join(texts))
         values = dict(form, **form["defaults"], confirm_publish="yes")
-        with self.assertRaisesRegex(UserError, "更正"):
-            reviewer._first(self.peer, dict(values, finding="\r\n".join(texts)))
-        topic = reviewer._first(self.peer, values)
+        for stale in (values, dict(values, finding=texts[1]), dict(values, adopt_2="yes")):
+            with self.assertRaisesRegex(UserError, "更正"):
+                reviewer._first(self.peer, stale)
+        topic = reviewer._first(self.peer, dict(values, adopt_1="yes", finding=""))
         current = ledger._edition(org, topic)
         self.assertEqual(current["finding"], texts[1])
         self.assertEqual([e["excerpt"] for e in current["evidence"]], texts)
@@ -418,7 +419,7 @@ class TestCalls(RecapCase, BusCase):
             with patch("answers.structured_local_chat", return_value=raw), self.assertRaises(ValueError):
                 select_messages("test", notes)
 
-    def test_only_attach_an_explicit_correction_to_an_unambiguous_earlier_pick(self):
+    def test_latest_explicit_correction_joins_earlier_picks_for_review(self):
         from ..recap import select_messages
 
         def picks(*texts, answer='{"points":["1"]}'):
@@ -430,7 +431,9 @@ class TestCalls(RecapCase, BusCase):
         self.assertEqual(picks(original, "文件 8", corrected), [1, 3])
         self.assertEqual(picks(original, corrected, answer='{"points":[]}'), [])
         self.assertEqual(picks(original, corrected, answer='{"points":["2"]}'), [2])
-        self.assertEqual(picks(original, "另一组已完成。", corrected), [1])
+        self.assertEqual(picks(original, "另一组已完成。", corrected), [1, 3])
+        self.assertEqual(picks(original, "另一组已完成。", corrected, answer='{"points":["1","2"]}'), [1, 2, 3])
+        self.assertEqual(picks(original, corrected, "更正：最新时间是 10:15。", answer='{"points":["1","2"]}'), [1, 2, 3])
         self.assertEqual(picks(original, "更正，改成 10:30 吗？"), [1])
         self.assertEqual(picks(original, "更正记录已经提交。"), [1])
         self.assertEqual(picks(original, "另一站在 11:30 开始。"), [1])
