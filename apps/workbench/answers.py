@@ -1,6 +1,7 @@
 """Answer questions using only explicitly shared summaries in the current room."""
 from array import array
 import hashlib
+from heapq import nlargest
 import http.client
 import json
 import math
@@ -191,7 +192,7 @@ def related_topic(text, items, **options):
     return _finish(topic_steps(text, items, **options))
 
 
-def topic_steps(text, items, *, introduction=False, background=False, deadline=None, cache=None):
+def topic_steps(text, items, *, introduction=False, evidence=False, nearby=None, deadline=None, cache=None):
     """Compare scores across pages. Never substitute a more available topic."""
     if not items or not text.strip():
         return None
@@ -214,13 +215,18 @@ def topic_steps(text, items, *, introduction=False, background=False, deadline=N
     minimum, gap = (0.50, 0.06) if introduction else (0.60, 0.04)
     best = max(scores)
     if best < minimum or sum(best - score < gap for score in scores) != 1:
+        # Only an explicit lookup may reorder the reader's list. Keep the
+        # decision empty even when the closest rows come from a later page.
+        if evidence and nearby is not None and best >= minimum - gap:
+            closest = nlargest(2, range(len(scores)), key=scores.__getitem__)
+            nearby.extend(items[i] for i in closest if best - scores[i] <= 2 * gap)
         return None
     index = scores.index(best)
     if introduction and not _confirm_introduction(text, items, scores, index, deadline):
         return None
-    if background and best < 0.65:
+    if evidence and best < 0.65:
         # A shared project name can outweigh an unrelated subject. Before
-        # notifying a watcher, check the winning finding without its title.
+        # suggesting a match, check the winning finding without its title.
         # Allow one ranking margin below the original cutoff. Never promote
         # a runner-up or re-rank the whole catalogue for this check.
         winner = items[index]

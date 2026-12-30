@@ -182,10 +182,13 @@
         <summary>
           <strong t-out="card['title']"/> · v<t t-out="card['version']"/>
           <span t-if="card['topic'] in mentioned" class="ms-2 text-muted">原文提及</span>
+          <span t-if="card['topic'] in nearby and card.get('conditions')" class="d-block small text-muted mt-1">
+            适用条件 · <t t-out="card['conditions']"/>
+          </span>
           <span t-if="card == match" role="status" class="ms-2"
                 t-out="'本次会议议题' if card.get('started_version') else 'AI 推荐'"/>
         </summary>
-        <p t-if="card.get('conditions')" class="small mb-1 mt-2">适用条件 · <t t-out="card['conditions']"/></p>
+        <p t-if="card.get('conditions') and card['topic'] not in nearby" class="small mb-1 mt-2">适用条件 · <t t-out="card['conditions']"/></p>
         <p class="mt-2"><t t-out="card['finding']"/> <a class="small" t-att-href="card['href']">查看议题</a></p>
         <p t-if="card == match and hint" class="small mb-2" role="status">
           <t t-if="hint == 'check'">请核对标出的原文与议题的适用条件。</t>

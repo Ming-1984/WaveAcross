@@ -79,26 +79,40 @@ class SharedAnswers(unittest.TestCase):
             related_topic("query", rows, cache=cache, deadline=0)
 
     @patch("answers._ollama")
-    def test_background_match_needs_context_near_the_cutoff(self, model):
+    def test_evidence_match_needs_context_near_the_cutoff(self, model):
         rows = [dict(CARD, title="B07 runtime", meeting_excerpt="B07", contact="private"),
                 dict(CARD, title="Other", topic="other")]
         weak = {"embeddings": [[1], [.62], [.54]]}
         model.side_effect = [weak, {"embeddings": [[1], [.51]]}]
-        self.assertIsNone(related_topic("B07 bus", rows, background=True))
+        self.assertIsNone(related_topic("B07 bus", rows, evidence=True))
         self.assertEqual(model.call_args.args[2]["input"], ["B07 bus", "同一输入时一致 · 相同输入"])
         self.assertNotIn("private", str(model.call_args_list))
 
         model.side_effect = [weak, {"embeddings": [[1], [.58]]}]
-        self.assertEqual(related_topic("B07 battery", rows, background=True), 0)
+        self.assertEqual(related_topic("B07 battery", rows, evidence=True), 0)
         model.side_effect = [weak]
-        self.assertEqual(related_topic("B07 bus", rows), 0)  # user can inspect candidates
+        self.assertEqual(related_topic("B07 bus", rows), 0)  # plain map query
         model.side_effect = [{"embeddings": [[1], [.65], [.55]]}]
-        self.assertEqual(related_topic("B07 battery", rows, background=True), 0)
+        self.assertEqual(related_topic("B07 battery", rows, evidence=True), 0)
         model.side_effect = [{"embeddings": [[1], [.62], [.61]]}]
-        self.assertIsNone(related_topic("two options", rows, background=True))
+        self.assertIsNone(related_topic("two options", rows, evidence=True))
         model.side_effect = [weak, TimeoutError]
         with self.assertRaises(TimeoutError):
-            related_topic("B07", rows, background=True)
+            related_topic("B07", rows, evidence=True)
+
+    @patch("answers._ollama")
+    def test_uncertain_evidence_can_sort_manual_choices_without_selecting_one(self, model):
+        cards = [dict(CARD, title=str(i)) for i in range(32)]
+        for scores, expected in (([.64, .62], [31, 30]), ([.57, .48], [31]), ([.54, .51], [])):
+            nearby = []
+            model.side_effect = [{"embeddings": [[1]] + [[.2]] * 30},
+                                 {"embeddings": [[1], [scores[1]], [scores[0]]]}]
+            self.assertIsNone(related_topic("search", cards, evidence=True, nearby=nearby))
+            self.assertEqual(nearby, [cards[i] for i in expected])
+        nearby = []
+        model.side_effect = [{"embeddings": [[1], [.62], [.52]]}, {"embeddings": [[1], [.40]]}]
+        self.assertIsNone(related_topic("bus", cards[:2], evidence=True, nearby=nearby))
+        self.assertEqual(nearby, [])
 
     @patch("answers._ollama")
     def test_local_topic_match_abstains_and_sends_only_visible_fields(self, model):

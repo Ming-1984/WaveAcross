@@ -16,6 +16,16 @@ from .. import map_agent, portal, source_portal, sources, telegram
 from .test_verification import TrustedMembers
 
 
+class IsolatedMatchQueue:
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # The cron takes the oldest receipt across all organizations. Hide
+        # pre-existing jobs inside the test transaction, rolled back by Odoo.
+        jobs = cls.env["waveacross.source.message"].search([("match_due", "!=", False)])
+        jobs.write({"match_due": False})
+
+
 class TelegramFixture:
     @classmethod
     def setUpClass(cls):
@@ -207,7 +217,7 @@ class SourceEvidenceFixture(TrustedMembers):
         return citation
 
 
-class TestSourceEvidence(SourceEvidenceFixture):
+class TestSourceEvidence(IsolatedMatchQueue, SourceEvidenceFixture):
     def test_retest_is_one_review_with_live_evidence(self):
         self.decide(self.first, "claim")
         author, reviewer = self.members[self.first.id], self.members[self.second.id]
@@ -1197,7 +1207,7 @@ class TestConditionPortal(SourceEvidenceFixture, HttpCase):
 
 
 @tagged("post_install", "-at_install")
-class TestChannelConsent(TelegramFixture, HttpCase):
+class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
     def trust_owner(self):
         peer = new_test_user(self.env, login="wa-channel-peer", groups="base.group_portal")
         self.org.with_user(self.reviewer)._transition("delegate", "review", peer.login)
@@ -1433,13 +1443,38 @@ class TestChannelConsent(TelegramFixture, HttpCase):
                              ["Topic 2", "Topic 30"])
             self.assertFalse(result.xpath("//details[@open]"))
         item._revise("Revised overlap", fields.Datetime.now())
-        rows = portal.evidence_candidates(self.org, float("inf"))
-        with patch("answers.related_topic", return_value=30), patch.object(
-            portal, "evidence_candidates", side_effect=[rows, rows[:-1]]
-        ):
+        def close_scores(*args, **kwargs):
+            yield from ()
+            return [.2] * 29 + [.60, .62]
+
+        with patch("answers._score_pages", side_effect=close_scores):
             result = match()
+            self.assertIn("有 2 个相近议题", result.text_content())
             self.assertNotIn("AI 推荐", result.text_content())
-            self.assertNotIn("Topic 30", result.text_content())
+            self.assertNotIn("原文提及", result.text_content())
+            self.assertFalse(result.xpath("//details[@open]"))
+            self.assertEqual(result.xpath("//summary/strong/text()")[:3], ["Topic 30", "Topic 29", "Topic 0"])
+            self.assertEqual(len(result.xpath("//summary/strong/text()")), 31)
+            self.assertEqual(len(result.xpath("//summary/strong[text()='Topic 29']")), 1)
+            self.assertEqual(len(result.xpath("//summary/span[contains(., '适用条件 · UTC')]")), 2)
+            article = result.get_element_by_id("cite")
+            self.assertEqual(article.get("data-extra-topics"), "test30")
+            headers = {"X-WaveAcross-Evidence": article.get("data-evidence-stamp"),
+                       "X-WaveAcross-Extra-Topics": "test30"}
+            self.assertEqual(self.url_open(path, headers=headers).status_code, 204)
+            self.messages._match_incoming()
+            item.invalidate_recordset()
+            self.assertFalse(item.suggested_edition_id)
+            item._revise("Updated overlap", fields.Datetime.now())
+            self.assertEqual(self.url_open(path, headers=headers).status_code, 409)
+        rows = portal.evidence_candidates(self.org, float("inf"))
+        for lookup in (patch("answers.related_topic", return_value=30),
+                       patch("answers._score_pages", side_effect=close_scores)):
+            with lookup, patch.object(portal, "evidence_candidates", side_effect=[rows, rows[:-1]]):
+                result = match()
+                self.assertNotIn("AI 推荐", result.text_content())
+                self.assertNotIn("相近议题", result.text_content())
+                self.assertNotIn("Topic 30", result.text_content())
 
     def test_automatic_suggestion_across_pages_and_stop(self):
         self.trust_owner()

@@ -335,6 +335,7 @@ def citation_form(origin, member, message_id, after, revision):
         rows.extend(detail(org, k, 0) for k in keys if k not in page_keys)
         return evidence_check(citation_stamp(member, quote, enabled, rows))
     mentioned = set()
+    nearby = []
     match, notice, hint = None, "", None
     if not after and entries and origin._name == "waveacross.call" and request.httprequest.method == "GET":
         discussion = discussion_card(origin, member, entries)
@@ -369,7 +370,7 @@ def citation_form(origin, member, message_id, after, revision):
         deadline = monotonic() + 40
         try:
             rows = evidence_candidates(org, deadline)
-            index, named = rank_evidence(org, quote["text"], rows, deadline)
+            index, named = rank_evidence(org, quote["text"], rows, deadline, nearby=nearby)
         except (HTTPException, OSError, KeyError, ValueError, TypeError, OverflowError, ServiceUnavailable):
             rows, index, named = None, None, []
             notice = "本地匹配暂时不可用，可以手动选择。"
@@ -388,13 +389,15 @@ def citation_form(origin, member, message_id, after, revision):
             ):
                 return request.redirect(request.httprequest.path, code=303)
         if rows is not None:
-            # Keep pagination intact. Only prepend a match or the explicitly named options.
-            featured = [rows[index]] if index is not None else named[:5]
+            # Preserve the page cursor and revalidate off-page choices like any other visible row.
+            featured = [rows[index]] if index is not None else named[:5] or nearby
             leading = [dict(card, href=topic_url(org, card["topic"], card["version"])) for card in featured]
             keys = {card["topic"] for card in leading}
             entries["items"] = leading + [c for c in entries["items"] if c["topic"] not in keys]
             if index is not None:
                 match = leading[0]
+            elif nearby:
+                notice = "有 %s 个相近议题，请核对适用条件。" % len(nearby)
             else:
                 mentioned = keys
                 notice = ("原文提到多个议题，请选择要关联的议题。" if len(named) > 1
@@ -420,6 +423,7 @@ def citation_form(origin, member, message_id, after, revision):
             "claims": claims,
             "matching": enabled,
             "mentioned": mentioned,
+            "nearby": {row["topic"] for row in nearby},
             "match": match,
             "hint": hint,
             "notice": notice,
