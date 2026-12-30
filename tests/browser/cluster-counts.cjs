@@ -13,7 +13,7 @@ function calendar(day,count,cities,version){
   return [...lines,'END:VCALENDAR'].join('\r\n');
 }
 async function verify(browser,width){
-  const page=await browser.newPage({viewport:{width,height:844},hasTouch:width<600,locale:'zh-CN'});
+  const page=await browser.newPage({viewport:{width,height:width===690?390:844},hasTouch:width<600,locale:'zh-CN'});
   page.setDefaultTimeout(10000);
   try{
     await page.goto(url);
@@ -37,6 +37,12 @@ async function verify(browser,width){
     await bucket.focus();await bucket.press('Enter');
     await page.locator('#panel').getByText(/49 条记录/).waitFor();
     assert.equal(await page.evaluate(()=>new Set(activeList.map(r=>r.id)).size),49);
+    const close=page.locator('#panel [data-act=close]');
+    const bounds=await page.locator('#panel').boundingBox();
+    const header=await page.locator('#atlas-head').boundingBox();
+    assert.ok(bounds.y>=header.y+header.height,'The map header must leave the list controls accessible');
+    await close.click();
+    await page.locator('#panel').waitFor({state:'hidden'});
     await page.goto(url+'#new-org');await page.locator('#new-org-form input').fill('联合小组');
     await page.locator('#new-org-form [type=submit]').click();
     await page.waitForFunction(()=>state.org.startsWith('org-'));
@@ -58,6 +64,6 @@ async function verify(browser,width){
 }
 (async()=>{
   const browser=await chromium.launch(require('./chrome-options.cjs'));
-  try{for(const width of [1440,390])await verify(browser,width);}
+  try{for(const width of [1440,820,690,390])await verify(browser,width);}
   finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
