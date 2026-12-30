@@ -266,6 +266,16 @@ class TestRecordings(TrustedMembers):
             model.assert_not_called()
         self.assertFalse(self.item.card_refs)
 
+    def test_no_finding_is_ready_without_an_empty_card(self):
+        self.enable_recaps()
+        self.source._share_minutes(self.mine, ROW, "Hello\nThanks", recap=True)
+        with patch("answers.structured_local_chat", return_value='{"points":[]}'):
+            self.item._generate_recording_cards()
+        self.assertEqual(self.item.card_state, "ready")
+        self.assertFalse(self.item._shared_card())
+        self.assertTrue(self.source._citation(self.item.id))
+        self.assertFalse(self.env["waveacross.publication"].with_user(self.second)._proposal(self.peer, item=self.item))
+
     def test_fabrication_is_rejected_and_model_can_retry(self):
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "请复测", recap=True)

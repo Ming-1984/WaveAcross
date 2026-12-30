@@ -117,6 +117,8 @@ class Recording(models.Model):
         lines = self._card_lines()
         if self.card_refs["revision"] != revision(lines):
             return None
+        if not self.card_refs["points"] and self.card_refs["follow"] is None:
+            return None
         return {"points": self.card_refs["points"], "follow": self.card_refs["follow"]}
 
     @api.model

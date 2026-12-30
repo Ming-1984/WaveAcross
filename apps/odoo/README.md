@@ -192,7 +192,17 @@ python apps/odoo/launch.py --summary-model qwen2.5:0.5b --call-recaps --topic-ma
 
 聊天摘录默认关闭。确认各组织允许本地模型处理会议聊天后，启动时加 `--summary-model qwen2.5:0.5b --call-recaps`。该开关影响此实例下所有组织。站内会议仅在开启期间新建时可启用摘选。用同样的模型参数和 `--no-call-recaps` 关闭。单独启用议题摘要不会开启聊天摘录。
 
-会议结束后，Odoo 定时任务把最近一页可共享文字的每条前 96 个字符交给本地 Ollama。模型只返回本次输入的行号。完全相同的内容保留最新一条。若开头 96 字相同而后文不同，本次不生成摘选，保留原文供核对。通过[结构化输出](https://docs.ollama.com/capabilities/structured-outputs)选取最多两条要点和一条跟进线索。卡片只保存消息引用和内容校验值。
+会议结束后，Odoo 定时任务从最近一页可共享文字中筛选候选发言，将每条前 96 个字符交给本地 Ollama。模型只返回本次输入的行号。完全相同的内容保留最新一条。若开头 96 字相同而后文不同，本次不生成摘选，保留原文供核对。通过[结构化输出](https://docs.ollama.com/capabilities/structured-outputs)选取最多两条要点和一条跟进线索。卡片只保存消息引用和内容校验值。
+
+只有编号的附件名、样本标签和单句提问不作为要点。例如「影像样本 20」只留在原文中，「样本 20 在低温下未能启动」可以入选。没有明确结果时，模型可以只选跟进线索，也可以留空。留空后保留原文，不生成空卡片或议题草稿。外部转写预览未选中任何段落时，可以手动勾选。发布前仍需核对原文，尤其是会中更正过的数据。
+
+更换模型前，可在已连接本地 Ollama 的隔离 Odoo 实例回放 [24 组中英文会议](../../tests/integration/recap-evaluation.py)。在仓库根目录运行下列命令，`PROJECT` 指向测试用 Compose 项目。脚本仅选取内置样本的行号。逐条查看有出入的行号，分别比较要点命中数、误选数、漏选数和待办一致性。
+
+```sh
+docker exec -i -e WA_RECAP_EVAL_MODEL=qwen2.5:1.5b "$PROJECT-odoo-1" sh -ec '
+  exec odoo shell --no-http -c "$(ls -t /tmp/wa-*.conf | head -1)" -d waveacross' \
+  < tests/integration/recap-evaluation.py
+```
 
 打开已结束的站内会议或已共享的外部纪要时，浏览器会在原位更新待整理的摘录，保留正在填写的提醒。页面收到组织变更通知后会核对当前页的原文、摘录和成员资格。原文有更正时请点击「重新查看」。撤回或失去权限后，页面移除原内容。站内聊天按当前页核对，翻看早期记录时仍可回到原页。
 
