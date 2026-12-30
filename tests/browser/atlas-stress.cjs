@@ -4,15 +4,47 @@ const fs=require('node:fs'),path=require('node:path'),{pathToFileURL}=require('n
 const {performance}=require('node:perf_hooks');
 const root=path.resolve(__dirname,'..','..'),out=process.env.WAVEACROSS_QA_OUTPUT||path.join(root,'test-results','atlas');
 const baseline=process.argv.includes('--baseline'), results=[];
+const compare=process.env.WAVEACROSS_QA_COMPARE;
+const app=process.env.WAVEACROSS_QA_HTML||path.join(root,'apps/web/index.html');
 const sizes=process.argv.includes('--repeat-large')?[100000,100000,100000]:baseline?[100,1000]:[100,1000,10000,100000];
 fs.mkdirSync(out,{recursive:true});
+
+// Alternate two offline builds in the same browser. Measure only changed camera
+// frames, not idle refresh ticks between Playwright's individual mouse events.
+async function drag(page,width,height){
+  await page.evaluate(()=>{
+    state.rot=[-70,-18];state.zoom=1;drawMap();
+    window.samples=[];
+    const paint=drawMap;
+    drawMap=()=>{
+      const t=performance.now();paint();
+      if(gesture?.drag)window.samples.push({t,cost:performance.now()-t});
+    };
+  });
+  const y=height*.44;
+  await page.mouse.move(width*.18,y);
+  await page.mouse.down();
+  await page.mouse.move(width*.76,y+30,{steps:36});
+  await page.mouse.up();
+  return page.evaluate(async()=>{
+    await new Promise(requestAnimationFrame);
+    const rows=window.samples.slice(2);
+    const pct=(arr,p=.95)=>+arr.sort((a,b)=>a-b)[Math.ceil(p*arr.length)-1].toFixed(1);
+    if(rows.length<6||gesture||!hitEntries.length||Math.abs(state.rot[0]+70)<5||
+      state.rot.some((v,i)=>Math.abs(v-project.rotate()[i])>1e-6))throw Error('incomplete gesture');
+    const intervals=rows.slice(1).map((r,i)=>r.t-rows[i].t);
+    return {frames:rows.length,drawMedian:pct(rows.map(r=>r.cost),.5),drawP95:pct(rows.map(r=>r.cost)),
+      intervalMedian:pct(intervals,.5),intervalP95:pct(intervals),hits:hitEntries.length,center:state.rot};
+  });
+}
 (async()=>{
   const browser=await chromium.launch(require('./chrome-options.cjs'));
   try{
     for(const [device,width,height] of [['desktop',1440,900],['mobile',390,844]]){
-      for(const n of sizes){
+      const cases=compare?['before','after','after','before','before','after'].map(build=>({build,n:100000})):sizes.map(n=>({n}));
+      for(const {n,build} of cases){
         const page=await browser.newPage({viewport:{width,height},locale:'zh-CN'});const errors=[];
-        page.on('pageerror',e=>errors.push(String(e)));await page.goto(pathToFileURL(process.env.WAVEACROSS_QA_HTML||path.join(root,'apps/web/index.html')).href+'?workspace=1');
+        page.on('pageerror',e=>errors.push(String(e)));await page.goto(pathToFileURL(build==='before'?compare:app).href+'?workspace=1');
         const timing=await page.evaluate(({n,baseline})=>{
           const orgIds=Array.from({length:24},(_,i)=>'bench'+i);
           for(const [i,key] of orgIds.entries()){orgs[key]='隔离研究组 '+(i+1);members.lin.orgs.push(key);}
@@ -35,6 +67,14 @@ fs.mkdirSync(out,{recursive:true});
           return {coldMs,points,svgNodes:atlas.querySelectorAll('*').length,hits:atlas.querySelectorAll('[data-hit]').length,marks};
         },{n,baseline});
         const proj=await page.locator('#globe').click().then(()=>page.evaluate(()=>state.proj));if(proj!=='globe')throw Error('projection');
+        if(compare){
+          const row={device,build,n,...await drag(page,width,height)};
+          if(errors.length)throw Error(JSON.stringify(errors));
+          const first=results.find(r=>r.device===device);
+          if(first&&(first.hits!==row.hits||first.center.some((v,i)=>Math.abs(v-row.center[i])>1e-6)))
+            throw Error('Camera position or hit count diverged');
+          results.push(row);console.log(JSON.stringify(row));await page.close();continue;
+        }
         const frame=await page.evaluate(async()=>{
           let previous=0;const times=[];
           for(let i=0;i<25;i++){await new Promise(requestAnimationFrame);const now=performance.now();if(previous)times.push(now-previous);previous=now;state.rot[0]+=.8;drawMap();}
@@ -52,6 +92,6 @@ fs.mkdirSync(out,{recursive:true});
         const row={device,width,height,n,...timing,...frame,...extra};results.push(row);console.log(JSON.stringify(row));await page.close();
       }
     }
-  }finally{await browser.close();fs.writeFileSync(path.join(out,baseline?'baseline.json':'stress.json'),JSON.stringify(results,null,2));}
+  }finally{await browser.close();fs.writeFileSync(path.join(out,compare?'drag.json':baseline?'baseline.json':'stress.json'),JSON.stringify(results,null,2));}
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

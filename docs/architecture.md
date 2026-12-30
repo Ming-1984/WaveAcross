@@ -156,6 +156,10 @@ The offline map opens from a local file. [The build](../apps/web/build.py) order
 
 [Spatial grouping](../apps/web/density.js) reuses city and organization lookups within the current time window. Each visible event retains its source slot as the cursor moves. A change of calendar revision or venue invalidates the slot. Counts, representative labels and the switch from individual cities to geographic cells use only places visible at the cursor. A change of member, organization or catalog invalidates the window.
 
+[Camera controls](../apps/web/atlas.js) accumulate drag, wheel and pinch input until the next [animation frame](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame). An immediate redraw cancels queued work and reads the current scope. During rotation at a globe radius of up to 512 CSS pixels, D3 projects the existing Natural Earth coastline and border vertices directly. Routes, the grid and hit targets keep the original projection. Release, cancellation and loss of focus restore [adaptive resampling](https://d3js.org/d3-geo/projection#projection_precision) before the next selection.
+
+To compare drag performance, set `WAVEACROSS_QA_COMPARE` to the previous offline HTML file and run `node tests/browser/atlas-stress.cjs` with a freshly built map. The test alternates builds in Chrome, checks the final camera position and hit count, and writes `drag.json` under `test-results/atlas`. Drawing time measures synchronous JavaScript. Intervals measure time between draws during a mouse drag. Neither metric measures physical display latency. Run without competing browser tests.
+
 ### Library choices
 
 - The browser needs cancellation, deadlines and explicit handling of writes. [AbortSignal](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal/any_static) and Fetch cover these operations. Adding [Ky](https://github.com/sindresorhus/ky) would require configuring its retry policy and shipping another dependency in every offline copy.

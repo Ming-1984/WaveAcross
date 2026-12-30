@@ -7,6 +7,81 @@ const fs = require('node:fs');
 const output = path.resolve(__dirname, '../../test-results/activity');
 fs.mkdirSync(output,{recursive:true});
 
+async function verifyCamera(page){
+  const width=page.viewportSize().width;
+  await page.mouse.move(width*.3,280);
+  await page.mouse.down();
+  await page.mouse.move(width*.3+12,282);
+  const result=await page.evaluate(async()=>{
+    const frame=()=>new Promise(requestAnimationFrame);
+    await frame();
+    const pointerId=[...pointers.keys()][0];
+    const move=dx=>atlas.dispatchEvent(new PointerEvent('pointermove',{
+      bubbles:true,pointerId,clientX:gesture.x+dx,clientY:gesture.y+4,buttons:1
+    }));
+    const paint=drawMap;
+    let paints=0;
+    drawMap=()=>{paints++;paint();};
+    try{
+      for(let i=13;i<=45;i++)move(i);
+      const sync=paints;
+      await frame();
+      const queued=paints;
+      const aligned=state.rot.every((v,i)=>Math.abs(v-project.rotate()[i])<1e-6);
+      const markers=[...atlas.querySelectorAll('[data-hit]')].filter(g=>hitEntries[g.dataset.hit].action==='city');
+      const placed=markers.length>0&&markers.every(g=>{
+        const [x,y]=project(point(hitEntries[g.dataset.hit].ids[0]));
+        const marker=g.querySelector('circle');
+        return Math.abs(x-marker.cx.baseVal.value)<.1&&Math.abs(y-marker.cy.baseVal.value)<.1;
+      });
+      // Cancel between two frames. No delayed move can repaint a stale position.
+      move(48);
+      atlas.dispatchEvent(new PointerEvent('pointercancel',{pointerId,bubbles:true}));
+      await frame();
+      const paths=byId('atlas-base').querySelectorAll('path');
+      const exact=paths[2].getAttribute('d')===geoPath(baseMap.land)&&paths[3].getAttribute('d')===geoPath(baseMap.borders);
+      return {sync,queued,aligned,placed,exact,paints,ended:!gesture&&!pointers.size&&!atlas.classList.contains('drag')};
+    }finally{drawMap=paint;}
+  });
+  await page.mouse.up();
+  assert.deepEqual(result,{sync:0,queued:1,aligned:true,placed:true,exact:true,paints:2,ended:true});
+  assert.deepEqual(await page.evaluate(async()=>{
+    const frame=()=>new Promise(requestAnimationFrame);
+    const zoom=state.zoom,scale=project.scale();
+    const wheel=opts=>atlas.dispatchEvent(new WheelEvent('wheel',{cancelable:true,deltaY:-8,...opts}));
+    const browserZoom=wheel({ctrlKey:true})&&wheel({metaKey:true})&&wheel({deltaY:0});
+    for(let i=0;i<4;i++)wheel();
+    const pending=project.scale()===scale&&cameraFrame!==null;
+    await frame();
+    const scaled=Math.abs(project.scale()/scale-1.1**4)<1e-6;
+    state.zoom=zoom;drawMap();
+    return {browserZoom,pending,scaled};
+  }),{browserZoom:true,pending:true,scaled:true});
+}
+
+async function verifyTouch(browser){
+  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  try{
+    await page.goto(pathToFileURL(path.resolve(__dirname,'../../apps/web/index.html')).href);
+    await page.locator('#globe').click();
+    const session=await page.context().newCDPSession(page);
+    const touch=(type,xs)=>session.send('Input.dispatchTouchEvent',{
+      type,touchPoints:xs.map((x,i)=>({x,y:333,id:i+1}))
+    });
+    const start=await page.evaluate(()=>({lon:state.rot[0],scale:project.scale()}));
+    for(const pinch of [false,true]){
+      const xs=d=>pinch?[136-d,210+d]:[136+d];
+      await touch('touchStart',xs(0));
+      for(const d of [10,18,32,50,62])await touch('touchMove',xs(d));
+      await touch('touchEnd',[]);
+      const end=await page.evaluate(()=>({lon:state.rot[0],scale:project.scale(),done:!gesture&&!pointers.size}));
+      assert.ok(end.done);
+      assert.ok(Math.abs(end.lon-start.lon-62*55/start.scale)<.01,'drag continued across replaced SVG paths');
+      assert.ok(Math.abs(end.scale/start.scale-(pinch?198/74:1))<.01,'both fingers kept capture');
+    }
+  }finally{await page.close();}
+}
+
 // Exercise the same time window in both directions. An unpublished place
 // must not affect the tile threshold, organization weights or drill-down.
 async function verifyPlayback(page){
@@ -94,6 +169,7 @@ async function verifyDenseLayout(page){
 (async () => {
   const browser = await chromium.launch(require('./chrome-options.cjs'));
   try {
+    await verifyTouch(browser);
     for (const [width,height] of [[1440,900],[390,844],[320,670]]) {
       const page = await browser.newPage({viewport:{width,height},locale:'zh-CN'});
       const errors = [];
@@ -127,6 +203,8 @@ async function verifyDenseLayout(page){
       await page.evaluate(()=>{state.rot=[-65,-20];state.zoom=1;drawMap();});
       assert.ok((await states()).includes('live'));
       await page.screenshot({path:path.join(output,width+'-globe.png')});
+      await verifyCamera(page);
+      await page.evaluate(()=>{state.rot=[-65,-20];drawMap();});
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await page.locator('#atlas .activity-wave').first().evaluate(el=>getComputedStyle(el).animationName),'none');
       await page.evaluate(()=>{

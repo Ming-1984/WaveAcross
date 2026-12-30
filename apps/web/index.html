@@ -6488,7 +6488,14 @@ function mapCaption(title,x,y,w,meta,above=false){
     '<text x="22" y="18" class="caption-meta">'+esc(meta)+'</text>'+
     '<text x="11" y="37" class="caption-title">'+esc(short)+'</text></g>';
 }
+// Keep camera input synchronous, but project the last position only once per frame.
+// An immediate redraw (scope change, resize, release) supersedes any queued paint.
+let cameraFrame=null,gesture=null,ignoreClick=false;
+function queueCamera(){
+  if(cameraFrame===null)cameraFrame=requestAnimationFrame(()=>{cameraFrame=null;drawMap();});
+}
 function drawMap(){
+  if(cameraFrame!==null){cancelAnimationFrame(cameraFrame);cameraFrame=null;}
   const w=atlas.clientWidth,h=atlas.clientHeight;if(!w||!h)return;
   // Automatic framing depends on the viewport and projection. Manual framing
   // survives rotation and resize until the user explicitly resets it.
@@ -6496,15 +6503,21 @@ function drawMap(){
   if(!cameraAdjusted&&framedScope!==scope&&!page()&&state.timeView==='days'&&frameVisibleRecords(events,w,h))framedScope=scope;
   const globe=state.proj==='globe';
   project=previewProjection(w,h);geoPath=d3.geoPath(project);
-  const key=[w,h,globe,project.scale(),...project.translate(),...project.rotate()].join('/');
+  // At world scale Natural Earth already has closely spaced vertices. While
+  // rotating, use those vertices directly for terrain only. Keep every route,
+  // marker and grid on the normal projection, including at the horizon.
+  const moving=globe&&!!gesture?.drag&&!gesture.pinch&&project.scale()<=512;
+  const key=[w,h,globe,moving,project.scale(),...project.translate(),...project.rotate()].join('/');
   if(key!==geometryKey){
     geometryKey=key;
     let s='<defs><radialGradient id="sea" cx="41%" cy="34%" r="78%"><stop stop-color="var(--wa-surface)"/><stop offset="78%" stop-color="var(--wa-sea)"/><stop offset="100%" stop-color="var(--wa-edge)"/></radialGradient></defs>';
     const sphere=geoPath({type:'Sphere'});
     if(globe)s+=pathTag(sphere,'fill="url(#sea)" stroke="var(--wa-edge)" stroke-width="1.2"');
     s+=pathTag(geoPath(grat),'fill="none" stroke="var(--wa-edge)" opacity=".72" stroke-width=".65"');
-    s+=pathTag(geoPath(baseMap.land),'fill="var(--wa-land)" stroke="var(--wa-line)" stroke-linejoin="round" stroke-width=".7"');
-    s+=pathTag(geoPath(baseMap.borders),'fill="none" stroke="var(--wa-surface)" stroke-width=".75"');
+    const terrain=moving?d3.geoPath(d3.geoOrthographic().rotate(project.rotate())
+      .translate(project.translate()).scale(project.scale()).precision(0)):geoPath;
+    s+=pathTag(terrain(baseMap.land),'fill="var(--wa-land)" stroke="var(--wa-line)" stroke-linejoin="round" stroke-width=".7"');
+    s+=pathTag(terrain(baseMap.borders),'fill="none" stroke="var(--wa-surface)" stroke-width=".75"');
     if(!globe&&w>700){
       for(const [lat,label] of [[60,'60° N'],[30,'30° N'],[0,'0°'],[-30,'30° S'],[-60,'60° S']]){
         const y=project([0,lat])[1];if(y<20||y>h-12)continue;
@@ -6582,7 +6595,11 @@ function focusLocation(m){
   centerOnCoordinates(c.every(Number.isFinite)?c:point(ids[0]),atlas.clientWidth,atlas.clientHeight);
 }
 function resetView(){cameraAdjusted=false;framedScope='';state.zoom=1;state.rot=[-44,-19];state.lon=atlas.clientWidth<650?-47:0;state.dy=0;drawMap();}
-function zoomBy(mult){cameraAdjusted=true;state.zoom=Math.max(.75,Math.min(3.8,state.zoom*mult));drawMap();}
+function zoomBy(mult){
+  const next=Math.max(.75,Math.min(3.8,state.zoom*mult));
+  if(next===state.zoom)return;
+  cameraAdjusted=true;state.zoom=next;queueCamera();
+}
 function activateHit(elem){
   const item=hitEntries[Number(elem.dataset.hit)];if(!item)return;
   if(item.action==='bucket'){openBucket(item.ids[0]);return;}
@@ -6594,13 +6611,16 @@ function activateHit(elem){
   if(city)rows.sort((a,b)=>activityRank(b)-activityRank(a)||b.start-a.start);
   openAtlasList(city?cities[city][0]:'这条连线上的讨论',rows);
 }
-let gesture=null,ignoreClick=false;
 const pointers=new Map();
 const pointerGap=()=>{const a=[...pointers.values()];return a.length<2?0:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);};
 atlas.addEventListener('pointerdown',e=>{
+  if(cameraFrame!==null&&!gesture)drawMap();
   pointers.set(e.pointerId,[e.clientX,e.clientY]);byId('tip').hidden=true;
   if(pointers.size===1){gesture={x:e.clientX,y:e.clientY,rot:[...state.rot],lon:state.lon,dy:state.dy,drag:false};ignoreClick=false;}
-  if(pointers.size===2&&gesture){gesture.pinch=pointerGap();gesture.zoom=state.zoom;gesture.drag=true;}
+  if(pointers.size===2&&gesture){
+    gesture.pinch=Math.max(1,pointerGap());gesture.zoom=state.zoom;gesture.drag=true;
+    for(const id of pointers.keys())atlas.setPointerCapture(id);
+  }
 });
 atlas.addEventListener('pointermove',e=>{
   if(!gesture||!pointers.has(e.pointerId)){
@@ -6609,21 +6629,38 @@ atlas.addEventListener('pointermove',e=>{
     return;
   }
   pointers.set(e.pointerId,[e.clientX,e.clientY]);const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
-  if(gesture.pinch&&pointers.size===2){cameraAdjusted=true;state.zoom=Math.max(.75,Math.min(3.8,gesture.zoom*pointerGap()/Math.max(1,gesture.pinch)));drawMap();return;}
+  if(gesture.pinch&&pointers.size===2){
+    cameraAdjusted=true;
+    state.zoom=Math.max(.75,Math.min(3.8,gesture.zoom*pointerGap()/gesture.pinch));
+    queueCamera();return;
+  }
   if(Math.hypot(dx,dy)<5&&!gesture.drag)return;
-  gesture.drag=true;cameraAdjusted=true;atlas.setPointerCapture(e.pointerId);atlas.classList.add('drag');
+  if(!gesture.drag){
+    gesture.drag=true;cameraAdjusted=true;atlas.setPointerCapture(e.pointerId);atlas.classList.add('drag');
+  }
   const factor=55/project.scale();
   if(state.proj==='globe'){state.rot=[gesture.rot[0]+dx*factor,Math.max(-80,Math.min(80,gesture.rot[1]-dy*factor))];}
   else{state.lon=gesture.lon+dx*factor;state.dy=Math.max(-.55,Math.min(.55,gesture.dy+dy/atlas.clientHeight));}
-  drawMap();
+  queueCamera();
 });
-function endGesture(e){pointers.delete(e.pointerId);if(gesture?.drag)ignoreClick=true;if(pointers.size===0||gesture?.pinch){gesture=null;pointers.clear();atlas.classList.remove('drag');}}
-atlas.addEventListener('pointerup',endGesture);atlas.addEventListener('pointercancel',endGesture);
-window.addEventListener('pointerup',e=>{if(pointers.has(e.pointerId))endGesture(e);});
+function endGesture(e){
+  if(!gesture)return;
+  if(e.type!=='blur'&&(!pointers.delete(e.pointerId)||(pointers.size&&!gesture.pinch)))return;
+  ignoreClick=gesture.drag;
+  gesture=null;pointers.clear();atlas.classList.remove('drag');
+  if(ignoreClick&&(cameraFrame!==null||state.proj==='globe'))drawMap();
+}
+for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,endGesture);
+// Replacing the land paths releases their implicit touch capture. Only losing
+// the stable SVG root's own capture ends a drag.
+atlas.addEventListener('lostpointercapture',e=>{if(e.target===atlas)endGesture(e);});
 atlas.addEventListener('pointerleave',()=>{byId('tip').hidden=true;});
 atlas.addEventListener('click',e=>{if(ignoreClick){ignoreClick=false;return;}const el=e.target.closest('[data-hit]');if(el)activateHit(el);else closePanel();});
 atlas.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.closest('[data-hit]')){e.preventDefault();activateHit(e.target.closest('[data-hit]'));}});
-atlas.addEventListener('wheel',e=>{e.preventDefault();zoomBy(e.deltaY<0?1.1:1/1.1);},{passive:false});
+atlas.addEventListener('wheel',e=>{
+  if(!e.deltaY||e.ctrlKey||e.metaKey)return;
+  e.preventDefault();zoomBy(e.deltaY<0?1.1:1/1.1);
+},{passive:false});
 
 
 </script>
