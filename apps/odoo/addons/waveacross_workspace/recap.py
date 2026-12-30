@@ -110,14 +110,18 @@ def select_messages(model, notes):
             or any(key not in facts for key in points)
             or (actions and action not in actions)):
         raise ValueError("Invalid source selection")
-    # If the model returned only the earlier observation, keep a subsequent
-    # explicit correction visible for review. Never guess a match among
-    # multiple candidates or add a line from outside the eligible facts.
+    # Retain both model picks. The last explicit correction can be a
+    # third review candidate, never an automatic replacement for either.
     selected = sorted(set(map(int, points)))
-    if len(facts) == 2 and len(selected) == 1:
-        later = max(map(int, facts))
-        if later > selected[0] and is_correction(notes[later - 1]["text"]):
-            selected.append(later)
+    if selected:
+        for key in facts:  # latest first
+            position = int(key)
+            if position <= selected[0]:
+                break
+            if is_correction(notes[position - 1]["text"]):
+                if position not in selected:
+                    selected = sorted([*selected, position])
+                break
     return {
         "revision": revision(notes),
         "points": [notes[i - 1]["id"] for i in selected],

@@ -54,13 +54,14 @@ class EditionActions(models.Model):
             raise UserError("请核对要向组织共享的内容。")
         if self.sudo().search_count([("organization_id", "=", org.id), ("topic", "=", topic)], limit=1):
             raise UserError("这个议题已提交，请在组织研究中查看。")
+        proposal, values = self._review_proposal(member, values)
         payload = {}
         for key, label, size in FIRST_FIELDS:
             text = values.get(key, "").replace("\r\n", "\n").strip()
             if not 0 < len(text) <= size:
                 raise UserError(f"请填写{label}，最多 {size} 字。")
             payload[key] = text
-        receipt = self._bind_proposal(member, values, payload) if {"stamp", "kind", "origin"}.intersection(values) else {}
+        receipt = self._bind_proposal(proposal, payload) if proposal else {}
         try:
             with self.env.cr.savepoint():
                 self.sudo().create({

@@ -137,6 +137,9 @@
 .wa-chat-line {padding:12px 0;border-top:1px solid #dde6e0;scroll-margin-top:1rem}
 .wa-recap p:target {scroll-margin-top:6rem;background:#fff8e9;box-shadow:0 0 0 5px #fff8e9}
 .wa-chat-line:target {background:#eef6f1;box-shadow:-4px 0 #175b49;padding-left:12px}
+.wa-correction label {cursor:pointer}
+.wa-correction label:has(:checked) {color:var(--wa-primary);font-weight:600}
+.wa-correction input:checked {background-color:var(--wa-primary);border-color:var(--wa-primary)}
 .wa-record #followup span {margin-right:auto}
 @media(max-width:540px){.wa-record #followup span {width:100%}.wa-record #followup button{min-height:38px}}
 .wa-meet-notes{max-height:46vh;overflow:auto;overscroll-behavior:contain}
