@@ -208,7 +208,9 @@ class TestCalls(RecapCase, BusCase):
         self.assertEqual(current["finding"], texts[1])
         self.assertEqual([e["excerpt"] for e in current["evidence"]], texts)
         excerpts = map_agent.tool_result(self.peer, current)["excerpts"]
-        self.assertEqual([q["label"] for q in excerpts], ["首版背景", "首版依据"])
+        self.assertEqual([q["label"] for q in excerpts], ["首版依据", "首版背景"])
+        self.assertEqual([q["text"] for q in excerpts], texts[::-1])
+        self.assertEqual(map_agent.tool_result(self.peer, current, limit=1)["excerpts"], excerpts[:1])
         reviewer._remove_shared(self.peer, topic, 1, "withhold",
                                 dict(slot=1, expected=ledger._stamp(current), confirm="yes"))
         changed = ledger._edition(org, topic)
