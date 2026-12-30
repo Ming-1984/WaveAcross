@@ -24,10 +24,11 @@ class TrustedMembers(TransactionCase):
         cls.org.with_user(cls.reviewer)._transition("delegate", "Peer review", cls.second.login)
 
     @classmethod
-    def trust(cls, actor):
-        m = cls.env["waveacross.membership"].with_user(cls.owner)._nominate(cls.org.id, actor.login, "internal")
+    def trust(cls, actor, org=None):
+        org = org or cls.org
+        m = cls.env["waveacross.membership"].with_user(cls.owner)._nominate(org.id, actor.login, "internal")
         m.with_user(actor)._transition("claim")
-        m.with_user(cls.org.sudo().business_reviewer_id)._transition("business")
+        m.with_user(org.sudo().business_reviewer_id)._transition("business")
         m.with_user(cls.reviewer)._transition("security")
         m.with_user(actor)._transition("accept", policy=POLICY_VERSION)
         with patch.object(fields.Datetime, "now", return_value=m.review_after + timedelta(seconds=1)):

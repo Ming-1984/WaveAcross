@@ -67,6 +67,9 @@ class PushDevice(models.Model):
     keys = fields.Char(required=True)
     through = fields.Datetime(required=True)
     retry_at = fields.Datetime()
+    # Only a successful delivery advances the click window. No cached titles or payloads.
+    enabled_at = fields.Datetime()
+    notified_at = fields.Datetime()
     last_id = fields.Many2one("waveacross.followup", ondelete="set null", index="btree_not_null")
     _session = models.Constraint("UNIQUE(session_identifier)", "当前设备已开启提醒。")
     _endpoint = models.Constraint("UNIQUE(endpoint)", "此浏览器已开启提醒。")
@@ -99,10 +102,12 @@ class PushDevice(models.Model):
         if current and current == previous:
             return
         (current | previous).unlink()
-        self.sudo().create(dict(values, user_id=self.env.uid, session_identifier=identifier, through=fields.Datetime.now()))
+        now = fields.Datetime.now()
+        self.sudo().create(dict(values, user_id=self.env.uid, session_identifier=identifier,
+                                through=now, enabled_at=now))
 
     def _target(self, row):
-        """Resolve both before delivery and on click, without keeping a title or URL."""
+        """Resolve before delivery. Let transient publication failures reach the retry loop."""
         if not row or row.due > fields.Datetime.now():
             return
         member = row.membership_id
@@ -118,22 +123,43 @@ class PushDevice(models.Model):
         if target := reminder_target(row, topics):
             return target[1]
 
-    def _open_target(self):
-        """Keep single clicks direct, but expose other due work in this organization."""
+    def _due_groups(self):
+        """Recheck this device's last delivery window against live membership and sources."""
         self.ensure_one()
-        row = self.last_id
-        if not row or row.due > self.through or not (href := self._target(row)):
+        # Older subscriptions only have the last object and polling cursor.
+        until = self.notified_at or (self.last_id and self.through)
+        if not until or not self.user_id.active:
+            return {}
+        domain = [
+            ("membership_id.user_id", "=", self.user_id.id),
+            ("due", ">=", until - timedelta(days=1)), ("due", "<=", min(until, fields.Datetime.now())),
+        ]
+        if self.enabled_at:
+            domain.append(("due", ">", self.enabled_at))
+        rows = self.env["waveacross.followup"].sudo().search(domain, order="due desc, id desc")
+        verification = self.env["waveacross.verification"].with_user(self.user_id)
+        groups = {}
+        for member, pending in rows.grouped("membership_id").items():
+            try:
+                verification._check_current(member)
+            except AccessError:
+                continue
+            org = member.organization_id
+            topics = resolve_topics(org, pending)
+            for row in pending:
+                if target := reminder_target(row, topics):
+                    groups.setdefault(org.external_key, []).append((row, target))
+        return groups
+
+    def _open_target(self):
+        groups = self._due_groups()
+        if not groups:
             return None
-        org = row.membership_id.organization_id
-        others = self.env["waveacross.followup"].sudo().search([
-            ("membership_id", "=", row.membership_id.id), ("id", "!=", row.id),
-            ("due", ">=", self.through - timedelta(days=1)), ("due", "<=", self.through),
-        ])
-        if others:
-            topics = resolve_topics(org, others)
-            if any(reminder_target(other, topics) for other in others):
-                return f"/my/waveacross/workspace?org={org.external_key}#my-reminders"
-        return href + "#followup"
+        key, items = next(iter(groups.items()))
+        if len(groups) == len(items) == 1:
+            _, (_, href) = items[0]
+            return href + "#followup"
+        return f"/my/waveacross/workspace?org={key}&due=1#my-reminders"
 
     def _deliver(self, now):
         self.ensure_one()
@@ -171,7 +197,8 @@ class PushDevice(models.Model):
         except requests.RequestException:
             self.retry_at = now + timedelta(minutes=5)
         else:
-            self.write({"through": now, "retry_at": now + timedelta(minutes=5), "last_id": row.id})
+            self.write({"through": now, "notified_at": now, "retry_at": now + timedelta(minutes=5),
+                        "last_id": False})
 
     @api.model
     def _notify_due(self):

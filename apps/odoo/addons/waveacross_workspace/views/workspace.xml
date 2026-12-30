@@ -131,7 +131,7 @@
                 <span t-out="'认领邀请' if invite.state == 'invited' else '签收规则'"/>
               </a>
             </section>
-            <nav t-if="len(organizations) &gt; 1" aria-label="工作区组织" class="wa-desk-orgs">
+            <nav t-if="len(organizations) &gt; 1 and not due_only" aria-label="工作区组织" class="wa-desk-orgs">
               <a t-foreach="organizations" t-as="group" t-attf-href="/my/waveacross/workspace?org={{group.external_key}}"
                  t-att-aria-current="'true' if group == organization else None">
                 <t t-out="group.name"/><small t-if="group.id in other_alerts"> · <t t-out="other_alerts[group.id]"/> 条新纪要</small>
@@ -189,8 +189,8 @@
               </form>
               <nav t-if="inbox_total &gt; 5" aria-label="新纪要翻页" class="d-flex align-items-center gap-3 py-2">
                 <small><t t-out="inbox_total"/> 条未读</small>
-                <a t-if="inbox_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page - 1}}&amp;reminders_page={{reminder_page}}#new-recordings">上一页</a>
-                <a t-if="inbox_page * 5 &lt; inbox_total" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page + 1}}&amp;reminders_page={{reminder_page}}#new-recordings">下一页</a>
+                <a t-if="inbox_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page - 1}}{{'&amp;due=1' if due_only else ''}}&amp;reminders_page={{reminder_page}}#new-recordings">上一页</a>
+                <a t-if="inbox_page * 5 &lt; inbox_total" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page + 1}}{{'&amp;due=1' if due_only else ''}}&amp;reminders_page={{reminder_page}}#new-recordings">下一页</a>
               </nav>
               <form class="d-flex align-items-center justify-content-between" method="post" action="/my/waveacross/recordings/read">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -202,18 +202,29 @@
             </section>
             <section t-if="reminders or more_reminders or reminder_page &gt; 1 or push_enabled" class="wa-desk-section" id="my-reminders">
               <div class="wa-desk-heading flex-wrap">
-                <h2>我的提醒</h2>
+                <h2 t-out="'本机到期提醒' if due_only else '我的提醒'"/>
+                <a t-if="due_only" class="small" t-attf-href="?org={{organization.external_key}}#my-reminders">全部提醒</a>
                 <owl-component t-if="push_key" name="waveacross_workspace.ReminderSwitch"
                   t-att-props="json.dumps({'publicKey': push_key, 'enabled': push_enabled})"/>
               </div>
-              <p t-if="not reminders" class="small" t-out="'本页的提醒暂不可查看。' if more_reminders or reminder_page &gt; 1 else '当前组织暂无提醒。'"/>
+              <nav t-if="due_only and due_counts" aria-label="有到期提醒的组织" class="wa-desk-orgs">
+                <t t-foreach="organizations" t-as="group">
+                  <a t-if="group.external_key in due_counts"
+                     class="text-break" t-att-aria-current="'true' if group == organization else None"
+                     t-attf-href="?org={{group.external_key}}&amp;due=1#my-reminders">
+                    <t t-out="group.name"/> · <t t-out="due_counts[group.external_key]"/>
+                  </a>
+                </t>
+              </nav>
+              <p t-if="due_only and not reminders" class="small">当前组织没有仍可查看的到期提醒。</p>
+              <p t-elif="not reminders" class="small" t-out="'本页的提醒暂不可查看。' if more_reminders or reminder_page &gt; 1 else '当前组织暂无提醒。'"/>
               <a t-foreach="reminders" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong t-out="item['title']"/>
                 <span><b t-if="item['ready']">待跟进 · </b><time t-att-datetime="item['at']" t-out="item['when']"/></span>
               </a>
               <nav t-if="reminder_page &gt; 1 or more_reminders" aria-label="我的提醒翻页" class="d-flex align-items-center gap-3 py-2">
-                <a t-if="reminder_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page}}&amp;reminders_page={{reminder_page - 1}}#my-reminders">上一页</a>
-                <a t-if="more_reminders" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page}}&amp;reminders_page={{reminder_page + 1}}#my-reminders">下一页</a>
+                <a t-if="reminder_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page}}{{'&amp;due=1' if due_only else ''}}&amp;reminders_page={{reminder_page - 1}}#my-reminders">上一页</a>
+                <a t-if="more_reminders" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page}}{{'&amp;due=1' if due_only else ''}}&amp;reminders_page={{reminder_page + 1}}#my-reminders">下一页</a>
               </nav>
             </section>
             <section t-if="reviews" class="wa-desk-section" id="review-inbox">

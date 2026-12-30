@@ -126,7 +126,7 @@ def resolve_topics(org, visible, known=()):
     for start in range(0, len(missing), 30):
         try:
             data = published(org, "findings", {"topics": ",".join(missing[start:start + 30])})
-        except (BadRequest, ServiceUnavailable):
+        except (BadRequest, NotFound, ServiceUnavailable):
             # Keep local calls and recordings available during a publisher upgrade.
             break
         else:
@@ -250,10 +250,20 @@ def reminder_target(row, current):
     return None
 
 
-def reminder_links(member, entries, page):
+def reminder_item(row, target):
+    title, href = target
+    return {**row._display(), "href": href + "#followup", "title": title}
+
+
+def reminder_links(member, entries, page, due=None):
     """Read one private page plus a lookahead. Never cache a withdrawn title."""
     model = request.env["waveacross.followup"]
     size = 6
+    if due is not None:
+        start = (page - 1) * size
+        if start >= len(due):
+            start, page = 0, 1
+        return [reminder_item(*pair) for pair in due[start:start + size]], page, len(due) > start + size
     rows = model._mine(member, limit=size + 1, offset=(page - 1) * size)
     if page > 1 and not rows:
         page = 1
@@ -264,8 +274,7 @@ def reminder_links(member, entries, page):
     items = []
     for row in visible:
         if target := reminder_target(row, current):
-            title, href = target
-            items.append({**row._display(), "href": href + "#followup", "title": title})
+            items.append(reminder_item(row, target))
     return items, page, len(rows) > size
 
 
@@ -534,6 +543,9 @@ class ResearchWorkspace(http.Controller):
         entries = None
         ongoing, reviews, challenges, topics, contributions = [], [], {}, [], {}
         contacts, contact_page, more_contacts = [], 1, False
+        devices = request.env["waveacross.push.device"]
+        device = devices._current(device_identifier())
+        due = device._due_groups() if device and kw.get("due") == "1" else None
         reminders, reminder_page, more_reminders = [], int(reminders_page) if selected else 1, False
         alerts = request.env["waveacross.recording.alert"]
         new_recordings, suggestions = [], []
@@ -549,7 +561,8 @@ class ResearchWorkspace(http.Controller):
             inbox_total = alerts._unread_count(member)
             inbox_page = min(int(inbox), max(1, (inbox_total + 4) // 5))
             new_recordings = alerts._unread(member, offset=(inbox_page - 1) * 5, limit=5)
-            reminders, reminder_page, more_reminders = reminder_links(member, entries, reminder_page)
+            reminders, reminder_page, more_reminders = reminder_links(
+                member, entries, reminder_page, due.get(selected.external_key, []) if due is not None else None)
             contacts, contact_page, more_contacts = contact_links(member, entries, int(contacts_page))
         if entries and entries["bound"]:
             current_cards = {(card["topic"], card["version"]): card for card in entries["items"]}
@@ -601,12 +614,13 @@ class ResearchWorkspace(http.Controller):
                                  else "会议发言" if report.call_id else ""),
                     "state": report.state, "href": topic_url(selected, report.topic, latest) + anchor,
                 })
-        devices = request.env["waveacross.push.device"]
         return request.render("waveacross_workspace.workspace", {
             "suggestions": suggestions,
             "contributions": list(contributions.values()),
             "challenges": list(challenges.values()), "desk_topics": topics,
-            "push_enabled": bool(devices._current(device_identifier())),
+            "push_enabled": bool(device),
+            "due_only": due is not None,
+            "due_counts": {key: len(items) for key, items in (due or {}).items()},
             "push_key": devices._public_key(),
             "organizations": available, "organization": selected, "invitations": invitations,
             "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders, "new_recordings": new_recordings, "local_time": local_time,
