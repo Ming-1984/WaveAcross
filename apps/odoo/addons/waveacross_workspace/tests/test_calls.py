@@ -211,12 +211,16 @@ class TestCalls(RecapCase, BusCase):
         row = ledger.search([("topic", "=", topic)]).ensure_one()
         self.assertEqual(row.payload["seed_extra"], [first.id])
         self.assertNotIn("03:00", str(row.payload))
+        reader = self.peer.with_user(self.second).sudo()
+        marker = f"call/{self.room.id}"
+        self.assertTrue(map_agent.linked_event(reader, topic, 1, marker))
         self.assertEqual([q["text"] for q in map_agent.tool_result(self.peer, view)["excerpts"]],
                          [lines[0], lines[2], lines[1]])
         first.write({"body": "Edited"})
         changed = ledger._edition(org, topic)
         self.assertIn("待重新核对", changed["finding"])
         self.assertNotIn("03:00", str(map_agent.tool_result(self.peer, changed)))
+        self.assertFalse(map_agent.linked_event(reader, topic, 1, marker))
 
     def test_correction_guides_new_review_without_rewriting_the_two_receipts(self):
         from .. import map_agent

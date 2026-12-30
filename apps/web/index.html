@@ -550,6 +550,9 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 .topic-paging button { background: transparent; border: 0; padding: 6px; min-height: 40px; color: var(--wa-primary); }
 .topic-paging button:disabled { opacity: .5; cursor: default; }
 .topic-events summary { padding-block: 8px; color: var(--wa-primary); cursor: pointer; font-size: .88rem; }
+#panel .event-research { display: flex; gap: 4px; align-items: center; justify-content: space-between; }
+#panel .event-research a { min-width: 0; flex: 1; }
+#panel [data-pi-event] { flex: none; font-size: 13px; min-height: 40px; padding: 6px 10px; }
 #messages .topic-event, #panel .event-topic {
   display: flex; gap: 8px; align-items: flex-start; text-align: start;
   padding: 8px 6px; border: 0; border-radius: 8px; min-height: 40px;
@@ -9472,16 +9475,21 @@ function eventTopicLinks(m){
   if(!governedMap||!m||!known(m)||state.timeView==='replay')return '';
   const cards=topicIndex().byEvent.get(m.id)||[];
   return cards.map(f=>{
-    const ref=f.challenges?.find(r=>challengeMatches(r,m));
-    if(ref)return challengeLink(f,ref,'新反例 · '+f.title+' · v'+f.version);
-    const comparison=f.comparisons?.find(r=>challengeMatches(r,m));
-    if(comparison)return challengeLink(f,comparison,'核对条件 · '+f.title+' · v'+f.version);
-    const status=contactStatus(f);
-    if(m.catalogId&&!status)return '';
-    const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');
-    return '<a class="event-topic" '+(status?'data-contacts="" aria-haspopup="dialog" ':'')+'target="_parent" href="'+esc(contactUrl(f,m.catalogId))+'">'+
-      icon(m.catalogId?'person':'book')+'<span>'+esc(label)+' ›</span></a>';
+    const link=eventTopicLink(f,m);
+    const ask=window.WaveMemberPi?.eventButton(f,m);
+    return ask?'<div class="event-research">'+link+ask+'</div>':link;
   }).join('');
+}
+function eventTopicLink(f,m){
+  const ref=f.challenges?.find(r=>challengeMatches(r,m));
+  if(ref)return challengeLink(f,ref,'新反例 · '+f.title+' · v'+f.version);
+  const comparison=f.comparisons?.find(r=>challengeMatches(r,m));
+  if(comparison)return challengeLink(f,comparison,'核对条件 · '+f.title+' · v'+f.version);
+  const status=contactStatus(f);
+  if(m.catalogId&&!status)return '';
+  const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');
+  return '<a class="event-topic" '+(status?'data-contacts="" aria-haspopup="dialog" ':'')+'target="_parent" href="'+esc(contactUrl(f,m.catalogId))+'">'+
+    icon(m.catalogId?'person':'book')+'<span>'+esc(label)+' ›</span></a>';
 }
 
 </script>
@@ -9893,7 +9901,7 @@ const paintChat=(()=>{
     byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?(pi?.available?'本地模型和检索 · 仅自己可见':'共享资料检索 · 仅自己可见'):'本机检索 · 仅自己可见';
     let messages;
     if(pi?.active){
-      byId('conversation-title').textContent=[orgs[queryScope],pi.topicTitle].filter(Boolean).join(' · ');
+      byId('conversation-title').textContent=[orgs[pi.organization||queryScope],pi.topicTitle].filter(Boolean).join(' · ');
       byId('conversation-description').textContent='本地模型 · 仅自己可见';
       messages=pi.messages(bubble);
     }else if(recipient.value==='shelf'){

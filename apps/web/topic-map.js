@@ -152,14 +152,19 @@ function eventTopicLinks(m){
   if(!governedMap||!m||!known(m)||state.timeView==='replay')return '';
   const cards=topicIndex().byEvent.get(m.id)||[];
   return cards.map(f=>{
-    const ref=f.challenges?.find(r=>challengeMatches(r,m));
-    if(ref)return challengeLink(f,ref,'新反例 · '+f.title+' · v'+f.version);
-    const comparison=f.comparisons?.find(r=>challengeMatches(r,m));
-    if(comparison)return challengeLink(f,comparison,'核对条件 · '+f.title+' · v'+f.version);
-    const status=contactStatus(f);
-    if(m.catalogId&&!status)return '';
-    const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');
-    return '<a class="event-topic" '+(status?'data-contacts="" aria-haspopup="dialog" ':'')+'target="_parent" href="'+esc(contactUrl(f,m.catalogId))+'">'+
-      icon(m.catalogId?'person':'book')+'<span>'+esc(label)+' ›</span></a>';
+    const link=eventTopicLink(f,m);
+    const ask=window.WaveMemberPi?.eventButton(f,m);
+    return ask?'<div class="event-research">'+link+ask+'</div>':link;
   }).join('');
+}
+function eventTopicLink(f,m){
+  const ref=f.challenges?.find(r=>challengeMatches(r,m));
+  if(ref)return challengeLink(f,ref,'新反例 · '+f.title+' · v'+f.version);
+  const comparison=f.comparisons?.find(r=>challengeMatches(r,m));
+  if(comparison)return challengeLink(f,comparison,'核对条件 · '+f.title+' · v'+f.version);
+  const status=contactStatus(f);
+  if(m.catalogId&&!status)return '';
+  const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');
+  return '<a class="event-topic" '+(status?'data-contacts="" aria-haspopup="dialog" ':'')+'target="_parent" href="'+esc(contactUrl(f,m.catalogId))+'">'+
+    icon(m.catalogId?'person':'book')+'<span>'+esc(label)+' ›</span></a>';
 }

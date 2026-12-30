@@ -14,6 +14,7 @@ class TestPublicationImport(TrustedMembers):
 
     def test_discussion_scope_history_and_withdrawal(self):
         from datetime import timedelta
+        from ..map_agent import linked_event
         from ..portal import discussion_card, published
         org = self.org.sudo()
         self.assertTrue(org.native_meetings)
@@ -49,6 +50,9 @@ class TestPublicationImport(TrustedMembers):
         items = published(org, "findings")["items"]
         calls._agenda_links(org, items)
         self.assertEqual(items[0]["discussions"], [room.id])
+        reader = member.with_user(self.first).sudo()
+        self.assertTrue(linked_event(reader, topic, 1, f"call/{room.id}"))
+        self.assertFalse(linked_event(reader, topic, 1, f"call/{unrelated.id}"))
         self.assertEqual(calls._weekly(member, topic, start, until)["meetings"], [row])
         params = dict(confirm="yes", expected=ledger._stamp(self.ledger._edition(org, topic)))
         ledger._remove_shared(reviewer, topic, 1, "withdraw_topic", params)

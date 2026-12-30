@@ -73,7 +73,23 @@ def reference(member, model, row):
     return row["topic"] + "." + revision([member.id, model, fields])
 
 
-def current_finding(member, model, key, *, evidence=False):
+def linked_event(member, topic, version, event):
+    """Reuse the member map's reviewed sources and explicit agendas, never a title match."""
+    org = member.organization_id
+    item = {"topic": topic, "version": version}
+    if event.startswith("call/"):
+        member.env["waveacross.call"]._agenda_links(org, [item])
+        if any(event == f"call/{number}" for number in item.get("discussions", ())):
+            return True
+    member.env["waveacross.verification"]._map_origins(member, [item])
+    for ref in item.get("origins", ()):
+        marker = f"call/{ref['call']}" if ref.get("call") else f"source/{ref['source']}/{ref['edit']}"
+        if marker == event:
+            return True
+    return False
+
+
+def current_finding(member, model, key, *, evidence=False, event=""):
     topic, _, stamp = key.partition(".")
     if not TOPIC.fullmatch(topic) or len(stamp) != 64:
         raise BadRequest()
@@ -83,6 +99,8 @@ def current_finding(member, model, key, *, evidence=False):
         return None
     row = {k: published.get(k, "") for k in ("topic", "version", "title", "finding", "conditions", "next")}
     if reference(member, model, row) != key:
+        return None
+    if event and not linked_event(member, topic, row["version"], event):
         return None
     row["needs_review"] = published["needs_review"]
     if published.get("plan_status"):
@@ -181,7 +199,8 @@ def resolving(member, model, question, rows):
 class MapAgent(http.Controller):
     @http.route("/my/waveacross/map/<string:org>/pi/<string:action>", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)
-    def ask(self, org, action, question="", key="", prompts="", tool="", include_sources="", include_contacts="", **kw):
+    def ask(self, org, action, question="", key="", prompts="", tool="", include_sources="", include_contacts="",
+            target="", version="", event="", **kw):
         def reply(data, status=200):
             return request.make_json_response(data, status=status, headers=PRIVATE)
 
@@ -191,6 +210,17 @@ class MapAgent(http.Controller):
         if action == "resolve":
             if not question.strip() or len(question) > 360:
                 raise BadRequest()
+            if target or version or event:
+                if key or not TOPIC.fullmatch(target) or not version.isdecimal() or not event:
+                    raise BadRequest()
+                try:
+                    row = detail(member.organization_id, target, 0)
+                except NotFound:
+                    row = None
+                if (not row or str(row["version"]) != version
+                        or not linked_event(member, target, row["version"], event)):
+                    return reply({"state": "changed"}, 409)
+                return reply({"key": reference(member, model, row), "tools": TOOLS})
             rows = candidates(member.organization_id, monotonic() + 8)
             semantic = matching_enabled(request.env)
             # An unnamed follow-up stays on the pinned edition. Never rebind
@@ -239,7 +269,7 @@ class MapAgent(http.Controller):
                 return reply({"state": "changed"}, 409)
             # Revalidate citations still visible in earlier turns against this same version.
             evidence = action == "read" and (tool == "read_evidence" or include_sources == "1")
-            fresh = current_finding(actor, configured, key, evidence=evidence)
+            fresh = current_finding(actor, configured, key, evidence=evidence, event=event)
             if not fresh:
                 return reply({"state": "changed"}, 409)
             if action == "read":
