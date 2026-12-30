@@ -186,7 +186,24 @@ class TestReminderPortal(TrustedMembers, HttpCase):
         def target():
             return self.url_open("/my/waveacross/reminder", allow_redirects=False).headers["Location"]
 
-        self.assertTrue(target().endswith(f"/my/waveacross/calls/{call.id}#followup"))
+        single = f"/my/waveacross/calls/{call.id}#followup"
+        self.assertTrue(target().endswith(single))
+        other = self.env["waveacross.call"].with_user(self.first)._start_room(member, "Other meeting")
+        other._end(member)
+        reminders._set(member, False, "hour", call=other)
+        second = reminders._mine(member, calls=other.ids)
+        self.assertTrue(target().endswith(single))  # not due yet
+        second.due = row.due - timedelta(days=2)
+        self.assertTrue(target().endswith(single))  # outside the push window
+        second.due = row.due
+        grouped = f"/my/waveacross/workspace?org={member.organization_id.external_key}#my-reminders"
+        self.assertTrue(target().endswith(grouped))
+        page = html.fromstring(self.url_open(grouped).content)
+        links = page.xpath('//*[@id="my-reminders"]//a/@href')
+        self.assertIn(single, links)
+        self.assertIn(f"/my/waveacross/calls/{other.id}#followup", links)
+        reminders._set(member, False, "day", call=other)
+        self.assertTrue(target().endswith(single))
         reminders._set(member, False, "clear", call=call)
         self.assertTrue(target().endswith("/my/waveacross/workspace"))
         self.url_open("/web/session/logout", data={"csrf_token": token}, allow_redirects=False)

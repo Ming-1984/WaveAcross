@@ -117,9 +117,12 @@ def cards(org, after):
 
 
 def current_topics(org, entries, visible):
-    current = {c["topic"]: c for c in entries["items"]} if entries and entries["bound"] else {}
-    missing = {r.topic for r in visible if r.topic and r.topic not in current}
-    missing = sorted(missing) if entries and entries["bound"] else []
+    return resolve_topics(org, visible, entries["items"]) if entries and entries["bound"] else {}
+
+
+def resolve_topics(org, visible, known=()):
+    current = {c["topic"]: c for c in known}
+    missing = sorted({r.topic for r in visible if r.topic and r.topic not in current})
     for start in range(0, len(missing), 30):
         try:
             data = published(org, "findings", {"topics": ",".join(missing[start:start + 30])})
@@ -231,6 +234,22 @@ def challenge_links(member, entries):
     return links
 
 
+def reminder_target(row, current):
+    """Resolve a member's reminder using the caller's current authorized topics."""
+    org = row.membership_id.organization_id
+    if row.recording_id:
+        rec = row.recording_id
+        if rec.source_id.organization_id == org and rec.recording_title and rec.source_id._citation(rec.id):
+            return rec.recording_title, f"/my/waveacross/recordings/{rec.id}"
+    elif row.call_id:
+        if row.call_id.organization_id == org and row.call_id.ended_at:
+            return row.call_id.name, f"/my/waveacross/calls/{row.call_id.id}"
+    elif row.topic in current:
+        card = current[row.topic]
+        return card.get("title", ""), topic_url(org, row.topic, card["version"])
+    return None
+
+
 def reminder_links(member, entries, page):
     """Read one private page plus a lookahead. Never cache a withdrawn title."""
     model = request.env["waveacross.followup"]
@@ -244,19 +263,9 @@ def reminder_links(member, entries, page):
     current = current_topics(org, entries, visible)
     items = []
     for row in visible:
-        if row.recording_id:
-            title = row.recording_id.recording_title
-            href = f"/my/waveacross/recordings/{row.recording_id.id}"
-        elif row.call_id:
-            title = row.call_id.name
-            href = f"/my/waveacross/calls/{row.call_id.id}"
-        elif row.topic in current:
-            card = current[row.topic]
-            title = card["title"]
-            href = topic_url(org, row.topic, card["version"])
-        else:
-            continue
-        items.append({**row._display(), "href": href + "#followup", "title": title})
+        if target := reminder_target(row, current):
+            title, href = target
+            items.append({**row._display(), "href": href + "#followup", "title": title})
     return items, page, len(rows) > size
 
 
