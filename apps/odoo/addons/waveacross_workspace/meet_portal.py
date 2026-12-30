@@ -225,7 +225,9 @@ class MeetPortal(http.Controller):
                     if action == "suggest" and ai:
                         try:
                             picks = select_messages(ai, notes[-30:])
-                            values["suggested"] = [*picks["points"], picks["follow"]]
+                            values["suggested"] = [i for i in (*picks["points"], picks["follow"]) if i is not None]
+                            if not values["suggested"]:
+                                values["notice"] = "未找到明确的要点或待办，可手动选择原文。"
                         except (OSError, HTTPException, ValueError, TypeError, KeyError):
                             values["notice"] = "本机模型暂时不可用，仍可手动选择。"
                         check_current(member, source)

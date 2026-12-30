@@ -384,9 +384,15 @@ class TestMeetPortal(MeetSetup, HttpCase):
             self.assertIn("转写已变化", post("share", choice=choice(preview), quote="0").text)
         preview = post("preview", choice=choice(self.url_open(url)))
         with patch.object(type(self.env["waveacross.call"]), "_recap_model", return_value="local"), patch.object(
-            meet_portal, "select_messages", return_value={"points": [ENTRY], "follow": None}
+            meet_portal, "select_messages", side_effect=[
+                {"points": [], "follow": None}, {"points": [ENTRY], "follow": None},
+            ]
         ):
-            suggestion = post("suggest", choice=choice(preview))
+            empty = post("suggest", choice=choice(preview))
+            self.assertIn("未找到明确的要点或待办", empty.text)
+            self.assertNotIn("已勾选建议", empty.text)
+            self.assertFalse(html.fromstring(empty.content).xpath('//input[@name="quote" and @checked]'))
+            suggestion = post("suggest", choice=choice(empty))
             self.assertIn("已勾选建议", suggestion.text)
             tags = html.fromstring(suggestion.content).xpath('//input[@name="quote"]')
             self.assertEqual([t.get("value") for t in tags if "checked" in t.attrib], ["0"], [dict(t.attrib) for t in tags])

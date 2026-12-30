@@ -376,6 +376,65 @@ class TestCalls(RecapCase, BusCase):
             with patch("answers.structured_local_chat", return_value=raw), self.assertRaises(ValueError):
                 select_messages("test", notes)
 
+    def test_bare_labels_do_not_compete_with_measurements_or_actions(self):
+        from ..recap import select_messages
+
+        labels = ["Frame 19", "影像样本 20", "附件 A12", "clip_14.mp4"]
+        notes = [{"id": n, "text": line} for n, line in enumerate(labels)]
+        with patch("answers.structured_local_chat") as model:
+            self.assertEqual(select_messages("test", notes)["points"], [])
+            model.assert_not_called()
+
+        notes.extend([
+            {"id": 4, "text": "样本 3 在 5°C 下失败"},
+            {"id": 5, "text": "Frame 19 was blank."},
+            {"id": 6, "text": "请复核测试结果。"},
+        ])
+        with patch("answers.structured_local_chat", return_value='{"points":["5","6"],"action":"7"}') as model:
+            refs = select_messages("test", notes)
+            self.assertEqual(refs["points"], [4, 5])
+            self.assertEqual(refs["follow"], 6)
+            self.assertNotIn("影像样本 20", model.call_args.args[3])
+            self.assertEqual(model.call_args.args[4]["properties"]["points"]["items"]["enum"], ["6", "5"])
+        with patch("answers.structured_local_chat", return_value='{"points":["2"],"action":"7"}'), self.assertRaises(ValueError):
+            select_messages("test", notes)
+
+    def test_relay_keeps_chat_ids_when_filtering_a_numbered_upload(self):
+        from ..recap import select_messages
+
+        notes = [{"id": i, "text": f"影像样本 {i}"} for i in range(2, 30)]
+        notes.extend([{"id": 30, "text": "智利观测站已经记录了八小时。"},
+                      {"id": 31, "text": "请夏威夷团队确认接力时间。"}])
+        with patch("answers.structured_local_chat", return_value='{"points":["29"],"action":"30"}') as chat:
+            refs = select_messages("test", notes)
+            self.assertNotIn("影像样本", chat.call_args.args[3])
+            self.assertEqual(refs["points"], [30])
+            self.assertEqual(refs["follow"], 31)
+
+        with patch("answers.structured_local_chat") as chat:
+            self.assertFalse(select_messages("test", [{"id": 1, "text": "时间确定了吗？"}])["points"])
+            chat.assert_not_called()
+
+    def test_no_finding_keeps_chat_without_a_card_or_retry(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = True
+        self._comment("Thanks")
+        self.room._end(self.host)
+        room = self.room
+        with patch("answers.structured_local_chat", return_value='{"points":[]}') as chat:
+            self.model._generate_recaps()
+        schema = chat.call_args.args[4]["properties"]["points"]
+        self.assertEqual(schema["minItems"], 0)
+        self.assertFalse(room.recap_pending)
+        self.assertFalse(room.recap_retry_at)
+        notes, _ = room._chat()
+        self.assertTrue(notes)
+        self.assertFalse(room._card(notes))
+        self.assertFalse(room._map_card(preview=True))
+        self.assertFalse(self.env["waveacross.publication"].with_user(self.second)._proposal(self.peer, room=room))
+
     def test_conflicting_endings_cannot_share_a_source_reference(self):
         from ..recap import select_messages
 
