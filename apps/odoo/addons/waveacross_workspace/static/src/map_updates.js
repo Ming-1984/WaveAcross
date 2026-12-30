@@ -138,7 +138,13 @@ function watchEvidence(article) {
         timer = window.setInterval(check, waiting ? 3500 : 45000);
     }
     poll();
-    onWillDestroy(() => { stopped = true; refresh.cancel(); window.clearInterval(timer); });
+    article.dataset.watching = "";
+    onWillDestroy(() => {
+        delete article.dataset.watching;
+        stopped = true;
+        refresh.cancel();
+        window.clearInterval(timer);
+    });
     return refresh;
 }
 

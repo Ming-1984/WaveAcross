@@ -267,9 +267,8 @@ def verify(port, container, screenshots):
         page.once("dialog", lambda dialog: dialog.accept())
         page.get_by_role("button", name="结束会议").click()
         record = page.locator(".wa-record-page[data-evidence-stamp]")
-        record.wait_for()
-        # Let the lazy portal bundle subscribe before interrupting its network.
-        page.wait_for_load_state("networkidle")
+        # Odoo keeps network requests open. Wait for this record's own listener.
+        page.locator(".wa-record-page[data-watching]").wait_for()
         page.context.set_offline(True)
         try:
             expect(page.locator("#wa-evidence-notice")).to_contain_text("连接已断开")
