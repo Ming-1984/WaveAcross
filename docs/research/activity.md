@@ -47,7 +47,7 @@
 
 在四个合成议题里检索「谁愿意一起复测低温开机失败」时，如果先过滤无人开放的议题，原先的匹配规则会把问题引到「低温电池续航」。现在[按组织匹配](../../apps/odoo/addons/waveacross_workspace/topic_search.py)会保留无人开放的「低温冷启动」。模型既不读成员名单，也不决定邀请谁。
 
-沿用 [BGE-M3](https://huggingface.co/BAAI/bge-m3) 和 [Ollama 批量嵌入](https://docs.ollama.com/capabilities/embeddings)。[找人查询的判定](../../apps/workbench/answers.py)要求至少两条可读议题。整段匹配分数达到 0.65 且领先 0.06 时，仍需排除同名议题。其余情况按下表核对。
+沿用 [BGE-M3](https://huggingface.co/BAAI/bge-m3) 和 [Ollama 批量嵌入](https://docs.ollama.com/capabilities/embeddings)。[找人查询的判定](../../packages/waveacross_runtime/inference.py)要求至少两条可读议题。整段匹配分数达到 0.65 且领先 0.06 时，仍需排除同名议题。其余情况按下表核对。
 
 | 问题与议题标题 | 额外条件 |
 | --- | --- |

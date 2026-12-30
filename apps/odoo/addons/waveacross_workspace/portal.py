@@ -958,7 +958,7 @@ class ResearchWorkspace(http.Controller):
         model = request.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
         answer = None
         if data["records"] and model:
-            from answers import local_brief
+            from waveacross_runtime.inference import local_brief
             try:
                 answer = local_brief(model, data["records"])
             except (OSError, HTTPException, ValueError, KeyError, TypeError):

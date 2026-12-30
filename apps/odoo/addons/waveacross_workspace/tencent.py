@@ -9,7 +9,7 @@ from pathlib import Path
 
 from odoo import api, fields, models, tools
 from odoo.exceptions import UserError
-from vendor_cli import ProviderCLI, login_url
+from waveacross_runtime.vendor_cli import ProviderCLI, login_url
 
 TOOL = Path("/opt/waveacross/tools/tmeet")
 

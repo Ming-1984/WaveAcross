@@ -14,7 +14,7 @@ def worker_cache(org):
 
 
 def rank(org, text, items, **options):
-    from answers import related_topic
+    from waveacross_runtime.inference import related_topic
 
     return related_topic(text, items, cache=worker_cache(org), **options)
 

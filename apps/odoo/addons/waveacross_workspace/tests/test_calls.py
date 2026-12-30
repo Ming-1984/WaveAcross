@@ -142,7 +142,7 @@ class TestCalls(RecapCase, BusCase):
         note = self._comment("Bench observation", author_id=self.first.partner_id.id)
         self._comment("Please verify", author_id=self.first.partner_id.id)
         self.room._end(self.host)
-        with patch("answers.structured_local_chat", return_value='{"points":["1"],"action":"2"}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"],"action":"2"}'):
             self.model._generate_recaps()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -190,7 +190,7 @@ class TestCalls(RecapCase, BusCase):
         own = self._comment("我的判断", author_id=self.second.partner_id.id)
         question = self._comment("几点结束？", author_id=self.first.partner_id.id)
         self.room._end(self.host)
-        with patch("answers.structured_local_chat", return_value='{"points":["2","3"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["2","3"]}'):
             self.model._generate_recaps()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -230,7 +230,7 @@ class TestCalls(RecapCase, BusCase):
         for line in texts:
             self._comment(line, author_id=self.first.partner_id.id)
         self.room._end(self.host)
-        with patch("answers.structured_local_chat", return_value='{"points":["2","1"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["2","1"]}'):
             self.model._generate_recaps()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -272,7 +272,7 @@ class TestCalls(RecapCase, BusCase):
         texts = ["A1 深圳 25°C 运行八小时", "A1 柏林 5°C 只运行四小时"]
         messages = [self._comment(text, author_id=self.first.partner_id.id) for text in texts]
         self.room._end(self.host)
-        with patch("answers.structured_local_chat", return_value='{"points":["2","1"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["2","1"]}'):
             self.model._generate_recaps()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -326,7 +326,7 @@ class TestCalls(RecapCase, BusCase):
         self.room._end(self.host)
         self.assertTrue(self.room.recap_pending)
         with patch(
-            "answers.structured_local_chat", return_value='{"points":["1"],"action":"2"}'
+            "waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"],"action":"2"}'
         ) as chat:
             self.model._generate_recaps()
             self.assertNotIn("Private", chat.call_args.args[3])
@@ -345,7 +345,7 @@ class TestCalls(RecapCase, BusCase):
         self.assertNotIn("Please verify", str(self.room._card(self.room._chat()[0])))
         for result in ['{"points":["Invented"]}', '{"points":["1"],"action":"2"}', "no json"]:
             self.room._queue_recap()
-            with patch("answers.structured_local_chat", return_value=result):
+            with patch("waveacross_runtime.inference.structured_local_chat", return_value=result):
                 self.model._generate_recaps()
             self.assertFalse(self.room.recap_refs)
             self.assertFalse(self.room.recap_pending)
@@ -367,12 +367,12 @@ class TestCalls(RecapCase, BusCase):
         self.room._end(self.host)
         first, note = self._queue_meeting("Before")
         second, _ = self._queue_meeting("Another")
-        with patch("answers.structured_local_chat", side_effect=TimeoutError):
+        with patch("waveacross_runtime.inference.structured_local_chat", side_effect=TimeoutError):
             self.model._generate_recaps()
         self.assertTrue(first.recap_pending)
         self.assertTrue(first._card(first._chat()[0])["retrying"])
         self.assertGreater(first.recap_retry_at, fields.Datetime.now())
-        with patch("answers.structured_local_chat", return_value='{"points":["1"]}') as model:
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"]}') as model:
             self.model._generate_recaps()
             self.assertTrue(second.recap_refs)
             self.model._generate_recaps()
@@ -392,7 +392,7 @@ class TestCalls(RecapCase, BusCase):
         self.room.recap_allowed = False
         self.room._end(self.host)
         room, note = self._queue_meeting("Failed")
-        with patch("answers.structured_local_chat", side_effect=ConnectionError) as model:
+        with patch("waveacross_runtime.inference.structured_local_chat", side_effect=ConnectionError) as model:
             for _ in range(2):
                 self.model._generate_recaps()
                 self.assertTrue(room.recap_retry_at)
@@ -449,7 +449,7 @@ class TestCalls(RecapCase, BusCase):
                  {"id": "private-2", "text": "A1 在 5°C 只运行四小时"},
                  {"id": "private-3", "text": "A1 在 25°C 运行八小时"},
                  {"id": "private-4", "text": "Please verify the load"}]
-        with patch("answers.structured_local_chat", return_value='{"points":["3","2"],"action":"4"}') as chat:
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["3","2"],"action":"4"}') as chat:
             refs = select_messages("test", notes)
             self.assertNotIn("private-", str(chat.call_args))
             self.assertEqual(refs["points"], ["private-2", "private-3"])
@@ -457,7 +457,7 @@ class TestCalls(RecapCase, BusCase):
         for raw in ('{"points":["1"],"action":"4"}', '{"points":["4"],"action":"2"}',
                     '{"points":["-1"],"action":"4"}', '{"points":[true],"action":"4"}',
                     '{"points":["3"],"action":null}', '{"points":["2"]}', '[]'):
-            with patch("answers.structured_local_chat", return_value=raw), self.assertRaises(ValueError):
+            with patch("waveacross_runtime.inference.structured_local_chat", return_value=raw), self.assertRaises(ValueError):
                 select_messages("test", notes)
 
     def test_latest_explicit_correction_joins_earlier_picks_for_review(self):
@@ -465,7 +465,7 @@ class TestCalls(RecapCase, BusCase):
 
         def picks(*texts, answer='{"points":["1"]}'):
             notes = [dict(id=i, text=line) for i, line in enumerate(texts, 1)]
-            with patch("answers.structured_local_chat", return_value=answer):
+            with patch("waveacross_runtime.inference.structured_local_chat", return_value=answer):
                 return select_messages("test", notes)["points"]
 
         original, corrected = "夏威夷在 11:00 接拍。", "更正，夏威夷在 10:30 接拍。"
@@ -484,7 +484,7 @@ class TestCalls(RecapCase, BusCase):
 
         labels = ["Frame 19", "影像样本 20", "附件 A12", "clip_14.mp4"]
         notes = [{"id": n, "text": line} for n, line in enumerate(labels)]
-        with patch("answers.structured_local_chat") as model:
+        with patch("waveacross_runtime.inference.structured_local_chat") as model:
             self.assertEqual(select_messages("test", notes)["points"], [])
             model.assert_not_called()
 
@@ -493,13 +493,13 @@ class TestCalls(RecapCase, BusCase):
             {"id": 5, "text": "Frame 19 was blank."},
             {"id": 6, "text": "请复核测试结果。"},
         ])
-        with patch("answers.structured_local_chat", return_value='{"points":["5","6"],"action":"7"}') as model:
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["5","6"],"action":"7"}') as model:
             refs = select_messages("test", notes)
             self.assertEqual(refs["points"], [4, 5])
             self.assertEqual(refs["follow"], 6)
             self.assertNotIn("影像样本 20", model.call_args.args[3])
             self.assertEqual(model.call_args.args[4]["properties"]["points"]["items"]["enum"], ["6", "5"])
-        with patch("answers.structured_local_chat", return_value='{"points":["2"],"action":"7"}'), self.assertRaises(ValueError):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["2"],"action":"7"}'), self.assertRaises(ValueError):
             select_messages("test", notes)
 
     def test_relay_keeps_chat_ids_when_filtering_a_numbered_upload(self):
@@ -508,13 +508,13 @@ class TestCalls(RecapCase, BusCase):
         notes = [{"id": i, "text": f"影像样本 {i}"} for i in range(2, 30)]
         notes.extend([{"id": 30, "text": "智利观测站已经记录了八小时。"},
                       {"id": 31, "text": "请夏威夷团队确认接力时间。"}])
-        with patch("answers.structured_local_chat", return_value='{"points":["29"],"action":"30"}') as chat:
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["29"],"action":"30"}') as chat:
             refs = select_messages("test", notes)
             self.assertNotIn("影像样本", chat.call_args.args[3])
             self.assertEqual(refs["points"], [30])
             self.assertEqual(refs["follow"], 31)
 
-        with patch("answers.structured_local_chat") as chat:
+        with patch("waveacross_runtime.inference.structured_local_chat") as chat:
             self.assertFalse(select_messages("test", [{"id": 1, "text": "时间确定了吗？"}])["points"])
             chat.assert_not_called()
 
@@ -526,7 +526,7 @@ class TestCalls(RecapCase, BusCase):
         self._comment("Thanks")
         self.room._end(self.host)
         room = self.room
-        with patch("answers.structured_local_chat", return_value='{"points":[]}') as chat:
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":[]}') as chat:
             self.model._generate_recaps()
         schema = chat.call_args.args[4]["properties"]["points"]
         self.assertEqual(schema["minItems"], 0)
@@ -543,7 +543,7 @@ class TestCalls(RecapCase, BusCase):
 
         prefix = "A1 25°C " * 12
         notes = [{"id": 1, "text": prefix + "通过"}, {"id": 2, "text": prefix + "未通过"}]
-        with patch("answers.structured_local_chat") as chat, self.assertRaises(ValueError):
+        with patch("waveacross_runtime.inference.structured_local_chat") as chat, self.assertRaises(ValueError):
             select_messages("test", notes)
         chat.assert_not_called()
 
@@ -552,12 +552,12 @@ class TestCalls(RecapCase, BusCase):
 
         for last in ("Cancelled", "Please verify " + "x" * 96 + " cancelled", "已完成", "无需再提交", "Completed"):
             notes = [{"text": "Please verify", "id": 1}, {"text": last, "id": 2}]
-            with patch("answers.structured_local_chat", return_value='{"points":["2"]}') as chat:
+            with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["2"]}') as chat:
                 refs = select_messages("test", notes)
                 self.assertNotIn("action", chat.call_args.args[4]["properties"])
                 self.assertIsNone(refs["follow"])
                 self.assertEqual(refs["points"], [2])
-            with patch("answers.structured_local_chat", return_value='{"points":["1"]}'), self.assertRaises(ValueError):
+            with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"]}'), self.assertRaises(ValueError):
                 select_messages("test", notes)
 
     def test_call_reminder_is_private_and_revocable(self):
@@ -733,7 +733,7 @@ class TestCallCards(RecapCase, HttpCase):
         history_url = path + f"?before={messages[1].id}"
         older = version(self.url_open(history_url), "data-evidence-stamp")
         self.assertEqual(self.url_open(history_url, headers=pending).status_code, 409)
-        with patch("answers.structured_local_chat", side_effect=TimeoutError):
+        with patch("waveacross_runtime.inference.structured_local_chat", side_effect=TimeoutError):
             model._generate_recaps()
         waiting = self.url_open(path, headers=pending)
         self.assertIn("自动重试", waiting.text)
@@ -741,7 +741,7 @@ class TestCallCards(RecapCase, HttpCase):
         retry = version(waiting, "data-recap-stamp")
         self.assertEqual(self.url_open(path, headers=retry).status_code, 204)
         room.recap_retry_at = fields.Datetime.now()
-        with patch("answers.structured_local_chat", return_value='{"points":["1"],"action":"2"}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"],"action":"2"}'):
             model._generate_recaps()
         partial = self.url_open(path, headers=retry)
         self.assertIn("会后要点", partial.text)

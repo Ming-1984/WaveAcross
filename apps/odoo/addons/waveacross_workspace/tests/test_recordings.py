@@ -43,7 +43,7 @@ class TestRecordings(TrustedMembers):
         self.enable_recaps()
         self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
         self.source._share_minutes(self.mine, ROW, "Telescope at dawn.\nUnselected line.", recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"]}'):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"].with_user(self.second)
         form = ledger._proposal(self.peer, item=self.item)
@@ -59,8 +59,8 @@ class TestRecordings(TrustedMembers):
         messages = self.env["waveacross.source.message"]
         now = fields.Datetime.now()
         msg = messages._append(group, "1", "We can take the next shift.", now, now)
-        with patch("answers._embedding_revision", return_value="recording-test"), patch(
-            "answers._ollama", return_value={"embeddings": [[1], [1]]}
+        with patch("waveacross_runtime.inference._embedding_revision", return_value="recording-test"), patch(
+            "waveacross_runtime.inference._ollama", return_value={"embeddings": [[1], [1]]}
         ) as model:
             msg._suggest_topic()
         ranking, *comparison = model.call_args_list
@@ -71,15 +71,15 @@ class TestRecordings(TrustedMembers):
         self.assertNotIn("Unselected", passage)
         self.assertEqual(msg.suggested_edition_id.topic, topic)
         self.assertNotIn("meeting_excerpt", messages._suggestions(self.org)[msg.id])
-        with patch("answers._embedding_revision", return_value="recording-test"), patch(
-            "answers._ollama", return_value={"embeddings": [[1]]}
+        with patch("waveacross_runtime.inference._embedding_revision", return_value="recording-test"), patch(
+            "waveacross_runtime.inference._ollama", return_value={"embeddings": [[1]]}
         ) as warm:
             msg._suggest_topic()
         self.assertEqual(warm.call_args_list[0].args[2]["input"], ["We can take the next shift."])
         self.assertEqual(msg.suggested_edition_id.topic, topic)
         self.item.recording_paused = True
         self.assertFalse(messages._suggestions(self.org))
-        with patch("answers._ollama") as model:
+        with patch("waveacross_runtime.inference._ollama") as model:
             msg._suggest_topic()
         model.assert_not_called()
         self.assertFalse(msg.suggested_edition_id)
@@ -88,7 +88,7 @@ class TestRecordings(TrustedMembers):
         self.enable_recaps()
         texts = ["Hawaii started at 11:00.", "Correction: Hawaii started at 10:30."]
         self.source._share_minutes(self.mine, ROW, "\n".join(texts), recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1","2"]}'):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -112,7 +112,7 @@ class TestRecordings(TrustedMembers):
         self.enable_recaps()
         texts = ["Camera A recorded 8 hours.", "Correction: Camera B recorded 4 hours."]
         self.source._share_minutes(self.mine, ROW, "\n".join(texts), recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1","2"]}'):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -141,7 +141,7 @@ class TestRecordings(TrustedMembers):
         self.enable_recaps()
         lines = [f"Station {i} reported success." for i in range(31)]
         self.source._share_minutes(self.mine, ROW, "\n".join(lines), recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"]}'):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -170,7 +170,7 @@ class TestRecordings(TrustedMembers):
         lines = ["Chile started at 03:00.", "", "Image 22", "Hawaii started at 11:00.",
                  "Correction: Hawaii started at 10:30.", "Unrelated.", "Please confirm the time."]
         self.source._share_minutes(self.mine, ROW, "\n".join(lines), recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["4"],"action":"6"}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["4"],"action":"6"}'):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -206,7 +206,7 @@ class TestRecordings(TrustedMembers):
         self.enable_recaps()
         lines = ["气温为 2 度。", "主镜温度为 20 度。", "更正：气温为 3 度。"]
         self.source._share_minutes(self.mine, ROW, "\n".join(lines), recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1","2"]}'):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -238,7 +238,7 @@ class TestRecordings(TrustedMembers):
     def test_correction_rewrite_is_independent_of_quoted_fields(self):
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "主镜温度是 20 度。\n更正：交接时间为 10:30。", recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1","2"]}'):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -256,7 +256,7 @@ class TestRecordings(TrustedMembers):
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "Measured eight hours.\n\nOnly four hours at 5°C.\nPlease verify the cold start.", recap=True)
         result = '{"points":["1","2"],"action":"3"}'
-        with patch("answers.structured_local_chat", return_value=result):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value=result):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -355,7 +355,7 @@ class TestRecordings(TrustedMembers):
     def test_old_review_does_not_silently_publish_the_second_point(self):
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "Indoor result\nCold result", recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1","2"]}'):
             self.item._generate_recording_cards()
         org = self.org.sudo()
         ledger = self.env["waveacross.publication"]
@@ -377,7 +377,7 @@ class TestRecordings(TrustedMembers):
     def test_retaining_one_verbatim_point_does_not_copy_it_into_the_ledger(self):
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "Indoor result\nCold result", recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1","2"]}'):
             self.item._generate_recording_cards()
         ledger = self.env["waveacross.publication"]
         reviewer = ledger.with_user(self.second)
@@ -401,7 +401,7 @@ class TestRecordings(TrustedMembers):
         self.assertEqual(self.item.card_state, "pending")
         generation = self.source._map_revision()
         output = '{"points":["1"],"action":"2"}'
-        with patch("answers.structured_local_chat", return_value=output) as model:
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value=output) as model:
             self.item._generate_recording_cards()
             self.assertNotIn(ROW["title"], model.call_args.args[3])
         self.assertNotIn("复测", str(self.item.card_refs))
@@ -432,7 +432,7 @@ class TestRecordings(TrustedMembers):
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "请复测", recap=True)
         self.item._revise(False, fields.Datetime.now())
-        with patch("answers.structured_local_chat") as model:
+        with patch("waveacross_runtime.inference.structured_local_chat") as model:
             self.item._generate_recording_cards()
             self.source._share_minutes(self.mine, ROW, "请复测", recap=True)
             self.source._stop("test")
@@ -443,7 +443,7 @@ class TestRecordings(TrustedMembers):
     def test_no_finding_is_ready_without_an_empty_card(self):
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "Hello\nThanks", recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":[]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":[]}'):
             self.item._generate_recording_cards()
         self.assertEqual(self.item.card_state, "ready")
         self.assertFalse(self.item._shared_card())
@@ -453,12 +453,12 @@ class TestRecordings(TrustedMembers):
     def test_fabrication_is_rejected_and_model_can_retry(self):
         self.enable_recaps()
         self.source._share_minutes(self.mine, ROW, "请复测", recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["新结论"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["新结论"]}'):
             self.item._generate_recording_cards()
         self.assertEqual(self.item.card_state, "failed")
         self.assertFalse(self.item._shared_card())
         self.item._set_card(True)
-        with patch("answers.structured_local_chat", return_value='{"action":"1"}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"action":"1"}'):
             self.item._generate_recording_cards()
         self.assertEqual(self.item._shared_card(), {"points": [], "follow": 0})
         self.source._share_minutes(self.mine, ROW, "请复测")
@@ -847,7 +847,7 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         sources._connect_meetings(mine, KEY)
         source = sources._personal_meetings(mine)
         item = source._share_minutes(mine, ROW, "25°C eight hours\n\n5°C four hours", recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["1","2"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1","2"]}'):
             item._generate_recording_cards()
         path = f"/my/waveacross/recordings/{item.id}"
         page = html.fromstring(self.url_open(path).content)
@@ -880,7 +880,7 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         source = sources._personal_meetings(mine)
         first = "Chile started at 03:00. " + "Exposure < 5s & clear. " * 14 + "End."
         item = source._share_minutes(mine, ROW, first + "\n\nHawaii started at 10:30.", recap=True)
-        with patch("answers.structured_local_chat", return_value='{"points":["2"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["2"]}'):
             item._generate_recording_cards()
         reviewer = self.members[self.second.id].sudo()
         ledger = self.env["waveacross.publication"].with_user(self.second)
@@ -1006,7 +1006,7 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         doc = html.fromstring(self.url_open(view).content)
         pending = {"X-WaveAcross-Evidence": doc.xpath("//@data-evidence-stamp")[0]}
         self.assertEqual(self.url_open(view, headers=pending).status_code, 204)
-        with patch("answers.structured_local_chat", return_value='{"points":["1"]}'):
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"]}'):
             item._generate_recording_cards()
         partial = self.url_open(view, headers=pending)
         self.assertIn("公开摘要", partial.text)

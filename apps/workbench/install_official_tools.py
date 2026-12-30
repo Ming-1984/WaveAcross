@@ -7,8 +7,8 @@ import shutil
 import subprocess
 import tempfile
 
-from node_tools import npm_command
-from official_sources import CLI_PROJECT, TOOLS, install_dir
+from shared import CLI_PROJECT, npm_command
+from official_sources import TOOLS, install_dir
 
 
 def check_version(provider, output):

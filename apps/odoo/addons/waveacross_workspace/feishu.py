@@ -10,7 +10,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 from psycopg2.errors import SerializationFailure, UniqueViolation
 
-import source_readers as readers
+from waveacross_runtime import source_readers as readers
 
 from .verification import revision
 

@@ -26,7 +26,7 @@ async function run() {
 from pathlib import Path
 sys.path.insert(0,'apps/workbench')
 import server
-import source_readers
+from shared import source_readers
 server.__file__=os.environ['TEST_SERVER_FILE']
 class FixtureBridge(server.PiProfileBridge):
     def open_login(self,*,launch=False):

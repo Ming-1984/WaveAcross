@@ -84,7 +84,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
                 "next": "补充数据", "confirm_publish": "yes",
             })
         self.env["waveacross.verification"].with_user(self.first)._decide(member, "a" * 32, 1, "claim", {})
-        with patch("answers.related_topic", side_effect=[0, 1, 1, 1, 1]):
+        with patch("waveacross_runtime.inference.related_topic", side_effect=[0, 1, 1, 1, 1]):
             for i in range(5):
                 self.push(self.event(f"om_0{i}", f"收到消息 {i}"))
                 self.messages._match_incoming()
@@ -106,7 +106,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
             "next": "核对交接时间", "confirm_publish": "yes",
         })
         self.push(self.event(text="夏威夷可以提前半小时接力"))
-        with patch("answers.related_topic", return_value=0):
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
             self.messages._match_incoming()
         item = self.messages_for_group().ensure_one()
         def queue(user, personal=True):
@@ -134,7 +134,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         self.assertTrue(self.messages._suggestions(self.org))
         item._revise("夏威夷交接改为 10:30", self.now)
         self.assertFalse(queue(self.second))
-        with patch("answers.related_topic", return_value=0):
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
             self.messages._match_incoming()
         self.assertNotEqual(item.match_basis, basis)
         item.with_user(self.first)._ignore_match(first, basis)
@@ -167,7 +167,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         old, item = self.messages_for_group()
         self.assertFalse(old.match_due)
         self.assertTrue(item.match_due)
-        with patch("answers.related_topic", return_value=0) as model:
+        with patch("waveacross_runtime.inference.related_topic", return_value=0) as model:
             self.messages._match_incoming()
             self.messages._match_incoming()
         model.assert_called_once()
@@ -205,7 +205,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         # The approval stays in the audit trail. Its superseded quote must disappear.
         self.assertEqual(report.state, "accepted")
         self.assertFalse(report._live_quote())
-        with patch("answers.related_topic", return_value=None):
+        with patch("waveacross_runtime.inference.related_topic", return_value=None):
             self.messages._match_incoming()
         self.assertFalse(item.suggested_edition_id or item.match_due)
 
@@ -223,7 +223,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         inbox = self.messages.with_user(self.first)
         replies = [{"embeddings": [[1], [s]]} for s in (.62, .51, .62, .68)]
         with patch.object(topic_ranking, "worker_cache", return_value=None), patch(
-                "answers._ollama", side_effect=replies):
+                "waveacross_runtime.inference._ollama", side_effect=replies):
             self.messages._match_incoming()
             self.assertFalse(item.suggested_edition_id or item.match_due)
             self.assertFalse(inbox._review_queue(member, personal_only=True))
@@ -240,10 +240,10 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         observation = '{"kind":"measured","condition":"25°C","result":"stopped"}'
         for message in ("Prototype B stopped at 25°C", "Prototype A stopped twice and stopped again at 25°C",
                         "Prototype A stopped at 25 °C", "A stopped at 25°C" + " " * 360):
-            with patch("answers.structured_local_chat", return_value=observation) as chat:
+            with patch("waveacross_runtime.inference.structured_local_chat", return_value=observation) as chat:
                 self.assertFalse(measurement.compare("fixture", message, card, monotonic() + 10))
                 self.assertLessEqual(chat.call_count, 1)
-        with patch("answers.structured_local_chat") as chat:
+        with patch("waveacross_runtime.inference.structured_local_chat") as chat:
             self.assertFalse(measurement.compare("", "Prototype A stopped at 25°C", card, monotonic() + 10))
             self.assertFalse(measurement.compare("fixture", "Prototype A stopped at 25°C", card, monotonic() - 1))
             chat.assert_not_called()
@@ -254,11 +254,11 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         card = {"finding": "设备持续运行", "conditions": "5°C"}
         observation = '{"kind":"measured","condition":"5°C","result":"停机"}'
         for value in ("25", "-5", "−5", "− 5", "0.5", "0,5", "1e-5", "２5"):
-            with self.subTest(value=value), patch("answers.structured_local_chat", return_value=observation) as chat:
+            with self.subTest(value=value), patch("waveacross_runtime.inference.structured_local_chat", return_value=observation) as chat:
                 self.assertFalse(measurement.compare("fixture", f"设备在{value}°C停机", card, monotonic() + 10))
                 chat.assert_called_once()
         for text, part in (("At 5°C, ran 7.5 h", "7"), ("At 5°C, ran 17 h", "7 h")):
-            with patch("answers.structured_local_chat", return_value=observation.replace("停机", part)) as chat:
+            with patch("waveacross_runtime.inference.structured_local_chat", return_value=observation.replace("停机", part)) as chat:
                 self.assertFalse(measurement.compare("fixture", text, card, monotonic() + 10))
                 chat.assert_called_once()
         text = "At −5.5°C, ran 7.5 h."
@@ -272,7 +272,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         observation = '{"kind":"measured","condition":"25°C","result":"7.5小时"}'
         for gap in ("", " ", "\u00a0", "\u202f", "\u3000"):
             text = f"B07 在 25°C 复测，电池只能维持 7.5{gap}小时。"
-            with patch("answers.structured_local_chat", side_effect=[
+            with patch("waveacross_runtime.inference.structured_local_chat", side_effect=[
                 observation, '{"subject":"same","outcome":"support"}'
             ]):
                 match = measurement.compare("fixture", text, card, monotonic() + 10)
@@ -283,14 +283,14 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
             self.assertEqual(adverse["hint"], "challenge")
             self.assertTrue(adverse["values"])
         for value in ("7.5\n小时", "7.5小时和7.5 小时", "7.5 小时和7.5 小时", "17.5 小时", "7.5 分钟"):
-            with patch("answers.structured_local_chat", return_value=observation) as chat:
+            with patch("waveacross_runtime.inference.structured_local_chat", return_value=observation) as chat:
                 self.assertFalse(measurement.compare("fixture", f"B07 在 25°C 复测 {value}", card, monotonic() + 10))
                 chat.assert_called_once()
         text = "B07 在 25°C 运行 7.5小时和7.5 小时"
         start = text.index("7.5")
         old = dict(result=[start, start+5], condition=measurement._span(text, "25°C"), hint="support")
         self.assertFalse(measurement.visible_comparison(text, card, old))
-        with patch("answers.structured_local_chat") as ask:
+        with patch("waveacross_runtime.inference.structured_local_chat") as ask:
             for question in ("Will B07 last 7.5 hours at 25°C?", "B07 在 25°C 能用 7.5 小时吗？"):
                 self.assertFalse(measurement.compare("fixture", question, card, monotonic() + 10))
             ask.assert_not_called()
@@ -314,7 +314,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         saved = dict(hint="check", condition=measurement._span(text, "standby S25"),
                      result=measurement._span(text, "220 mA"))
         self.assertFalse(measurement.visible_comparison(text, card, saved))
-        with patch("answers.structured_local_chat") as ask:
+        with patch("waveacross_runtime.inference.structured_local_chat") as ask:
             self.assertFalse(measurement.compare("fixture", text, card, monotonic() + 10))
             ask.assert_not_called()
         self.assertEqual(measurement.visible_comparison(text.replace("S25", "S24"), card, saved), saved)
@@ -324,7 +324,7 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
 
         card = {"finding": "水泵连续运转未停机", "conditions": "满载"}
         text = "满载复测同一台水泵，运行十分钟后停机一次。"
-        with patch("answers.structured_local_chat", side_effect=[
+        with patch("waveacross_runtime.inference.structured_local_chat", side_effect=[
             '{"kind":"measured","condition":"满载","result":"停机一次"}',
             '{"subject":"same","outcome":"support"}',
         ]):
@@ -358,8 +358,8 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         item = self.messages_for_group().ensure_one()
         observation = '{"kind":"measured","condition":"室温","result":"一次失败"}'
         opposite = '{"subject":"same","outcome":"challenge"}'
-        with patch("answers.related_topic", return_value=0), patch(
-            "answers.structured_local_chat", side_effect=[observation, opposite]
+        with patch("waveacross_runtime.inference.related_topic", return_value=0), patch(
+            "waveacross_runtime.inference.structured_local_chat", side_effect=[observation, opposite]
         ) as local:
             self.messages._match_incoming()
         self.assertEqual(local.call_count, 2)
@@ -372,15 +372,15 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         item._revise("低温复测有一次失败", self.now)
         self.assertFalse(item.match_comparison)
         self.assertFalse(self.messages._suggestions(self.org))
-        with patch("answers.related_topic", return_value=0), patch(
-            "answers.structured_local_chat", return_value=observation
+        with patch("waveacross_runtime.inference.related_topic", return_value=0), patch(
+            "waveacross_runtime.inference.structured_local_chat", return_value=observation
         ) as local:
             self.messages._match_incoming()
         local.assert_called_once()
         self.assertFalse(self.messages._suggestions(self.org)[item.id]["comparison"])
         item._revise("25°C启动失败", self.now)
-        with patch("answers.related_topic", return_value=0), patch(
-            "answers.structured_local_chat", return_value='{"kind":"measured","condition":"25°C","result":"失败"}'
+        with patch("waveacross_runtime.inference.related_topic", return_value=0), patch(
+            "waveacross_runtime.inference.structured_local_chat", return_value='{"kind":"measured","condition":"25°C","result":"失败"}'
         ):
             self.messages._match_incoming()
         self.assertTrue(item.match_comparison)
@@ -388,8 +388,8 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         self.assertFalse(self.messages._suggestions(self.org)[item.id]["comparison"])
         self.assertEqual(item.match_comparison["hint"], "challenge")
         item._revise("室温复测通过", self.now)
-        with patch("answers.related_topic", return_value=0), patch(
-            "answers.structured_local_chat", side_effect=TimeoutError
+        with patch("waveacross_runtime.inference.related_topic", return_value=0), patch(
+            "waveacross_runtime.inference.structured_local_chat", side_effect=TimeoutError
         ):
             self.messages._match_incoming()
         self.assertFalse(item.match_due or item.match_comparison)
@@ -404,11 +404,11 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         })
         self.push(self.event())
         item = self.messages_for_group()
-        with patch("answers.related_topic", side_effect=TimeoutError):
+        with patch("waveacross_runtime.inference.related_topic", side_effect=TimeoutError):
             self.messages._match_incoming()
         self.assertGreater(item.match_due, self.now)
         item._revise("电池新版", self.now)
-        with patch("answers.related_topic", return_value=0):
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
             self.messages._match_incoming()
             self.assertTrue(self.messages._suggestions(self.org))
             edition = item.suggested_edition_id

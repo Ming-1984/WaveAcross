@@ -1,5 +1,5 @@
 """Owner-only receipt history. Persist identifiers, never source bodies or credentials."""
-from source_readers import scope_key
+from shared import scope_key, tencent_scope
 import json
 from pathlib import Path
 import re
@@ -24,18 +24,6 @@ def exception_signal(body):
             if pattern.search(clause):
                 return label
     return ""
-
-
-def tencent_scope(conf):
-    """Keep pinned installations' original scope digest. Discovery has a distinct shape."""
-    user = conf.get("OM_TENCENT_OPEN_ID")
-    if not user:
-        return ()
-    if conf.get("OM_TENCENT_MEETING_ID"):
-        return (user, conf["OM_TENCENT_MEETING_ID"])
-    if conf.get("OM_TENCENT_DISCOVERY") == "user-recordings":
-        return (user, "user-recordings", 1)
-    return ()
 
 
 class SourceJournal:

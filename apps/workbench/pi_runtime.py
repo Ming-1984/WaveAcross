@@ -10,7 +10,7 @@ import sys
 import tempfile
 from threading import Lock
 
-from node_tools import npm_command
+from shared import npm_command
 
 
 class RuntimeInstaller:

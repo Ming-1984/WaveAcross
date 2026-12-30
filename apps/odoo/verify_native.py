@@ -4,6 +4,7 @@ import asyncio
 import os
 from pathlib import Path
 import secrets
+import subprocess
 import sys
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ from mcp.client.stdio import stdio_client
 from playwright.sync_api import expect, sync_playwright
 import requests
 
-from verify_portal import csrf, seed
+from verify_members import csrf, seed
 from verify_publications import check_qa
 
 
@@ -202,6 +203,22 @@ def verify_adoption(author, reviewer, url, root, org, screenshots):
 
 def verify(port, container, screenshots):
     check_qa(port, None, container)
+    # A deferred reader import previously loaded the local journal only on first use.
+    subprocess.run(["docker", "exec", "-i", container, "python3", "-B", "-"], check=True, input=b"""
+from importlib.util import find_spec
+from pathlib import Path
+from waveacross_runtime import inference, source_readers, vendor_cli
+for module in (inference, source_readers, vendor_cli):
+    assert Path(module.__file__).parent == Path("/opt/waveacross/python/waveacross_runtime")
+assert not hasattr(inference, "answer_room")
+assert find_spec("model_connection") is None and find_spec("source_journal") is None
+try:
+    source_readers.tencent({})
+except source_readers.SourceError:
+    pass
+else:
+    raise AssertionError("an unscoped reader cannot fetch meetings")
+""")
     name, password = "wa-qa-" + uuid4().hex[:12], secrets.token_urlsafe(26)
     ((org, membership), (other, _)), _ = seed(container, name, password, True, native=True)
     base = f"http://127.0.0.1:{port}"

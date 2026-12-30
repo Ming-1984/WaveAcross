@@ -5,10 +5,9 @@ import sqlite3
 from threading import Lock
 import time
 
-import source_readers as readers
+from shared import source_readers as readers
 from source_connections import ConnectionProblem
-from source_journal import tencent_scope
-from source_readers import SourceError, iso
+from shared import SourceError, iso, tencent_scope
 
 
 required = {

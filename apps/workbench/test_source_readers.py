@@ -2,7 +2,7 @@
 import json
 import unittest
 from unittest.mock import patch
-import source_readers
+from shared import source_readers
 from source_feed import Feed, required
 
 
@@ -30,13 +30,13 @@ class Readers(unittest.TestCase):
             journal=SourceJournal(Room(Path(tmp)/"room.db","org"),conf)
             feed=Feed(conf,journal=journal)
             feed.token={"token":"test","expires":float("inf")}
-            with patch.object(source_readers,"api",side_effect=upstream) as calls,patch("source_readers.time.time",return_value=1760000100):
+            with patch.object(source_readers,"api",side_effect=upstream) as calls,patch("waveacross_runtime.source_readers.time.time",return_value=1760000100):
                 feed.refresh("feishu")
             self.assertEqual(calls.call_count,101)
             self.assertEqual(len({event["id"] for event in feed.events["feishu"]}),5050)
             self.assertEqual(journal.summary("feishu")["objects"],5050)
             pages=[{"data":{"has_more":True,"page_token":t,"items":[]}} for t in ("A","B","A")]
-            with patch.object(source_readers,"api",side_effect=pages),patch("source_readers.time.time",return_value=1760000200):
+            with patch.object(source_readers,"api",side_effect=pages),patch("waveacross_runtime.source_readers.time.time",return_value=1760000200):
                 feed.refresh("feishu")
             self.assertEqual(feed.coverage["feishu"]["state"],"retry")
             self.assertEqual(journal.summary("feishu")["through"],1760000100)
