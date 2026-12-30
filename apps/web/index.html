@@ -10242,6 +10242,8 @@ function projectedSource(type,key,title,start,pub,org,metadata,topic){
   return {id:type+':'+key,entryType:type,sourceId:key,title,start,end:start+1,pub,org:[org],topic,
     ...metadata,platform:type==='receipt'?'群消息':'研究材料',timeSource:type==='receipt'?'原消息时间':'材料提交时间',pointEvent:true,level:null};
 }
+// Rows run newest first. Bound both ends of the window before testing exact overlap.
+const byStart=d3.bisector(m=>-m.start);
 function atlasIndexForScope(){
   const store=mapMeetingStore();
   const key=JSON.stringify([atlasRevision,state.member,state.org,owner().orgs,local.meetings.length,archiveRows.length,sourceStatus.tencent,sourceStatus.feishu]);
@@ -10274,8 +10276,17 @@ function atlasIndexForScope(){
   if(migrated)persist();
   rows.sort((a,b)=>b.start-a.start||a.id.localeCompare(b.id));
   const byKey=new Map();
-  for(const row of rows)byKey.set(row.id,row);
-  atlasIndex={key,store,rows,byKey,keywords:new WeakMap(),searchBodies:new WeakMap()};
+  let earlier=0,later=0;
+  for(const row of rows){
+    byKey.set(row.id,row);
+    later=Math.max(later,row.end-row.start);
+    // A shared calendar may still show an earlier revision on either side of its current date.
+    if(row.calendarCopies)for(const copy of row.calendarCopies){
+      earlier=Math.max(earlier,row.start-copy.start);
+      later=Math.max(later,copy.end-row.start);
+    }
+  }
+  atlasIndex={key,store,rows,byKey,earlier,later,keywords:new WeakMap(),searchBodies:new WeakMap()};
   return atlasIndex;
 }
 function sourceDated(m){return Boolean(m.entryType||m.calendarOrg||m.archiveOrg||m.callId||m.recordingId||m.catalogId||m.importedArtifact);}
@@ -10284,7 +10295,13 @@ function atlasItemsInRange(){
   if(windowMemo?.index!==index||windowMemo.key!==key){
     const overlaps=m=>m.start<b&&m.end>a;
     const rows=[],breaks=new Set(),moves=new Set();
-    for(const m of index.rows){
+    let first=0,last=index.rows.length;
+    if(Number.isFinite(index.earlier+index.later)){
+      first=byStart.right(index.rows,-b-index.earlier);
+      last=byStart.left(index.rows,index.later-a,first);
+    }
+    for(let i=first;i<last;i++){
+      const m=index.rows[i];
       if(!overlaps(m)&&!m.calendarCopies?.some(overlaps))continue;
       rows.push(m);
       breaks.add(m.pub);
