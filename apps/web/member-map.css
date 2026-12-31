@@ -1,9 +1,14 @@
 .governed-atlas :is(#map-add,#map-org,#menu,[data-map-start],[data-act="create"],[data-act="ics"]){display:none!important}
 .governed-atlas #map-brand{display:none}
-/* The open conversation sits at layer 8 on short screens. */
+/* Notices stay above the member search and conversation. */
 .governed-atlas #notice{z-index:9;width:max-content;max-width:min(420px,calc(100vw - 28px));bottom:auto}
 @media(max-width:619px){.governed-atlas #notice{top:8px}}
-.governed-atlas #atlas-head{display:grid;grid-template-columns:minmax(0,32rem);grid-template-rows:42px;justify-content:center;height:auto;padding:10px var(--atlas-edge);background:transparent;border:0;box-shadow:none;pointer-events:none}
+.governed-atlas #atlas-head{position:fixed;display:grid;grid-template-columns:minmax(0,32rem);grid-template-rows:var(--atlas-action);justify-content:center;height:auto;padding:10px var(--atlas-edge);background:transparent;border:0;box-shadow:none;pointer-events:none}
+/* The map clips its own drawing above the timeline. Keep the search results
+   in the viewport even when that drawing is shorter than one result. */
+.governed-atlas #discovery{width:100%;max-height:min(480px,calc(100dvh - var(--atlas-action) - 28px))}
+.governed-atlas #resume-chat{flex:none;min-height:38px;border:0;padding:0 5px;border-radius:6px;background:transparent;font:inherit;font-weight:600;color:var(--wa-primary)}
+.governed-atlas #resume-chat:is(:hover,:focus-visible){background:var(--wa-subtle)}
 .governed-atlas #find-area{grid-column:1;grid-row:1}
 .governed-atlas #map-empty-guide a{color:var(--wa-primary);text-underline-offset:3px}
 .governed-atlas #atlas-head nav{pointer-events:auto}
@@ -18,4 +23,26 @@
 @media (min-height:700px) {
   .governed-atlas #convo #conversation-panel:has(.pi-more){max-height:64dvh}
   .governed-atlas #conversation-panel #messages:has(.pi-more){max-height:55dvh}
+}
+
+/* Keep the same search field reachable above an open member conversation.
+   Let the transcript shrink first, without clipping the draft or its controls. */
+.governed-atlas #app:has(#convo:not([hidden]) #conversation-panel:not([hidden])) #atlas-head{z-index:7}
+.governed-atlas #app:has(#map-context:not([hidden])){--chat-context:var(--map-context-height)}
+.governed-atlas #app #convo:not([hidden]):has(#conversation-panel:not([hidden])){
+  --chat-footer:calc(var(--rail) + var(--chat-gap,18px) + var(--chat-context,0px));
+  display:flex;flex-direction:column;z-index:6;top:auto;
+  bottom:var(--chat-footer);margin-bottom:0;
+  max-height:calc(100% - var(--atlas-action) - 20px - var(--chat-footer));
+}
+.governed-atlas #convo #composer{flex:none}
+@media(max-width:730px){.governed-atlas #convo{--chat-gap:10px}}
+@media(max-width:375px){
+  .governed-atlas #convo #conversation-panel header{padding:6px 6px 6px 12px;gap:4px}
+  .governed-atlas #conversation-panel #chat-answer-method{padding-inline:6px}
+}
+@media(max-height:460px){
+  .governed-atlas #app:has(#convo:not([hidden]) #conversation-panel:not([hidden])) #rail{visibility:hidden}
+  .governed-atlas #app #convo:not([hidden]):has(#conversation-panel:not([hidden])){--chat-footer:6px}
+  .governed-atlas #conversation-panel #messages{padding-block:6px}
 }
