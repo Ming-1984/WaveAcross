@@ -1322,9 +1322,9 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertEqual(ask("resolve", question="Trial", event="call/71").status_code, 400)
         path = f"/my/waveacross/map/{org}/evidence?target=trial&version=2&event=call/71"
         with patch.object(map_agent, "linked_event", return_value=True) as linked:
-            selected = self.url_open(path).json()
-            self.assertEqual(selected["key"], key)
-            self.assertEqual(selected["record"]["finding"], "Result A")
+            preview = self.url_open(path).json()
+            self.assertEqual(preview["key"], key)
+            self.assertEqual(preview["record"]["finding"], "Result A")
             self.assertEqual(linked.call_args.args[1:], ("trial", 2, "call/71"))
             linked.return_value = False
             self.assertEqual(self.url_open(path).status_code, 409)
