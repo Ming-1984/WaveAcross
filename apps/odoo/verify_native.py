@@ -212,6 +212,10 @@ def verify_adoption(author, reviewer, url, root, org, screenshots):
     expect(change).to_have_text("查看变化 · v1 → v2")
     change.press("Enter")
     expect(atlas.locator("#messages .pi-change").first).to_be_visible()
+    assert atlas.locator("#messages").evaluate("""el => {
+        const answer = el.querySelector('vaadin-message:last-child');
+        return answer.getBoundingClientRect().top >= el.getBoundingClientRect().top;
+    }""")
     expect(atlas.locator('#messages a[href$="?version=1"]')).to_have_text("查看 v1 全文 ↗")
     expect(atlas.locator("#messages .reply-quote").first).to_contain_text("5°C")
     if screenshots:

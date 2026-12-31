@@ -125,7 +125,9 @@ const paintChat=(()=>{
         transcript.scrollTop=offset;
       }else if(near||force){
         const lastAnswer=transcript.querySelector('vaadin-message[data-chat-role="assistant"]:last-child');
-        if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){
+        // A standalone evidence card can fit while its container padding still overflows.
+        if(lastAnswer&&messages.length===1)transcript.scrollTop=0;
+        else if(lastAnswer&&lastAnswer.offsetHeight>transcript.clientHeight){
           transcript.scrollTop+=lastAnswer.getBoundingClientRect().top-transcript.getBoundingClientRect().top-12;
         }else transcript.scrollTop=transcript.scrollHeight;
       }
