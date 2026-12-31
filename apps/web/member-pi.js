@@ -223,6 +223,13 @@ window.WaveMemberPi = (() => {
       s.record = record;
       s.status = '';
       const history = s.agent.state.messages;
+      if (s.selection && !s.completed) {
+        // The preview shortcut requested evidence once. Keep the result visible,
+        // but don't steer later tool choices with that generated instruction.
+        const first = history[0], end = history.length;
+        s.agent.transformContext = async messages =>
+          messages[0] === first ? messages.slice(end) : messages;
+      }
       const turns = history.flatMap((m,i)=>m.role==='user'?[i]:[]);
       if (turns.length>6) s.agent.state.messages = history.slice(turns.at(-6));
       s.completed = s.agent.state.messages.length;

@@ -808,13 +808,24 @@ async function verifyPi(newPage,origin){
   assert.equal(await input.inputValue(),'保留草稿');
   assert.match(await frame.locator('#conversation-title').innerText(),/器件社区/);
   assert.deepEqual(writes,[]);
+  // The evidence shortcut is not a user instruction for subsequent turns.
+  // Keep actual questions, even an identical one, through the history limit.
+  const followups=['谁愿意交流？','请核对这个议题的出处和原文','计划呢？','判断呢？','下一步','然后呢？','现状','依据呢？'];
+  for(const [i,q] of followups.entries()){
+    await input.fill(q);
+    await send.click();
+    await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
+    assert.deepEqual(prompts.at(-1),followups.slice(0,i+1).slice(-6));
+    if(!i)assert.ok(await transcript.locator('.pi-source').count());
+  }
+  await input.fill('保留草稿');
   // A withdrawn association cannot pin the next question to the old topic.
   unlink=revoked=true;
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/关联已失效/).waitFor({timeout:6500});
   assert.equal(await transcript.locator('.pi-source,[data-pi-retry]').count(),0);
   assert.equal(await input.inputValue(),'保留草稿');
-  assert.equal(prompts.length,1);
+  assert.equal(prompts.length,1+followups.length);
   const nextQuestion=pi.waitForRequest('**/map/alpha/pi/resolve');
   await input.fill(other.title);
   await send.click();
