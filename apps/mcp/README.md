@@ -12,10 +12,12 @@ WaveAcross 提供两个 stdio MCP 服务。[组织服务](odoo_server.py)在每�
 |---|---|
 | `list_published_research(after)` | 当前结论、适用条件、版本、下一次验证及组织门户链接。用 `next` 续页；`bound` 区分未接库和零发布。 |
 | `search_topics(query, after)` | 检索当前题名、判断和适用条件。多个词以空格分隔，需全部命中。只返回题名、版本、标识和链接。 |
-| `get_topic(topic, version, before, compare)` | 指定发布版、变更说明、已核准选摘和版本索引。省略版本取最新版，`next_before` 用于续读更早版本。 |
+| `get_topic(topic, version, before, compare, compare_from)` | 指定发布版、变更说明、已核准选摘和版本索引。省略版本取最新版，`next_before` 用于续读更早版本。 |
 | `get_evidence(topic, version)` | 返回该版选摘、来源名称及原文定位。已关联账本的条目有 `source_status`，只有 `observed` 状态返回账本摘录的正文、名称和原文位置。其他状态下这三个字段为空，序号不变。手工或历史摘录可能没有状态。 |
 
 例如，问「彗星接力现在能拍多久？下一步查什么？」。先用 `search_topics(query="彗星 接力")` 找到议题，再用返回的 `topic` 调用 `get_topic(topic, compare=true)`。默认读最新发布版。可传 `version` 固定到某一版。`comparison.fields` 列出与上一版不同的判断、条件和下一次验证。对照两版的 `needs_review` 和原文后再引用。`comparison` 为 `null` 表示没有可对比的前一版，空字段列表表示三项均未变化。
+
+个人 Agent 可以记下读过的版本号。上次读到 v1，再次打开议题时调用 `get_topic(topic=..., compare_from=1)`，可直接比较 v1 与当前发布版的判断、条件及下一次验证。如果返回的版本仍为 1，说明尚无新版，引用应以本次返回的可见状态为准。当前版本更高但 `comparison` 为空，表示原版本无法读取。指定的起始版本晚于目标版本时，请核对议题和版本号。
 
 在线搜索在 MCP 进程里筛选门户返回的授权目录。每次读到首个有匹配的页面或最多三页。即便结果为空，只要 `next` 有值，就以相同查询和新的 `after` 继续。没有匹配时不要把不相关的判断当作答案。网页和 MCP 共用版本对比规则。升级门户和客户端后才能请求对比。
 

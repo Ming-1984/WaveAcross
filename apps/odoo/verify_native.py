@@ -47,6 +47,12 @@ async def verify_agent(port, member, token, topic, version):
                 else:
                     assert diff["version"] == version - 1 and diff["href"].endswith("?version=1")
                     assert diff["fields"] and all(row["before"] != row["after"] for row in diff["fields"])
+                since = await agent.call_tool("get_topic", {"topic": topic, "compare_from": 1})
+                assert not since.is_error and since.structured_content["comparison"] == diff
+                same = await agent.call_tool("get_topic", {"topic": topic, "compare_from": version})
+                assert not same.is_error and same.structured_content["comparison"] is None
+                future = await agent.call_tool("get_topic", {"topic": topic, "compare_from": version + 1})
+                assert future.is_error and not future.structured_content
                 sources = await agent.call_tool("get_evidence", {"topic": topic})
                 assert not sources.is_error
                 assert sources.structured_content["needs_review"] is detail.structured_content["needs_review"]

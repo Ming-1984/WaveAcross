@@ -1158,7 +1158,7 @@ class ResearchWorkspace(http.Controller):
     @http.route(["/waveacross/api/agent/<int:membership>/findings",
                  "/waveacross/api/agent/<int:membership>/findings/<string:topic>"],
                 type="http", auth="public", methods=["GET"], sitemap=False, save_session=False)
-    def agent_findings(self, membership, topic=None, after="", version="0", before="0", compare="", **kw):
+    def agent_findings(self, membership, topic=None, after="", version="0", before="0", compare="", compare_from="", **kw):
         header = request.httprequest.headers.get("Authorization", "")
         if not header.startswith("Bearer ") or not api_key.is_api_key(header[7:]):
             raise Forbidden()
@@ -1171,7 +1171,14 @@ class ResearchWorkspace(http.Controller):
             raise Forbidden()
         org = member.organization_id
         data = detail(org, topic, version, before) if topic else cards(org, after)
-        if compare == "1" and topic:
+        if compare_from:
+            if not topic or not compare_from.isascii() or not compare_from.isdecimal() or len(compare_from) > 10:
+                raise BadRequest()
+            baseline = int(compare_from)
+            if not 0 < baseline <= data["version"]:
+                raise BadRequest()
+            data["comparison"] = compare_edition(org, data, baseline)
+        elif compare == "1" and topic:
             data["comparison"] = compare_edition(org, data, data["version"] - 1)
         return request.make_json_response(data, headers=PRIVATE)
 

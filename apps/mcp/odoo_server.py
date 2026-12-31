@@ -65,17 +65,23 @@ def search_topics(query: str, after: str = "") -> dict[str, object]:
 
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
-def get_topic(topic: str, version: int = 0, before: int = 0, compare: bool = False) -> dict[str, object]:
+def get_topic(topic: str, version: int = 0, before: int = 0, compare: bool = False,
+              compare_from: int = 0) -> dict[str, object]:
     """Read a published edition, citations and history. Zero selects the latest. Set compare to
-    compare with the preceding edition. A null comparison means no accessible predecessor.
+    compare with the preceding edition, or pass compare_from as the last edition you read.
+    A null comparison means the versions are equal or the baseline is unavailable.
     Check needs_review on both editions before relying on a change."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", topic) or not (0 <= version < 2**31 and 0 <= before < 2**31):
         raise ToolError("议题或版本无效")
     params = {"version": version, "before": before}
-    if compare:
+    if not 0 <= compare_from < 2**31:
+        raise ToolError("比较起始版本无效")
+    if compare_from:
+        params["compare_from"] = compare_from
+    elif compare:
         params["compare"] = 1
     result = fetch("/" + topic, params)
-    if compare and "comparison" not in result:
+    if (compare or compare_from) and "comparison" not in result:
         raise ToolError("当前门户尚未支持版本对比，请升级工作区")
     return result
 
