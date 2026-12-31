@@ -735,11 +735,11 @@ async function verifyPi(newPage,origin){
     if(fail)return route.fulfill({status:503,json:{state:'unavailable'}});
     if(batch){
       // Prevent a regressed loop from generating unbounded test traffic.
-      const {names,reason='tool_calls'}=batch;
+      const {names,reason='tool_calls',invalid}=batch;
       batch=null;
       fail=true;
       const calls=names.map((name,index)=>chunk({tool_calls:[
-        {index,id:'call_'+prompts.length+'_'+index,type:'function',function:{name,arguments:'{}'}}
+        {index,id:'call_'+prompts.length+'_'+index,type:'function',function:{name,arguments:index===invalid?'{"unexpected":1}':'{}'}}
       ]})).join('');
       return route.fulfill({contentType:'text/event-stream',body:
         chunk({role:'assistant'})+calls+chunk({},reason)+'data: [DONE]\n\n'});
@@ -875,9 +875,9 @@ async function verifyPi(newPage,origin){
   assert.deepEqual(reads,['read_finding','read_finding','read_evidence']);
   assert.equal(await transcript.locator('[data-open-finding]').count(),1);
   const answers=transcript.locator('vaadin-message[data-chat-role="assistant"]');
-  const sendBatch=async(q,names,reason)=>{
+  const sendBatch=async(q,names,reason,invalid)=>{
     const before=prompts.length,start=dispatches.length;
-    batch={names,reason};
+    batch={names,reason,invalid};
     await ask(q);
     await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
     fail=false;
@@ -889,7 +889,7 @@ async function verifyPi(newPage,origin){
   assert.equal(await answers.count(),3);
   assert.equal(await transcript.getByText(/本版原始摘录/).count(),1);
   await method.click();
-  assert.deepEqual(await sendBatch('判断与出处',[E,F,E]),[E,F]);
+  assert.deepEqual(await sendBatch('判断与出处',[E,F,E]),[E]);
   assert.equal(await answers.count(),1);
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 判断与出处');
   assert.match(await answers.innerText(),/已复核/);
@@ -906,20 +906,23 @@ async function verifyPi(newPage,origin){
     assert.ok(await transcript.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.ok(await transcript.evaluate(el=>el.getBoundingClientRect().top>=0));
   }
-  for(const [names,reason,expected] of [[[E],'length',[]],[[F,'unknown'],'tool_calls',[F]],
+  for(const [names,reason,expected,invalid] of [[[E],'length',[]],[[F,'unknown'],'tool_calls',[F]],
+    // A malformed evidence call must not widen an otherwise valid finding read.
+    [[F,E],'tool_calls',[F],1],
     [[F,'read_reminder','unknown'],'tool_calls',[F]]]){
     // A failed batch must revalidate the previous citation, never publish a partial answer.
     const beforeFailure=reads.length;
-    assert.deepEqual(await sendBatch('未完成的追问',names,reason),expected);
+    assert.deepEqual(await sendBatch('未完成的追问',names,reason,invalid),expected);
     assert.ok(reads.slice(beforeFailure).includes(E));
     assert.equal(await transcript.getByText(/本版原始摘录/).count(),1);
     await transcript.getByText('重试').click();
     await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
     assert.equal(prompts.at(-1).length,new Set(prompts.at(-1)).size);
     await method.click();
-    assert.deepEqual(await sendBatch('判断与出处',[F,E]),[E,F]);
+    assert.deepEqual(await sendBatch('判断与出处',[F,E]),[E]);
     assert.equal(await answers.count(),1);
   }
+  assert.deepEqual(await sendBatch('只读判断',[F]),[F]);
   await method.click();
   const R='read_reminder',C='read_contacts';
   const extra=tool=>answers.last().locator('[data-pi-extra="'+tool+'"]');
