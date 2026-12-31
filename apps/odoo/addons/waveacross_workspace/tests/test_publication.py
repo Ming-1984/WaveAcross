@@ -175,6 +175,41 @@ class TestPublicationImport(TrustedMembers):
 
 @tagged("post_install", "-at_install")
 class TestAgentEditionComparison(TrustedMembers, HttpCase):
+    def test_personal_updates_require_a_separate_grant_and_follow_current_invitation(self):
+        org = self.org.sudo()
+        host, peer = self.members[self.first.id], self.members[self.second.id]
+        self.env["waveacross.publication"]._load_editions(org, [
+            dict(org=org.external_key, topic="repairs", version=1, current=True, withdrawn=False,
+                 published_at="2026-06-04T09:00:00+00:00", legacy_audit=False,
+                 payload=dict(title="Repair hours", finding="Private to the member portal", conditions="Saturday", next="Count"))
+        ])
+        topic = dict(topic="repairs", version=1, current_version=1)
+        contacts = self.env["waveacross.contact"]
+        offers = contacts.with_user(self.first)
+        offers._respond(host, topic, "open")
+        offer = offers._for_topic(host, "repairs", 1)[0]
+        contacts.with_user(self.second)._respond(peer, topic, "invite", offer.id)
+        def grant(kind, member):
+            return self.env["res.users.apikeys"].with_user(member.user_id)._generate(
+                f"waveacross.{kind}.{member.id}", "QA scoped read", fields.Datetime.now()+timedelta(hours=1), readonly=True)
+        def read(key, member, params="updates=1"):
+            return self.url_open(f"/waveacross/api/agent/{member.id}/findings?{params}",
+                                 headers={"Authorization": "Bearer " + key})
+        for kind in ("publications", "research"):
+            self.assertEqual(read(grant(kind, host), host).status_code, 403)
+        key = grant("updates", host)
+        self.assertEqual(read(key, peer).status_code, 403)
+        self.assertFalse(read(grant("updates", peer), peer).json()["items"])
+        data = read(key, host).json()
+        self.assertEqual(data["items"], [{"topic":"repairs", "version":1, "title":"Repair hours", "actions":[
+            {"kind":"invitation", "count":1, "href":f"/my/waveacross/research/{org.external_key}/repairs?version=1#contacts"}]}])
+        self.assertEqual(read(key, host).json(), data)
+        self.assertEqual(read(key, host, "").json()["items"][0]["topic"], "repairs")
+        offers._respond(host, topic, "withdraw", offer.id)
+        self.assertFalse(read(key, host).json()["items"])
+        self.env["res.users.apikeys"].sudo().search([("scope","=",f"waveacross.updates.{host.id}")]).unlink()
+        self.assertEqual(read(key, host).status_code, 403)
+
     def test_compare_with_last_read_edition_and_revoke(self):
         org = self.org.sudo()
         member = self.members[self.first.id]

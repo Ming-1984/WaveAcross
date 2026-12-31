@@ -298,6 +298,7 @@
             <form action="/my/waveacross/agent" method="post" class="d-flex flex-wrap gap-2">
               <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
               <input type="hidden" name="org" t-att-value="organization.external_key"/>
+              <label class="w-100"><input type="checkbox" name="updates" value="yes" t-att-checked="agent_updates_enabled or None"/> 同时允许读取我的交流邀请、研究动态和私人纪要未读数</label>
               <button name="action" value="issue" class="btn btn-sm btn-outline-primary" t-out="'更换授权' if agent_key else '生成授权'"/>
               <button t-if="agent_key" name="action" value="revoke" class="btn btn-sm btn-outline-secondary">撤销授权</button>
             </form>
@@ -328,6 +329,7 @@
       <div class="container py-4"><h1 class="h3">个人 Agent 授权</h1>
         <p>为「<t t-out="organization.name"/>」生成的只读密钥仅显示这一次，请保存到个人客户端的凭据设置。</p>
         <dl><dt>成员关系 ID</dt><dd><code t-out="membership"/></dd>
+          <dt>读取范围</dt><dd t-out="'已发布的组织研究和我的动态' if updates else '已发布的组织研究'"/>
           <dt>授权密钥</dt><dd><code dir="ltr" class="text-break" t-out="key"/></dd></dl>
         <details t-if="setup" class="mb-4" id="pi-setup">
           <summary>用本机 Pi 连接此组织</summary>

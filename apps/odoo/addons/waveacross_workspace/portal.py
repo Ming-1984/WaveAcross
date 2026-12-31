@@ -39,6 +39,46 @@ def personal_pi_allowed(env, org):
     return env["ir.config_parameter"].sudo().get_bool("waveacross.pi_deepseek." + org.external_key, False)
 
 
+def agent_scopes(membership):
+    return {kind: f"waveacross.{kind}.{membership}" for kind in ("publications", "updates", "research")}
+
+
+def annotate_member_topics(env, member, items):
+    offers = env["waveacross.contact"]._summaries(member, items, include_calls=True, personal=True)
+    env["waveacross.verification"]._map_origins(member, items, offers=offers)
+
+
+def agent_updates(member, after):
+    """Expose current actions, never the contents of private invitations or recordings."""
+    org = member.organization_id
+    env = member.env(user=member.user_id.id, su=False)
+    page = cards(org, after)
+    if page["items"]:
+        annotate_member_topics(env, member, page["items"])
+    items = []
+    for row in page["items"]:
+        actions = []
+        if row.get("contact", {}).get("incoming"):
+            actions.append({"kind": "invitation", "count": row["contact"]["incoming"], "href": row["href"] + "#contacts"})
+        if row.get("challenges") or row.get("comparisons"):
+            actions.append({"kind": "evidence_changed", "count": len(row.get("challenges", [])) + len(row.get("comparisons", [])),
+                            "href": row["href"]})
+        if row.get("contribution"):
+            actions.append({"kind": "contribution_adopted", "count": 1, "href": row["href"]})
+        if actions:
+            items.append({**{key: row[key] for key in ("topic", "version", "title")}, "actions": actions})
+    inbox = []
+    if not after:
+        home = "/my/waveacross/workspace?" + urlencode({"org": org.external_key})
+        reviews = env["waveacross.source.message"]._review_queue(member, personal_only=True)
+        recordings = env["waveacross.recording.alert"]._unread_count(member)
+        if reviews:
+            inbox.append({"kind": "review_suggestions", "count": len(reviews), "href": home + "#suggested-evidence"})
+        if recordings:
+            inbox.append({"kind": "private_recordings", "count": recordings, "href": home + "#new-recordings"})
+    return {"organization": org.name, "items": items, "inbox": inbox, "next": page["next"]}
+
+
 def device_identifier():
     # Same non-authenticating identifier as res.device.log, stable through soft rotation.
     return request.session.sid[:STORED_SESSION_BYTES]
@@ -719,12 +759,12 @@ class ResearchWorkspace(http.Controller):
         legacy_key = False
         if selected:
             member = self._member(selected.external_key)
-            scopes = ["waveacross.publications.%s" % member.id, "waveacross.research.%s" % member.id]
+            scopes = agent_scopes(member.id)
             agent_key = request.env["res.users.apikeys"].sudo().search([
-                ("user_id", "=", request.env.uid), ("scope", "in", scopes),
+                ("user_id", "=", request.env.uid), ("scope", "in", list(scopes.values())),
                 "|", ("expiration_date", "=", False), ("expiration_date", ">", fields.Datetime.now()),
             ], order="id desc", limit=1)
-            legacy_key = bool(agent_key and agent_key.scope == scopes[1])
+            legacy_key = bool(agent_key and agent_key.scope == scopes["research"])
             try:
                 data = cards(selected, after)
             except ServiceUnavailable:
@@ -736,6 +776,7 @@ class ResearchWorkspace(http.Controller):
             "first_form": ledger._new_form() if selected and not unavailable and ledger._can_manage(member, first=True, directory=data) else None,
             "organizations": available, "organization": selected, "entries": data, "unavailable": unavailable,
             "open_agent": kw.get("connect")=="agent", "agent_key": agent_key,
+            "agent_updates_enabled": bool(agent_key and agent_key.scope == scopes["updates"]),
             "legacy_key": legacy_key, "local_time": local_time,
         }, status=503 if unavailable else 200, headers=PRIVATE)
 
@@ -1110,9 +1151,7 @@ class ResearchWorkspace(http.Controller):
             if data["items"]:
                 model = request.env["waveacross.call"]
                 model._agenda_links(member.organization_id, data["items"])
-                offers = request.env["waveacross.contact"]._summaries(
-                    member, data["items"], include_calls=True, personal=True)
-                request.env["waveacross.verification"]._map_origins(member, data["items"], offers=offers)
+                annotate_member_topics(request.env, member, data["items"])
             visible = {item["topic"]: item for item in data["items"]}
             for row in request.env["waveacross.followup"]._mine(member, visible):
                 visible[row.topic]["followup"] = row._display()
@@ -1134,11 +1173,13 @@ class ResearchWorkspace(http.Controller):
         member = self._member(org)
         if action not in ("issue", "revoke"):
             raise BadRequest()
-        scope = "waveacross.publications.%s" % member.id
+        scopes = agent_scopes(member.id)
+        updates = kw.get("updates") == "yes"
+        scope = scopes["updates" if updates else "publications"]
         keys = request.env["res.users.apikeys"]
         request.env.cr.execute("SELECT id FROM waveacross_membership WHERE id=%s FOR UPDATE", (member.id,))
         keys.sudo().search([("user_id", "=", request.env.uid),
-                            ("scope", "in", [scope, "waveacross.research.%s" % member.id])])._remove()
+                            ("scope", "in", list(scopes.values()))])._remove()
         if action == "revoke":
             return request.redirect("/my/waveacross/research?" + urlencode({"org": org, "connect": "agent"}) + "#agent-access", code=303)
         token = keys._generate(scope, "WaveAcross · " + member.organization_id.name, fields.Datetime.now() + timedelta(hours=24), readonly=True)
@@ -1153,23 +1194,32 @@ class ResearchWorkspace(http.Controller):
                 f"--env OM_ODOO_PORT={port} --env OM_ODOO_MEMBERSHIP={member.id} "
                 f"--env 'OM_ODOO_AGENT_TOKEN=${{{variable}}}' -- python apps/mcp/odoo_server.py"
             )}
-        return request.render("waveacross_workspace.agent_key", {"key": token, "membership": member.id, "setup": setup,
+        return request.render("waveacross_workspace.agent_key", {"key": token, "membership": member.id, "setup": setup, "updates": updates,
                               "organization": member.organization_id}, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
 
     @http.route(["/waveacross/api/agent/<int:membership>/findings",
                  "/waveacross/api/agent/<int:membership>/findings/<string:topic>"],
                 type="http", auth="public", methods=["GET"], sitemap=False, save_session=False)
-    def agent_findings(self, membership, topic=None, after="", version="0", before="0", compare="", compare_from="", **kw):
+    def agent_findings(self, membership, topic=None, after="", version="0", before="0", compare="", compare_from="", updates="", **kw):
         header = request.httprequest.headers.get("Authorization", "")
         if not header.startswith("Bearer ") or not api_key.is_api_key(header[7:]):
             raise Forbidden()
         keys = request.env["res.users.apikeys"]
-        uid = keys._check_credentials(scope="waveacross.publications.%s" % membership, key=header[7:])
-        if not uid and not topic:
-            uid = keys._check_credentials(scope="waveacross.research.%s" % membership, key=header[7:])
+        scopes = agent_scopes(membership)
+        if updates and (updates != "1" or topic or (after and not TOPIC.fullmatch(after))):
+            raise BadRequest()
+        allowed = ["updates"] if updates else ["publications", "updates"]
+        if not topic and not updates:
+            allowed.append("research")
+        for kind in allowed:
+            uid = keys._check_credentials(scope=scopes[kind], key=header[7:])
+            if uid:
+                break
         member = self._trusted(uid, id=membership) if uid else None
         if not member:
             raise Forbidden()
+        if updates:
+            return request.make_json_response(agent_updates(member, after), headers=PRIVATE)
         org = member.organization_id
         data = detail(org, topic, version, before) if topic else cards(org, after)
         if compare_from:

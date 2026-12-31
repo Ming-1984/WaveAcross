@@ -26,6 +26,8 @@ def fetch(suffix="", query=None):
     try:
         client.request("GET", path, headers={"Authorization": "Bearer " + token})
         response = client.getresponse()
+        if response.status == 403 and query and query.get("updates") == "1":
+            raise ToolError("个人动态未获授权或成员关系已失效（HTTP 403）")
         if response.status != 200:
             raise ToolError(f"组织研究暂不可读（HTTP {response.status}）")
         data = response.read(1_000_001)
@@ -42,6 +44,23 @@ def list_published_research(after: str = "") -> dict[str, object]:
     if not re.fullmatch(r"[A-Za-z0-9_-]{0,100}", after):
         raise ToolError("分页游标无效")
     return fetch(query={"after": after} if after else None)
+
+
+@server.tool(annotations=ToolAnnotations(read_only_hint=True))
+def list_my_updates(after: str = "") -> dict[str, object]:
+    """Read my pending invitations, research changes and private inbox counts in this organization.
+    Requires an explicit personal-updates grant. Follow next even on empty pages. Open an action
+    link in the member portal to respond. This read does not acknowledge or send anything."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{0,100}", after):
+        raise ToolError("分页游标无效")
+    data = fetch(query={"updates": "1", "after": after})
+    if "inbox" not in data:
+        raise ToolError("当前门户尚未支持个人动态，请升级工作区")
+    origin = "http://127.0.0.1:" + str(int(os.environ.get("OM_ODOO_PORT", "18875")))
+    for actions in [data["inbox"], *(row["actions"] for row in data["items"])]:
+        for action in actions:
+            action["href"] = origin + action["href"]
+    return data
 
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
