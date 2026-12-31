@@ -40,6 +40,27 @@ class TestRecordings(TrustedMembers):
         settings.set_str("waveacross.summary_model", "test")
         settings.set_bool("waveacross.call_recaps", True)
 
+    def test_late_minutes_require_support_beside_the_named_topic(self):
+        from ..topic_ranking import rank_evidence
+
+        rows = [{"title": "AI"}, {"title": "维修站"}]
+        minutes = "Explain the whole agenda. " * 30 + "ＡＩ: queues are shorter."
+        with patch("waveacross_runtime.inference.related_topic", return_value=0) as rank:
+            self.assertEqual(rank_evidence(self.org, minutes, rows, 0, recording=True), (0, []))
+            query = rank.call_args.args[0]
+            self.assertIn("queues are shorter", query)
+            self.assertNotIn("ai:", query)
+            self.assertLessEqual(len(query), 360)
+            rank.return_value = 1
+            self.assertIsNone(rank_evidence(self.org, minutes, rows, 0, recording=True)[0])
+            rank.return_value = None
+            self.assertIsNone(rank_evidence(self.org, minutes, rows, 0, recording=True)[0])
+            rank.reset_mock()
+            self.assertEqual(rank_evidence(self.org, "维修站 " + minutes, rows, 0, recording=True), (None, rows))
+            rank.assert_not_called()
+            rank_evidence(self.org, minutes, rows, 0)
+            self.assertEqual(rank.call_args.args[0], minutes)
+
     def test_shared_minutes_enter_opted_in_topic_queue(self):
         settings = self.env["ir.config_parameter"].sudo()
         settings.set_bool("waveacross.topic_matching", True)

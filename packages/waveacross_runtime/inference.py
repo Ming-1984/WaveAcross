@@ -10,6 +10,9 @@ import unicodedata
 from time import monotonic
 
 
+QUERY_CHARS = 360
+
+
 def norm(text):
     return unicodedata.normalize("NFKC", text).casefold()
 
@@ -85,7 +88,7 @@ def _score_pages(text, passages, deadline, *, cache=None, items=None):
     # Keep full pages on a cold start, but only embed the question on a warm lookup.
     for start in range(0, max(1, len(missing)), 30):
         indexes = missing[start:start + 30]
-        inputs = [text[:360], *(passages[i] for i in indexes)]
+        inputs = [text[:QUERY_CHARS], *(passages[i] for i in indexes)]
         batch = _ollama("summary", "/api/embed", {
             "model": "bge-m3", "input": inputs, "truncate": False,
         }, limit=1500000, timeout=_remaining(deadline))["embeddings"]
