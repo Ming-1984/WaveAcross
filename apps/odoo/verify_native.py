@@ -317,10 +317,13 @@ else:
         held.pop().abort("failed")
         expect(notice).to_contain_text("未确认消息送达")
         expect(notice.get_by_text("仍然结束")).to_be_visible()
+        page.set_viewport_size({"width": 390, "height": 844})
+        expect(frame.locator(".o-mail-MeetingReadyBanner")).to_have_count(0)
+        expect(notice.get_by_text("取消结束")).to_be_in_viewport()
         if screenshots:
             page.screenshot(path=str(screenshots / "message-retry.png"))
         with page.expect_request("**/mail/message/post"):
-            frame.locator("button:visible:has([data-icon=warning])").last.click()
+            frame.locator(".o-overlay-container .o-mail-ActionPanel button:has([data-icon=warning])").click()
         close_while_pending()
         held.pop().continue_()
         record = page.locator(".wa-record-page[data-evidence-stamp]")
@@ -329,6 +332,7 @@ else:
         for text in (observation, condition):
             expect(record.locator(".wa-chat-line").filter(has_text=text)).to_have_count(1)
         print("Discuss final post: cancel, failure, native retry, both lines recorded once.")
+        page.set_viewport_size({"width": 1280, "height": 844})
         page.context.set_offline(True)
         try:
             expect(page.locator("#wa-evidence-notice")).to_contain_text("连接已断开")

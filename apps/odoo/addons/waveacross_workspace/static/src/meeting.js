@@ -1,5 +1,7 @@
 import { status } from "@odoo/owl";
 import { CallPreview } from "@mail/discuss/call/common/call_preview";
+import { Meeting } from "@mail/discuss/call/common/meeting";
+import { registry } from "@web/core/registry";
 import { Rtc } from "@mail/discuss/call/common/rtc_service";
 import { patch } from "@web/core/utils/patch";
 
@@ -13,6 +15,27 @@ const notice = {
 // Keep the device controls, permission dialog and media ownership in Discuss.
 // The public asset bundle also serves standalone Odoo channels.
 if (window.frameElement?.id === "wa-discuss") {
+    // Joining requires the portal membership check. The standalone channel
+    // link is not an invitation and its banner covers the chat on phones.
+    patch(Meeting.prototype, {
+        get showInviteBanner() {
+            return false;
+        },
+    });
+
+    // Only report delivery state. Discuss owns the queue, bodies and retries.
+    registry.category("services").add("waveacross.call_receipt", {
+        dependencies: ["mail.store"],
+        start(env, { "mail.store": store }) {
+            const channelId = Number(window.frameElement.dataset.channel);
+            window.waPostsSaved = async () => {
+                await store.messagePostMutex.getUnlockedDef();
+                const channel = store["discuss.channel"].get(channelId);
+                return !!channel && !channel.messages.some((message) => message.postFailRedo);
+            };
+        },
+    });
+
     patch(CallPreview.prototype, {
         async enableCamera() {
             try {
