@@ -9,7 +9,7 @@ from pathlib import Path
 
 from odoo import api, fields, models, tools
 from odoo.exceptions import UserError
-from waveacross_runtime.vendor_cli import ProviderCLI, login_url
+from waveacross_runtime.vendor_cli import ProviderCLI, login_url, moment
 
 TOOL = Path("/opt/waveacross/tools/tmeet")
 
@@ -24,6 +24,17 @@ class Tencent(ProviderCLI):
         env = super().environment(path)
         env["HOME"] = str(path)
         return env
+
+    def ended_meetings(self, path, cursor=""):
+        args = ["meeting", "list-ended", "--page-size", "20"]
+        if cursor:
+            args.extend(["--page-token", cursor])
+        data = self.run("tencent", path, args)
+        meetings = [
+            {"title": row.get("subject") or "腾讯会议", "at": moment(row.get("start_time"))}
+            for row in self.items(data, "meeting_info_list")
+        ]
+        return {"items": meetings, "next": self.next_cursor(data, cursor)}
 
     def preview(self, path, key):
         minutes = self.minutes(path, key)

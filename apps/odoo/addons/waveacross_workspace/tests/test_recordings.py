@@ -1071,6 +1071,18 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
             page = post("finish", attempt=attempt)
         self.assertIn(ROW["title"], page.text)
         self.assertNotIn(ROW["id"], page.text)
+        history_row = {"subject": "没有录制的周会", "start_time": "1767200400", "description": "私人备注"}
+        with patch.object(tencent.cli, "run", side_effect=[
+            {"meeting_info_list": [history_row], "next_page_token": "private-cursor"},
+            {"meeting_info_list": [], "has_more": False},
+        ]) as history_calls:
+            history = post("history")
+            self.assertIn("没有录制的周会", history.text)
+            self.assertNotIn("私人备注", history.text)
+            self.assertNotIn("private-cursor", history.text)
+            self.assertIn("暂无已结束的会议", post("history_next").text)
+            self.assertEqual(history_calls.call_args.args[2][-2:], ["--page-token", "private-cursor"])
+
         self.assertIn("未提供录制时间", page.text)
         self.assertIn("暂无智能纪要", page.text)
         doc = html.fromstring(page.content)

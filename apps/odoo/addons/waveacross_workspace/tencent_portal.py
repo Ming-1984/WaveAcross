@@ -48,6 +48,7 @@ class TencentPortal(http.Controller):
             "organization": member.organization_id,
             "source": source,
             "page": None,
+            "history": None,
             "preview": None,
             "notice": None,
             "auth_link": None,
@@ -142,6 +143,15 @@ class TencentPortal(http.Controller):
                     item = source._share_minutes(member, row, body, recap=kw.get("recap") == "yes")
                     request.session.pop(key, None)
                     return request.redirect(f"/my/waveacross/recordings/{item.id}", code=303)
+                elif action in ("history", "history_next"):
+                    cursor = state.get("history_cursor") if action == "history_next" else ""
+                    if action == "history_next" and not cursor:
+                        raise UserError("请重新查看已结束的会议。")
+                    history = tencent.cli.ended_meetings(path, cursor)
+                    check_current(member, source)
+                    request.session[key] = {**state, "source": source.id, "history_cursor": history["next"],
+                                            "until": state.get("until", time.time() + 600)}
+                    values["history"] = history
                 elif action in ("", "next"):
                     cursor = state.get("next") if action else ""
                     if action and not cursor:
