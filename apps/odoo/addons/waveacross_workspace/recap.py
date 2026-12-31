@@ -5,6 +5,7 @@ import re
 from http.client import HTTPException
 
 from lxml import html
+from psycopg2.errors import SerializationFailure
 
 from odoo import api, fields, models
 from odoo.addons.mail.models.mail_message import SHARE_DOMAIN
@@ -279,6 +280,20 @@ class CallRecap(models.Model):
                 notes.append(note)
         return notes, rows[PAGE - 1].id if len(rows) > PAGE else None
 
+    def _comments_changed(self):
+        self.organization_id._refresh_maps()
+        for room in self:
+            if not room.ended_at or not room.recap_allowed:
+                continue
+            if room.recap_pending:
+                # Touch the queued row even during inference. A worker on an
+                # earlier PostgreSQL snapshot must not clear the pending flag.
+                # Preserve an existing retry deadline and its one-retry limit.
+                room.write({"recap_pending": True})
+            elif (room.recap_refs and room._recap_model()
+                  and room.recap_refs.get("revision") != revision(room._chat()[0])):
+                room._queue_recap()
+
     def _queue_recap(self):
         self.ensure_one()
         if (
@@ -334,7 +349,10 @@ class CallRecap(models.Model):
         model = self._recap_model()
         if model and room.recap_allowed and room.organization_id.state == "approved":
             notes, _ = room._chat()
-            if notes:
+            if room.recap_refs and room.recap_refs.get("revision") == revision(notes):
+                # Consecutive edits can restore the exact original before the job runs.
+                selection = room.recap_refs
+            elif notes:
                 try:
                     selection = select_messages(model, notes)
                 except (OSError, HTTPException):
@@ -344,6 +362,14 @@ class CallRecap(models.Model):
                         retry_at = fields.Datetime.add(fields.Datetime.now(), minutes=1)
                 except (ValueError, TypeError, KeyError):
                     pass
+        # Take the lock only after inference. A concurrent edit retains the
+        # queue entry for the next cron pass with a fresh snapshot.
+        try:
+            with self.env.cr.savepoint(flush=False):
+                if not room.try_lock_for_update():
+                    return
+        except SerializationFailure:
+            return
         room.write({"recap_pending": bool(retry_at), "recap_retry_at": retry_at, "recap_refs": selection})
         if not retry_at:
             room.organization_id._refresh_maps()
