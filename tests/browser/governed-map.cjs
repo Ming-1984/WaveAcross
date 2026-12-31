@@ -872,6 +872,47 @@ async function verifyPi(newPage,origin){
   await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
   assert.deepEqual(prompts,[['谁愿意交流？']]);
   assert.equal(await frame.locator('#conversation-description').innerText(),'本地模型 · 仅自己可见');
+  // Cancelling map search must keep the same Pi turn, citations and draft.
+  // Hit-test actual options: the short map drawing used to clip the entire list.
+  await input.fill('接着问');
+  const rail=frame.locator('#rail');
+  for(const [width,height] of [[320,568],[568,320],[844,390],[1440,900],[390,844]]){
+    await pi.setViewportSize({width,height});
+    assert.ok(await transcript.evaluate(el=>el.clientHeight>=55),String(width));
+    if(height<=390)assert.ok(await rail.isHidden());
+    await search.click({timeout:3500});
+    await search.fill(data.alpha.title);
+    await linked.waitFor();
+    assert.match(await frame.locator('#found-count').innerText(),/^\d+ 个结果$/);
+    await linked.scrollIntoViewIfNeeded();
+    assert.ok(await linked.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    }),String(width));
+    if(width<600)await frame.locator('#resume-chat').click();
+    else await search.press('Escape');
+    assert.ok(await input.evaluate(el=>document.activeElement===el));
+    assert.equal(await input.inputValue(),'接着问');
+    assert.ok(await transcript.locator('.pi-source').count());
+    assert.deepEqual(prompts,[['谁愿意交流？']]);
+  }
+  assert.ok(await rail.isVisible());
+  // Keyboard selection opens a related result. The previous quotes leave
+  // the DOM and the scoped read has to succeed again on return.
+  await search.click();
+  await search.fill('会后回访');
+  await linked.waitFor();
+  await search.press('Enter');
+  const previewBack=frame.locator('#panel [data-act=back]');
+  await previewBack.waitFor();
+  assert.equal(await transcript.locator('.pi-source').count(),0);
+  const resumeRead=pi.waitForResponse('**/map/alpha/pi/read');
+  await previewBack.click();
+  assert.equal((await resumeRead).status(),200);
+  await transcript.locator('.pi-source').first().waitFor({timeout:5000});
+  assert.equal(await input.inputValue(),'接着问');
+  assert.ok(await frame.locator('#discovery').isHidden());
+  assert.deepEqual(prompts,[['谁愿意交流？']]);
   // The evidence shortcut is not a user instruction for subsequent turns.
   // Keep actual questions, even an identical one, through the history limit.
   const followups=['谁愿意交流？','请核对这个议题的出处和原文','计划呢？','判断呢？','下一步','然后呢？','现状','依据呢？'];
@@ -883,12 +924,17 @@ async function verifyPi(newPage,origin){
     assert.ok(await transcript.locator('.pi-source').count());
   }
   await input.fill('保留草稿');
-  // A withdrawn association cannot pin the next question to the old topic.
+  // Revalidation must still run while a search covers the conversation.
+  await search.click();
+  await search.fill(data.alpha.title);
+  await linked.waitFor();
   unlink=revoked=true;
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/关联已失效/).waitFor({timeout:6500});
   assert.equal(await transcript.locator('.pi-source,[data-pi-retry]').count(),0);
   assert.equal(await input.inputValue(),'保留草稿');
+  await linked.waitFor({state:'detached',timeout:5000});
+  await search.press('Escape');
   assert.equal(prompts.length,followups.length);
   const nextQuestion=pi.waitForRequest('**/map/alpha/pi/resolve');
   await input.fill(other.title);

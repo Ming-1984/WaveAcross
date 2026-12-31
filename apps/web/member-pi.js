@@ -22,8 +22,20 @@ window.WaveMemberPi = (() => {
     const s = session;
     // Keep a completed turn while reading its map preview or another tab.
     // Collapsing it or switching scopes still forgets it.
-    const peeking = s?.preview && page()?.id===s.preview.id && !document.hidden &&
-      !byId('conversation-panel').hidden && ['activity','preview'].includes(page()?.type);
+    const inPreview = !document.hidden && !byId('conversation-panel').hidden &&
+      ['activity','preview'].includes(page()?.type);
+    // A search result can open the same meeting as a citation. Keep the turn
+    // only for an event linked to this exact publication, never its rendered data.
+    if (inPreview && s?.record && !s.pending && !s.preview && !s.jump && !s.adding &&
+        !s.suspended && state.timeView==='days' && scope()===s.scope) {
+      const {topic,version} = s.record;
+      const ref = {id:page().id,scope:s.scope,topic,version,fromSearch:true};
+      if (checkedEvent(ref,s.record)) {
+        s.preview=ref;
+        dropResult(s);
+      }
+    }
+    const peeking = inPreview && s?.preview && page().id===s.preview.id;
     const park = document.hidden && s?.record && !s.pending && !s.preview && !s.jump &&
       !page() && !byId('conversation-panel').hidden;
     if (s && (scope()!==s.scope || (!visible && !peeking && !park))) clear();
@@ -150,7 +162,7 @@ window.WaveMemberPi = (() => {
     return '';
   }
   function eventButton(f,m) {
-    if (!parent.readMemberEvidence || session?.preview || !eventId(m)) return '';
+    if (!parent.readMemberEvidence || (session?.preview && !session.preview.fromSearch) || !eventId(m)) return '';
     return '<button type="button" class="secondary" data-pi-event="'+esc(eventId(m))+'" data-topic="'+
       esc(f.topic)+'" data-version="'+f.version+'" data-scope="'+esc(f.scope)+'" aria-label="'+
       esc('查看议题依据 · '+f.title+' · '+orgs[f.scope])+'">查看依据</button>';
@@ -164,6 +176,8 @@ window.WaveMemberPi = (() => {
     if (!current || !parent.readMemberEvidence || !owner().orgs.includes(org)) {
       renderPanel();toast('关联已变化，请重新查看。');return;
     }
+    // Choosing a new evidence card supersedes the preview's return read.
+    if (session?.preview) clear();
     closePanel();
     expandChat();
     start(org,{target:topic,version,event:piEvent});
@@ -326,8 +340,8 @@ window.WaveMemberPi = (() => {
         if (!checkedEvent(s.preview,fresh)) closePanel();
         return;
       }
-      if (checkedEvent(s.preview,fresh)) topicReturn=s.preview;
-      else toast('原记录已变化，已重新核对出处。');
+      if (!checkedEvent(s.preview,fresh)) toast('原记录已变化，已重新核对出处。');
+      else if (!s.preview.fromSearch) topicReturn=s.preview;
       s.preview=null;
       s.returning=false;
     }

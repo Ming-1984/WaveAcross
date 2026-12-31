@@ -221,13 +221,15 @@ function hideDiscovery(){
 function showDiscovery(){
   cancelAnimationFrame(searchFrame);searchFrame=0;
   const box=byId('discovery');if(page()&&isDocument(page().type))return;
+  byId('resume-chat').hidden=!window.WAVEACROSS_GOVERNED_MAP||byId('convo').hidden||byId('conversation-panel').hidden;
   const query=byId('map-query').value;
   const {hits,total,terms,start}=discoveryResults(query,searchOffset);
   searchOffset=start;
   box.dataset.value=query;box.hidden=false;byId('map-query').setAttribute('aria-expanded','true');searchActive=-1;
   byId('map-query').removeAttribute('aria-activedescendant');
   byId('found-items').innerHTML=hits.map((item,i)=>itemButton(item,i,terms)).join('');
-  byId('found-count').textContent=total?total+' 个结果 · '+(searchOffset+1)+'–'+(searchOffset+hits.length):'当前组织范围没有匹配内容';
+  const rangeLabel=total>hits.length?' · '+(searchOffset+1)+'–'+(searchOffset+hits.length):'';
+  byId('found-count').textContent=total?total+' 个结果'+rangeLabel:'当前组织范围没有匹配内容';
   byId('found-pages').innerHTML=pageControls(searchOffset,total,'search');
 }
 function focusAtlasSearch(){
@@ -254,6 +256,12 @@ function bindDiscovery(){
       e.preventDefault();panel.querySelector('#list-results [data-item]')?.click();
     }
   });
+  function resumeChat(){
+    hideDiscovery();
+    byId('utterance').focus({preventScroll:true});
+  }
+  const resume=byId('resume-chat');
+  resume.addEventListener('click',resumeChat);
   input.addEventListener('focus',showDiscovery);
   input.addEventListener('click',()=>{if(box.hidden)showDiscovery();});
   function queueSearch(e){
@@ -266,7 +274,12 @@ function bindDiscovery(){
   input.addEventListener('compositionend',queueSearch);
   input.addEventListener('keydown',e=>{
     if(e.isComposing)return;
-    if(e.key==='Escape'){e.stopPropagation();hideDiscovery();return;}
+    if(e.key==='Escape'){
+      e.stopPropagation();
+      if(!box.hidden&&!resume.hidden){e.preventDefault();resumeChat();}
+      else hideDiscovery();
+      return;
+    }
     if(!['ArrowDown','ArrowUp','Enter'].includes(e.key))return;
     if(box.hidden&&!searchFrame&&e.key==='Enter')return;
     if(box.hidden||box.dataset.value!==input.value)showDiscovery();

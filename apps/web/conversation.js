@@ -319,6 +319,8 @@ byId('convo').addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!e.defaultPrevented&&!e.isComposing&&!byId('conversation-panel').hidden){e.preventDefault();e.stopPropagation();collapseChat();}
 });
 document.addEventListener('pointerdown',e=>{
+  // Looking up an event does not end the active member conversation.
+  if(window.WAVEACROSS_GOVERNED_MAP&&byId('find-area').contains(e.target))return;
   if(!byId('convo').hidden&&!byId('conversation-panel').hidden&&!byId('convo').contains(e.target)){
     byId('conversation-panel').hidden=true;paintChat();
   }

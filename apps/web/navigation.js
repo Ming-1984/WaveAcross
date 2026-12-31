@@ -90,6 +90,9 @@ function readRoute(){
   if(!isDocument(type))update();else panel.scrollTop=history.state?.scroll||0;
   if(type==='map'&&previous){
     const fallback=state.timeView==='days'?byId('day-points').querySelector('[aria-pressed=true]'):track;
+    if(window.WaveMemberPi?.active&&!byId('conversation-panel').hidden&&byId('find-area').contains(returnFocus)){
+      returnFocus=byId('conversation-title');
+    }
     (returnFocus?.isConnected && returnFocus!==document.body && returnFocus.getClientRects().length?returnFocus:fallback)?.focus({preventScroll:true});
   }
 }
