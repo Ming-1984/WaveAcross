@@ -24,9 +24,10 @@ def verify_contacts(driver, base, session, peer_session, org, other, screenshots
             if screenshots:
                 page.screenshot(path=str(screenshots / f"{page.viewport_size['width']}-{name}.png"))
 
-        member.goto(topic + "?version=1")
+        member.goto(topic + "?version=1&invitation=1#invitation")
         expect(member.locator("#contacts")).to_have_count(0)
-        member.goto(topic + "?version=2#contacts")
+        member.locator("#invitation:target").get_by_role("link", name="查看新版交流意愿").click()
+        expect(member).to_have_url(topic + "?version=2#contacts")
         token = member.locator('#contacts input[name=csrf_token]').first.input_value()
         stale = member.request.post(topic + "/contact", form={"csrf_token": token, "action": "open", "version": 1})
         assert stale.status == 409
