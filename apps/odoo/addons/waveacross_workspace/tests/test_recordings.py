@@ -411,6 +411,7 @@ class TestRecordings(TrustedMembers):
         self.assertNotEqual(generation, self.source._map_revision())
         delta = self.source._map_changes(generation)
         self.assertEqual(delta["items"][0]["card"], self.item._shared_card())
+        self.assertEqual(delta["items"][0]["original"], self.source._citation(self.item.id)["href"])
         self.assertEqual(self.item._shared_card(), {"points": [0], "follow": 2})
         self.assertFalse(self.reminders._mine(self.peer))
         self.reminders._set(self.peer, False, "day", recording=self.item)

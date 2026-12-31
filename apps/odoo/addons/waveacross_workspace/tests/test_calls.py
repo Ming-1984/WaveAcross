@@ -410,6 +410,14 @@ class TestCalls(RecapCase, BusCase):
             self.room.recap_refs = {k: v for k, v in self.room.recap_refs.items() if k != "replies"}
             self.assertEqual(self.room._selected_notes(current)["follow"]["id"], first.id)
 
+    def test_map_recap_keeps_requested_share_but_not_a_question(self):
+        from ..recap import message_choices
+
+        lines = ["请确认交接时间。", "请分享彗星原图。", "已完成。", "请问可以分享吗？", "请勿分享原图。"]
+        notes = [dict(id=i, text=t) for i, t in enumerate(lines, 1)]
+        self.assertEqual(message_choices(notes[:4], replies={"3": 1})[1], ["2"])
+        self.assertFalse(message_choices(notes[3:])[1])
+
     def test_private_reply_target_is_not_a_fallback_or_a_source(self):
         from ..recap import message_choices
 
@@ -897,6 +905,47 @@ class TestCallCards(RecapCase, HttpCase):
         self.assertEqual(self.url_open(link, headers=headers).status_code, 404)
         self.assertEqual(self.url_open(link).status_code, 404)
 
+    def test_map_reply_original_follows_only_the_verified_parent(self):
+        self.first.password = "qa-reply"
+        self.authenticate(self.first.login, "qa-reply")
+        host = self.members[self.first.id]
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        model = self.env["waveacross.call"].with_user(self.first)
+        room = model._start_room(host, "Follow up")
+        request, private, reply = self.env["mail.message"].create([
+            dict(model="discuss.channel", res_id=room.channel_id.id, message_type="comment",
+                 subtype_id=self.env.ref("mail.mt_comment").id, body=body, is_internal=internal)
+            for body, internal in [("Please send the photos.", False), ("Internal notes", True), ("Done.", False)]
+        ])
+        reply.parent_id = request
+        self.env.cr.flush()
+        room._end(host)
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["2"]}'):
+            model._generate_recaps()
+        source, = room._map_card(preview=True)["sources"]["points"]
+        self.assertEqual(source["reply"], "Please send the photos.")
+        link = source["href"]
+        self.assertIn(room._citation(reply.id)["href"] + "&reply=", link)
+        page = self.url_open(link)
+        original = html.fromstring(page.content).get_element_by_id("original-message")
+        self.assertIn("Please send the photos.", original.text_content())
+        self.assertIn("Done.", original.text_content())
+        headers = {"X-WaveAcross-Evidence": original.get("data-evidence-stamp")}
+        self.assertEqual(self.url_open(link, headers=headers).status_code, 204)
+        request.body = "A different task"
+        self.assertEqual(self.url_open(link, headers=headers).status_code, 409)
+        page = self.url_open(link)
+        self.assertIn("回复对象已变化", page.text)
+        self.assertNotIn("A different task", page.text)
+        reply.parent_id = private
+        page = self.url_open(link)
+        self.assertIn("回复对象已变化", page.text)
+        self.assertNotIn("Internal notes", page.text)
+        reply.unlink()
+        self.assertEqual(self.url_open(link).status_code, 404)
+
     def test_live_action_and_private_map_reminder(self):
         self.first.password = "qa-only"
         self.authenticate(self.first.login, "qa-only")
@@ -953,7 +1002,10 @@ class TestCallCards(RecapCase, HttpCase):
         self.assertEqual(card["action"], "Please verify")
         self.assertEqual(card["points"], [])
         detail = self.url_open(endpoint + f"?room={room.id}").json()
-        self.assertEqual(detail["items"], [dict(card, points=["Observed"])])
+        self.assertNotIn("sources", card)
+        sources = {"points": [{"href": room._citation(messages[0].id)["href"]}],
+                   "action": {"href": room._citation(messages[1].id)["href"]}}
+        self.assertEqual(detail["items"], [dict(card, points=["Observed"], sources=sources)])
         self.assertNotIn("Private", str(detail))
         token = html.fromstring(self.url_open(path).content).xpath('//input[@name="csrf_token"]/@value')[0]
 

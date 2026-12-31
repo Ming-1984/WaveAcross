@@ -27,7 +27,7 @@ function catalogOverlayRows(localRows){
       venue.placeSource='日程地点';
     }
     rows.push({id:'recording-'+recording.id,recordingId:recording.id,catalogKind:'material',
-      title:recording.name,body:recording.body,card:recording.card,edit:recording.edit,start,end:start+1,pub:readInstant(recording.revision)??start,
+      title:recording.name,body:recording.body,card:recording.card,original:recording.original,edit:recording.edit,start,end:start+1,pub:readInstant(recording.revision)??start,
       org:[recording.scope],...venue,multi:venue.cities.length>2,level:null,platform:recording.platform,
       timeSource:recording.platform==='Microsoft Teams'?'计划开始时间':fromMeeting?'会议开始时间':'录制开始时间',pointEvent:true,blurb:''});
   }
@@ -181,9 +181,7 @@ function catalogPreview(m){
   if(m.callId){
     if(m.closed){
       const card=callCards.rows.get(m.callId);
-      const anchor=card?.message?'#message-'+Number(card.message):'';
-      const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+anchor+'">'+
-        (anchor?'核对原文':'查看会后记录')+'</a>';
+      const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>';
       return panelFrame('站内会议'+(card?' · AI 摘选':''),
         '<div class="recording-preview">'+title(discussionTitle(m))+'<div class="recording-meta">'+
         esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+

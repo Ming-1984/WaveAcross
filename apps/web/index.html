@@ -159,7 +159,12 @@ blockquote{white-space:pre-wrap;overflow-wrap:anywhere}.panelbody h1:focus{outli
 .recording-meta{font-size:.85rem;line-height:1.55;color:var(--wa-muted);overflow-wrap:anywhere}
 .recording-summary{margin-top:10px;border-top:1px solid var(--wa-edge);line-height:1.55}
 .panelbody .recording-summary p{margin-block:8px;font-size:.95rem;overflow-wrap:anywhere}
-.recording-controls{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--wa-edge);padding-block:2px 8px}
+.recording-summary .recap-source{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:9px 0;font-size:.95rem;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.recap-source small{display:block;color:var(--wa-muted);margin-bottom:3px}
+.recap-source span:last-child{font-size:.85rem;color:var(--wa-primary);white-space:nowrap}
+.recap-source:hover span:last-child{text-decoration:underline}
+.recording-controls{display:flex;gap:6px 14px;align-items:center;flex-wrap:wrap;padding-top:8px}
+.recap-source+.recap-source,.recap-source+.recording-controls{border-top:1px solid var(--wa-edge)}
 .recording-controls .conv-link{border:0;padding:0;background:transparent;font-weight:600;color:var(--wa-primary);min-height:38px;text-align:start}
 .recording-controls a.primary{font-size:.875rem;padding:8px 12px;margin:0;white-space:nowrap}
 .recording-controls button[data-remind="clear"]{font-size:.84rem;flex:1 0 130px}
@@ -9203,17 +9208,26 @@ function meetingSummary(meeting,view="chat",link=""){
   if(!card&&!callId)return '';
   const lines=callId?null:meeting.body.split('\n');
   const action=callId?card?.action:lines[card.follow]?.trim();
-  const points=view==='actions'?'':(card?.points||[]).map(point=>{
-    const text=callId?point:lines[point]?.trim()||'';
-    return '<p>'+esc(text.slice(0,120))+(text.length>120?'…':'')+'</p>';
-  }).join('');
+  function excerpt(text,index,line){
+    const task=index===null;
+    const value=task?'<strong>建议跟进</strong> · '+esc(text):esc(text.slice(0,120))+(text.length>120?'…':'');
+    const source=task?card.sources?.action:card.sources?.points?.[index];
+    const href=callId?source?.href:meeting.original;
+    if(view!=='preview'||!href?.startsWith('/my/waveacross/'))return '<p>'+value+'</p>';
+    const url=callId?href:href+'&line='+(line+1)+'#line-'+(line+1);
+    const context=source?.reply?'<small>回复「'+esc(source.reply)+'」</small>':'';
+    return '<a class="recap-source" target="_parent" href="'+esc(url)+'"><span>'+context+value+
+      '</span><span>'+(callId?'原文':'第 '+(line+1)+' 行')+' ›</span></a>';
+  }
+  const points=view==='actions'?'':(card?.points||[]).map((point,index)=>
+    excerpt(callId?point:lines[point]?.trim()||'',index,point)).join('');
   const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&
     (callId?r.callId===callId:r.recordingId===recordingId));
   const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup});
-  const follow=action?'<p><strong>建议跟进</strong> · '+esc(action)+'</p>':'';
+  const follow=action?excerpt(action,null,card.follow):'';
   if(view==='actions')return follow+button;
-  if(view==='preview')return '<div class="recording-summary">'+follow+
-    '<div class="recording-controls">'+button+link+'</div>'+points+'</div>';
+  if(view==='preview')return '<div class="recording-summary">'+points+follow+
+    '<div class="recording-controls">'+button+link+'</div></div>';
   return '<section class="meeting-finding"><h2>AI 摘自共享纪要</h2>'+points+follow+button+'</section>';
 }
 function meetingSuggestions(limit=6){
@@ -12062,7 +12076,7 @@ function catalogOverlayRows(localRows){
       venue.placeSource='日程地点';
     }
     rows.push({id:'recording-'+recording.id,recordingId:recording.id,catalogKind:'material',
-      title:recording.name,body:recording.body,card:recording.card,edit:recording.edit,start,end:start+1,pub:readInstant(recording.revision)??start,
+      title:recording.name,body:recording.body,card:recording.card,original:recording.original,edit:recording.edit,start,end:start+1,pub:readInstant(recording.revision)??start,
       org:[recording.scope],...venue,multi:venue.cities.length>2,level:null,platform:recording.platform,
       timeSource:recording.platform==='Microsoft Teams'?'计划开始时间':fromMeeting?'会议开始时间':'录制开始时间',pointEvent:true,blurb:''});
   }
@@ -12216,9 +12230,7 @@ function catalogPreview(m){
   if(m.callId){
     if(m.closed){
       const card=callCards.rows.get(m.callId);
-      const anchor=card?.message?'#message-'+Number(card.message):'';
-      const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+anchor+'">'+
-        (anchor?'核对原文':'查看会后记录')+'</a>';
+      const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>';
       return panelFrame('站内会议'+(card?' · AI 摘选':''),
         '<div class="recording-preview">'+title(discussionTitle(m))+'<div class="recording-meta">'+
         esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+

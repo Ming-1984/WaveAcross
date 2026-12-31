@@ -374,7 +374,12 @@ def citation_form(origin, member, message_id, after, revision, *, recording=Fals
     # access or retrieves a historical copy. Read only the live source above.
     original = request.httprequest.args.get("original")
     if original is not None and request.httprequest.method == "GET":
-        stamp = evidence_revision([member.id, quote["revision"], quote["room"]])
+        expected_reply = request.httprequest.args.get("reply") if origin._name == "waveacross.call" else None
+        reply = origin._reply_quote(message_id) if expected_reply else None
+        signature = [member.id, quote["revision"], quote["room"]]
+        if expected_reply:
+            signature.append(reply and reply["revision"])
+        stamp = evidence_revision(signature)
         if "X-WaveAcross-Evidence" in request.httprequest.headers:
             return evidence_check(stamp)
         external = origin._name == "waveacross.source"
@@ -382,6 +387,7 @@ def citation_form(origin, member, message_id, after, revision, *, recording=Fals
                    else f"/my/waveacross/calls/{origin.id}?")
         context_url = f"{context}before={message_id + 1}#message-{message_id}"
         changed = original != quote["revision"]
+        reply_changed = bool(expected_reply and (not reply or reply["revision"] != expected_reply))
         focus = None
         if recording:
             context_url = f"/my/waveacross/recordings/{message_id}"
@@ -397,6 +403,7 @@ def citation_form(origin, member, message_id, after, revision, *, recording=Fals
         return request.render("waveacross_workspace.original_message", {
             "organization": org, "quote": quote, "live_stamp": stamp,
             "changed": changed, "local_time": local_time, "focus": focus,
+            "reply_changed": reply_changed, "reply": None if reply_changed else reply,
             "context_url": context_url, "recording": recording,
             "external": external,
         }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])

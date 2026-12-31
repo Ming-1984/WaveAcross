@@ -21,7 +21,7 @@ PAGE = 30
 # We still show a quote, never an assignment or an automatic commitment.
 ACTION = re.compile(
     r"(?:请(?!问|假|求|客)|需要|待办|负责|计划|下一步|由.{1,12}|我们?(?:将|会|明早|明天|稍后|今晚))(?:.{0,32})"
-    r"(?:复测|验证|确认|测试|复查|复核|跟进|提交|核对|准备|发布|检查|更新|修复|安排|联系|发送|发给|补充|完成|同步|重试|调查|评估|整理|采样|交付)"
+    r"(?:复测|验证|确认|测试|复查|复核|跟进|提交|核对|准备|发布|检查|更新|修复|安排|联系|发送|分享|发给|补充|完成|同步|重试|调查|评估|整理|采样|交付)"
     r"|\b(?:please|todo|action item|will|(?:i|we)['’]ll|need to)\b.{0,40}\b(?:verify|check|test|review|retest|send|update|fix|follow up|schedule|prepare|publish|confirm|submit|share|archive|contact|investigate|validate|deliver)\b",
     re.IGNORECASE,
 )
@@ -194,17 +194,40 @@ class CallRecap(models.Model):
         self.ensure_one()
         if not self.ended_at or not self.recap_allowed or not self.recap_refs or not self._recap_model():
             return None
-        card = self._card(self._chat()[0])
+        notes = self._chat()[0]
+        card = self._card(notes)
         if not card.get("ai") or not (preview or card.get("follow")):
             return None
         follow = card.get("follow")
-        return {
+        result = {
             "id": self.id,
             "version": revision([self.id, self.recap_refs]),
             "action": follow["text"] if follow else "",
             "message": follow["id"] if follow else None,
-            "points": [row["text"][:120] for row in card["points"]] if preview else [],
+            # Include a lookahead character so the preview can signal truncation.
+            "points": [row["text"][:121] for row in card["points"]] if preview else [],
         }
+        if preview:
+            # Issue the existing original-message link for each displayed line.
+            # Keep conversational context out of both the digest and the feed.
+            originals = {note["id"]: note for note in notes}
+
+            def source(row):
+                ref = {"href": self._note_quote(originals[row["id"]])["href"]}
+                if parent := row.get("reply"):
+                    ref["href"] += "&reply=" + self._note_quote(parent)["revision"]
+                    ref["reply"] = parent["text"][:72] + ("…" if len(parent["text"]) > 72 else "")
+                return ref
+
+            result["sources"] = {"points": [source(row) for row in card["points"]],
+                                 "action": source(follow) if follow else None}
+        return result
+
+    def _reply_quote(self, message_id):
+        """The caller has just authorized the child. Resolve its actual parent afresh."""
+        self.ensure_one()
+        parent = self.env["mail.message"].sudo().browse(message_id).parent_id
+        return self._citation(parent.id) if parent and parent.id < message_id else None
 
     @api.model
     def _map_cards(self, organization, room_id, before):
