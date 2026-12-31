@@ -54,7 +54,10 @@ def main():
             empty = cur.fetchone() is None
     # Keep HTTP closed during installation and before setting a non-default administrator password.
     if empty:
-        result = subprocess.run(["odoo", "db", "-c", config.name, "init", "--language", "zh_CN", "--password", secret("administrator"), DB])
+        # A URL-safe random password can begin with a dash. Keep it attached
+        # to the option so the CLI never parses it as another flag.
+        result = subprocess.run(["odoo", "db", "-c", config.name, "init", "--language", "zh_CN",
+                                 "--password=" + secret("administrator"), DB])
         if result.returncode:
             raise RuntimeError("Could not initialize the portal database")
     with psycopg2.connect(host="db", dbname=DB, user="odoo", password=password) as conn:
