@@ -128,6 +128,7 @@ class RecordingWatch(models.Model):
     _inherit = "waveacross.source"
 
     watch_since = fields.Datetime(copy=False)
+    tencent_notes_since = fields.Datetime(copy=False)
     watch_due = fields.Datetime(copy=False, index=True)
     recent_due = fields.Datetime(copy=False, index=True)
     recent_cursor = fields.Json(copy=False)
@@ -140,6 +141,7 @@ class RecordingWatch(models.Model):
             self.write(
                 {
                     "watch_since": False,
+                    "tencent_notes_since": False,
                     "meet_due": False,
                     "meet_failures": 0,
                     "watch_due": False,
@@ -155,20 +157,39 @@ class RecordingWatch(models.Model):
         self.filtered("watch_since")._clear_watch()
         super()._stop(reason)
 
-    def _watch(self, member, enabled):
+    def _watch(self, member, enabled, *, tencent_notes=False):
         member.organization_id._lock()
         if self != self._personal_meetings(member, self.provider) or bool(self.watch_since) == enabled:
             raise UserError("连接已变更，请刷新后重试。")
         if enabled:
             now = fields.Datetime.now()
-            self.write({"watch_since": now, "watch_due": now + timedelta(seconds=1)})
+            self.write({"watch_since": now, "watch_due": now + timedelta(seconds=1),
+                        "tencent_notes_since": now if self.provider == "tencent" and tencent_notes else False})
         else:
             self._clear_watch()
+
+    def _watch_notes(self, member, enabled):
+        member.organization_id._lock()
+        if self != self._personal_meetings(member, "tencent") or not self.watch_since:
+            raise UserError("连接已变更，请刷新后重试。")
+        if bool(self.tencent_notes_since) == enabled:
+            return
+        now = fields.Datetime.now()
+        if not enabled:
+            self.env["waveacross.recording.alert"].sudo().search([
+                ("source_id", "=", self.id), ("external_id", "=like", tencent.NOTE_PREFIX + "%"),
+            ]).unlink()
+        # Start a new full sweep under the new scope. Keep the recording
+        # inbox, its read markers, the event cursor and the provider cooldown.
+        self.write({"tencent_notes_since": now if enabled else False, "watch_due": now + timedelta(seconds=1),
+                    "sync_cursor": False})
 
     def _mark_opened(self, row):
         # Keep an identifier (without title) until it ages out, even when manually
         # previewed before the first poll. A retry must not re-notify the user.
-        if not self.watch_since or not row["at"] or recorded_at(row) < self.watch_since:
+        is_note = self.provider == "tencent" and row["id"].startswith(tencent.NOTE_PREFIX)
+        since = self.tencent_notes_since if is_note else self.watch_since
+        if not since or not row["at"] or recorded_at(row) < since:
             return
         alerts = self.env["waveacross.recording.alert"].sudo()
         existing = alerts.search([("source_id", "=", self.id), ("external_id", "=", row["id"])])
@@ -193,7 +214,13 @@ class RecordingWatch(models.Model):
             return
         # Tokens issued before the upgrade used 20 rows. Keep their original
         # page size until that particular sweep finishes.
-        if self.provider == "zoom":
+        index_start = start
+        note_page = state.get("stream") == "yuanbao"
+        if note_page:
+            size = 20
+            index_start = max(start, self.tencent_notes_since)
+            page = tencent.cli.notes(tencent.profile(self.account), (utc(index_start), utc(end)), state.get("page", ""))
+        elif self.provider == "zoom":
             size = state.get("size", 30)
             page = self._zoom_reader().conferences(state.get("page", ""), window=(start, end), size=size)
         elif self.provider in ("meet", "teams"):
@@ -204,8 +231,12 @@ class RecordingWatch(models.Model):
             page = tencent.cli.recordings(
                 tencent.profile(self.account), state.get("page", ""), window=(utc(start), utc(end)), page_size=size
             )
-        self._index_recordings(page["items"], start, end)
-        if page["next"]:
+        self._index_recordings(page["items"], index_start, end)
+        # Event wake-ups cover recordings. A full reconciliation also checks
+        # opted-in notes. Only prune after both independent searches finish.
+        start_notes = (self.tencent_notes_since and self.tencent_notes_since < end
+                       and not recent and not note_page and not page["next"])
+        if page["next"] or start_notes:
             count = state.get("pages", 0) + 1
             # Let Odoo commit each page, then yield periodically, even for a
             # broken provider that keeps issuing fresh pagination tokens.
@@ -219,6 +250,7 @@ class RecordingWatch(models.Model):
                         "pages": count,
                         "size": size,
                         "again": state.get("again", False),
+                        **({"stream": "yuanbao"} if start_notes or note_page else {}),
                     },
                     due: next_read,
                 }

@@ -15,6 +15,12 @@
         <small t-elif="source.sync_cursor">正在检查历史会议</small>
         <small t-elif="source.checked_at">上次完整检查 · <t t-out="local_time(source.checked_at)"/></small>
         <small t-else="">已开启 · 提醒会出现在工作台</small>
+        <label t-if="source.provider == 'tencent' and not source.watch_since" class="d-block mt-1">
+          <input type="checkbox" name="include_notes" value="yes"/> 同时提醒新的元宝笔记
+        </label>
+        <button t-elif="source.provider == 'tencent'" class="btn btn-link btn-sm px-0" name="action"
+                t-att-value="'unwatch_notes' if source.tencent_notes_since else 'watch_notes'"
+                t-out="'停止元宝笔记提醒' if source.tencent_notes_since else '同时提醒新的元宝笔记'"/>
       </div>
       <button t-if="source.watch_since" class="btn btn-sm btn-outline-primary" name="action" value="unwatch">关闭提醒</button>
       <button t-else="" class="btn btn-sm btn-outline-primary" name="action" value="watch">开启提醒</button>
