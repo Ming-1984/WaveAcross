@@ -431,6 +431,25 @@ class TestCalls(RecapCase, BusCase):
                     notes.append({"id": 79, "text": "Done."})
                     self.assertEqual(message_choices(notes, replies={"47": 12})[1], expected[1:])
 
+    def test_selector_receives_only_eligible_reply_ordinals(self):
+        from ..recap import select_messages
+
+        notes = [{"id": 91311, "text": "Please review the photos."},
+                 {"id": 91312, "text": "Please share the originals."},
+                 {"id": 91313, "text": "Not done yet."},
+                 {"id": 91314, "text": "Done."}]
+        with patch("waveacross_runtime.inference.structured_local_chat",
+                   return_value='{"points":[],"action":"2"}') as chat:
+            result = select_messages("test", notes, replies={"91313": 91312, "91314": 91311})
+            self.assertEqual(result["follow"], 91312)
+            instruction = chat.call_args.args[2]
+            self.assertIn("第 3 行是对第 2 行的回复", instruction)
+            self.assertNotIn("第 4 行是对", instruction)
+            self.assertNotIn("9131", str(chat.call_args))
+            self.assertNotIn("review the photos", str(chat.call_args))
+            select_messages("test", notes, replies={"91313": False, "91314": 91311})
+            self.assertNotIn("行的回复", chat.call_args.args[2])
+
     def test_expected_completion_is_not_an_observation(self):
         from ..recap import message_choices
 

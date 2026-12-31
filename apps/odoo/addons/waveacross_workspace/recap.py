@@ -147,6 +147,23 @@ def select_messages(model, notes, *, replies=None):
         )
         prompt += "\n从候选 " + ", ".join(actions) + " 中选择待跟进的行号，不确定时填 0。"
     prompt += '\n只提取已经发生的结果或决定。问题、编号和文件名不要选，没有结果时 points 为 []。'
+    if actions and replies:
+        # Describe only visible, still undecided pairs, using prompt ordinals.
+        # Never forward Discuss IDs or bring back a discarded source.
+        ordinals = {note["id"]: str(n) for n, note in enumerate(notes, 1)}
+        pairs = []
+        for n, row in enumerate(notes, 1):
+            target = ordinals.get(replies.get(str(row["id"])))
+            if target in actions and str(n) in choices:
+                pairs.append(f"第 {n} 行是对第 {target} 行的回复")
+        if pairs:
+            instruction += (
+                "\n" + "；".join(pairs) + "，判断后续是否还有工作。"
+                '举例：请发报告。已发。→ action 为 "0"。'
+                '请发报告。尚未发送。→ action 为 "1"。'
+                'Please check it. Already checked. → action 为 "0"。'
+                'Please check it. Not checked yet. → action 为 "1"。'
+            )
     raw = structured_local_chat("summary", model, instruction, prompt, schema)
     answer = json.loads(raw)
     if not isinstance(answer, dict) or answer.keys() != props.keys():
