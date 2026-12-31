@@ -1,7 +1,7 @@
 """Feishu custom-app access. The owner chooses from the bound bot's joined groups."""
 
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 import json
 import re
@@ -36,6 +36,7 @@ class FeishuSource(models.Model):
 
     recheck_after = fields.Integer(copy=False)
     feishu_event_at = fields.Datetime(copy=False)
+    feishu_threads_since = fields.Datetime(copy=False)
 
     @api.model
     def _feishu_app(self, org):
@@ -50,7 +51,7 @@ class FeishuSource(models.Model):
         return {}
 
     @api.model
-    def _feishu_groups(self, org, cursor="", choice=None):
+    def _feishu_groups(self, org, cursor="", choice=None, *, threads=False):
         self._require_owner(org)
         app = self._feishu_app(org)
         if not app or not isinstance(cursor, str) or len(cursor) > 4096:
@@ -78,19 +79,32 @@ class FeishuSource(models.Model):
                     raise UserError("这个飞书群已有连接。")
                 try:
                     with self.env.cr.savepoint():
+                        since = fields.Datetime.now()
                         self.sudo().create({
                             "organization_id": org.id, "operator_id": self.env.uid, "provider": "feishu",
                             "account": app["binding"], "name": name, "channel": channel, "partial": False,
-                            "state": "active", "since": fields.Datetime.now(),
+                            "state": "active", "since": since, "feishu_threads_since": since if threads else False,
                         })
                 except UniqueViolation:
                     raise UserError("这个飞书群已有连接。") from None
-                org._log(self.env.user, "开启飞书群文本收取", note=name)
+                org._log(self.env.user, "开启飞书群文本及话题补收" if threads else "开启飞书群文本收取", note=name)
                 self.env.ref("waveacross_workspace.cron_feishu").sudo()._trigger()
                 return
         if choice is not None:
             raise UserError("群列表已变化，请重新选择。")
         return {"groups": groups, "cursor": cursor, "next": following}
+
+    def _set_feishu_threads(self, enabled):
+        self.ensure_one()
+        org = self.organization_id
+        org._lock()
+        self._require_owner(org)
+        if self.provider != "feishu" or self.state != "active" or (enabled and not self._authorized_feishu_app()):
+            raise UserError("请重新检查飞书群授权。")
+        if enabled != bool(self.feishu_threads_since):
+            self.feishu_threads_since = fields.Datetime.now() if enabled else False
+            org._log(self.env.user, "开启飞书话题回复补收" if enabled else "停止飞书话题回复补收", note=self.name)
+            self.env.ref("waveacross_workspace.cron_feishu").sudo()._trigger()
 
     def _refresh_older(self, access, start):
         """Revisit a copy outside the overlapping list window, including older edits and recalls."""
@@ -195,18 +209,29 @@ class FeishuSource(models.Model):
             self._stop("飞书应用或组织授权已变更")
             return
         now = fields.Datetime.now()
+        thread = None
         try:
             with self.env.cr.savepoint():
                 if self.account not in tokens:
                     tokens[self.account] = token(app)
                 self._sync_feishu(tokens[self.account], now)
+            if self.feishu_threads_since:
+                thread = self.env["waveacross.source.message"].sudo().search([
+                    ("source_id", "=", self.id), ("withdrawn", "=", False), ("feishu_thread_due", "<=", now),
+                ], order="feishu_thread_due, id", limit=1)
+                if thread:
+                    with self.env.cr.savepoint():
+                        thread._recover_feishu_replies(tokens[self.account], now)
         except API_ERRORS as exc:
             code = exc.provider_code if isinstance(exc, readers.SourceError) else None
             if code in (230002, 230006, 230027):
                 self._stop("机器人已退群或应用权限已取消")
                 return
-            if code == 230001 and (self.sync_cursor or {}).get("page"):
-                self.sync_cursor = {"through": self.sync_cursor.get("through", 0)}
+            if code == 230001:
+                if thread and (thread.feishu_thread_cursor or {}).get("page"):
+                    thread.feishu_thread_cursor = {"through": thread.feishu_thread_cursor.get("through", 0)}
+                elif not thread and (self.sync_cursor or {}).get("page"):
+                    self.sync_cursor = {"through": self.sync_cursor.get("through", 0)}
             self.write({"checked_at": now, "problem": "同步中断，已暂停共享。将自动重试。"})
 
 
@@ -217,6 +242,42 @@ class FeishuMessage(models.Model):
     # timestamp before accepting an edit from a replayed page.
     feishu_updated = fields.Char(copy=False)
     feishu_parent_key = fields.Char(copy=False)
+    feishu_thread_key = fields.Char(copy=False)
+    feishu_thread_due = fields.Datetime(copy=False, index="btree_not_null")
+    feishu_thread_cursor = fields.Json(copy=False)
+
+    def _recover_feishu_replies(self, access, now):
+        """One newest-first history page from an already shared group root."""
+        source = self.source_id
+        since = epoch(source.feishu_threads_since)
+        state = self.feishu_thread_cursor or {}
+        if state.get("page") and state.get("since") != since:
+            state = {}
+        items, page = readers.feishu_page(access, "messages", {
+            "container_id_type": "thread", "container_id": self.feishu_thread_key,
+            "sort_type": "ByCreateTimeDesc", "page_size": 50,
+        }, state.get("page"))
+        through = state.get("through", 0)
+        floor = max(since * 1000, through - 300_000)
+        head = state.get("head", through)
+        caught_up = False
+        for event in items:
+            if (event.get("chat_id") != source.channel or event.get("thread_id") != self.feishu_thread_key
+                    or event.get("root_id") != self.external_id or event.get("message_id") == self.external_id):
+                continue
+            created = int(event["create_time"])
+            if created < floor:
+                caught_up = True
+                continue
+            if created // 1000 <= since:
+                continue
+            head = max(head, min(created, epoch(now) * 1000))
+            self._receive_feishu(source, event)
+        more = bool(page and not caught_up)
+        self.write({
+            "feishu_thread_cursor": {"page": page, "since": since, "head": head, "through": through} if more else {"through": head},
+            "feishu_thread_due": now + (timedelta(seconds=1) if more else timedelta(minutes=5)),
+        })
 
     def _feishu_parent_quote(self):
         """Resolve the direct reply target within the child's own live connection."""
@@ -267,6 +328,9 @@ class FeishuMessage(models.Model):
         if not isinstance(parent, str) or parent == mid or not re.fullmatch(r"om_[A-Za-z0-9_-]{1,128}", parent):
             parent = False
         updated = utc(stamp // 1000)
+        thread = event.get("thread_id")
+        root = (body and not event.get("parent_id") and event.get("root_id") in (None, "", mid)
+                and isinstance(thread, str) and re.fullmatch(r"omt_[A-Za-z0-9_-]{1,128}", thread))
         if existing:
             if body and parent and not existing.feishu_parent_key:
                 existing.feishu_parent_key = parent
@@ -277,4 +341,6 @@ class FeishuMessage(models.Model):
             if existing.feishu_updated != str(stamp):
                 existing.feishu_updated = str(stamp)
         elif body:
-            self._append(row, mid, body, sent, updated, feishu_updated=str(stamp), feishu_parent_key=parent)
+            existing = self._append(row, mid, body, sent, updated, feishu_updated=str(stamp), feishu_parent_key=parent)
+        if root and not existing.feishu_thread_key:
+            existing.write({"feishu_thread_key": thread, "feishu_thread_due": fields.Datetime.now()})

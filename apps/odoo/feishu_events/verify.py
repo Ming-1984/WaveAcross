@@ -94,14 +94,20 @@ async def exercise(env, count):
             ws = await asyncio.wait_for(peers.get(), 3)
             await send("receive", data)
             assert messages.search_count(domain) == 1
+            await send("receive", {**data, "message": {
+                **message, "message_id": "om_sdk_parent", "thread_id": "omt_sdk", "parent_id": None,
+            }})
+            parent = messages.search(domain + [("external_id", "=", "om_sdk_parent")]).ensure_one()
+            assert parent.feishu_thread_key == "omt_sdk" and parent.feishu_thread_due
+            assert item._feishu_parent_quote()["id"] == parent.id
             await send("recalled", {**identity, "recall_time": stamp})
             assert item.withdrawn and not item.body and not row._citation(item.id)
             for number in range(count):
                 await send("receive", {**data, "message": {**message, "message_id": f"om_load_{number}"}})
-            assert messages.search_count(domain) == count + 1
+            assert messages.search_count(domain) == count + 2
             row._stop("QA")
             await send("receive", {**data, "message": {**message, "message_id": "om_new"}})
-            assert messages.search_count(domain) == count + 1
+            assert messages.search_count(domain) == count + 2
             # End the SDK receive task before closing the local endpoint.
             for task in asyncio.all_tasks() - {asyncio.current_task()}:
                 if task.get_coro().__name__ == "_receive_message_loop":

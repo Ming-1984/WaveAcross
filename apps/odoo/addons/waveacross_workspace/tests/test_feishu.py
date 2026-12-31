@@ -24,6 +24,7 @@ class FeishuFixture:
         self.patch(feishu, "APPS", Mock(read_text=lambda **kw: json.dumps(self.apps)))
         self.patch(feishu.readers, "api", self.request_api)
         self.pages = {}
+        self.thread_pages = {}
         self.old = {}
         self.calls = []
         self.chats = [{"chat_id": "oc_first001", "name": "同名群"}, {"chat_id": "oc_second002", "name": "同名群"}]
@@ -37,7 +38,11 @@ class FeishuFixture:
         self.assertEqual(headers, {"Authorization": "Bearer qa-access-only"})
         if path.endswith("/chats"):
             return {"data": {"items": self.chats, "has_more": False}}
-        if path.endswith("/messages"):
+        if path.endswith("/messages") and params["container_id_type"] == "thread":
+            self.assertEqual((params["sort_type"], params["page_size"]), ("ByCreateTimeDesc", 50))
+            self.assertFalse({"start_time", "end_time"} & params.keys())
+            data = self.thread_pages[(params["container_id"], params.get("page_token"))]
+        elif path.endswith("/messages"):
             self.assertEqual(params["container_id_type"], "chat")
             data = self.pages.get(params.get("page_token"), {"items": []})
         else:
@@ -708,6 +713,89 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         self.assertTrue(self.row.sync_cursor)
         self.assertEqual(len(self.messages_for_group()), 1)
 
+    def test_recover_thread_after_consent_and_resume_its_own_cursor(self):
+        root = self.event(thread_id="omt_group")
+        self.pages[None] = {"items": [root]}
+        self.model._poll_feishu()
+        parent = self.messages_for_group().ensure_one()
+        self.assertFalse(self.row.feishu_threads_since)
+        self.assertEqual(parent.feishu_thread_key, "omt_group")
+        with patch.object(fields.Datetime, "now", return_value=self.now):
+            self.row._set_feishu_threads(True)
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+
+        def reply(mid, offset, **changes):
+            stamp = str((feishu.epoch(self.now) + offset) * 1000)
+            return {**self.event(mid, text=mid, thread_id="omt_group", root_id="om_a", parent_id="om_a",
+                                 create_time=stamp, update_time=stamp), **changes}
+        def poll(seconds):
+            with patch.object(fields.Datetime, "now", return_value=self.now + timedelta(seconds=seconds)):
+                self.model._poll_feishu()
+        self.thread_pages[("omt_group", None)] = {"has_more": True, "page_token": "p2", "items": [
+            root, reply("om_second", 2), reply("om_second", 2), reply("om_wrong_chat", 2, chat_id="oc_else"),
+            reply("om_wrong_root", 2, root_id="om_else"), reply("om_wrong_thread", 2, thread_id="omt_else"),
+        ]}
+        poll(10)
+        child = self.messages_for_group() - parent
+        self.assertEqual(child.external_id, "om_second")
+        self.assertTrue(child.match_due)
+        self.assertEqual(child._feishu_parent_quote()["id"], parent.id)
+        first_cursor = dict(parent.feishu_thread_cursor)
+        self.thread_pages[("omt_group", "p2")] = TimeoutError()
+        poll(20)
+        self.assertEqual(parent.feishu_thread_cursor, first_cursor)
+        self.assertFalse(self.row._citation(child.id))
+        self.thread_pages[("omt_group", "p2")] = {"items": [
+            reply("om_first", 1), reply("om_same_second", 0), reply("om_before", -1)]}
+        poll(30)
+        self.assertEqual(set(self.messages_for_group().mapped("external_id")), {"om_a", "om_first", "om_second"})
+        self.assertEqual(self.row._citation(child.id)["text"], "om_second")
+        self.assertEqual(parent.feishu_thread_cursor, {"through": int(child.feishu_updated)})
+        self.push(reply("om_second", 2, deleted=True))
+        self.push(reply("om_second", 2))
+        self.assertFalse(self.row._citation(child.id))
+        self.assertFalse(child.match_due)
+
+    def test_new_thread_consent_discards_an_unfinished_page(self):
+        self.row.feishu_threads_since = self.row.since
+        self.pages[None] = {"items": [self.event(thread_id="omt_a")]}
+        self.thread_pages[("omt_a", None)] = {"items": [], "has_more": True, "page_token": "old"}
+        self.model._poll_feishu()
+        root = self.messages_for_group().ensure_one()
+        self.assertEqual(root.feishu_thread_cursor["page"], "old")
+        self.row._set_feishu_threads(False)
+        with patch.object(fields.Datetime, "now", return_value=self.now + timedelta(seconds=2)):
+            self.model._poll_feishu()
+            self.row._set_feishu_threads(True)
+        def reply(mid, seconds):
+            return self.event(mid, thread_id="omt_a", root_id="om_a", parent_id="om_a",
+                              create_time=str((feishu.epoch(self.now) + seconds) * 1000))
+        self.thread_pages[("omt_a", None)] = {"items": [reply("om_new", 3), reply("om_gap", 1)]}
+        with patch.object(fields.Datetime, "now", return_value=self.now + timedelta(seconds=4)):
+            self.model._poll_feishu()
+        self.assertEqual(self.messages_for_group().mapped("external_id"), ["om_a", "om_new"])
+        self.assertFalse(self.row.problem)
+
+    def test_thread_rotation_and_invalid_page_restart(self):
+        self.row.feishu_threads_since = self.row.since
+        self.pages[None] = {"items": [self.event("om_a", thread_id="omt_a"), self.event("om_b", thread_id="omt_b")]}
+        self.thread_pages[("omt_a", None)] = {"items": [], "has_more": True, "page_token": "expired"}
+        self.thread_pages[("omt_b", None)] = {"items": []}
+        self.thread_pages[("omt_a", "expired")] = feishu.readers.SourceError("invalid cursor", 400, 230001)
+        for seconds in (1, 2, 3):
+            with patch.object(fields.Datetime, "now", return_value=self.now + timedelta(seconds=seconds)):
+                self.model._poll_feishu()
+        calls = [(p["container_id"], p.get("page_token")) for _, p in self.calls if p and p.get("container_id_type") == "thread"]
+        self.assertEqual(calls, [("omt_a", None), ("omt_b", None), ("omt_a", "expired")])
+        a = self.messages_for_group()[0]
+        self.assertEqual(a.feishu_thread_cursor, {"through": 0})
+        self.assertFalse(self.row._citation(a.id))
+        self.thread_pages[("omt_a", None)] = {"items": []}
+        with patch.object(fields.Datetime, "now", return_value=self.now + timedelta(seconds=4)):
+            self.model._poll_feishu()
+        self.assertTrue(self.row._citation(a.id))
+
     def test_history_adds_reply_context_to_an_existing_copy(self):
         self.push(self.event(parent_id="om_a"))
         msg = self.messages_for_group().ensure_one()
@@ -847,6 +935,12 @@ class TestFeishuPortal(FeishuFixture, HttpCase):
             **data, "action": "connect_feishu", "choice": choices[0].get("value"),
         })
         self.assertIn("已连接的群", response.text)
+        self.assertIn("授权补收今后的话题回复", response.text)
+        current = self.model._current(self.org)
+        enabled = self.url_open(path + "/change", data={**data, "action": "feishu_threads", "source": current.id})
+        self.assertIn("话题回复补收自", enabled.text)
+        disabled = self.url_open(path + "/change", data={**data, "action": "feishu_threads_stop", "source": current.id})
+        self.assertIn("授权补收今后的话题回复", disabled.text)
         self.assertNotIn("共享消息", response.text)
         self.assertEqual(self.model._current(self.org).channel, "oc_first001")
         self.assertNotIn("上次收到飞书事件", response.text)
@@ -859,3 +953,9 @@ class TestFeishuPortal(FeishuFixture, HttpCase):
         self.assertIn("上次收到飞书事件", refreshed.text)
         self.assertNotIn("private content", refreshed.text)
         self.assertEqual(self.url_open(f"/my/waveacross/map/{org}/messages").status_code, 404)
+        second = self.url_open(path + "/change", data={
+            **data, "action": "connect_feishu", "choice": choices[1].get("value"), "threads": "yes",
+        })
+        self.assertIn("话题回复补收自", second.text)
+        opted_in = (self.model._current(self.org) - current).ensure_one()
+        self.assertEqual(opted_in.feishu_threads_since, opted_in.since)

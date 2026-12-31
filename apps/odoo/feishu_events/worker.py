@@ -19,6 +19,7 @@ def dispatcher(app_id, deliver):
             return
         deliver({"chat_id": message.chat_id, "message_id": message.message_id,
                  "create_time": message.create_time, "update_time": message.update_time, "parent_id": message.parent_id,
+                 "thread_id": message.thread_id, "root_id": message.root_id,
                  "msg_type": message.message_type, "body": {"content": message.content},
                  "sender": {"sender_type": "user"}})
 
