@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import socket
 import sqlite3
 from threading import Lock, Thread
 import time
@@ -29,6 +30,9 @@ from pi_profile import PiProfileBridge, PiProfileError
 from receipt_agent import ReceiptAgent
 from source_feed import Feed, required
 from shared import source_readers, tencent_scope
+
+
+MAX_POST_BYTES = 48000
 
 
 def main():
@@ -175,17 +179,36 @@ def serve(test_handler=None):
             self.send_header("Cache-Control","no-store")
             self.end_headers()
 
+        def reject_post(self, code):
+            # A client can still be writing when we reject the headers. Closing
+            # with unread bytes can reset the connection and lose the HTTP error.
+            self.send_error(code)
+            try:
+                remaining = int(self.headers.get("Content-Length", "0"))
+                if not 0 < remaining <= MAX_POST_BYTES:
+                    return
+                self.connection.shutdown(socket.SHUT_WR)
+                deadline = time.monotonic() + 0.25
+                while remaining and (timeout := deadline - time.monotonic()) > 0:
+                    self.connection.settimeout(timeout)
+                    chunk = self.rfile.read1(remaining)
+                    if not chunk:
+                        break
+                    remaining -= len(chunk)
+            except (OSError, ValueError):
+                pass  # The response is already sent. Never parse a rejected body.
+
         def do_POST(self):
             nonlocal bootstrap
             if self.path=="/api/official-sources":
                 actor=self.actor(write=True)
                 if (governed or not actor or actor["kind"]!="person" or self.headers.get("Origin")!="http://"+self.headers.get("Host","")
                     or self.headers.get("Sec-Fetch-Site")=="cross-site"):
-                    return self.send_error(403)
+                    return self.reject_post(403)
                 active_org=actor.get("org",org_id)
                 if active_org!=org_id:
                     return self.respond(json.dumps({"error":"请在该组织绑定的工作台连接资料。"}).encode(),"application/json",403)
-                if actor["id"]=="local-owner" and self.headers.get("X-WaveAcross-Source-Scope")!=scope:return self.send_error(409)
+                if actor["id"]=="local-owner" and self.headers.get("X-WaveAcross-Source-Scope")!=scope:return self.reject_post(409)
                 try:
                     data=self.read_object(4096)
                     if data.get("action") in ("inbox","review-model","review-state","review-enable","review-disable","review-retry"):
@@ -203,14 +226,14 @@ def serve(test_handler=None):
                     detail=str(exc) if type(exc) is ValueError else "未能完成来源操作，请重试。"
                     return self.respond(json.dumps({"error":detail}).encode(),"application/json",400)
             if self.path.startswith(("/auth/", "/api/member-", "/api/memberships/")) or self.path == "/api/browser-access":
-                return self.send_error(403)
+                return self.reject_post(403)
             if self.path == "/api/owner":
                 if not self.valid_host() or self.headers.get("Origin") != "http://"+self.headers["Host"]:
-                    return self.send_error(403)
+                    return self.reject_post(403)
                 try:
                     size = int(self.headers.get("Content-Length","0"))
                     if not 0 < size <= 400 or self.headers.get_content_type() != "application/json":
-                        return self.send_error(400)
+                        return self.reject_post(400)
                     supplied = json.loads(self.rfile.read(size)).get("ticket")
                 except (ValueError,AttributeError):
                     return self.send_error(400)
@@ -223,11 +246,11 @@ def serve(test_handler=None):
             if self.path == "/api/meetings":
                 actor = self.actor(write=True)
                 if not actor:
-                    return self.send_error(403)
+                    return self.reject_post(403)
                 try:
                     size = int(self.headers.get("Content-Length","0"))
                     if not 0 < size <= 20000 or self.headers.get_content_type() != "application/json":
-                        return self.send_error(400)
+                        return self.reject_post(400)
                     result = MeetingCatalog(self.request_room(actor),initialize=False).write(actor,json.loads(self.rfile.read(size)))
                 except PermissionError:
                     return self.send_error(403)
@@ -237,16 +260,16 @@ def serve(test_handler=None):
                     return self.send_error(400)
                 return self.respond(json.dumps(result).encode(),"application/json")
             if self.path not in ("/api/room","/api/findings","/api/followup","/api/ask","/api/agent-test","/api/agent-models","/api/owner-harness","/api/intake-candidates","/api/source-connections","/api/receipt-agent","/api/pi-runtime"):
-                return self.send_error(404)
+                return self.reject_post(404)
             actor = self.actor(write=True)
             if not actor:
-                return self.send_error(403)
+                return self.reject_post(403)
             if self.headers.get_content_type() != "application/json":
-                return self.send_error(415)
+                return self.reject_post(415)
             try:
                 size = int(self.headers.get("Content-Length","0"))
-                if not 0 < size <= (48000 if self.path=="/api/findings" else 18000):
-                    return self.send_error(413)
+                if not 0 < size <= (MAX_POST_BYTES if self.path=="/api/findings" else 18000):
+                    return self.reject_post(413)
                 data = json.loads(self.rfile.read(size))
                 if self.path in ("/api/source-connections","/api/intake-candidates","/api/receipt-agent","/api/pi-runtime","/api/owner-harness"):
                     if self.headers.get("Authorization") or actor["id"] != "local-owner":

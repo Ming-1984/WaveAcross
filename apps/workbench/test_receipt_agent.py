@@ -1,7 +1,9 @@
+from http.client import HTTPConnection
 from http.cookiejar import CookieJar
 import json
 import os
 import re
+import select
 import sqlite3
 import subprocess
 import sys
@@ -11,6 +13,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 
 from pi_profile import PiProfileBridge, PiProfileError
@@ -294,6 +297,23 @@ server.main()
         with self.assertRaises(HTTPError) as no_owner:
             request("/api/receipt-agent",{"action":"probe"})
         self.assertEqual(no_owner.exception.code,403)
+        # urllib may send the JSON after the server has rejected the headers.
+        # Wait for the response to start, then finish the upload before reading it.
+        body = b'{"action":"probe"}'
+        client = HTTPConnection(urlsplit(origin).netloc, timeout=6)
+        try:
+            client.putrequest("POST", "/api/receipt-agent")
+            client.putheader("Origin", origin)
+            client.putheader("Content-Type", "application/json")
+            client.putheader("Content-Length", str(len(body)))
+            client.endheaders()
+            self.assertTrue(select.select([client.sock], [], [], 3)[0])
+            client.send(body)
+            with client.getresponse() as response:
+                self.assertEqual(response.status, 403)
+                self.assertEqual(len(response.read()), int(response.getheader("Content-Length")))
+        finally:
+            client.close()
         request("/api/owner",{"ticket":ticket})
         meta=json.loads(re.search(r"window\.OPENMINUTES_INSTANCE=(\{[^<]+?\});?</script>",request("/"))[1])
         headers={"X-WaveAcross-Source-Scope":meta["scope"]}
