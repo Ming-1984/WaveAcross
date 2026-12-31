@@ -326,7 +326,7 @@ class RecordingWatch(models.Model):
             return
         if source.recent_due and source.recent_due <= now:
             return
-        source.recent_due = now
+        source.recent_due = max(now, source.read_after or now)
         self.env.ref("waveacross_workspace.cron_recording_alerts")._trigger()
 
     read_after = fields.Datetime(copy=False)
@@ -387,7 +387,8 @@ class RecordingWatch(models.Model):
             except ConsentExpired:
                 source._stop("个人授权已失效")
             except RateLimited as exc:
-                source._retry_recordings(now, due == "recent_due", due == "meet_due")
+                if source.provider != "tencent":
+                    source._retry_recordings(now, due == "recent_due", due == "meet_due")
                 source._defer_reads(exc.delay)
             except (ValueError, OSError):
                 source._retry_recordings(now, due == "recent_due", due == "meet_due")

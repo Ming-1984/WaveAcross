@@ -612,6 +612,22 @@ class TestRecordings(TrustedMembers):
         self.assertNotIn(self.source.id, self.model._listeners())
         self.assertEqual(self.item.body, "摘要")
 
+    def test_tencent_quota_preserves_history_cursor_and_delays_events(self):
+        now = fields.Datetime.now()
+        window = {"start": (now - timedelta(hours=1)).isoformat(), "end": now.isoformat(), "page": "page2"}
+        self.source.write({"watch_since": now - timedelta(days=1), "watch_due": now,
+                           "sync_cursor": window})
+        with patch.object(tencent.cli, "recordings", side_effect=tencent.RateLimited(3600)) as read:
+            self.model._poll_recordings()
+            self.assertEqual(self.source.sync_cursor, window)
+            self.assertGreater(self.source.read_after, now)
+            self.assertEqual(self.source.watch_due, self.source.read_after)
+            self.model._wake_recordings(self.source.id, self.source.account)
+            self.assertEqual(self.source.recent_due, self.source.read_after)
+            self.model._poll_recordings()
+            read.assert_called_once()
+            self.assertEqual(read.call_args.args[1], "page2")
+
     def test_recent_event_interrupts_history_without_reverting_or_reopening_alerts(self):
         alerts = self.env["waveacross.recording.alert"].with_user(self.first)
         now = fields.Datetime.now()
