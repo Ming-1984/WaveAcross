@@ -7,7 +7,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from .recap import PAGE, select_messages
+from .recap import PAGE, review_requests, select_messages
 from .verification import revision
 from .portal import PRIVATE, ResearchWorkspace, local_time, meeting_page
 
@@ -260,10 +260,20 @@ class RecordingPortal(http.Controller):
                 return request.make_response("", status=409, headers=HEADERS)
             if enabled and item.card_state == "pending":
                 return request.make_response("", status=202, headers=HEADERS)
+        request_rows = []
+        if enabled and item.card_state == "ready" and item.card_refs:
+            lines = item._card_lines()
+            if item.card_refs["revision"] == revision(lines):
+                def original(line, _parent):
+                    number = line["id"] + 1
+                    return f"{quote['href']}&line={number}#line-{number}"
+
+                request_rows = review_requests(lines, item.card_refs, original)
         template = "recording_card" if kw.get("section") == "card" else "recording"
         scope = ["recording", member.id, quote["revision"], item.recording_title, item.recording_cities,
                  org.name, mine, request.env.user == org.owner_id]
         return meeting_page(template, "recording_card", scope, {
+            "request_rows": request_rows,
             "card": card, "lines": item.body.split("\n") if card else [],
             "first_form": request.env["waveacross.publication"]._proposal(member, item=item) if card else None,
             "pending": enabled and item.card_state == "pending",

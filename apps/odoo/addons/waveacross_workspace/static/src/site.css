@@ -103,6 +103,9 @@
 .wa-recap {padding:clamp(16px,3vw,24px);background:#eef6f1;border-radius:14px;margin-top:1.5rem}
 .wa-recap .wa-quote {display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;line-height:1.65;text-decoration:none}
 .wa-recap .wa-quote span {white-space:pre-line}
+#requests {scroll-margin-top:5rem}
+#requests .wa-quote {min-height:2.75rem;align-items:center}
+#requests .wa-quote span {min-width:0;overflow-wrap:anywhere}
 .wa-recap .wa-quote small {white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
 .wa-member :is(#followup,#verification,#contacts) .btn-outline-secondary {border-color:#cadad2;color:#165a48;min-height:36px;padding-inline:12px}
 .wa-member :is(#followup,#verification,#contacts) .btn-outline-secondary:hover {background:#e1f3eb;border-color:#9bbcac}

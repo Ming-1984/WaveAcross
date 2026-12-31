@@ -346,7 +346,8 @@ def meeting_page(template, fragment, scope, values):
     if values.get("pending"):
         state = "retrying" if values.get("retrying") else "pending"
     else:
-        state = evidence_revision([values["card"], values.get("retry"), proposal and proposal["stamp"]])
+        state = evidence_revision([values["card"], values["request_rows"], values.get("retry"),
+                                   proposal and proposal["stamp"]])
     stamp = values["live_stamp"] = f"{base}.{state}"
     previous = request.httprequest.headers.get("X-WaveAcross-Evidence")
     if previous is not None:

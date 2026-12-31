@@ -128,6 +128,37 @@ def message_choices(notes, *, replies=None):
     return dict(reversed(choices.items())), list(reversed(pending))
 
 
+def review_requests(notes, refs, href):
+    """Link candidates and responses within one already authorized, current recap."""
+    replies = refs.get("replies", {})
+    try:
+        _, candidates = message_choices(notes, replies=replies)
+    except ValueError:
+        return []
+    if not candidates:
+        return []
+    by_id = {row["id"]: row for row in notes}
+    requests = {}
+    for ordinal in reversed(candidates):
+        note = notes[int(ordinal) - 1]
+        parent = by_id.get(replies.get(str(note["id"])))
+        requests[note["id"]] = {
+            "id": note["id"], "text": note["text"], "href": href(note, parent), "answers": [],
+            "suggested": note["id"] == refs.get("follow"),
+        }
+    for row in notes:
+        parent = replies.get(str(row["id"]))
+        if not parent or parent not in requests:
+            continue
+        requests[parent]["has_reply"] = True
+        if row["id"] not in requests:
+            requests[parent]["answers"].append({
+                "id": row["id"], "text": row["text"], "href": href(row, by_id[parent]),
+            })
+    rows = list(requests.values())
+    return rows if len(rows) > 1 or rows[0]["answers"] else []
+
+
 def select_messages(model, notes, *, replies=None):
     from waveacross_runtime.inference import structured_local_chat
 
@@ -208,6 +239,8 @@ def select_messages(model, notes, *, replies=None):
         "revision": revision(notes),
         "points": [notes[i - 1]["id"] for i in selected],
         "follow": notes[int(action) - 1]["id"] if action else None,
+        # The map can link to the full review without loading the discussion.
+        **({"request_count": len(actions)} if len(actions) > 1 else {}),
     }
 
 
@@ -249,21 +282,33 @@ class CallRecap(models.Model):
             # Include a lookahead character so the preview can signal truncation.
             "points": [row["text"][:121] for row in card["points"]] if preview else [],
         }
+        # A reply can already report completion. Ask the member to check it
+        # instead of presenting this uncertain pick as work still to do.
+        if follow and follow["id"] in self.recap_refs.get("replies", {}).values():
+            result["hasReply"] = True
         if preview:
+            if count := self.recap_refs.get("request_count"):
+                result["requestCount"] = count
             # Issue the existing original-message link for each displayed line.
             # Keep conversational context out of both the digest and the feed.
             originals = {note["id"]: note for note in notes}
 
             def source(row):
-                ref = {"href": self._note_quote(originals[row["id"]])["href"]}
-                if parent := row.get("reply"):
-                    ref["href"] += "&reply=" + self._note_quote(parent)["revision"]
+                parent = row.get("reply")
+                ref = {"href": self._original_href(originals[row["id"]], parent)}
+                if parent:
                     ref["reply"] = parent["text"][:72] + ("…" if len(parent["text"]) > 72 else "")
                 return ref
 
             result["sources"] = {"points": [source(row) for row in card["points"]],
                                  "action": source(follow) if follow else None}
         return result
+
+    def _original_href(self, note, parent):
+        url = self._note_quote(note)["href"]
+        if parent:
+            url += "&reply=" + self._note_quote(parent)["revision"]
+        return url
 
     def _reply_quote(self, message_id):
         """The caller has just authorized the child. Resolve its actual parent afresh."""
