@@ -209,6 +209,71 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
             self.messages._match_incoming()
         self.assertFalse(item.suggested_edition_id or item.match_due)
 
+    def test_unreviewed_message_is_compared_again_after_publication(self):
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        author, reviewer = self.members[self.first.id], self.members[self.second.id]
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        topic = ledger._first(reviewer, {
+            "topic": "b" * 32, "title": "电池续航", "finding": "室温运行八小时", "conditions": "室温",
+            "next": "核对低温记录", "confirm_publish": "yes",
+        })
+        verify = self.env["waveacross.verification"]
+        self.push(self.event("om_first", "第二次试验仅运行七小时"))
+        self.push(self.event("om_next", "另一次试验运行六小时"))
+        used, pending = self.messages_for_group()
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
+            self.messages._match_incoming()
+            self.messages._match_incoming()
+        self.assertEqual(pending.suggested_edition_id.version, 1)
+        pending.with_user(self.first)._ignore_match(author, pending.match_basis)
+        cite = self.row._citation(used.id)["revision"]
+        verify.with_user(self.first)._decide(author, topic, 1, "cite", {
+            "source": self.row.id, "kind": "context", "message": used.id, "revision": cite})
+        report = verify.with_user(self.second)._to_review(reviewer).ensure_one()
+        verify.with_user(self.second)._decide(reviewer, topic, 1, "accept", {
+            "record_id": report.id, "category": report.report, "revision": cite, "note": "室温结果有变化"})
+        data = ledger.sudo()._edition(self.org, topic)
+        draft = self.env["waveacross.revision.draft"].with_user(self.second)
+        reports = verify.with_user(self.second)._for_version(reviewer, topic, 1)
+        proposal = draft._prepare(reviewer, data, reports)[report.id]
+        edits = {key: text for key, _, _, text in proposal["sections"]}
+        edits.update(finding="第二次室温试验运行七小时", next="检查六小时记录",
+                     record_id=report.id, expected=proposal["token"])
+        draft._save(reviewer, data, edits)
+        edits.update(expected=draft._prepare(reviewer, data, reports)[report.id]["token"], confirm_publish="yes")
+        self.assertEqual(draft._publish(reviewer, data, edits), 2)
+        self.assertFalse(self.messages._suggestions(self.org))
+        with patch("waveacross_runtime.inference.related_topic", side_effect=OSError) as unavailable:
+            self.messages._match_incoming()
+            self.messages._match_incoming()
+        unavailable.assert_called_once()
+        self.assertGreater(pending.match_due, fields.Datetime.now())
+        pending.match_due = fields.Datetime.now()
+        with patch("waveacross_runtime.inference.related_topic", return_value=0) as rank:
+            self.messages._match_incoming()
+            self.messages._match_incoming()
+        rank.assert_called_once()
+        self.assertEqual(rank.call_args.args[1][0]["finding"], edits["finding"])
+        self.assertEqual(pending.suggested_edition_id.version, 2)
+        self.assertFalse(self.messages.with_user(self.first)._review_queue(author))
+        self.assertEqual(self.messages.with_user(self.second)._review_queue(reviewer)[0]["message"], pending)
+        self.assertFalse(used.suggested_edition_id)
+        self.assertEqual(verify.sudo().search_count([("source_message_id", "=", pending.id)]), 0)
+
+        ledger._first(reviewer, {
+            "topic": "c" * 32, "title": "其他议题", "finding": "另一组数据", "conditions": "室外",
+            "next": "查新数据", "confirm_publish": "yes",
+        })
+        current = ledger.sudo()._edition(self.org, topic)
+        ledger._remove_shared(reviewer, topic, 2, "withdraw_topic",
+                              {"confirm": "yes", "expected": ledger._stamp(current)})
+        with patch("waveacross_runtime.inference.related_topic") as rank:
+            self.messages._match_incoming()
+        rank.assert_not_called()
+        self.assertFalse(pending.suggested_edition_id or pending.match_due)
+        self.assertFalse(self.messages.with_user(self.second)._review_queue(reviewer))
+
     def test_shared_name_alone_does_not_alert_the_claimant(self):
         self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
         self.row._set_matching(True, True)

@@ -6,6 +6,7 @@ from time import monotonic
 
 from odoo import Command, api, fields, models
 from odoo.exceptions import UserError
+from odoo.fields import Domain
 
 from .measurement import compare, visible_comparison
 from .topic_ranking import rank_evidence
@@ -111,8 +112,14 @@ class IncomingMatch(models.Model):
         if not self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"):
             return
         now = fields.Datetime.now()
-        domain = [("match_due", "<=", now), ("source_id.auto_matching", "=", True),
-                  ("source_id.state", "=", "active")]
+        # A revision can land while inference is running. Pick up outstanding
+        # matches from superseded editions, including those written after publication.
+        superseded = Domain([
+            ("match_due", "=", False), ("suggested_edition_id", "!=", False),
+            ("suggested_edition_id.current", "=", False), ("sent_at", ">=", now - timedelta(days=7)),
+        ])
+        enabled = Domain([("source_id.auto_matching", "=", True), ("source_id.state", "=", "active")])
+        domain = enabled & (Domain("match_due", "<=", now) | superseded)
         item = self.sudo().search(domain, order="match_due,id", limit=1)
         if not item:
             return
@@ -132,9 +139,16 @@ class IncomingMatch(models.Model):
             self._clear_match()
             return
         deadline = monotonic() + 35
+        previous = self.suggested_edition_id
+        topic = previous.topic if previous and not previous.current else None
         choices = self.env["waveacross.publication"]._match_choices(org)
+        if topic and not any(row.topic == topic for row, _ in choices):
+            self._clear_match()
+            return
+        # Retain competing topics when judging ambiguity. A revision can retire
+        # the earlier suggestion, but cannot redirect it to a different topic.
         index, _ = rank_evidence(org, quote["text"], [card for _, card in choices], deadline)
-        if index is None:
+        if index is None or (topic and choices[index][0].topic != topic):
             self._clear_match()
             return
         row, card = choices[index]
