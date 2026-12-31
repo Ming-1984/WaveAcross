@@ -897,6 +897,22 @@ async function verifyPi(newPage,origin){
     assert.deepEqual(prompts,[['谁愿意交流？']]);
   }
   assert.ok(await rail.isVisible());
+  // Keyboard selection opens a related result. The previous quotes leave
+  // the DOM and the scoped read has to succeed again on return.
+  await search.click();
+  await search.fill('会后回访');
+  await linked.waitFor();
+  await search.press('Enter');
+  const previewBack=frame.locator('#panel [data-act=back]');
+  await previewBack.waitFor();
+  assert.equal(await transcript.locator('.pi-source').count(),0);
+  const resumeRead=pi.waitForResponse('**/map/alpha/pi/read');
+  await previewBack.click();
+  assert.equal((await resumeRead).status(),200);
+  await transcript.locator('.pi-source').first().waitFor({timeout:5000});
+  assert.equal(await input.inputValue(),'接着问');
+  assert.ok(await frame.locator('#discovery').isHidden());
+  assert.deepEqual(prompts,[['谁愿意交流？']]);
   // The evidence shortcut is not a user instruction for subsequent turns.
   // Keep actual questions, even an identical one, through the history limit.
   const followups=['谁愿意交流？','请核对这个议题的出处和原文','计划呢？','判断呢？','下一步','然后呢？','现状','依据呢？'];
