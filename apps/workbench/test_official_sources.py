@@ -14,6 +14,18 @@ from room import Room
 
 
 class AuthorizationProcessTests(unittest.TestCase):
+    def test_tencent_daily_limit_is_recognized_on_either_stream(self):
+        from waveacross_runtime.vendor_cli import ProviderCLI, TencentDailyLimit
+
+        cli = ProviderCLI()
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            cli, "executable", return_value=Path(sys.executable), create=True
+        ):
+            for stream, status in [("stdout", 0), ("stdout", 1), ("stderr", 1)]:
+                script = f"""import sys; print('{{"code":500246}}',file=sys.{stream});sys.exit({status})"""
+                with self.subTest(stream=stream, status=status), self.assertRaises(TencentDailyLimit):
+                    cli.run("tencent", Path(directory), ["-c", script])
+
     def test_cancel_stops_a_silent_consent_process(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory)

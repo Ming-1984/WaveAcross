@@ -162,6 +162,9 @@ class RecordingWatch(models.Model):
     def _scan_recordings(self, now, *, recent=False):
         # A vendor page token belongs to an immutable query. Never move the
         # bounds of an in-flight sweep when a new recording arrives.
+        if self.provider == "tencent" and self.read_after and self.read_after > now:
+            self["recent_due" if recent else "watch_due"] = self.read_after
+            return
         state = (self.recent_cursor if recent else self.sync_cursor) or {}
         window = RECENT if recent else WINDOW
         start = datetime.fromisoformat(state["start"]) if state else max(self.watch_since, now - window)

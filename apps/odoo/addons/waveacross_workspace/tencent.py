@@ -9,13 +9,25 @@ from pathlib import Path
 
 from odoo import api, fields, models, tools
 from odoo.exceptions import UserError
-from waveacross_runtime.vendor_cli import ProviderCLI, login_url, moment
+from waveacross_runtime.vendor_cli import ProviderCLI, TencentDailyLimit, login_url, moment
+
+from .recordings import RateLimited
 
 TOOL = Path("/opt/waveacross/tools/tmeet")
 
 
 class Tencent(ProviderCLI):
     read_timeout = 15
+
+    def run(self, *args, **kwargs):
+        try:
+            return super().run(*args, **kwargs)
+        except TencentDailyLimit as exc:
+            # The provider gives no reset timestamp. Recheck the next China calendar day.
+            now = datetime.now(UTC)
+            tomorrow = (now + timedelta(hours=8, days=1)).date()
+            reset = datetime.combine(tomorrow, datetime.min.time(), UTC) - timedelta(hours=8)
+            raise RateLimited(max(1, (reset - now).total_seconds())) from exc
 
     def executable(self, provider):
         return TOOL
@@ -62,6 +74,8 @@ class Tencent(ProviderCLI):
     def optional(self, path, key, action):
         try:
             return self.content(path, key, action)
+        except RateLimited:
+            raise
         except (OSError, ValueError):
             return {}
 
@@ -152,6 +166,9 @@ class RecordingSource(models.Model):
 
     def _read_recording(self, item):
         if self.provider == "tencent":
+            now = fields.Datetime.now()
+            if self.read_after and self.read_after > now:
+                raise RateLimited((self.read_after - now).total_seconds())
             return cli.minutes(profile(self.account), item.external_id)["minute"]
         return super()._read_recording(item)
 

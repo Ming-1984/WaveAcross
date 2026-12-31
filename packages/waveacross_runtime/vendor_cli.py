@@ -5,6 +5,8 @@ import os
 import re
 import subprocess
 import threading
+from contextlib import ExitStack
+from tempfile import TemporaryFile
 from datetime import UTC, datetime
 from time import monotonic
 from urllib.parse import urlsplit
@@ -66,6 +68,10 @@ def login_url(line, p):
     return auth_url(value, p)
 
 
+class TencentDailyLimit(ValueError):
+    """Tencent error 500246 applies to the account's daily CLI usage."""
+
+
 class ProviderCLI:
     read_timeout = 40
 
@@ -109,15 +115,18 @@ class ProviderCLI:
         if not exe.is_file():
             raise ValueError("本机尚未安装此官方工具，请由本机管理员运行官方工具安装器。")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        with subprocess.Popen(
-            [str(exe), *args],
-            cwd=path if path.exists() else None,
-            env=self.environment(path),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT if observe else subprocess.DEVNULL,
-            creationflags=flags,
-        ) as process:
+        with ExitStack() as stack:
+            diagnostics = stack.enter_context(TemporaryFile()) if provider == "tencent" and not observe else None
+            error_output = diagnostics if diagnostics is not None else subprocess.DEVNULL
+            process = stack.enter_context(subprocess.Popen(
+                [str(exe), *args],
+                cwd=path if path.exists() else None,
+                env=self.environment(path),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT if observe else error_output,
+                creationflags=flags,
+            ))
             # The CLI can be silent while waiting for consent. Observe a
             # cancellation even while stdout.readline is blocked.
             deadline = monotonic() + (330 if observe else self.read_timeout)
@@ -142,19 +151,35 @@ class ProviderCLI:
                     if len(raw) > 4_000_000:
                         process.kill()
                         raise ValueError("单次返回过大，请缩小选择范围。")
-                if process.wait() != 0:
+                failed = process.wait() != 0
+                if failed and diagnostics is not None:
+                    diagnostics.seek(0)
+                    for packet in (raw, diagnostics.read(8192)):
+                        if not packet or len(packet) > 8192:
+                            continue
+                        try:
+                            error = json.loads(packet)
+                        except (ValueError, UnicodeError):
+                            continue
+                        if isinstance(error, dict) and str(error.get("code")) == "500246":
+                            raise TencentDailyLimit("腾讯会议今日 CLI 使用次数已达上限。")
+                if failed:
                     raise ValueError("官方工具未完成操作。请检查网络、账号权限和授权状态后重试。")
             finally:
                 finished.set()
         if raw:
             try:
                 result = json.loads(raw)
+                if provider == "tencent" and isinstance(result, dict) and str(result.get("code")) == "500246":
+                    raise TencentDailyLimit("腾讯会议今日 CLI 使用次数已达上限。")
                 if not isinstance(result, dict) or result.get("ok") is False or result.get("code", 0) != 0:
                     raise ValueError()
                 payload = result.get("data", result)
                 if not isinstance(payload, dict):
                     raise ValueError()
                 return payload
+            except TencentDailyLimit:
+                raise
             except (ValueError, UnicodeError):
                 raise ValueError("官方工具未返回有效资料。") from None
         return {}

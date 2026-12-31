@@ -1182,6 +1182,10 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
             post("read", through=str(late.id))
             self.assertEqual(findings().json()["newRecordings"], 0)
         self.assertIn("开启提醒", post("unwatch", binding_id=binding).text)
+        with patch.object(tencent.cli, "ended_meetings", side_effect=tencent.RateLimited(3600)) as limited:
+            self.assertIn("今日 CLI 使用次数已达上限", post("history").text)
+            self.assertIn("下次尝试时间", post("history").text)
+            limited.assert_called_once()
         self.assertIn("连接已变更", post("disconnect", binding_id="0").text)
         self.assertTrue(self.url_open(endpoint).json()["items"])
         post("disconnect", binding_id=binding)
