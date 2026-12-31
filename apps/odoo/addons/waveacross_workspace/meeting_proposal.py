@@ -20,11 +20,11 @@ def _verbatim(points, finding):
     return None
 
 
-def _other_lines(notes, ids, excluded):
+def _other_lines(notes, ids, excluded, replies):
     from .recap import message_choices
 
     try:
-        choices, actions = message_choices(notes)
+        choices, actions = message_choices(notes, replies=replies)
     except ValueError:  # An older receipt may predate stricter fragment checks.
         return []
     return [note for i, note in enumerate(notes, 1)
@@ -130,10 +130,12 @@ class MeetingProposal(models.Model):
         # Append rather than replace the original revision so a previously
         # issued one-point review token cannot publish a second observation.
         fingerprint = [refs["revision"], refs["points"], refs.get("follow"), *[q["revision"] for q in quotes]]
+        if refs.get("replies"):
+            fingerprint.append(sorted(refs["replies"].items()))
         if extra:
             fingerprint.append(list(extra))
         return dict(defaults=defaults, evidence=evidence, target=target, finding_slots=finding_slots,
-                    ids=ids, other=_other_lines(notes, ids, excluded) if reviewer and not extra else [],
+                    ids=ids, other=_other_lines(notes, ids, excluded, refs.get("replies")) if reviewer and not extra else [],
                     points=texts if reviewer else [],
                     stamp=revision([org.id, target, title, fingerprint]))
 

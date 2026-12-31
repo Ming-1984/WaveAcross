@@ -42,7 +42,7 @@ class DiscussEvidence(models.Model):
 
     def write(self, vals):
         visibility = {"is_internal", "subtype_id", "model", "res_id", "message_type"}
-        if not vals.keys() & (visibility | {"body", "date", "author_id"}):
+        if not vals.keys() & (visibility | {"body", "date", "author_id", "parent_id"}):
             return super().write(vals)
         affected = self._affected_calls()
         result = super().write(vals)
