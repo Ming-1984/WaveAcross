@@ -16,6 +16,44 @@ let disconnected = false;
 let findingPages = new Map();
 const workspace = document.querySelector(".wa-workspace-entry");
 const workspaceHome = workspace?.getAttribute("href");
+const updatesDialog = document.getElementById("atlas-updates");
+let orgUpdates = new Map();
+
+function renderUpdates() {
+    const focused = updatesDialog.contains(document.activeElement) && document.activeElement.getAttribute("href");
+    const list = updatesDialog.querySelector("[data-org-updates]");
+    const sections = [];
+    for (const group of groups) {
+        const links = orgUpdates.get(group.id);
+        if (!links) continue;
+        const section = document.createElement("section");
+        const heading = document.createElement("h3");
+        heading.className = "h6 mb-1";
+        heading.textContent = group.name;
+        section.append(heading);
+        for (const [href, labels] of links) {
+            const link = document.createElement("a");
+            link.className = "d-block py-2";
+            link.href = href;
+            link.textContent = labels.join("，");
+            section.append(link);
+        }
+        sections.push(section);
+    }
+    list.replaceChildren(...sections);
+    if (focused) {
+        const next = Array.from(updatesDialog.querySelectorAll("a")).find(link => link.getAttribute("href") === focused);
+        (next || updatesDialog.querySelector("button")).focus({preventScroll:true});
+    }
+}
+
+workspace?.addEventListener("click", event => {
+    if (!updatesDialog || orgUpdates.size < 2 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    renderUpdates();
+    updatesDialog.showModal();
+});
+
 function showWorkspaceNotice(results) {
     if (!workspace) return;
     const links = [
@@ -26,6 +64,7 @@ function showWorkspaceNotice(results) {
         {anchor:"suggested-evidence", label:" 条相关资料待核对", field:"reviewCount"},
         {anchor:"new-recordings", label:" 条新纪要", field:"newRecordings"},
     ];
+    orgUpdates = new Map();
     const labels = [];
     let total = 0, href = workspaceHome;
     for (const link of links) {
@@ -33,9 +72,14 @@ function showWorkspaceNotice(results) {
         for (const pages of results) {
             const n = link.count ? pages.reduce((sum, page) =>
                 sum + page.items.reduce((v, item) => v + link.count(item), 0), 0) : pages[0][link.field];
-            if (n && !total && !count) {
-                href = "/my/waveacross/workspace?org=" + encodeURIComponent(pages[0].org) + "#" + link.anchor;
-            }
+            if (!n) continue;
+            const org = pages[0].org;
+            const dest = "/my/waveacross/workspace?org=" + encodeURIComponent(org) + "#" + link.anchor;
+            if (!total && !count) href = dest;
+            if (!orgUpdates.has(org)) orgUpdates.set(org, new Map());
+            const entries = orgUpdates.get(org);
+            if (!entries.has(dest)) entries.set(dest, []);
+            entries.get(dest).push(n + link.label);
             count += n;
         }
         if (count) labels.push(count + link.label);
@@ -48,7 +92,19 @@ function showWorkspaceNotice(results) {
         workspace.removeAttribute("data-unread");
         workspace.removeAttribute("aria-label");
     }
-    workspace.setAttribute("href", href);
+    const multiple = orgUpdates.size > 1 && updatesDialog;
+    if (multiple) {
+        workspace.setAttribute("aria-haspopup", "dialog");
+        workspace.setAttribute("aria-label", "工作区，" + orgUpdates.size + " 个组织有更新，" + labels.join("，"));
+    } else {
+        workspace.removeAttribute("aria-haspopup");
+    }
+    workspace.setAttribute("href", multiple ? workspaceHome : href);
+    if (updatesDialog?.open) {
+        if (orgUpdates.size) renderUpdates();
+        else updatesDialog.close();
+    }
+    if (!orgUpdates.size) updatesDialog?.querySelector("[data-org-updates]").replaceChildren();
 }
 window.memberOrganizations = groups;
 window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";
