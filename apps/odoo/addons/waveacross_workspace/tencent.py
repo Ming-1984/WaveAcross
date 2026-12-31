@@ -14,6 +14,7 @@ from waveacross_runtime.vendor_cli import ProviderCLI, TencentDailyLimit, identi
 from .recordings import RateLimited
 
 TOOL = Path("/opt/waveacross/tools/tmeet")
+NOTE_PREFIX = "yuanbao:"
 
 
 class Tencent(ProviderCLI):
@@ -37,6 +38,39 @@ class Tencent(ProviderCLI):
         env["HOME"] = str(path)
         return env
 
+    @staticmethod
+    def note_rows(notes, title="", meeting_at=""):
+        for note in notes:
+            if not isinstance(note, dict):
+                continue
+            try:
+                key = identifier(note.get("minute_id"))
+            except ValueError:
+                continue
+            yield {"id": NOTE_PREFIX + key, "title": str(note.get("subject") or title or "元宝笔记")[:160],
+                   "at": moment(note.get("minute_start_time")) or meeting_at, "pending": False, "yuanbao": True}
+
+    def notes(self, path, window, cursor=""):
+        args = ["minutes", "search", "--start", window[0], "--end", window[1], "--page-size", "20"]
+        if cursor:
+            args.extend(["--page-token", cursor])
+        data = self.run("tencent", path, args)
+        return {"items": list(self.note_rows(self.items(data, "minutes"))), "next": self.next_cursor(data, cursor)}
+
+    def minutes(self, path, key):
+        if not key.startswith(NOTE_PREFIX):
+            return super().minutes(path, key)
+        note_id = identifier(key.removeprefix(NOTE_PREFIX))
+        data = self.run("tencent", path, ["minutes", "get", "--minute-id", note_id, "--todos=false"])
+        matches = [row for row in self.items(data, "minutes") if row.get("minute_id") == note_id]
+        if len(matches) != 1:
+            raise ValueError("腾讯会议未返回指定的元宝笔记。")
+        fields_text = (matches[0].get("overview"), matches[0].get("summary_points"))
+        body = "\n\n".join(dict.fromkeys(v.strip() for v in fields_text if isinstance(v, str) and v.strip()))
+        if not body or len(body) > 150000:
+            raise ValueError("暂时没有可读取的元宝笔记。")
+        return {"minute": body, "todos": []}
+
     def ended_meetings(self, path, cursor=""):
         args = ["meeting", "list-ended", "--page-size", "20"]
         if cursor:
@@ -58,11 +92,16 @@ class Tencent(ProviderCLI):
                     continue
                 records.append({"id": key, "title": str(record.get("subject") or title)[:160],
                                 "at": moment(record.get("media_start_time")), "pending": False})
-            meetings.append({"title": title, "at": moment(row.get("start_time")), "records": records})
+            at = moment(row.get("start_time"))
+            if isinstance(row.get("minutes"), list):
+                records.extend(self.note_rows(row["minutes"], title, at))
+            meetings.append({"title": title, "at": at, "records": records})
         return {"items": meetings, "next": self.next_cursor(data, cursor)}
 
     def preview(self, path, key):
         minutes = self.minutes(path, key)
+        if key.startswith(NOTE_PREFIX):
+            return {"minute": minutes["minute"], "tasks": [], "chapters": []}
         tasks = minutes["todos"]
         if tasks is None:
             tasks = self.optional(path, key, "todos").get("todos")

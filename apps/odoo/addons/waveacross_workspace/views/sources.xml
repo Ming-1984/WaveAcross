@@ -17,7 +17,7 @@
         <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
         <section t-if="can_read and not picker" class="my-4" aria-label="个人会议">
           <a t-if="tencent" class="wa-source-row align-items-center text-decoration-none" t-attf-href="/my/waveacross/sources/tencent?org={{selected.external_key}}">
-            <div><strong>腾讯会议</strong><small>我的录制与智能纪要</small></div>
+            <div><strong>腾讯会议</strong><small>云录制纪要与元宝笔记</small></div>
             <span>打开 ›</span>
           </a>
           <a t-if="zoom_enabled" class="wa-source-row align-items-center text-decoration-none"
