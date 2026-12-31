@@ -272,28 +272,51 @@ def reminder_anchor(key):
 
 def reminder_target(row, current):
     """Resolve a member's reminder using the caller's current authorized topics."""
-    org = row.membership_id.organization_id
-    if row.recording_id:
-        rec = row.recording_id
-        if rec.source_id.organization_id == org and rec.recording_title and rec.source_id._citation(rec.id):
-            return meeting_target(row, rec, rec.recording_title, f"/my/waveacross/recordings/{rec.id}")
-    elif row.call_id:
-        if row.call_id.organization_id == org and row.call_id.ended_at:
-            return meeting_target(row, row.call_id, row.call_id.name, f"/my/waveacross/calls/{row.call_id.id}")
-    elif row.topic in current:
-        card = current[row.topic]
-        return card.get("title", ""), topic_url(org, row.topic, card["version"]) + "#followup"
-    return None
+    if row.topic:
+        if row.topic in current:
+            org = row.membership_id.organization_id
+            card = current[row.topic]
+            return card.get("title", ""), topic_url(org, row.topic, card["version"]) + "#followup"
+        return None
+    return next((target for _, target in meeting_targets(row)), None)
 
 
-def meeting_target(row, meeting, title, href):
-    href += reminder_anchor(row.request_key)
-    if row.request_key == "all":
-        return title, href
-    for entry in meeting._request_rows():
-        if entry["key"] == row.request_key:
-            return entry["text"] + " · " + title, href
-    return None
+def meeting_targets(rows):
+    """Resolve each meeting once per reader, including all their live requests."""
+    if not rows:
+        return
+    org = rows.membership_id.ensure_one().organization_id
+    for meeting, group in rows.grouped(lambda r: r.call_id or r.recording_id).items():
+        if group[0].call_id:
+            if meeting.organization_id != org or not meeting.ended_at:
+                continue
+            title, path = meeting.name, f"/my/waveacross/calls/{meeting.id}"
+            quote = None
+        else:
+            if meeting.source_id.organization_id != org or not meeting.recording_title:
+                continue
+            quote = meeting.source_id._citation(meeting.id)
+            if not quote:
+                continue
+            title, path = meeting.recording_title, f"/my/waveacross/recordings/{meeting.id}"
+        texts = {}
+        if any(r.request_key != "all" for r in group):
+            entries = meeting._request_rows(quote) if quote else meeting._request_rows()
+            texts = {entry["key"]: entry["text"] for entry in entries}
+        for row in group:
+            key = row.request_key
+            if key == "all" or key in texts:
+                label = title if key == "all" else texts[key] + " · " + title
+                yield row, (label, path + reminder_anchor(key))
+
+
+def map_meeting_reminders(member):
+    rows = request.env["waveacross.followup"]._mine(member, meetings=True)
+    return [
+        {**({"callId": row.call_id.id} if row.call_id else {"recordingId": row.recording_id.id}),
+         "title": title, "href": href, "request": row.request_key != "all", "followup": row._display()}
+        for row, (title, href) in meeting_targets(rows)
+    ]
 
 
 def reminder_item(row, target):
@@ -1073,20 +1096,13 @@ class ResearchWorkspace(http.Controller):
             if not after:
                 model = request.env["waveacross.call"].sudo()
                 data["calls"] = [room._snapshot() for room in model._active_for(member.organization_id)]
-                data["callReminders"] = {
-                    r.call_id.id: {**r._display(), "title": r.call_id.name}
-                    for r in request.env["waveacross.followup"]._mine(member, calls=True)
-                }
+                data["meetingReminders"] = map_meeting_reminders(member)
                 data["reviewSuggestions"] = [
                     {"source": match["message"].id, "edit": match["message"].edit_number,
                      "topic": match["topic"], "version": match["version"]}
                     for match in request.env["waveacross.source.message"]._review_queue(member, personal_only=True)
                 ]
                 data["newRecordings"] = request.env["waveacross.recording.alert"]._unread_count(member)
-                data["recordingReminders"] = {
-                    r.recording_id.id: {**r._display(), "title": r.recording_id.recording_title}
-                    for r in request.env["waveacross.followup"]._mine(member, recordings=True)
-                }
                 data["closedCalls"] = model.search_count([
                     ("organization_id", "=", member.organization_id.id), ("ended_at", "!=", False)])
                 data["messageRevision"] = request.env["waveacross.source"]._visible(member.organization_id)._map_revision()

@@ -141,6 +141,9 @@
 #messages .wa-message-body > p { margin-block: .2rem; }
 #messages .wa-message-body > .chat-meeting-time { color: var(--wa-muted); font-size: .85rem; }
 #quick-actions [data-clear-context] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#messages .meeting-reminder { padding-block: .48rem; text-decoration: none; }
+#messages .meeting-reminder:hover { text-decoration: underline; }
+#messages .meeting-reminder small { display: block; color: var(--wa-muted); font-weight: 450; }
 #messages .conv-link[data-go=meetings], #messages .conv-link[data-go=topics] { font-size: .83rem; font-weight: 450; }
 #messages .wa-message-body blockquote { margin: .35rem 0 .65rem; padding: .08rem 0 .08rem .7rem; border-inline-start: 2px solid var(--wa-edge); color: var(--wa-muted); }
 #composer.pico #utterance:focus-visible { box-shadow: inset 0 -2px var(--wa-focus); }

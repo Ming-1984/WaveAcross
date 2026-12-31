@@ -153,8 +153,8 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     expect(host.locator(".wa-chat-line:target")).to_contain_text("低温样机需要复测")
     host.locator('#followup button[value="day"]').click()
     expect(host.locator('#followup button[value="clear"]')).to_be_visible()
-    assert not peer.request.get(f"{path}/map/{org}/findings").json()["callReminders"]
-    assert not host.request.get(f"{path}/map/{other}/findings").json()["callReminders"]
+    assert not peer.request.get(f"{path}/map/{org}/findings").json()["meetingReminders"]
+    assert not host.request.get(f"{path}/map/{other}/findings").json()["meetingReminders"]
     observer.evaluate("()=>refreshContext()")
     observer.wait_for_function("window.memberCallReminders?.length===1")
     assistant = observer.frame_locator("#atlas")
@@ -164,7 +164,7 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     assistant.locator(f'a[href*="/calls/{room_id}#followup"]').first.click()
     observer.locator('#followup button[value="clear"]').click()
     expect(observer.locator('#followup button[value="day"]')).to_be_visible()
-    assert not host.request.get(f"{path}/map/{org}/findings").json()["callReminders"]
+    assert not host.request.get(f"{path}/map/{org}/findings").json()["meetingReminders"]
     print("Meeting quote, private reminder, assistant navigation and cancellation passed.")
     print(
         "Odoo Discuss passed with two simulated devices, two mapped cities, text, access checks and room closure."

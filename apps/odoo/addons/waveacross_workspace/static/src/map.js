@@ -136,10 +136,7 @@ async function get(org, resource, query, previous, signal) {
         return {org, reviewCount: reviews.length, reviewSuggestions: reviews, newRecordings: data.newRecordings || 0,
                 tag: response.headers.get("etag"), next: data.next, messageRevision:data.messageRevision || '',
                 closedCalls: data.closedCalls || 0,
-                reminders: Object.entries(data.callReminders || {}).map(([id,{title,...followup}]) =>
-                    ({callId:Number(id), scope:'group:' + org, title, followup})).concat(
-                    Object.entries(data.recordingReminders || {}).map(([id,{title,...followup}]) =>
-                        ({recordingId:Number(id), scope:'group:' + org, title, followup}))),
+                reminders: (data.meetingReminders || []).map(row => ({...row, scope: "group:" + org})),
                 calls: (data.calls || []).map(row => ({...row, scope:'group:' + org})),
                 items: data.items.map(item => ({...item, canFollowRevision: !!data.revisionReminders, scope: "group:" + org}))};
     }
