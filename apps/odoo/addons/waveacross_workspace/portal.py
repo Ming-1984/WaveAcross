@@ -466,9 +466,13 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
         reply = source_message._feishu_parent_quote() if feishu_reply else None
         if expected_reply:
             reply = origin._reply_quote(message_id)
+        changed = original != quote["revision"]
+        review = source_message._original_review(member, reply) if source_message and not changed else None
         signature = [member.id, quote["revision"], quote["room"]]
         if expected_reply or feishu_reply:
             signature.append(reply and reply["revision"])
+        if review:
+            signature.append(review["review_stamp"])
         stamp = evidence_revision(signature)
         if "X-WaveAcross-Evidence" in request.httprequest.headers:
             return evidence_check(stamp)
@@ -476,7 +480,6 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
         context = (f"/my/waveacross/sources?org={org.external_key}&" if external
                    else f"/my/waveacross/calls/{origin.id}?")
         context_url = f"{context}before={message_id + 1}#message-{message_id}"
-        changed = original != quote["revision"]
         reply_changed = bool(expected_reply and (not reply or reply["revision"] != expected_reply))
         focus = None
         if recording:
@@ -496,7 +499,9 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
             "reply_changed": reply_changed, "reply": None if reply_changed else reply,
             "feishu_reply": feishu_reply,
             "context_url": context_url, "recording": recording,
-            "external": external,
+            "external": external, "origin": origin, "labels": CITATION_LABELS,
+            "match": dict(review, href=topic_url(org, review["topic"], review["version"])) if review else None,
+            "claims": {review["topic"]: review["claim"]} if review and review["claim"] else {},
         }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
     try:
         entries = cards(org, after)

@@ -269,6 +269,12 @@ class Verification(models.Model):
             raise UserError("这条原文已经提交，请先查看复核状态。")
         if existing and existing.claim_id and existing.state == "pending":
             raise UserError("请先撤回待复核的复测结果，再选择新原文。")
+        if "original_review" in values:
+            item = self.env["waveacross.source.message"].sudo().browse(number) if source_id else None
+            review = item._original_review(member, item._feishu_parent_quote()) if item else None
+            if (not review or review["review_stamp"] != values["original_review"]
+                    or (review["topic"], review["version"]) != (topic, version)):
+                raise UserError("原文上下文或建议已变化，请重新打开原文核对。")
         if claim_id:
             claim = self._open_claims(member, [topic]).filtered(
                 lambda task: task.id == claim_id and task.version == version)
