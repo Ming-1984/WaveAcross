@@ -34,6 +34,15 @@ window.WaveMemberPi = (() => {
       s.returning = true;
       void recheck();
     }
+    // Refreshing the directory and rechecking evidence can finish in either order.
+    if (session?.selection && session.failed && !session.record) {
+      const {target,version,event} = session.selection;
+      const ref = {scope:session.scope,topic:target,version:Number(version)};
+      if (!topicEvents(ref).some(m=>eventId(m)===event)) {
+        session.selection = session.failed = null;
+        session.status = '这条记录的议题关联已失效。可以直接提问。';
+      }
+    }
     method.hidden = !session;
     const text = session?.pending ? '停止' : '新对话';
     if (method.textContent !== text) method.textContent = text;
@@ -133,9 +142,9 @@ window.WaveMemberPi = (() => {
   async function ask(question,fromEvent=false) {
     if (session?.suspended || session?.pending || session?.jump || session?.preview || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
-    // A stopped first prompt has no completed context to follow up on.
-    if (session?.choices || (session?.agent && !session.record && session.first!==question))
-      start(scope(),session.selection);
+    // Only an explicit retry can reuse an event with no completed turn.
+    const unfinished = session && !session.record && !fromEvent;
+    if (session?.choices || (unfinished && (session.selection || (session.agent && session.first!==question)))) start();
     let s = session || start();
     const pending = s.pending = {question,reads:new Map()};
     s.failed = s.unmatched = null;
@@ -420,6 +429,9 @@ window.WaveMemberPi = (() => {
     return rows;
   }
   window.addEventListener('pagehide',clear);
-  return {sync,clear,ask,messages,recheck,preview,eventButton,get organization(){return session?.scope;},retry:()=>session?.failed && ask(session.failed),
+  function retry() {
+    if (session?.failed) return ask(session.failed,!!session.selection && !session.record);
+  }
+  return {sync,clear,ask,messages,recheck,preview,eventButton,retry,get organization(){return session?.scope;},
     get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.jump||session?.preview);}};
 })();

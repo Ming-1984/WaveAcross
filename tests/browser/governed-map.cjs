@@ -700,13 +700,14 @@ async function verifyPi(newPage,origin){
   await pi.route('**/map/alpha/findings*',async route=>{
     const response=await route.fetch({headers:{'If-None-Match':''}});
     const data=await response.json();
-    data.items[0].comparisons=[{report:208,call:71,canDiscuss:available}];
+    if(unlink)data.items[0].origins=[];
+    data.items[0].comparisons=unlink?[]:[{report:208,call:71,canDiscuss:available}];
     data.items[0].followup=reminder;
     data.items.push(other);
     await route.fulfill({json:data});
   });
   const dispatches=[];
-  let expanded=false, reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
+  let unlink=false, expanded=false, reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
   await pi.route('**/map/alpha/pi/resolve',async route=>{
     const request=route.request();
     assert.equal(request.method(),'POST');
@@ -787,10 +788,16 @@ async function verifyPi(newPage,origin){
   await input.fill('保留草稿');
   await frame.locator('#map-query').fill('会后回访');
   await frame.locator('#found-items [data-item="call-71"]').click();
+  // A temporary failure can retry the same selection without sending the draft.
+  await pi.route('**/map/alpha/pi/resolve',route=>route.fulfill({status:503}),{times:1});
+  await frame.locator('#panel [data-pi-event="call/71"]').click();
+  await transcript.locator('[data-pi-retry]').waitFor({timeout:6000});
+  assert.equal(await input.inputValue(),'保留草稿');
+  assert.deepEqual(prompts,[]);
   const question=pi.waitForRequest('**/map/alpha/pi/resolve');
   const stream=pi.waitForRequest('**/map/alpha/pi/stream');
   const tool=pi.waitForRequest('**/map/alpha/pi/read');
-  await frame.locator('#panel [data-pi-event="call/71"]').click();
+  await transcript.locator('[data-pi-retry]').click();
   const [pin,turn,read]=await Promise.all([question,stream,tool].map(async r=>new URLSearchParams((await r).postData())));
   assert.equal(pin.get('target'),'common-topic');
   assert.equal(pin.get('version'),'2');
@@ -801,6 +808,21 @@ async function verifyPi(newPage,origin){
   assert.equal(await input.inputValue(),'保留草稿');
   assert.match(await frame.locator('#conversation-title').innerText(),/器件社区/);
   assert.deepEqual(writes,[]);
+  // A withdrawn association cannot pin the next question to the old topic.
+  unlink=revoked=true;
+  await pi.evaluate(()=>refreshContext());
+  await transcript.getByText(/关联已失效/).waitFor({timeout:6500});
+  assert.equal(await transcript.locator('.pi-source,[data-pi-retry]').count(),0);
+  assert.equal(await input.inputValue(),'保留草稿');
+  assert.equal(prompts.length,1);
+  const nextQuestion=pi.waitForRequest('**/map/alpha/pi/resolve');
+  await input.fill(other.title);
+  await send.click();
+  const fresh=new URLSearchParams((await nextQuestion).postData());
+  assert.ok(!fresh.has('target')&&!fresh.has('event')&&!fresh.get('key'));
+  await transcript.getByText(other.finding,{exact:true}).waitFor({timeout:6000});
+  assert.deepEqual(prompts.at(-1),[other.title]);
+  unlink=revoked=false;
   await method.click();
   assert.ok(await method.isHidden());
   hold=true;prompts=[];reads=[];resolutions=0;
