@@ -809,6 +809,7 @@ async function verifyPi(newPage,origin){
   assert.match(await frame.locator('#conversation-title').innerText(),/器件社区/);
   assert.deepEqual(writes,[]);
   assert.equal(await frame.locator('#conversation-description').innerText(),'已发布资料 · 仅自己可见');
+  assert.equal(await transcript.locator('[data-open-finding]').innerText(),'查看议题 ›');
   // The event already names an edition. Show its evidence before loading Pi.
   assert.deepEqual(prompts,[]);
   assert.equal(await transcript.locator('vaadin-message[data-chat-role="user"]').count(),0);
