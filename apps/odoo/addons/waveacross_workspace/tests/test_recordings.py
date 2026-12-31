@@ -467,6 +467,16 @@ class TestRecordings(TrustedMembers):
         self.source._share_minutes(self.mine, ROW, "请复测")
         self.assertFalse(self.item._shared_card())
 
+    def test_declining_an_action_does_not_point_to_recording_line_zero(self):
+        self.enable_recaps()
+        self.source._share_minutes(self.mine, ROW, "Please check the dome.\n\nThe roof closed.", recap=True)
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"action":"0","points":["2"]}'):
+            self.item._generate_recording_cards()
+        self.assertEqual(self.item._shared_card(), {"points": [2], "follow": None})
+        form = self.env["waveacross.publication"].with_user(self.second)._proposal(self.peer, item=self.item)
+        self.assertEqual(form["defaults"]["finding"], "The roof closed.")
+        self.assertNotIn("Please check", form["defaults"]["next"])
+
     def test_map_page_stops_before_large_utf8_body_and_preserves_cursor(self):
         later = self.source._share_minutes(self.mine, dict(ROW, id="large"), "测" * 180000)
         last = self.source._share_minutes(self.mine, dict(ROW, id="last"), "最后一条")

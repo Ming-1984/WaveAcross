@@ -637,6 +637,54 @@ class TestCalls(RecapCase, BusCase):
             select_messages("test", notes)
         chat.assert_not_called()
 
+    def test_open_requests_use_their_own_completion_and_keep_local_line_numbers(self):
+        from ..recap import message_choices
+
+        cases = [
+            (["请提交观测表。", "电池已完成充电。"], ["1"]),
+            (["Please verify the alignment.", "The repair is done."], ["1"]),
+            (["请安排观测。", "请整理原图。", "已完成。"], ["1"]),
+            (["请确认电源。", "请准备展台。", "展台已经准备好了。"], ["1"]),
+            (["Please check the card.", "Car ready."], ["1"]),
+            (["请提交日志。", "请核对数据。", "日志已提交。"], ["2"]),
+            (["Please check the report.", "Please send the notes.", "Report completed."], ["2"]),
+            (["Please prepare the map.", "Map done. Please review the key."], ["2"]),
+            (["请整理资料。", "整理已完成，请复核原文。"], ["2"]),
+            (["Please check the file.", "Done.", "Please submit the data.", "Done."], []),
+            (["我会在周一提交报告。"], ["1"]),
+            (["I’ll send the results tomorrow."], ["1"]),
+            (["请发送访谈原文。", "请不要发送访谈原文。"], []),
+            (["Please send the images.", "Never send the images."], []),
+            (["Please do not publish the data."], []),
+            (["请勿联系观测站。"], []),
+            (["If time permits, please verify the result."], []),
+            (["请复测", "请复测"], ["2"]),
+        ]
+        for lines, expected in cases:
+            with self.subTest(lines=lines):
+                rows, actions = message_choices([{"text": line} for line in lines])
+                self.assertEqual(actions, expected)
+                for key in actions:
+                    self.assertEqual(rows[key], lines[int(key) - 1])
+
+    def test_selector_can_decline_an_action_without_discarding_the_finding(self):
+        from ..recap import select_messages
+
+        notes = [{"text": "The images arrived.", "id": 701},
+                 {"text": "Please check the weather", "id": 702}]
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"],"action":"0"}') as chat:
+            refs = select_messages("test", notes)
+            self.assertEqual(refs["points"], [701])
+            self.assertIsNone(refs["follow"])
+            schema = chat.call_args.args[4]["properties"]
+            self.assertEqual(schema["action"]["enum"], ["2", "0"])
+            self.assertEqual(schema["points"]["items"]["enum"], ["1"])
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"action":"0"}'):
+            self.assertIsNone(select_messages("test", notes[1:])["follow"])
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1"],"action":"1"}'):
+            with self.assertRaises(ValueError):
+                select_messages("test", notes)
+
     def test_cancelled_or_partial_action_cannot_be_suggested(self):
         from ..recap import select_messages
 
