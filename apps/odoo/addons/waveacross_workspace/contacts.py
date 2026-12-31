@@ -70,7 +70,7 @@ class Contact(models.Model):
                              and (r.topic, r.version, r.member_id.id) not in known)
 
     @api.model
-    def _participants(self, member, citations, *, offers=None):
+    def _participants(self, member, citations, *, offers=None, adopted=False):
         """Prefer the submitter, then the independent reviewer of this exact live reference."""
         if not citations:
             return {}
@@ -82,11 +82,31 @@ class Contact(models.Model):
         for ref in citations:
             if ref.organization_id != member.organization_id:
                 continue
-            if offer := by_member.get((ref.topic, ref.version, ref.membership_id.id)):
+            # A revision adopts evidence from the previous edition. Consent
+            # always belongs to the edition the reader is looking at.
+            version = ref.version + 1 if adopted else ref.version
+            if offer := by_member.get((ref.topic, version, ref.membership_id.id)):
                 matches[ref.id] = (offer, "contributor")
-            elif offer := by_user.get((ref.topic, ref.version, ref.reviewer_id.id)):
+            elif offer := by_user.get((ref.topic, version, ref.reviewer_id.id)):
                 matches[ref.id] = (offer, "reviewer")
         return matches
+
+    @api.model
+    def _edition_partner(self, member, topic, version, offers):
+        """One willing participant in the specific evidence adopted by this edition."""
+        if version <= 1 or not offers:
+            return None
+        edition = self.env["waveacross.publication"].sudo().search([
+            ("organization_id", "=", member.organization_id.id), ("topic", "=", topic),
+            ("current", "=", True), ("version", "=", version), ("withdrawn", "=", False),
+        ], limit=1)
+        if not edition or not edition._valid_link():
+            return None
+        report = edition.citation_id
+        match = self._participants(member, report, offers=offers, adopted=True).get(report.id)
+        if match and (quote := report._live_quote()):
+            return (*match, quote["href"])
+        return None
 
     @api.model
     def _for_topic(self, member, topic, version):
@@ -126,7 +146,7 @@ class Contact(models.Model):
         return offers
 
     @api.model
-    def _respond(self, member, data, action, target=0, *, challenge=None):
+    def _respond(self, member, data, action, target=0, *, challenge=None, basis=""):
         org = member.organization_id
         org._lock()
         member.invalidate_recordset()
@@ -144,6 +164,10 @@ class Contact(models.Model):
         elif action == "withdraw" and row.state == "open" and row.member_id == member:
             row.unlink()
         elif action == "invite" and row and row in rows._available(member):
+            if basis:
+                partner = self._edition_partner(member, topic, version, rows._available(member))
+                if not partner or partner[:2] != (row, basis):
+                    raise UserError("本版依据或交流意愿已变化，请重新确认。")
             if challenge is not None:
                 notice = self.env["waveacross.challenge"]._pending(member, topic, version, challenge)
                 matches = self._participants(member, notice.citation_id, offers=rows._available(member))

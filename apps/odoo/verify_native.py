@@ -252,6 +252,29 @@ def verify_adoption(author, reviewer, url, root, org, screenshots):
     if screenshots:
         desk.screenshot(path=str(screenshots / "390-新版差异.png"))
     print("Private reminder released at v2, separate from the contribution receipt.")
+    # The author can now contact the independent reviewer, but only after a new opt-in.
+    reviewer.goto(url)
+    reviewer.locator('#contacts button[value="open"]').click()
+    expect(reviewer.locator("#contacts")).to_contain_text("已开放交流")
+    link = atlas.locator("#messages [data-contacts]")
+    expect(link).to_have_text("找人核对这次变化 ›", timeout=20000)
+    link.click()
+    panel = author.locator("#atlas-contacts")
+    expect(panel).to_contain_text("复核了本版采用的资料")
+    expect(panel.locator('a[href*="/cite/"]')).to_have_count(1)
+    expect(panel.locator('[value="cancel"]')).to_have_count(0)
+    if screenshots:
+        author.screenshot(path=str(screenshots / "地图-复核人.png"))
+    panel.locator('button[value="invite"]').click()
+    expect(panel).to_contain_text("等对方回应")
+    reviewer.reload()
+    reviewer.locator('#contacts button[value="accept"]').click()
+    expect(panel.locator('button[value="start"]')).to_be_visible(timeout=20000)
+    expect(panel).to_contain_text("本组织正式成员都可加入会议")
+    panel.locator(".btn-close").click()
+    expect(link).to_contain_text("个邀请已接受", timeout=20000)
+    expect(atlas.locator("#messages .pi-change").first).to_be_visible()
+    print("Fresh opt-in, reviewer recommendation, confirmed invitation and acceptance on the open map.")
     print("Adopted Discuss source reached only the submitter, live map refreshed after publication and acknowledgement.")
 
 

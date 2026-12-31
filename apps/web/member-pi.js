@@ -566,7 +566,9 @@ window.WaveMemberPi = (() => {
             const available = !contacts && !s.optional.has('read_contacts') && !review && contactStatus(finding);
             // Keep the activity list only when it adds events beyond these citations.
             const extra = linked.size<events.length || (!evidence && quotes.length>3);
-            links = (available ? discuss(available) : review)+memberFindingButton(finding,direct?'查看议题':undefined,extra);
+            const c = finding.contact;
+            const suggest = direct && row.comparison && c?.available && !c.incoming && !c.outgoing && !c.accepted;
+            links = (available ? discuss(suggest ? '找人核对这次变化' : available) : review)+memberFindingButton(finding,direct?'查看议题':undefined,extra);
           } else if (!contacts) links = memberFindingButton(finding,'查看议题 · v'+finding.version,false);
           actions = reminder ? controls+links : links+controls;
           const choices = [...personal].filter(([name])=>s.optional.has(name) &&
