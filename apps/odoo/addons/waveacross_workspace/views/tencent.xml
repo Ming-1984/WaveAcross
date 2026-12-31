@@ -5,11 +5,11 @@
       <t t-set="additional_title">腾讯会议</t>
       <main class="container py-4 wa-sources">
         <div class="col-lg-8 mx-auto">
-          <a t-if="preview" t-attf-href="?org={{selected.external_key}}">‹ 我的录制</a>
+          <a t-if="preview or history" t-attf-href="?org={{selected.external_key}}">‹ 我的录制</a>
           <a t-else="" t-attf-href="/my/waveacross/sources?org={{selected.external_key}}">‹ 组织连接</a>
           <h1 class="h3 mt-4 mb-2" t-out="preview['title'] if preview else '腾讯会议'"/>
           <p class="text-muted"><t t-out="selected.name"/> · <t t-if="preview and preview['at']"><t t-out="local_time(preview['at'])"/> · </t>仅自己可见</p>
-          <t t-if="source and enabled and not preview" t-call="waveacross_workspace.recording_watch"/>
+          <t t-if="source and enabled and not preview and not history" t-call="waveacross_workspace.recording_watch"/>
           <p t-if="notice" role="alert" class="alert alert-warning" t-out="notice"/>
           <form method="post" action="/my/waveacross/sources/tencent">
             <t t-call="waveacross_workspace.source_action"/>
@@ -37,6 +37,14 @@
                 <button t-else="" class="btn btn-sm btn-outline-primary" name="choice" t-att-value="revision(record)">预览纪要</button>
               </div>
             </t>
+            <t t-elif="history">
+              <h2 class="h5 mt-4">近 30 天已结束的会议</h2>
+              <p t-if="not history['items']" class="text-muted">暂无已结束的会议。</p>
+              <div t-foreach="history['items']" t-as="meeting" class="wa-source-row">
+                <div><strong t-out="meeting['title']"/><small t-out="local_time(meeting['at']) or '未提供开始时间'"/></div>
+              </div>
+              <button t-if="history['next']" class="btn btn-outline-primary" name="action" value="history_next">下一页</button>
+            </t>
             <t t-elif="preview">
               <h3 class="h6 mt-4">纪要正文</h3>
               <p class="wa-message-copy" t-out="preview['minute']"/>
@@ -63,9 +71,10 @@
               </div>
             </t>
           </form>
-          <form t-if="source and not preview" method="post" action="/my/waveacross/sources/tencent" class="mt-3">
+          <form t-if="source and not preview and not history" method="post" action="/my/waveacross/sources/tencent" class="mt-3">
             <t t-call="waveacross_workspace.source_action"/>
             <button t-if="page and page['next']" class="btn btn-outline-primary" name="action" value="next">下一页</button>
+            <button t-if="enabled" class="btn btn-link" name="action" value="history">查看已结束的会议</button>
             <a t-if="notice" t-attf-href="?org={{selected.external_key}}">重新读取</a>
             <details class="mt-4">
               <summary>断开腾讯会议</summary>
