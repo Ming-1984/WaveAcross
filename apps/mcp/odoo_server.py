@@ -48,10 +48,11 @@ def list_published_research(after: str = "") -> dict[str, object]:
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
 def list_my_updates(after: str = "") -> dict[str, object]:
-    """Read my pending invitations, research changes and private inbox counts in this organization.
+    """Check what needs my attention now: pending invitations, research changes and private inbox counts.
+    Call again on each request for current status, including follow-ups. A previous answer can be stale.
     With a contextual grant, review_candidates explains why each shared source is relevant to me.
-    These are suggestions to check, not published conclusions. Open href in the member portal.
-    Requires personal-updates access. Follow next even on empty pages. This read takes no action."""
+    Open an invitation href in the member portal to see who invited me and respond.
+    Requires personal-updates access. Follow next even on empty pages. A 403 means access is unavailable."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{0,100}", after):
         raise ToolError("分页游标无效")
     data = fetch(query={"updates": "1", "after": after})

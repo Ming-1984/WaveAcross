@@ -105,6 +105,8 @@ class TestTopicContacts(TrustedMembers, BusCase):
         self.assertEqual(len(mixed["requests"]), 1)
         self.assertEqual(len(mixed["offers"]), 7)
         self.assertEqual(mixed["total"], 8)
+        own_queue = topic_contacts(model, self.one, "alpha", 2, incoming_only=True)
+        self.assertFalse(own_queue["requests"] or own_queue["offers"])
         for offer in first["offers"]:
             self.act(self.one, "invite", offer["id"])
         last, = topic_contacts(model, self.one, "alpha", 2, page=2)["requests"]
@@ -118,6 +120,19 @@ class TestTopicContacts(TrustedMembers, BusCase):
         self.assertFalse(hidden["requests"])
         self.act(self.one, "cancel", last["id"])
         self.assertTrue(topic_contacts(model, self.one, "alpha", 2, invitation=focus)["invitation_missing"])
+
+    def test_incoming_list_excludes_resolved_sent_and_other_editions(self):
+        target = self.invite()
+        model = self.model.with_user(self.second)
+        def pending():
+            return topic_contacts(model, self.two, "alpha", 2, incoming_only=True)
+        result = pending()
+        self.assertEqual([r["id"] for r in result["requests"]], [target])
+        self.assertFalse(result["offers"] or result["participants"])
+        self.assertFalse(topic_contacts(model, self.two, "alpha", 1, incoming_only=True)["requests"])
+        self.act(self.two, "accept", target)
+        self.assertFalse(pending()["requests"])
+        self.assertEqual(self.view(self.two)["requests"][0]["state"], "accepted")
 
     def test_decline_cancel_and_repeated_request(self):
         self.act(self.one, "open")

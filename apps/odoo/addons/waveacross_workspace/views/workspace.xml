@@ -500,6 +500,9 @@
           </form>
         </details>
         <t t-if="current" t-call="waveacross_workspace.contacts"/>
+        <p t-elif="request.params.get('people') == 'incoming'" id="contacts" role="status">
+          这版议题的邀请已失效。<a t-attf-href="?version={{data['current_version']}}&amp;people=incoming#contacts">查看新版邀请</a>
+        </p>
         <p t-elif="request.params.get('invitation')" id="invitation" class="small text-muted">
           邀请对应的议题已有新版本。<a t-attf-href="?version={{data['current_version']}}#contacts">查看新版交流意愿</a>
         </p>
@@ -646,7 +649,7 @@
         <div class="wa-people"/>
       </dialog>
       <script src="/waveacross_workspace/static/src/map_contacts.js?v=1"></script>
-      <script src="/waveacross_workspace/static/src/map.js?v=36"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=37"></script>
       </section>
     </t>
   </template>

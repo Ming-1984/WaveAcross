@@ -13,8 +13,9 @@
       </t>
       <t t-set="endpoint" t-value="'/my/waveacross/research/%s/%s/contact' % (organization.external_key, data['topic'])"/>
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h2 class="h4 mb-0">一起讨论</h2>
-        <form method="post" t-att-action="endpoint">
+        <h2 class="h4 mb-0" t-out="'待我回应的邀请' if contacts['incoming_only'] else '一起讨论'"/>
+        <a t-if="contacts['incoming_only']" t-att-href="data['href'] + '#contacts'">全部交流</a>
+        <form t-else="" method="post" t-att-action="endpoint">
           <t t-call="waveacross_workspace.contact_fields"/>
           <t t-if="contacts['mine']">
             <input type="hidden" name="target" t-att-value="contacts['mine']"/>
@@ -26,7 +27,8 @@
           <button t-else="" name="action" value="open" class="btn btn-sm btn-outline-secondary">我愿意交流</button>
         </form>
       </div>
-      <p t-if="not contacts['mine']" class="small text-muted mb-2">开放后，本组织正式成员可以邀请你讨论本版议题。</p>
+      <p t-if="contacts['incoming_only'] and not contacts['requests']" role="status">当前没有待你回应的邀请。</p>
+      <p t-if="not contacts['incoming_only'] and not contacts['mine']" class="small text-muted mb-2">开放后，本组织正式成员可以邀请你讨论本版议题。</p>
       <p t-if="contact_notice" class="small alert alert-warning" role="status" t-out="contact_notice"/>
       <p t-if="contacts['invitation_missing']" id="invitation" class="small text-muted" role="status">这条邀请已结束或不可见。</p>
       <form t-foreach="contacts['requests']" t-as="row" method="post" t-att-action="endpoint" class="border-top py-2"
@@ -35,6 +37,7 @@
             t-att-aria-label="'与%s的交流' % row['name']">
         <t t-call="waveacross_workspace.contact_fields"/>
         <input type="hidden" name="target" t-att-value="row['id']"/>
+        <input t-if="contacts['incoming_only']" type="hidden" name="people" value="incoming"/>
         <div class="d-flex align-items-center flex-wrap gap-2 wa-contact-request">
           <strong class="me-auto text-break" t-out="row['name']"/>
           <t t-if="row['state']=='pending' and row['incoming']">

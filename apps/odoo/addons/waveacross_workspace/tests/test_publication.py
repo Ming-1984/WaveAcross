@@ -202,7 +202,7 @@ class TestAgentEditionComparison(TrustedMembers, HttpCase):
         self.assertFalse(read(grant("updates", peer), peer).json()["items"])
         data = read(key, host).json()
         self.assertEqual(data["items"], [{"topic":"repairs", "version":1, "title":"Repair hours", "actions":[
-            {"kind":"invitation", "count":1, "href":f"/my/waveacross/research/{org.external_key}/repairs?version=1#contacts"}]}])
+            {"kind":"invitation", "count":1, "href":f"/my/waveacross/research/{org.external_key}/repairs?version=1&people=incoming#contacts"}]}])
         self.assertEqual(read(key, host).json(), data)
         self.assertEqual(read(key, host, "").json()["items"][0]["topic"], "repairs")
         offers._respond(host, topic, "withdraw", offer.id)

@@ -39,7 +39,7 @@ class Contact(models.Model):
         "WHERE recipient_id IS NOT NULL", "本版议题已有交流记录。")
 
     @api.model
-    def _visible(self, member, topics=None, *, version=None, inbox=False, offset=0, limit=None, call=None):
+    def _visible(self, member, topics=None, *, version=None, inbox=False, incoming_only=False, offset=0, limit=None, call=None):
         self.env["waveacross.verification"]._check_current(member)
         org = member.organization_id.id
         def eligible(key):
@@ -47,7 +47,9 @@ class Contact(models.Model):
                            (key + ".user_id.active", "=", True), (key + ".organization_id", "=", org)])
         parties = Domain("member_id", "=", member.id) | Domain("recipient_id", "=", member.id)
         requests = parties & eligible("recipient_id")
-        if inbox:
+        if incoming_only:
+            domain = requests & Domain("recipient_id", "=", member.id) & Domain("state", "=", "pending")
+        elif inbox:
             domain = requests & Domain("state", "in", ["pending", "accepted"])
         else:
             domain = requests | Domain("state", "=", "open")
@@ -58,7 +60,7 @@ class Contact(models.Model):
             domain &= Domain("call_id", "=", call.id) & Domain("state", "=", "accepted")
         if topics is not None:
             domain &= Domain("topic", "in", list(topics))
-        return self.sudo().search(domain, offset=offset, limit=limit, order="state desc, id desc" if inbox else None)
+        return self.sudo().search(domain, offset=offset, limit=limit, order="state desc, id desc" if inbox or incoming_only else None)
 
     def _other(self, member):
         return self.recipient_id if self.member_id == member else self.member_id
