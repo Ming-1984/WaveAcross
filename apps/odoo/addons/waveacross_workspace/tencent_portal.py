@@ -114,12 +114,13 @@ class TencentPortal(http.Controller):
                 if source.read_after and source.read_after > fields.Datetime.now():
                     raise UserError("腾讯会议今日 CLI 使用次数已达上限。下次尝试时间为 " + local_time(source.read_after))
                 path = tencent.profile(source.account)
-                if action in ("preview", "alert"):
+                if action in ("preview", "history_preview", "alert"):
                     if action == "alert":
                         alert = request.env["waveacross.recording.alert"]._choice(member, source, choice)
                         row = alert._record() if alert else None
                     else:
-                        row = next((r for r in state.get("items", []) if revision(r) == choice), None)
+                        items = state.get("history_items" if action == "history_preview" else "items", [])
+                        row = next((r for r in items if revision(r) == choice), None)
                     if not row or row["pending"]:
                         raise UserError("请重新选择可用的录制。")
                     details = tencent.cli.preview(path, row["id"])
@@ -151,9 +152,11 @@ class TencentPortal(http.Controller):
                         raise UserError("请重新查看已结束的会议。")
                     history = tencent.cli.ended_meetings(path, cursor)
                     check_current(member, source)
+                    records = [record for meeting in history["items"] for record in meeting["records"]]
                     request.session[key] = {**state, "source": source.id, "history_cursor": history["next"],
+                                            "history_items": records,
                                             "until": state.get("until", time.time() + 600)}
-                    values["history"] = history
+                    values.update(history=history, revision=revision)
                 elif action in ("", "next"):
                     cursor = state.get("next") if action else ""
                     if action and not cursor:

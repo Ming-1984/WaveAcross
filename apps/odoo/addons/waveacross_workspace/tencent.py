@@ -9,7 +9,7 @@ from pathlib import Path
 
 from odoo import api, fields, models, tools
 from odoo.exceptions import UserError
-from waveacross_runtime.vendor_cli import ProviderCLI, TencentDailyLimit, login_url, moment
+from waveacross_runtime.vendor_cli import ProviderCLI, TencentDailyLimit, identifier, login_url, moment
 
 from .recordings import RateLimited
 
@@ -42,10 +42,23 @@ class Tencent(ProviderCLI):
         if cursor:
             args.extend(["--page-token", cursor])
         data = self.run("tencent", path, args)
-        meetings = [
-            {"title": row.get("subject") or "腾讯会议", "at": moment(row.get("start_time"))}
-            for row in self.items(data, "meeting_info_list")
-        ]
+        meetings = []
+        for row in self.items(data, "meeting_info_list"):
+            title = str(row.get("subject") or "腾讯会议")[:160]
+            records = []
+            supplied = row.get("records")
+            for record in supplied if isinstance(supplied, list) else []:
+                if not isinstance(record, dict) or record.get("permission_status") != "can_view":
+                    continue
+                if not str(record.get("state", "")).startswith("转码完成"):
+                    continue
+                try:
+                    key = identifier(record.get("record_file_id"))
+                except ValueError:
+                    continue
+                records.append({"id": key, "title": str(record.get("subject") or title)[:160],
+                                "at": moment(record.get("media_start_time")), "pending": False})
+            meetings.append({"title": title, "at": moment(row.get("start_time")), "records": records})
         return {"items": meetings, "next": self.next_cursor(data, cursor)}
 
     def preview(self, path, key):

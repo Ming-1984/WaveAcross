@@ -40,10 +40,16 @@
             <t t-elif="history">
               <h2 class="h5 mt-4">近 30 天已结束的会议</h2>
               <p t-if="not history['items']" class="text-muted">暂无已结束的会议。</p>
-              <div t-foreach="history['items']" t-as="meeting" class="wa-source-row">
-                <div><strong t-out="meeting['title']"/><small t-out="local_time(meeting['at']) or '未提供开始时间'"/></div>
+              <input type="hidden" name="action" value="history_preview"/>
+              <div t-foreach="history['items']" t-as="meeting" class="border-bottom py-2">
+                <div><strong t-out="meeting['title']"/><small class="d-block text-muted" t-out="local_time(meeting['at']) or '未提供开始时间'"/></div>
+                <small t-if="not meeting['records']" class="text-muted">暂无可预览的录制</small>
+                <div t-foreach="meeting['records']" t-as="record" class="d-flex align-items-center gap-2 flex-wrap mt-2">
+                  <span t-if="record['title'] != meeting['title'] or len(meeting['records']) &gt; 1" t-out="record['title']"/>
+                  <small t-if="len(meeting['records']) &gt; 1 and record['at']" t-out="local_time(record['at'])"/>
+                  <button class="btn btn-sm btn-outline-primary" name="choice" t-att-value="revision(record)">预览纪要</button>
+                </div>
               </div>
-              <button t-if="history['next']" class="btn btn-outline-primary" name="action" value="history_next">下一页</button>
             </t>
             <t t-elif="preview">
               <h3 class="h6 mt-4">纪要正文</h3>
@@ -70,6 +76,10 @@
                 <p t-else="">腾讯会议未提供录制时间，仅可预览。</p>
               </div>
             </t>
+          </form>
+          <form t-if="history and history['next']" method="post" action="/my/waveacross/sources/tencent" class="mt-3">
+            <t t-call="waveacross_workspace.source_action"/>
+            <button class="btn btn-outline-primary" name="action" value="history_next">下一页</button>
           </form>
           <form t-if="source and not preview and not history" method="post" action="/my/waveacross/sources/tencent" class="mt-3">
             <t t-call="waveacross_workspace.source_action"/>

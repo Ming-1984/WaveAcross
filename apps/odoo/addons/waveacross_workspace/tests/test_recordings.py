@@ -1088,17 +1088,40 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         self.assertIn(ROW["title"], page.text)
         self.assertNotIn(ROW["id"], page.text)
         history_row = {"subject": "没有录制的周会", "start_time": "1767200400", "description": "私人备注"}
+        recording = {"subject": "第二段录制", "record_file_id": "history_file",
+                     "permission_status": "can_view", "state": "转码完成，可根据录制文件权限进行下一步",
+                     "media_start_time": "1767200500"}
+        history_recorded = dict(history_row, subject="有录制的周会", records=[
+            recording, dict(recording, permission_status="can_apply", subject="尚未授权的录制"),
+            dict(recording, state="转码中，不可查看或申请", subject="处理中的录制"),
+            dict(recording, record_file_id=None, subject="缺少文件标识的录制"),
+        ])
         with patch.object(tencent.cli, "run", side_effect=[
-            {"meeting_info_list": [history_row], "next_page_token": "private-cursor"},
+            {"meeting_info_list": [history_row, history_recorded], "next_page_token": "private-cursor"},
             {"meeting_info_list": [], "has_more": False},
+            {"meeting_info_list": [history_recorded]},
         ]) as history_calls:
             history = post("history")
             self.assertIn("没有录制的周会", history.text)
             self.assertNotIn("私人备注", history.text)
             self.assertNotIn("private-cursor", history.text)
+            self.assertIn("第二段录制", history.text)
+            for hidden in ("history_file", "尚未授权的录制", "处理中的录制", "缺少文件标识的录制"):
+                self.assertNotIn(hidden, history.text)
+            selected, = html.fromstring(history.content).xpath('//*[@name="choice"]/@value')
+            self.assertIn("重新选择", post("history_preview", choice="history_file").text)
             self.assertIn("暂无已结束的会议", post("history_next").text)
             self.assertEqual(history_calls.call_args.args[2][-2:], ["--page-token", "private-cursor"])
+            self.assertIn("重新选择", post("history_preview", choice=selected).text)
+            post("history")
+            with patch.object(tencent.cli, "preview", wraps=tencent.cli.preview) as read:
+                from_history = post("history_preview", choice=selected)
+                self.assertEqual(read.call_args.args[-1], "history_file")
+            self.assertIn("公开摘要", from_history.text)
+            self.assertIn("共享纪要到", from_history.text)
+            self.assertFalse(self.env["waveacross.source.message"].search([("recording_title", "=", "第二段录制")]))
 
+        self.url_open(path + "?org=" + org)
         self.assertIn("未提供录制时间", page.text)
         self.assertIn("暂无智能纪要", page.text)
         doc = html.fromstring(page.content)
