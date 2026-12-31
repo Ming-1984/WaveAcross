@@ -443,20 +443,24 @@ def citation_stamp(member, quote, enabled, rows):
     return evidence_revision([member.id, quote["revision"], quote["room"], enabled, visible])
 
 
-def citation_form(origin, member, message_id, after, revision, *, recording=False):
+def citation_form(origin, member, message_id, after, revision, *, source_message=None):
     """Render the same member-controlled preview and review form for both origins."""
     quote = origin._citation(message_id)
     if not quote:
         raise NotFound()
     org = member.organization_id
+    recording = bool(source_message and source_message.recording_title)
     # The old revision identifies what the reader followed. It never authorizes
     # access or retrieves a historical copy. Read only the live source above.
     original = request.httprequest.args.get("original")
     if original is not None and request.httprequest.method == "GET":
         expected_reply = request.httprequest.args.get("reply") if origin._name == "waveacross.call" else None
-        reply = origin._reply_quote(message_id) if expected_reply else None
-        signature = [member.id, quote["revision"], quote["room"]]
+        feishu_reply = bool(source_message and source_message.feishu_parent_key)
+        reply = source_message._feishu_parent_quote() if feishu_reply else None
         if expected_reply:
+            reply = origin._reply_quote(message_id)
+        signature = [member.id, quote["revision"], quote["room"]]
+        if expected_reply or feishu_reply:
             signature.append(reply and reply["revision"])
         stamp = evidence_revision(signature)
         if "X-WaveAcross-Evidence" in request.httprequest.headers:
@@ -483,6 +487,7 @@ def citation_form(origin, member, message_id, after, revision, *, recording=Fals
             "organization": org, "quote": quote, "live_stamp": stamp,
             "changed": changed, "local_time": local_time, "focus": focus,
             "reply_changed": reply_changed, "reply": None if reply_changed else reply,
+            "feishu_reply": feishu_reply,
             "context_url": context_url, "recording": recording,
             "external": external,
         }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])

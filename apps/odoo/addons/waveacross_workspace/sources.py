@@ -381,6 +381,8 @@ class SourceMessage(models.Model):
                         item["original"] = row.source_id._shared_quote(row)["href"]
                     if row.recording_cities:
                         item["venues"] = row.recording_cities
+                elif row.feishu_parent_key:
+                    item["replyContext"] = row.source_id._shared_quote(row)["revision"]
                 remaining -= len(json.dumps(item, ensure_ascii=False).encode("utf-8")) + 2
                 if remaining < 0 and items:
                     return {"revision": generation, "next": items[-1]["id"], "items": items}

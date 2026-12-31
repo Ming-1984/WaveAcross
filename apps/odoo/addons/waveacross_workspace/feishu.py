@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from http.client import HTTPException
 import json
+import re
 from pathlib import Path
 
 from odoo import api, fields, models
@@ -215,6 +216,18 @@ class FeishuMessage(models.Model):
     # Odoo datetimes have second resolution. Compare the vendor millisecond
     # timestamp before accepting an edit from a replayed page.
     feishu_updated = fields.Char(copy=False)
+    feishu_parent_key = fields.Char(copy=False)
+
+    def _feishu_parent_quote(self):
+        """Resolve the direct reply target within the child's own live connection."""
+        self.ensure_one()
+        source = self.source_id
+        if not self.feishu_parent_key or source not in source._visible(source.organization_id):
+            return None
+        parent = self.sudo().search(self._shared_domain(source) + [
+            ("external_id", "=", self.feishu_parent_key),
+        ], limit=1)
+        return source._shared_quote(parent)
 
     @api.model
     def _receive_feishu(self, row, event, existing=None, *, live=False):
@@ -250,11 +263,18 @@ class FeishuMessage(models.Model):
         if unavailable.get(mid) == "retry":
             raise readers.SourceError("暂时无法读取飞书消息。")
         body = parsed["body"].strip() if parsed else False
+        parent = (parsed or {}).get("thread", {}).get("parent_id")
+        if not isinstance(parent, str) or parent == mid or not re.fullmatch(r"om_[A-Za-z0-9_-]{1,128}", parent):
+            parent = False
         updated = utc(stamp // 1000)
         if existing:
+            if body and parent and not existing.feishu_parent_key:
+                existing.feishu_parent_key = parent
+                if existing.body == body:
+                    row._messages_changed(existing)
             if existing.body != body:
                 existing._revise(body, updated)
             if existing.feishu_updated != str(stamp):
                 existing.feishu_updated = str(stamp)
         elif body:
-            self._append(row, mid, body, sent, updated, feishu_updated=str(stamp))
+            self._append(row, mid, body, sent, updated, feishu_updated=str(stamp), feishu_parent_key=parent)

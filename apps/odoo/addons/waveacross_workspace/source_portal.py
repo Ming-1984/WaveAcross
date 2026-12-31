@@ -32,7 +32,7 @@ class SourcePortal(http.Controller):
         member = ResearchWorkspace._trusted(request.env.uid, organization_id=origin.organization_id.id)
         if not member:
             raise NotFound()
-        return citation_form(origin, member, message_id, after, kw.get("revision"), recording=bool(item.recording_title))
+        return citation_form(origin, member, message_id, after, kw.get("revision"), source_message=item)
 
     @http.route("/my/waveacross/sources", type="http", auth="user", website=True, methods=["GET", "POST"], csrf=True, sitemap=False)
     def sources(self, org="", before="0", cursor="", **kw):
@@ -70,7 +70,7 @@ class SourcePortal(http.Controller):
         # Bound the check to the same visible slice. Later arrivals must not
         # interrupt someone reading a citation or managing a connection.
         stamp = revision([request.env.uid, selected.id, owner, [
-            (item.id, item.edit_number, item.recording_title, item.source_id._group_name(),
+            (item.id, item.edit_number, item.recording_title, bool(item.feishu_parent_key), item.source_id._group_name(),
              suggestions.get(item.id, {}).get("title")) for item in page
         ]]) if page else None
         if request.httprequest.method == "GET" and "X-WaveAcross-Evidence" in request.httprequest.headers:
