@@ -11,8 +11,21 @@ WaveAcross 提供两个 stdio MCP 服务。[组织服务](odoo_server.py)在每�
 | 正式成员工具 | 读到的内容 |
 |---|---|
 | `list_published_research(after)` | 当前结论、适用条件、版本、下一次验证及组织门户链接。用 `next` 续页；`bound` 区分未接库和零发布。 |
-| `get_topic(topic, version, before)` | 指定发布版、变更说明、已核准选摘和版本索引。省略版本取最新版，`next_before` 用于续读更早版本。 |
+| `search_topics(query, after)` | 检索当前题名、判断和适用条件。多个词以空格分隔，需全部命中。只返回题名、版本、标识和链接。 |
+| `get_topic(topic, version, before, compare)` | 指定发布版、变更说明、已核准选摘和版本索引。省略版本取最新版，`next_before` 用于续读更早版本。 |
 | `get_evidence(topic, version)` | 返回该版选摘、来源名称及原文定位。已关联账本的条目有 `source_status`，只有 `observed` 状态返回账本摘录的正文、名称和原文位置。其他状态下这三个字段为空，序号不变。手工或历史摘录可能没有状态。 |
+
+例如，问「彗星接力现在能拍多久？下一步查什么？」。先用 `search_topics(query="彗星 接力")` 找到议题，再用返回的 `topic` 调用 `get_topic(topic, compare=true)`。默认读最新发布版。可传 `version` 固定到某一版。`comparison.fields` 列出与上一版不同的判断、条件和下一次验证。对照两版的 `needs_review` 和原文后再引用。`comparison` 为 `null` 表示没有可对比的前一版，空字段列表表示三项均未变化。
+
+在线搜索在 MCP 进程里筛选门户返回的授权目录。每次读到首个有匹配的页面或最多三页。即便结果为空，只要 `next` 有值，就以相同查询和新的 `after` 继续。没有匹配时不要把不相关的判断当作答案。网页和 MCP 共用版本对比规则。升级门户和客户端后才能请求对比。
+
+### 用 Pi 连接本机组织
+
+1. 完成下方安装，打开本机组织研究页，在「个人 Agent 授权」中生成密钥。展开「用本机 Pi 连接此组织」。
+2. 按页面给出的变量名，将密钥放入本次会话的环境。PowerShell 7 可用 `$env:WA_AGENT_18875_1 = Read-Host -MaskInput`，替换变量名，在提示后输入密钥。不要把密钥写入命令或项目文件。
+3. 在 WaveAcross 根目录激活安装了 MCP 的 Python 环境，运行页面给出的 `pi mcp add --local` 命令。从同一个终端和目录启动 Pi。检查项目信任提示和 `/mcp` 列出的四个工具。若已打开 Pi，更新变量后需重新启动。
+
+命令使用 [Pi 原生 MCP](https://github.com/earendil-works/pi/blob/v1.12.0/packages/coding-agent/docs/mcp.md) 的环境变量引用。每个端口和成员关系使用不同名称。项目配置保存在 `.pi/mcp.json`。只在信任的项目中启用，客户端和模型可能读取返回的材料。门户撤销授权会阻止后续读取，已经收到的材料仍受客户端留存策略约束。
 
 旧版只读密钥仍可读列表。读取版本详情和摘录需成员在门户查看新范围并更换凭据。验证报告的提交与复核通过个人登录后的网页办理。
 

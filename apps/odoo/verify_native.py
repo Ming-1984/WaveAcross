@@ -1,6 +1,7 @@
 """Exercise the member workflow against an isolated, PostgreSQL-only QA portal."""
 import argparse
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import secrets
@@ -18,22 +19,34 @@ from verify_members import csrf, seed
 from verify_publications import check_qa
 
 
-async def verify_agent(port, member, token, topic, visible):
+async def verify_agent(port, member, token, topic, version):
     adapter = Path(__file__).resolve().parents[1] / "mcp" / "odoo_server.py"
     env = dict(os.environ, OM_ODOO_MEMBERSHIP=str(member), OM_ODOO_PORT=str(port), OM_ODOO_AGENT_TOKEN=token)
     async with stdio_client(StdioServerParameters(command=sys.executable, args=[str(adapter)], env=env)) as pipes:
         async with ClientSession(*pipes) as agent:
             await agent.initialize()
             tools = (await agent.list_tools()).tools
-            assert {t.name for t in tools} == {"list_published_research", "get_topic", "get_evidence"}
+            assert {t.name for t in tools} == {"list_published_research", "get_topic", "get_evidence", "search_topics"}
             assert all(t.annotations.read_only_hint for t in tools)
+            visible = bool(version)
             result = await agent.call_tool("list_published_research", {})
             assert not result.is_error
             assert [r["topic"] for r in result.structured_content["items"]] == ([topic] if visible else [])
-            detail = await agent.call_tool("get_topic", {"topic": topic})
+            found = await agent.call_tool("search_topics", {"query": "样机 复盘"})
+            assert not found.is_error
+            hits = found.structured_content["items"]
+            assert [r["topic"] for r in hits] == ([topic] if visible else [])
+            assert all(set(r) == {"topic", "version", "title", "href"} for r in hits)
+            detail = await agent.call_tool("get_topic", {"topic": topic, "compare": True})
             assert detail.is_error == (not visible)
             if visible:
-                assert detail.structured_content["version"] == 1
+                assert detail.structured_content["version"] == version
+                diff = detail.structured_content["comparison"]
+                if version == 1:
+                    assert diff is None
+                else:
+                    assert diff["version"] == version - 1 and diff["href"].endswith("?version=1")
+                    assert diff["fields"] and all(row["before"] != row["after"] for row in diff["fields"])
                 sources = await agent.call_tool("get_evidence", {"topic": topic})
                 assert not sources.is_error
                 assert sources.structured_content["needs_review"] is detail.structured_content["needs_review"]
@@ -258,7 +271,10 @@ else:
     token = csrf(host.get(url))
     issued = host.post(root + "/agent", data={"org": org, "action": "issue", "csrf_token": token})
     key = html.fromstring(issued.content).xpath('//code[@dir="ltr"]/text()')[0]
-    asyncio.run(verify_agent(port, membership, key, topic, True))
+    setup = html.fromstring(issued.content).get_element_by_id("pi-setup").xpath(".//pre/text()")[0]
+    assert key not in setup and f"OM_ODOO_PORT={port}" in setup
+    assert f"OM_ODOO_AGENT_TOKEN=${{WA_AGENT_{port}_{membership}}}" in setup
+    asyncio.run(verify_agent(port, membership, key, topic, 1))
     reminder = dict(csrf_token=token, version="1", action="hour", response="json")
     assert host.post(url + "/followup", data=reminder).json()["saved"]
     assert "followup" not in peer.get(api + "findings").json()["items"][0]
@@ -382,6 +398,8 @@ else:
         expect(page.locator("#cite [name=discussion], #cite details[open]")).to_have_count(0)
         reviewer.goto(url)
         expect(reviewer.locator("article[data-evidence-stamp]")).to_be_visible()
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            worker.submit(asyncio.run, verify_agent(port, membership, key, topic, 2)).result()
         monitor = ctx.new_page()
         monitor.goto(f"{root}/map?org={org}")
         marker = monitor.frame_locator("#atlas").locator("[data-map-caption] .caption-title")
@@ -407,7 +425,7 @@ else:
     assert host.get(digest).status_code == 404 and not host.get(api + "findings").json()["items"]
     assert "当前是 v2" not in host.get(cite_url).text
     assert "返回交流议题" not in host.get(f"{root}/calls/{room['id']}").text
-    asyncio.run(verify_agent(port, membership, key, topic, False))
+    asyncio.run(verify_agent(port, membership, key, topic, 0))
     host.post(root + "/agent", data={"org": org, "action": "revoke", "csrf_token": token}).raise_for_status()
     print("Native portal: no legacy reader, two orgs, Discuss, directory, map at 320/390/1280, weekly, reminder, MCP and withdrawal passed.")
 
