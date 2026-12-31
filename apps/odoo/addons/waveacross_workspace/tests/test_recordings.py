@@ -274,6 +274,12 @@ class TestRecordings(TrustedMembers):
         self.item.recording_paused = False
         topic = reviewer._first(self.peer, values)
         self.patch(sources, "configured_token", lambda: "81001:" + "x" * 28)
+        reader = ledger.with_user(self.first)
+        self.assertEqual(reader._published_from_meeting(self.mine, item=self.item)["version"], 1)
+        self.env["waveacross.contact"].with_user(self.second)._respond(
+            self.peer, ledger._edition(org, topic), "open")
+        self.assertEqual(reader._published_from_meeting(self.mine, item=self.item)["available"], 1)
+        self.assertEqual(reviewer._published_from_meeting(self.peer, item=self.item)["available"], 0)
         group = self.env["waveacross.source"].create({
             "organization_id": org.id, "operator_id": self.owner.id, "account": "81001",
             "username": "qa_bot", "state": "active", "channel": "-201", "name": "Bench",
@@ -306,6 +312,15 @@ class TestRecordings(TrustedMembers):
             values.update(expected=drafts._prepare(self.peer, data, reports)[ref.id]["token"], confirm_publish="yes")
             self.assertEqual(drafts._publish(self.peer, data, values), version + 1)
         latest = ledger._edition(org, topic)
+        published = reader._published_from_meeting(self.mine, item=self.item)
+        self.assertEqual((published["topic"], published["version"]), (topic, 3))
+        self.assertEqual(published["finding"], latest["finding"])
+        self.assertEqual(published["available"], 0)
+        with self.assertRaises(AccessError):
+            reviewer._published_from_meeting(self.mine, item=self.item)
+        self.item.recording_paused = True
+        self.assertFalse(reader._published_from_meeting(self.mine, item=self.item))
+        self.item.recording_paused = False
         head = ledger.sudo().search([("organization_id", "=", org.id), ("topic", "=", topic), ("current", "=", True)])
         self.assertTrue(head._seed())
         self.assertNotIn("meeting_excerpt", head._match_card(for_ranking=True))

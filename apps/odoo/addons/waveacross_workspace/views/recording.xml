@@ -55,6 +55,7 @@
           <button class="btn btn-sm btn-outline-primary" name="action" value="recap">重新整理要点</button>
         </form>
       </t>
+      <t t-call="waveacross_workspace.meeting_publication"/>
     </section>
   </template>
   <template id="recording" name="会议纪要">
@@ -70,7 +71,7 @@
           <p t-if="item.recording_cities" class="text-muted text-break">日程地点 · <t t-out="'、'.join(item.recording_cities)"/></p>
           <t t-call="waveacross_workspace.recording_card"/>
           <div class="d-flex gap-3 align-items-center mt-4">
-            <a class="btn btn-primary" t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
+            <a t-att-class="'btn btn-outline-secondary' if published_topic else 'btn btn-primary'" t-attf-href="/my/waveacross/sources/cite/{{item.id}}">引用到议题</a>
             <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}&amp;recording={{item.id}}#map">在地图查看</a>
           </div>
           <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-4 border-top pt-3">

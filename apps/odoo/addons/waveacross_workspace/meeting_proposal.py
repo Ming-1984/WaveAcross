@@ -140,6 +140,32 @@ class MeetingProposal(models.Model):
                     stamp=revision([org.id, target, title, fingerprint]))
 
     @api.model
+    def _published_from_meeting(self, member, *, room=None, item=None):
+        """Resolve the edition reviewed from this meeting and its current opt-in contacts."""
+        self.env["waveacross.verification"]._check_current(member)
+        org = member.organization_id
+        field, origin = ("seed_call_id", room) if room else ("seed_recording_id", item)
+        if not origin:
+            return None
+        ledger = self.sudo()
+        root = ledger.search([("organization_id", "=", org.id), (field, "=", origin.id)], limit=1)
+        if not root or root.withdrawn:
+            return None
+        head = root if root.current else ledger.search([
+            ("organization_id", "=", org.id), ("topic", "=", root.topic), ("seed_id", "=", root.id),
+            ("current", "=", True), ("withdrawn", "=", False),
+        ], limit=1)
+        if not head:
+            return None
+        content, source = head._content()
+        if not source:
+            return None
+        result = dict(topic=head.topic, version=head.version, title=content["title"], finding=content["finding"])
+        self.env["waveacross.contact"]._summaries(member, [result])
+        result["available"] = result.pop("contact", {}).get("available", 0)
+        return result
+
+    @api.model
     def _proposal(self, member, *, room=None, item=None):
         from .recap import is_correction
 

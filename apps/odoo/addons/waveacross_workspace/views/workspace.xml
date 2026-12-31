@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
+  <template id="meeting_publication">
+    <section t-if="published_topic" class="border-top pt-3 my-3" aria-label="会后议题">
+      <t t-set="topic_href" t-value="topic_url(organization, published_topic['topic'], published_topic['version'])"/>
+      <small class="text-muted">会后议题 · v<t t-out="published_topic['version']"/></small>
+      <a class="d-block fw-semibold text-break" t-att-href="topic_href" t-out="published_topic['title']"/>
+      <p class="my-1 text-break" t-out="published_topic['finding'][:160] + ('…' if len(published_topic['finding']) &gt; 160 else '')"/>
+      <a t-if="published_topic['available']" class="d-inline-block mt-2" t-att-href="topic_href + '#contacts'">
+        <t t-out="published_topic['available']"/> 人愿意交流
+      </a>
+    </section>
+  </template>
   <template id="first_edition">
     <details t-if="first_form" class="my-3" id="new-topic">
       <summary class="text-primary" t-out="'核对首版建议' if first_form.get('stamp') else '新建议题'"/>
