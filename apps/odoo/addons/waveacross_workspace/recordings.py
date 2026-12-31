@@ -9,7 +9,7 @@ from werkzeug.exceptions import BadRequest, NotFound
 
 from .recap import PAGE, review_requests, select_messages
 from .verification import revision
-from .portal import PRIVATE, ResearchWorkspace, local_time, meeting_page
+from .portal import PRIVATE, ResearchWorkspace, local_time, meeting_page, reminder_anchor
 
 HEADERS = PRIVATE + [("Referrer-Policy", "no-referrer")]
 
@@ -109,6 +109,21 @@ class Recording(models.Model):
         # Use the confirmed body only. The worker does not read the provider preview.
         lines = (self.body or "").split("\n")
         return [{"id": i, "text": line.strip()} for i, line in enumerate(lines) if line.strip()][-PAGE:]
+
+    def _request_rows(self, quote=None):
+        self.ensure_one()
+        if not (self.card_state == "ready" and self.card_refs and self.env["waveacross.call"]._recap_model()):
+            return []
+        quote = quote or self.source_id._citation(self.id)
+        lines = self._card_lines()
+        if not quote or self.card_refs["revision"] != revision(lines):
+            return []
+
+        def original(line, _parent):
+            number = line["id"] + 1
+            return f"{quote['href']}&line={number}#line-{number}"
+
+        return review_requests(lines, self.card_refs, original)
 
     def _shared_card(self):
         # Called after the same visibility check as the underlying excerpt.
@@ -248,27 +263,22 @@ class RecordingPortal(http.Controller):
                 org._log(request.env.user, "撤下" + source._platform() + "纪要", member, str(item.id))
                 return request.redirect("/my/waveacross/sources?org=" + org.external_key, code=303)
             try:
-                reminders._set(member, False, action, recording=item)
+                key = kw.get("request_key", "all")
+                reminders._set(member, False, action, recording=item, request_key=key)
             except UserError:
+                if "request_key" in kw:
+                    return request.make_response("请求已更新，请重新查看。", status=409, headers=HEADERS)
                 raise BadRequest() from None
             if ajax:
                 return request.make_json_response({"saved": True}, headers=HEADERS)
-            return request.redirect(f"/my/waveacross/recordings/{item.id}#followup", code=303)
+            return request.redirect(f"/my/waveacross/recordings/{item.id}" + reminder_anchor(key), code=303)
         card = item._shared_card() if enabled else None
         if kw.get("section") == "card":
             if kw.get("edit") != str(item.edit_number):
                 return request.make_response("", status=409, headers=HEADERS)
             if enabled and item.card_state == "pending":
                 return request.make_response("", status=202, headers=HEADERS)
-        request_rows = []
-        if enabled and item.card_state == "ready" and item.card_refs:
-            lines = item._card_lines()
-            if item.card_refs["revision"] == revision(lines):
-                def original(line, _parent):
-                    number = line["id"] + 1
-                    return f"{quote['href']}&line={number}#line-{number}"
-
-                request_rows = review_requests(lines, item.card_refs, original)
+        request_rows = reminders._review(member, item._request_rows(quote), recordings=item.ids)
         template = "recording_card" if kw.get("section") == "card" else "recording"
         scope = ["recording", member.id, quote["revision"], item.recording_title, item.recording_cities,
                  org.name, mine, request.env.user == org.owner_id]

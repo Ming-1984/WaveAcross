@@ -155,8 +155,9 @@ def review_requests(notes, refs, href):
             requests[parent]["answers"].append({
                 "id": row["id"], "text": row["text"], "href": href(row, by_id[parent]),
             })
-    rows = list(requests.values())
-    return rows if len(rows) > 1 or rows[0]["answers"] else []
+    for entry in requests.values():
+        entry["key"] = revision(entry["href"])
+    return list(requests.values())
 
 
 def select_messages(model, notes, *, replies=None):
@@ -453,8 +454,28 @@ class CallRecap(models.Model):
             "replies" not in refs or refs["replies"] == self._reply_links(notes)
         )
 
+    def _request_rows(self, notes=None):
+        self.ensure_one()
+        if not (self.ended_at and self.recap_allowed and self.recap_refs and self._recap_model()):
+            return []
+        if notes is None:
+            notes = self._chat()[0]
+        if not self._current_recap(notes):
+            return []
+        return review_requests(notes, self.recap_refs, self._original_href)
+
     def _comments_changed(self):
+        if not self:
+            return
         self.organization_id._refresh_maps()
+        affected = self.env["waveacross.followup"].sudo().search([
+            ("call_id", "in", self.ids), ("request_key", "!=", "all"),
+        ])
+        for room, reminders in affected.grouped("call_id").items():
+            notes = room._chat()[0]
+            live = review_requests(notes, {"replies": room._reply_links(notes)}, room._original_href)
+            keys = {entry["key"] for entry in live}
+            reminders.filtered(lambda r: r.request_key not in keys).unlink()
         for room in self:
             if not room.ended_at or not room.recap_allowed:
                 continue

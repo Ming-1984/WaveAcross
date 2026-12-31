@@ -7,8 +7,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
-from .recap import review_requests
-from .portal import PRIVATE, ResearchWorkspace, citation_form, discussion_card, local_time, meeting_page
+from .portal import PRIVATE, ResearchWorkspace, citation_form, discussion_card, local_time, meeting_page, reminder_anchor
 
 
 class CallPortal(http.Controller):
@@ -86,8 +85,9 @@ class CallPortal(http.Controller):
         values["request_rows"] = []
         if not int(before) and values["recaps_enabled"] and room.recap_refs:
             shared = [note for note in notes if note["text"]]
-            if card.get("ai") or room._current_recap(shared):
-                values["request_rows"] = review_requests(shared, room.recap_refs, room._original_href)
+            values["request_rows"] = request.env["waveacross.followup"]._review(
+                member, room._request_rows(shared), calls=room.ids,
+            )
         # Group the selected request and its responses once. Keep the signed
         # model picks intact for publication, reminders and live revalidation.
         grouped = {line["id"] for entry in values["request_rows"] for line in [entry, *entry["answers"]]}
@@ -139,10 +139,17 @@ class CallPortal(http.Controller):
                     current = room._map_card(preview=True)
                     if not current or current["version"] != kw["version"]:
                         return request.make_json_response({"changed": True}, status=409, headers=PRIVATE)
-            request.env["waveacross.followup"]._set(member, False, action, call=room)
+            reminders = request.env["waveacross.followup"]
+            key = kw.get("request_key", "all")
+            try:
+                reminders._set(member, False, action, call=room, request_key=key)
+            except UserError:
+                if "request_key" in kw:
+                    return request.make_response("请求已更新，请重新查看。", status=409, headers=PRIVATE)
+                raise
             if on_map:
                 return request.make_json_response({"saved": True}, headers=PRIVATE)
-            path += "#followup"
+            path += reminder_anchor(key)
         elif not room.ended_at:
             if action == "join":
                 room._admit(member)

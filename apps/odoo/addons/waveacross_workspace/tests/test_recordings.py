@@ -874,7 +874,26 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         self.assertTrue(second.endswith("&line=3#line-3"))
         self.assertEqual(review.text_content().count("建议跟进"), 1)
         self.assertFalse(self.env["waveacross.followup"].with_user(self.second)._mine(self.members[self.second.id]))
+        token = review.xpath('.//input[@name="csrf_token"]/@value')[0]
+        keys = review.xpath('.//input[@name="request_key"]/@value')
+        self.assertEqual(len(set(keys)), 2)
+
+        def remind(key, action):
+            return self.url_open(path, data={"csrf_token": token, "request_key": key, "action": action})
+
+        self.assertEqual(remind("unknown", "hour").status_code, 409)
+        for key in keys:
+            self.assertIn("我的提醒", remind(key, "day").text)
+        reminders = self.env["waveacross.followup"].with_user(self.second)
+        peer = self.members[self.second.id]
+        self.assertFalse(reminders._mine(peer, recordings=True))
+        self.assertEqual(set(reminders._mine(peer).mapped("request_key")), set(keys))
+        page = html.fromstring(remind(keys[0], "clear").content)
+        self.assertEqual(page.xpath('//li[.//button[@value="clear"]]/@id'), ["request-" + keys[1]])
+        self.assertEqual(reminders._mine(peer).request_key, keys[1])
         item._revise("New recording", fields.Datetime.now())
+        self.assertFalse(reminders._mine(peer))
+        self.assertEqual(remind(keys[1], "day").status_code, 409)
         self.assertNotIn('id="requests"', self.url_open(path).text)
         self.assertNotIn("<mark", self.url_open(second).text)
 

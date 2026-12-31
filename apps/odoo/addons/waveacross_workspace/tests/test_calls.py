@@ -519,6 +519,48 @@ class TestCalls(RecapCase, BusCase):
         first.body = "Edited"
         self.assertFalse(self.room._map_card(preview=True))
 
+    def test_request_reminders_are_separate_from_the_room_and_other_readers(self):
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "test")
+        self.env["ir.config_parameter"].set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = True
+        first = self._comment("Please share the images.")
+        second = self._comment("Please check the instrument.")
+        self.env.cr.flush()
+        self.room._end(self.host)
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"action":"2"}'):
+            self.model._generate_recaps()
+        a, b = [r["key"] for r in self.room._request_rows()]
+        reminders = self.env["waveacross.followup"].with_user(self.first)
+        other = reminders.with_user(self.second)
+
+        def save(key, action):
+            reminders._set(self.host, False, action, call=self.room, request_key=key)
+
+        save("all", "hour")
+        save(a, "day")
+        save(b, "week")
+        self.assertFalse(other._mine(self.peer))
+        other._set(self.peer, False, "day", call=self.room, request_key=a)
+        self.assertEqual(len(reminders._mine(self.host)), 3)
+        self.assertEqual(reminders._mine(self.host, calls=True).request_key, "all")
+        later = reminders._mine(self.host, calls=True, request_key=b)
+        deadline = later.due
+        save(a, "hour")
+        save("all", "clear")
+        self.assertEqual(len(reminders._mine(self.host)), 2)
+        self.assertEqual(later.due, deadline)
+        first.body = "Edited"
+        self.assertFalse(other._mine(self.peer))
+        self.assertEqual(reminders._mine(self.host), later)
+        with self.assertRaises(UserError):
+            save(a, "week")
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":[],"action":"2"}'):
+            self.model._generate_recaps()
+        rows = reminders._review(self.host, self.room._request_rows(), calls=self.room.ids)
+        self.assertEqual([r["key"] for r in rows], [b])
+        second.unlink()
+        self.assertFalse(reminders._mine(self.host))
+
     def test_deleted_parent_before_first_recap(self):
         from ..recap import message_choices
 
