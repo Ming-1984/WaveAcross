@@ -78,8 +78,10 @@ class CallPortal(http.Controller):
         if not room.ended_at:
             values.update(count=len(room._participants()), live_stamp=None)
             return request.render("waveacross_workspace.call_room", values, headers=PRIVATE)
-        if card.get("ai") and not discussion:
-            values["first_form"] = request.env["waveacross.publication"]._proposal(member, room=room)
+        ledger = request.env["waveacross.publication"]
+        values["published_topic"] = ledger._published_from_meeting(member, room=room) if not discussion else None
+        if card.get("ai") and not discussion and not values["published_topic"]:
+            values["first_form"] = ledger._proposal(member, room=room)
         else:
             values["first_form"] = None
         values["request_rows"] = []
@@ -96,7 +98,8 @@ class CallPortal(http.Controller):
         ]
         values.update(pending=card.get("pending"), retrying=card.get("retrying"))
         scope = ["call", member.id, room.id, room.name, room.host_id.user_id.name,
-                 room.organization_id.name, int(before), older, notes, discussion and discussion["href"]]
+                 room.organization_id.name, int(before), older, notes, discussion and discussion["href"],
+                 values["published_topic"]]
         return meeting_page("call_room", "call_card", scope, values)
 
     @http.route(

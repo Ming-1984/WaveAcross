@@ -279,13 +279,16 @@ class RecordingPortal(http.Controller):
             if enabled and item.card_state == "pending":
                 return request.make_response("", status=202, headers=HEADERS)
         request_rows = reminders._review(member, item._request_rows(quote), recordings=item.ids)
+        ledger = request.env["waveacross.publication"]
+        published_topic = ledger._published_from_meeting(member, item=item)
         template = "recording_card" if kw.get("section") == "card" else "recording"
         scope = ["recording", member.id, quote["revision"], item.recording_title, item.recording_cities,
-                 org.name, mine, request.env.user == org.owner_id]
+                 org.name, mine, request.env.user == org.owner_id, published_topic]
         return meeting_page(template, "recording_card", scope, {
             "request_rows": request_rows,
             "card": card, "lines": item.body.split("\n") if card else [],
-            "first_form": request.env["waveacross.publication"]._proposal(member, item=item) if card else None,
+            "published_topic": published_topic,
+            "first_form": ledger._proposal(member, item=item) if card and not published_topic else None,
             "pending": enabled and item.card_state == "pending",
             "retry": enabled and mine and item.card_state == "failed",
             "organization": org,

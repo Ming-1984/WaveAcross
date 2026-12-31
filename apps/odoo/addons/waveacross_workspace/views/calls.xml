@@ -95,6 +95,7 @@
         </t>
       </section>
       <t t-call="waveacross_workspace.request_review"/>
+      <t t-call="waveacross_workspace.meeting_publication"/>
       <t t-call="waveacross_workspace.first_edition"/>
     </div>
   </template>

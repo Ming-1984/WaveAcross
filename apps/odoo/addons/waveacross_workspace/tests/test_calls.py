@@ -157,6 +157,7 @@ class TestCalls(RecapCase, BusCase):
         org = self.org.sudo()
         first = ledger._edition(org, topic)
         self.assertEqual(first["evidence"][0]["excerpt"], "Bench observation")
+        self.assertEqual(reviewer._published_from_meeting(self.peer, room=self.room)["topic"], topic)
         self.assertNotIn("Bench observation", str(ledger.search([("topic", "=", topic)]).payload))
         self.assertFalse(reviewer._proposal(self.peer, room=self.room))
         with self.assertRaises(UserError):
@@ -166,6 +167,7 @@ class TestCalls(RecapCase, BusCase):
         self.assertFalse(ledger._selection(org, self.room, None, self.peer))
         self.assertEqual(ledger._edition(org, topic)["finding"], "Bench observation")
         self.room.recap_allowed = False
+        self.assertFalse(reviewer._published_from_meeting(self.peer, room=self.room))
         self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))
         self.room.recap_allowed = True
         note.write({"body": "<p><s>Bench observation</s></p>"})

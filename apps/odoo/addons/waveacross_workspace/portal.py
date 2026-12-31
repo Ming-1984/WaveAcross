@@ -378,6 +378,7 @@ def evidence_check(stamp):
 
 def meeting_page(template, fragment, scope, values):
     """Only replace a pending summary while the rest of this reader's page still matches."""
+    values["topic_url"] = topic_url
     base = evidence_revision(scope)
     proposal = values.get("first_form")
     if values.get("pending"):
