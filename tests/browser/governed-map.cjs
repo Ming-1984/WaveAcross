@@ -600,6 +600,26 @@ async function test(){
     assert.equal(await sourceLinks.first().locator('small').innerText(),'回复「<确认到货时间>」');
     assert.equal(await sourceLinks.last().getAttribute('href'),base+'/calls/71/cite/312?original=ghi');
     assert.equal(await sourceLinks.last().getAttribute('target'),'_parent');
+    // Enter from search without an open chat, which also hides the projection controls.
+    const short=await newPage(320);
+    await short.setViewportSize({width:320,height:568});
+    await short.goto(origin+base+'/map?org=alpha');
+    await short.waitForFunction(()=>window.memberMapCalls?.length);
+    const shortFrame=short.frameLocator('#atlas');
+    const modes=shortFrame.locator('#map-controls');
+    await modes.waitFor({state:'visible'});
+    await shortFrame.locator('#map-query').fill('会后回访');
+    await shortFrame.locator('#found-items [data-item="call-71"]').click();
+    const nextStep=shortFrame.locator('#panel .recap-source').last();
+    await nextStep.waitFor();
+    await modes.waitFor({state:'hidden'});
+    assert.ok(await nextStep.evaluate(a=>{
+      const rect=id=>document.getElementById(id).getBoundingClientRect();
+      return rect('panel').top>=rect('map-query').bottom && a.getBoundingClientRect().bottom<=rect('rail').top;
+    }),'Both citations fit above the timeline on a short phone');
+    await shortFrame.getByRole('button',{name:'关闭面板'}).click();
+    await modes.waitFor({state:'visible'});
+    await short.close();
     await panelCall.click();
     await fm.locator('#panel [data-call-reminder="71"][data-remind="clear"]').waitFor();
     await capture(rec,'会后回访');
