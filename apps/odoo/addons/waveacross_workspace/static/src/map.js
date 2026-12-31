@@ -126,6 +126,7 @@ async function get(org, resource, query, previous, signal) {
     if (response.status === 304 && previous?.tag) return previous;
     if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
         if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (resource === "evidence") await checkPersonalPolicy(response, signal);
         throw new Error("组织资料暂不可读。");
     }
     const data = await response.json();
@@ -350,6 +351,15 @@ async function refreshContext() {
 // handed to the iframe, Pi's transcript, a URL, or the regular map reads.
 const modelDialog = groups.length === 1 && window.isSecureContext && document.getElementById("atlas-model");
 const localPi = mapRegion.dataset.pi === "1";
+async function checkPersonalPolicy(response, signal) {
+    if (response.status !== 409 || !window.memberPiModel?.personal) return;
+    const error = await response.json().catch(() => null);
+    if (error?.state !== "off" || signal?.aborted || disconnected) return;
+    window.memberPiModel.forget();
+    delete window.memberPiModel;
+    if (!localPi) delete window.askMemberPi;
+    atlas.contentWindow?.WaveMemberPi?.modelChanged(true);
+}
 const provider = () => window.memberPiModel?.personal ? {provider:"deepseek"} : {};
 window.readMemberEvidence = (scope, {target, version, event}, signal) =>
     get(orgKey(scope), "evidence", "?" + new URLSearchParams({target, version, event, ...provider()}), null, signal);
@@ -396,7 +406,7 @@ if (localPi || modelDialog) {
             },
             forget() { credential = ""; close(); },
         };
-        window.addEventListener("pagehide", () => window.memberPiModel.forget());
+        window.addEventListener("pagehide", window.memberPiModel.forget);
     }
     // Progress frames carry counts only. A cut-off stream cannot select a topic.
     async function readResolution(body, progress) {
@@ -435,6 +445,7 @@ if (localPi || modelDialog) {
             signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
         });
         if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (response.status === 409) await checkPersonalPolicy(response, signal);
         if (!disconnected && action === "resolve" && response.status === 504) return {state:"timeout"};
         if (!disconnected && action === "stream") {
             if (response.status === 422) throw new DOMException("检查密钥或余额", "ModelAccountError");

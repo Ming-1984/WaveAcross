@@ -695,6 +695,7 @@ async function verifyPersonal(newPage,origin){
     assert.equal(body.get('provider'),'deepseek');
     assert.equal(req.headers()['x-waveacross-model-key'],action==='stream'?dummy:undefined);
     calls.push(action);
+    if(calls.length===3)return route.fulfill({status:409,json:{state:'off'}});
     if(action==='resolve')return route.fulfill({json:{key:'trial.'+'a'.repeat(64),tools:{
       read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒',read_contacts:'交流意愿'}}});
     assert.equal(action,'stream');
@@ -723,6 +724,14 @@ async function verifyPersonal(newPage,origin){
   await picker.click();
   await dialog.locator('[data-forget]').click();
   assert.equal(await picker.innerText(),'模型');
+  await picker.click();
+  await dialog.locator('input').fill(dummy);
+  await dialog.locator('[type=submit]').click();
+  await input.fill(question);
+  await frame.locator('#send-chat').click();
+  await page.waitForFunction(()=>!window.memberPiModel && !window.askMemberPi,null,{timeout:5000});
+  assert.equal(await picker.innerText(),'私人查询');
+  assert.deepEqual(calls,['resolve','stream','resolve']);
   await page.close();
 }
 

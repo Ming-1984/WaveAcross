@@ -3,7 +3,8 @@ window.WaveMemberPi = (() => {
   let session = null;
   const method = byId('chat-answer-method');
   method.removeAttribute('data-chat-connection');
-  const model = parent.memberPiModel;
+  let model = parent.memberPiModel;
+  const defaultScope = byId('composer-scope');
   if (model) {
     const picker = document.createElement('button');
     picker.type = 'button';
@@ -12,9 +13,14 @@ window.WaveMemberPi = (() => {
     picker.title = '选择个人模型';
     picker.setAttribute('aria-label','选择个人模型');
     picker.onclick = () => model.open();
-    byId('composer-scope').replaceWith(picker);
+    defaultScope.replaceWith(picker);
   }
-  function modelChanged() {
+  function modelChanged(disabled = false) {
+    if (disabled) {
+      model = null;
+      byId('composer-scope').replaceWith(defaultScope);
+      toast('组织已停用个人模型。');
+    }
     const selection = session?.selection, org = session?.scope;
     clear();
     if (selection && !page() && !byId('conversation-panel').hidden && scope()===org) {
