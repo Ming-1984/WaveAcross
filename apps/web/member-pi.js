@@ -86,6 +86,9 @@ window.WaveMemberPi = (() => {
     s.agent = researchAgent(tools,(action,values,signal) => {
       const active = s.pending;
       if (session!==s || !active || signal.aborted) throw new DOMException('Stopped','AbortError');
+      // Evidence already contains the finding. Share that live projection
+      // only if Pi validated an evidence call in this same batch.
+      if (active.evidence && values.tool==='read_finding') values.tool='read_evidence';
       if (values.tool && values.tool!=='read_evidence' && hasEvidence(s)) values.include_sources='1';
       const send = () => parent.askMemberPi(s.scope,action,{key,event:s.selection?.event||'',...values},AbortSignal.any([s.controller.signal,signal]));
       if (action!=='read') return send();
@@ -98,6 +101,7 @@ window.WaveMemberPi = (() => {
     // additional personal reads. Keep their IDs so only these deliberate
     // deferrals are distinguishable from a failed or unknown tool.
     s.agent.beforeToolCall = ({assistantMessage,toolCall}) => {
+      if (toolCall.name==='read_evidence' && s.pending) s.pending.evidence=true;
       if (!personal.has(toolCall.name) || !assistantMessage.content.some(c=>
         c.type==='toolCall' && (c.name==='read_finding'||c.name==='read_evidence'))) return;
       s.pending?.deferred.set(toolCall.id,toolCall.name);
