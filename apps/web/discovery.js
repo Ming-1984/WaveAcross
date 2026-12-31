@@ -35,13 +35,13 @@ function discoveryResults(q,offset=0,limit=resultPageSize,within=null){
   }
   if(within&&!query)return slicePage(within,within.length);
   const buckets=[[],[],[],[]],counts=[0,0,0,0];
-  function add(item,title=query?item.title.toLowerCase():''){
+  function add(item,title=query?item.title.toLowerCase():'',matchedTopic=''){
     let rank=3;
     if(query && title===query)rank=0;
     else if(query && title.includes(query))rank=1;
     else if(terms.length && terms.every(term=>title.includes(term)))rank=2;
     counts[rank]++;
-    if(buckets[rank].length<offset+limit)buckets[rank].push(item);
+    if(buckets[rank].length<offset+limit)buckets[rank].push(matchedTopic?{...item,matchedTopic}:item);
   }
   if(!within&&(kind==='all'||kind==='topic'))for(const [id,t] of allTopics()){
     const finding=latestFinding(id);
@@ -54,15 +54,23 @@ function discoveryResults(q,offset=0,limit=resultPageSize,within=null){
   if(kind!=='topic'){
     const cut=visibilityMinute();
     const lookups=terms.map(text=>({text,cities:new Map(),orgs:new Set(owner().orgs.filter(id=>orgs[id]?.toLowerCase().includes(text)))}));
+    // Current publications have no playback clock. Never attach them to a past search.
+    const links=window.WAVEACROSS_GOVERNED_MAP&&query&&state.timeView==='days'?topicIndex().byEvent:null;
     for(const m of within||index.rows){
       if(m.pub>(m.calendarKey?cut:NOW)||(kind==='meeting'&&m.entryType)||(kind==='info'&&!m.entryType))continue;
       const title=query?m.title.toLowerCase():'';
-      if(matchesMeetingTerms(index,m,title,lookups))add(m,title);
+      if(matchesMeetingTerms(index,m,title,lookups)){
+        add(m,title);
+      }else if(links){
+        const match=links.get(m.id)?.find(f=>matchesMeetingTerms(index,m,title+' '+f.title.toLowerCase(),lookups));
+        if(match)add(m,title,match.title);
+      }
     }
   }
   return slicePage(buckets.flat(),counts.reduce((a,b)=>a+b,0));
 }
 function bodyMatch(m,terms){
+  if(m.matchedTopic)return '<small class="search-excerpt">关联议题 · '+esc(m.matchedTopic)+'</small>';
   if(!m.body||!terms?.length)return '';
   const body=m.body.replace(/\s+/g,' '),text=body.toLowerCase(),title=m.title.toLowerCase();
   const term=terms.find(word=>!title.includes(word)&&text.includes(word));

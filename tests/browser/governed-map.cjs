@@ -294,7 +294,9 @@ async function test(){
     }),['org-meeting-46']);
     await messages.locator('[data-topic-event="org-meeting-46"]').waitFor();
     assert.equal(await messages.locator('[data-topic-event]').count(),1);
+    assert.equal(await atlasFrame.evaluate(()=>discoveryResults('样机冷启动').hits.some(m=>m.matchedTopic)),false);
     await atlasFrame.evaluate(()=>switchTimeline('days'));
+    assert.equal(await atlasFrame.evaluate(()=>discoveryResults('样机冷启动 柏林').hits.filter(m=>m.matchedTopic).length),5);
     await trail.getByText('关联活动 · 6').waitFor();
     offer=false;
     await lookup.evaluate(()=>refreshContext());
@@ -794,9 +796,14 @@ async function verifyPi(newPage,origin){
   // A workspace without a provider can inspect the same linked event,
   // then use ordinary member search without sending any prompt.
   await pi.goto(origin+base+'/map');
+  const search=frame.locator('#map-query'),linked=frame.locator('#found-items [data-item="call-71"]');
   const showEvent=async()=>{
-    await frame.locator('#map-query').fill('会后回访');
-    await frame.locator('#found-items [data-item="call-71"]').click();
+    await search.fill(data.alpha.title);
+    await linked.waitFor({timeout:5000});
+    assert.equal(await linked.locator('.search-excerpt').innerText(),'关联议题 · '+data.alpha.title);
+    assert.equal(await frame.locator('#found-items [data-scope="group:beta"]').count(),0);
+    await search.fill('测量范围 回访');
+    await linked.click();
     await frame.locator('#panel [data-pi-event="call/71"]').click({timeout:5000});
     await transcript.locator('.pi-source').first().waitFor();
   };
@@ -809,8 +816,12 @@ async function verifyPi(newPage,origin){
   await transcript.getByText('我的提醒',{exact:true}).first().waitFor();
   assert.equal(await transcript.locator('.pi-source').count(),0);
   await showEvent();
+  await search.fill(data.alpha.title);
+  await linked.waitFor();
   revoked=unlink=true;
   await pi.evaluate(()=>refreshContext());
+  await linked.waitFor({state:'detached',timeout:5000});
+  await search.press('Escape');
   await transcript.getByText(/关联已失效/).waitFor({timeout:6500});
   assert.equal(await transcript.locator('.pi-source,[data-pi-retry]').count(),0);
   assert.equal(await frame.locator('#conversation-description').innerText(),'已发布资料 · 仅自己可见');
