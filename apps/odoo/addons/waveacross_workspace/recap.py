@@ -65,7 +65,7 @@ def is_correction(text):
     return bool(CORRECTION.match(text)) and not text.endswith(("?", "？"))
 
 
-def message_choices(notes):
+def message_choices(notes, *, replies=None):
     """One set of eligible rows for inference and for independent review."""
     # The prompt contains only local ordinal numbers and the permitted prefix.
     # Keep the latest exact repeat. Two different endings behind the same
@@ -87,7 +87,15 @@ def message_choices(notes):
         # Process every status in order, including repeated "done" replies.
         request = text
         if status := CANCEL.search(text):
-            choices.pop(_close_request(pending, text, status), None)
+            if replies and str(row["id"]) in replies:
+                # A reply to a different, unavailable or already closed request
+                # must never silently fall back to the most recent one.
+                target = replies[str(row["id"])]
+                previous = next((k for k in pending if notes[int(k) - 1]["id"] == target), None)
+                pending.pop(previous, None)
+            else:
+                previous = _close_request(pending, text, status)
+            choices.pop(previous, None)
             # A completed item and a fresh request can share a source line.
             tail = re.split(r"[，,。；;.!！\n]", text[status.end():], maxsplit=1)
             request = tail[1] if len(tail) == 2 else ""
@@ -100,10 +108,10 @@ def message_choices(notes):
     return dict(reversed(choices.items())), list(reversed(pending))
 
 
-def select_messages(model, notes):
+def select_messages(model, notes, *, replies=None):
     from waveacross_runtime.inference import structured_local_chat
 
-    choices, actions = message_choices(notes)
+    choices, actions = message_choices(notes, replies=replies)
     if not choices:
         return {"revision": revision(notes), "points": [], "follow": None}
     facts = [key for key in choices if key not in actions]
@@ -310,6 +318,30 @@ class CallRecap(models.Model):
                 notes.append(note)
         return notes, rows[PAGE - 1].id if len(rows) > PAGE else None
 
+    def _reply_links(self, notes):
+        """Resolve only earlier messages in this authorized recap window."""
+        self.ensure_one()
+        domain = self._comment_domain() & Domain("id", "in", [note["id"] for note in notes])
+        rows = self.env["mail.message"].sudo().search_fetch(domain, ["parent_id"])
+        ids = set(rows.ids)
+        former = (self.recap_refs or {}).get("replies", {})
+        links = {}
+        for message in rows:
+            parent = message.parent_id.id
+            key = str(message.id)
+            # Odoo clears parent_id when a message is deleted. Keep only an
+            # unavailable marker so a short reply cannot close another task.
+            if parent or key in former:
+                links[key] = parent if parent in ids and parent < message.id else False
+        return links
+
+    def _current_recap(self, notes):
+        refs = self.recap_refs or {}
+        # Older review receipts bind only the original text and line numbers.
+        return refs.get("revision") == revision(notes) and (
+            "replies" not in refs or refs["replies"] == self._reply_links(notes)
+        )
+
     def _comments_changed(self):
         self.organization_id._refresh_maps()
         for room in self:
@@ -320,8 +352,7 @@ class CallRecap(models.Model):
                 # earlier PostgreSQL snapshot must not clear the pending flag.
                 # Preserve an existing retry deadline and its one-retry limit.
                 room.write({"recap_pending": True})
-            elif (room.recap_refs and room._recap_model()
-                  and room.recap_refs.get("revision") != revision(room._chat()[0])):
+            elif room.recap_refs and room._recap_model() and not room._current_recap(room._chat()[0]):
                 room._queue_recap()
 
     def _queue_recap(self):
@@ -354,7 +385,7 @@ class CallRecap(models.Model):
         """Validate saved line references against the currently shareable notes."""
         self.ensure_one()
         refs = self.recap_refs or {}
-        if not self.recap_allowed or not refs or refs.get("revision") != revision(notes):
+        if not self.recap_allowed or not refs or not self._current_recap(notes):
             return None
         by_id = {item["id"]: item for item in notes}
         ids = refs.get("points", [])
@@ -362,7 +393,14 @@ class CallRecap(models.Model):
             # A completed selection with no evidence is not a failed job.
             return {}
         if (ids or refs.get("follow") in by_id) and all(i in by_id for i in ids):
-            return {"points": [by_id[i] for i in ids], "follow": by_id.get(refs.get("follow")), "ai": True}
+            def line(identifier):
+                if identifier not in by_id:
+                    return None
+                note = by_id[identifier]
+                parent = refs.get("replies", {}).get(str(identifier))
+                return dict(note, reply=by_id[parent]) if parent else note
+
+            return {"points": [line(i) for i in ids], "follow": line(refs.get("follow")), "ai": True}
         return None
 
     @api.model
@@ -379,12 +417,14 @@ class CallRecap(models.Model):
         model = self._recap_model()
         if model and room.recap_allowed and room.organization_id.state == "approved":
             notes, _ = room._chat()
-            if room.recap_refs and room.recap_refs.get("revision") == revision(notes):
+            if room.recap_refs and room._current_recap(notes):
                 # Consecutive edits can restore the exact original before the job runs.
                 selection = room.recap_refs
             elif notes:
                 try:
-                    selection = select_messages(model, notes)
+                    replies = room._reply_links(notes)
+                    selection = select_messages(model, notes, replies=replies)
+                    selection["replies"] = replies
                 except (OSError, HTTPException):
                     # One retry on the existing minute cron. The next attempt
                     # rechecks consent, organization and live Discuss messages.

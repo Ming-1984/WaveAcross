@@ -370,6 +370,63 @@ class TestCalls(RecapCase, BusCase):
         self.assertTrue(self.room.recap_pending)
         return self.room, note
 
+    def test_threaded_completion_uses_original_request_and_invalidates_old_review(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = True
+        first = self._comment("Please check the cable.")
+        second = self._comment("Please send the images.")
+        answer = self._comment("Done.", parent_id=first.id)
+        self.env.cr.flush()
+        self.room._end(self.host)
+        reviewer = self.env["waveacross.publication"].with_user(self.second)
+        with patch("waveacross_runtime.inference.structured_local_chat", side_effect=[
+            '{"points":["3"],"action":"2"}', '{"points":["3"],"action":"1"}',
+            '{"points":["2"],"action":"1"}',
+        ]) as model:
+            self.model._generate_recaps()
+            self.assertEqual(model.call_args.args[4]["properties"]["action"]["enum"], ["2", "0"])
+            notes = self.room._chat()[0]
+            original = self.room._citation(answer.id)
+            self.assertEqual(self.room._selected_notes(notes)["points"][0]["reply"]["id"], first.id)
+            self.assertEqual(self.room._map_card(preview=True)["action"], "Please send the images.")
+            form = reviewer._proposal(self.peer, room=self.room)
+            answer.parent_id = second
+            self.assertTrue(self.room.recap_pending)
+            self.assertIsNone(self.room._selected_notes(notes))
+            self.model._generate_recaps()
+            self.assertEqual(model.call_args.args[4]["properties"]["action"]["enum"], ["1", "0"])
+            self.assertNotEqual(reviewer._proposal(self.peer, room=self.room)["stamp"], form["stamp"])
+            self.assertEqual(self.room._citation(answer.id), original)
+            self.assertEqual(self.room._selected_notes(notes)["points"][0]["reply"]["id"], second.id)
+            second.unlink()
+            self.model._generate_recaps()
+            self.assertEqual(self.room.recap_refs["replies"], {str(answer.id): False})
+            self.assertEqual(self.room._map_card(preview=True)["action"], "Please check the cable.")
+            current = self.room._chat()[0]
+            self.assertNotIn("reply", self.room._selected_notes(current)["points"][0])
+            # Legacy receipts still resolve the same source without adding a parent.
+            self.room.recap_refs = {k: v for k, v in self.room.recap_refs.items() if k != "replies"}
+            self.assertEqual(self.room._selected_notes(current)["follow"]["id"], first.id)
+
+    def test_private_reply_target_is_not_a_fallback_or_a_source(self):
+        from ..recap import message_choices
+
+        private = self._comment("Private", is_internal=True)
+        self._comment("请安排下次会议。")
+        self._comment("请发送相关图片。")
+        answer = self._comment("已完成。", parent_id=private.id)
+        self.env.cr.flush()
+        self.room._end(self.host)
+        notes = self.room._chat()[0]
+        links = self.room._reply_links(notes)
+        self.assertEqual(links, {str(answer.id): False})
+        self.assertEqual(message_choices(notes, replies=links)[1], ["2", "1"])
+        for index, expected in [(0, ["2"]), (1, ["1"])]:
+            links[str(answer.id)] = notes[index]["id"]
+            self.assertEqual(message_choices(notes, replies=links)[1], expected)
+
     def test_corrected_recap_replaces_map_action_but_not_a_review(self):
         params = self.env["ir.config_parameter"]
         params.set_str("waveacross.summary_model", "test")

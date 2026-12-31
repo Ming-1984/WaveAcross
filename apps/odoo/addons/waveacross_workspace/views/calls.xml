@@ -39,6 +39,9 @@
         </div>
         <t t-foreach="card['points'] + ([card['follow']] if card.get('follow') else [])" t-as="quote">
           <strong t-if="quote == card.get('follow')" class="d-block mt-3">跟进线索</strong>
+          <t t-set="reply" t-value="quote.get('reply')"/>
+          <a t-if="reply" class="d-block small text-muted mt-2 text-break wa-reply-source"
+             t-attf-href="#message-{{reply['id']}}">回复「<t t-out="reply['text'][:72]"/><t t-if="len(reply['text']) > 72">…</t>」</a>
           <a class="wa-quote mt-1" t-attf-href="#message-{{quote['id']}}">
             <span><t t-out="quote['text'][:240]"/><t t-if="len(quote['text']) &gt; 240">…</t></span>
             <small>原文 ↓</small>
