@@ -2,11 +2,14 @@
     "name": "WaveAcross Research Workspace",
     "summary": "Member portal for meeting maps, research topics and approved source excerpts",
     "author": "WaveAcross",
-    "version": "20.0.2.0.129",
+    "version": "20.0.2.0.131",
     "license": "LGPL-3",
     "depends": ["waveacross_governance", "google_account"],
     "assets": {
-        "mail.assets_public": ["waveacross_workspace/static/src/camera.js"],
+        "mail.assets_public": [
+            "waveacross_workspace/static/src/camera.js",
+            "waveacross_workspace/static/src/post_status.js",
+        ],
         "web.assets_frontend": [
             "waveacross_workspace/static/src/map_updates.js",
             "waveacross_workspace/static/src/revision.js",

@@ -66,10 +66,16 @@
           <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}">地图</a>
           <form t-if="can_close" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-            <button type="submit" class="btn btn-sm btn-outline-danger" name="action" value="end">结束会议</button>
+            <input type="hidden" name="action" value="end"/>
+            <button type="submit" class="btn btn-sm btn-outline-danger">结束会议</button>
           </form>
         </header>
-        <iframe t-if="inside" id="wa-discuss" title="音视频会议" allow="microphone 'self'; camera 'self'; display-capture 'self'; fullscreen 'self'"
+        <div t-if="inside and can_close" id="wa-post-status" class="bg-white text-center p-2" hidden="hidden">
+          <span role="status"/>
+          <button type="button" class="btn btn-sm btn-light">取消结束</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" hidden="hidden">仍然结束</button>
+        </div>
+        <iframe t-if="inside" id="wa-discuss" t-att-data-channel="room.channel_id.id" title="音视频会议" allow="microphone 'self'; camera 'self'; display-capture 'self'; fullscreen 'self'"
                 t-attf-src="/discuss/channel/{{room.channel_id.id}}"/>
         <article t-else="" class="wa-record">
           <t t-if="discussion">
@@ -113,7 +119,7 @@
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
           </form>
         </article>
-        <script t-if="not room.ended_at" src="/waveacross_workspace/static/src/call.js?v=4"/>
+        <script t-if="not room.ended_at" src="/waveacross_workspace/static/src/call.js?v=5"/>
       </section>
     </t>
   </template>

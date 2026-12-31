@@ -289,15 +289,46 @@ else:
         editor = frame.locator("textarea:visible, [contenteditable=true]:visible").last
         observation = "室温轻负载复测，连续运行七小时后断电。"
         condition = "柏林 5°C 下轻负载复测，四小时后断电。"
-        for text in (observation, condition):
-            editor.fill(text)
+        # The bubble is optimistic. Hold the last request across a close, fail
+        # it, then exercise Discuss's own retry before the final close.
+        with page.expect_response("**/mail/message/post") as initial:
+            editor.fill(observation)
             editor.press("Enter")
-            frame.get_by_text(text, exact=True).first.wait_for()
-        page.once("dialog", lambda dialog: dialog.accept())
-        page.get_by_role("button", name="结束会议").click()
+        assert initial.value.json()["result"]["message_id"]
+        held = []
+        page.route("**/mail/message/post", lambda route: held.append(route), times=2)
+        notice = page.locator("#wa-post-status")
+
+        def close_while_pending():
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.get_by_role("button", name="结束会议", exact=True).click()
+            expect(notice).to_contain_text("正在等待消息")
+            expect(page.locator("#wa-discuss")).to_have_attribute("inert", "")
+            assert not host.get(api + "meetings").json()["items"][0]["ended"]
+
+        with page.expect_request("**/mail/message/post"):
+            editor.fill(condition)
+            editor.press("Enter")
+        frame.get_by_text(condition, exact=True).first.wait_for()
+        close_while_pending()
+        notice.get_by_text("取消结束").click()
+        expect(notice).to_be_hidden()
+        close_while_pending()
+        held.pop().abort("failed")
+        expect(notice).to_contain_text("未确认消息送达")
+        expect(notice.get_by_text("仍然结束")).to_be_visible()
+        if screenshots:
+            page.screenshot(path=str(screenshots / "message-retry.png"))
+        with page.expect_request("**/mail/message/post"):
+            frame.locator("button:visible:has([data-icon=warning])").last.click()
+        close_while_pending()
+        held.pop().continue_()
         record = page.locator(".wa-record-page[data-evidence-stamp]")
         # Odoo keeps network requests open. Wait for this record's own listener.
         page.locator(".wa-record-page[data-watching]").wait_for()
+        for text in (observation, condition):
+            expect(record.locator(".wa-chat-line").filter(has_text=text)).to_have_count(1)
+        print("Discuss final post: cancel, failure, native retry, both lines recorded once.")
         page.context.set_offline(True)
         try:
             expect(page.locator("#wa-evidence-notice")).to_contain_text("连接已断开")
