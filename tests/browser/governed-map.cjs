@@ -813,6 +813,12 @@ async function verifyPi(newPage,origin){
   await pi.evaluate(()=>refreshContext());
   await transcript.getByText(/关联已失效/).waitFor({timeout:6500});
   assert.equal(await transcript.locator('.pi-source,[data-pi-retry]').count(),0);
+  assert.equal(await frame.locator('#conversation-description').innerText(),'已发布资料 · 仅自己可见');
+  assert.equal(await transcript.getByText(/可以直接提问/).count(),0);
+  await input.fill('器件测量范围');
+  await send.click();
+  await transcript.getByText('器件测量范围',{exact:true}).first().waitFor();
+  assert.equal(await frame.locator('#conversation-description').innerText(),'共享资料检索 · 仅自己可见');
   assert.deepEqual([reads,prompts,resolutions],[[],[],0]);
   revoked=unlink=false;
   withModel=true;

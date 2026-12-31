@@ -45,7 +45,7 @@ window.WaveMemberPi = (() => {
       const ref = {scope:session.scope,topic:target,version:Number(version)};
       if (!topicEvents(ref).some(m=>eventId(m)===event)) {
         session.selection = session.failed = null;
-        session.status = '这条记录的议题关联已失效。可以直接提问。';
+        session.status = '这条记录的议题关联已失效。';
       }
     }
     method.hidden = !session;
@@ -532,6 +532,6 @@ window.WaveMemberPi = (() => {
     if (session?.failed) return ask(session.failed.question);
   }
   return {sync,clear,ask,messages,recheck,preview,eventButton,retry,get organization(){return session?.scope;},
-    get evidenceOnly(){return !!session?.selection && !session.agent && !session.pending?.question;},
+    get evidenceOnly(){return !canAsk() || (!!session?.selection && !session.agent && !session.pending?.question);},
     get topicTitle(){return pinnedFinding()?.title;},get available(){return canAsk();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.adding||session?.jump||session?.preview);}};
 })();
