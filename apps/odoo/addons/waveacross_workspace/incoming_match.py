@@ -72,7 +72,8 @@ class IncomingMatch(models.Model):
             return None
         claims = self.env["waveacross.verification"]._open_claims(member, [match["topic"]])
         claim = claims.filtered(lambda task: task.version == match["version"])[:1]
-        stamp = revision([member.id, self.match_basis, parent_quote and parent_quote["revision"], claim.id])
+        stamp = revision([member.id, self.match_basis, match["comparison"],
+                          parent_quote and parent_quote["revision"], claim.id])
         return dict(match, claim=claim.id, review_stamp=stamp)
 
     def _ignore_match(self, member, basis):
@@ -117,8 +118,7 @@ class IncomingMatch(models.Model):
             if card and quote and revision([quote["revision"], card]) == item.match_basis:
                 comparison = visible_comparison(quote["text"], card, item.match_comparison) if model else False
                 result[item.id] = {**card, "message": item, "comparison": comparison,
-                                   "original": quote["href"], "sent_at": quote["at"],
-                                   "href": f"/my/waveacross/sources/cite/{item.id}"}
+                                   "original": quote["href"], "sent_at": quote["at"]}
                 if limit and len(result) == limit:
                     break
         return result

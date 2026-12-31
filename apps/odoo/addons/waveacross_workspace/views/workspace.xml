@@ -113,7 +113,7 @@
     <section t-if="suggestions" class="wa-desk-section" id="suggested-evidence">
       <h2>建议关联的资料</h2>
       <div t-foreach="suggestions" t-as="item">
-        <a class="wa-desk-topic wa-challenge" t-att-href="item['href']">
+        <a class="wa-desk-topic wa-challenge" t-att-href="item['original']">
           <strong><t t-if="item.get('watching')">我关注的版本 · </t><t t-elif="item['personal']">我的验证 · </t><t t-out="item['title']"/></strong>
           <small t-if="item['comparison']" t-out="{'check': '核对条件', 'challenge': '疑似反例', 'review': '核对结果', 'values': '核对数值'}[item['comparison']['hint']]"/>
           <small t-else="">核对 ›</small>

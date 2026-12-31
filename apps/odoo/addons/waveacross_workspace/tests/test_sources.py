@@ -1835,7 +1835,18 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertNotIn(item.body, response.text)
         desk = root + "/workspace?org=" + self.org.external_key
         suggested = html.fromstring(self.url_open(desk).content).get_element_by_id("suggested-evidence")
-        href = suggested.xpath(".//a/@href")[0]
+        original = suggested.xpath(".//a/@href")[0]
+        self.assertEqual(original, response.json()["reviewSuggestions"][0]["original"])
+        sources = html.fromstring(self.url_open(path).content)
+        self.assertEqual(sources.xpath("//a[normalize-space()='建议关联 · Topic 30']/@href"), [original])
+        article = html.fromstring(self.url_open(original).content).get_element_by_id("original-message")
+        self.assertEqual(article.xpath(".//blockquote//mark/text()"), ["低温复测", "启动失败"])
+        self.assertEqual(article.xpath(".//blockquote")[0].text_content(), item.body)
+        self.assertIn("请核对标出的原文", article.text_content())
+        self.assertFalse(article.xpath(".//select/option[@selected]"))
+        form, = article.xpath(".//form[input[@name='original_review']]")
+        inputs = {e.get("name"): e.get("value") for e in form.xpath(".//input[@type='hidden']")}
+        href, = article.xpath(".//a[normalize-space()='改选其他议题']/@href")
         self.assertEqual(href, f"{root}/sources/cite/{item.id}")
         page = html.fromstring(self.url_open(href).content)
         self.assertIn("Topic 30", page.xpath("//details[@open]")[0].text_content())
@@ -1851,6 +1862,10 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
         # Existing automatic labels must not prime the member on either surface.
         item.match_comparison = dict(item.match_comparison, hint="support")
+        stamp = article.get("data-evidence-stamp")
+        self.assertEqual(self.url_open(original, headers={"X-WaveAcross-Evidence": stamp}).status_code, 409)
+        self.url_open(form.get("action"), data=dict(inputs, action="cite", kind="challenge"))
+        self.assertFalse(self.env["waveacross.verification"].sudo().search([("source_message_id", "=", item.id)]))
         desk_text = html.fromstring(self.url_open(desk).content).get_element_by_id("suggested-evidence").text_content()
         self.assertIn("核对结果", desk_text)
         page = html.fromstring(self.url_open(href).content)
@@ -1907,7 +1922,8 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         href = section.xpath(".//a/@href")[0]
         page = html.fromstring(self.url_open(href).content)
         self.assertIn("两处数值不同", page.text_content())
-        self.assertEqual(page.xpath("//blockquote/p")[0].text_content(), text)
+        self.assertEqual(page.xpath("//blockquote")[0].text_content(), text)
+        self.assertEqual(page.xpath("//blockquote//mark/text()"), ["B07 在 25°C 复测", "电池只能维持 7.5 小时"])
         self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
         item = self.messages.search(self.message_domain).ensure_one()
         self.assertEqual(item.match_comparison["hint"], "review")
