@@ -170,7 +170,7 @@ function meetingRecordLink(section,id,card,label){
 function catalogPreview(m){
   if(m.recordingId){
     const excerpt=m.body.replace(/^(?:会议地点|活动地点|地点|Location|Venue)\s*[:：][^\n]*\n/i,'').trim()||m.body;
-    const link=meetingRecordLink('recordings',m.recordingId,m.card,'纪要与提醒');
+    const link=meetingRecordLink('recordings',m.recordingId,m.card,'纪要与提醒')+suggestedEvidenceLink(m);
     const isMeet=m.platform==='Google Meet';
     const venue=m.platform==='Microsoft Teams'&&m.cities.length?'日程地点 · '+locationLabel(m):locationLabel(m);
     const heading=isMeet||m.platform==='Microsoft Teams'?'转写摘录':m.platform==='Zoom'?'AI 摘要摘录':'会议纪要';

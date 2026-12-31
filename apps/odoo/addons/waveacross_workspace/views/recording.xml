@@ -18,6 +18,18 @@
       <button t-if="source.watch_since" class="btn btn-sm btn-outline-primary" name="action" value="unwatch">关闭提醒</button>
       <button t-else="" class="btn btn-sm btn-outline-primary" name="action" value="watch">开启提醒</button>
     </form>
+    <form t-if="source.auto_matching or source._can_match_recordings()" method="post"
+          action="/my/waveacross/recordings/matching" class="wa-source-row align-items-center">
+      <t t-call="waveacross_workspace.source_action"/>
+      <input type="hidden" name="provider" t-att-value="source.provider"/>
+      <input type="hidden" name="binding_id" t-att-value="source.id"/>
+      <div>
+        <strong>自动匹配研究议题</strong>
+        <small>用本机模型为此后共享到「<t t-out="selected.name"/>」的纪要推荐已有议题。</small>
+      </div>
+      <button class="btn btn-sm btn-outline-primary" name="enabled" t-att-value="'no' if source.auto_matching else 'yes'"
+              t-out="'关闭匹配' if source.auto_matching else '开启匹配'"/>
+    </form>
   </template>
   <template id="recording_opt_in">
     <label t-if="ai" class="d-flex gap-2 align-items-start my-3">

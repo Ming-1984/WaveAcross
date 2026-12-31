@@ -1,4 +1,4 @@
-"""Local topic suggestions for groups that explicitly allow background matching."""
+"""Local topic suggestions for explicitly authorized shared sources."""
 
 from datetime import timedelta
 from http.client import HTTPException
@@ -96,6 +96,8 @@ class IncomingMatch(models.Model):
         # Read a bounded window of candidates as some can fail live citation checks.
         for item in self.sudo().search(domain, limit=limit * 4 if limit else None):
             edition = item.suggested_edition_id
+            if item.recording_title and (edition.seed_id or edition).seed_recording_id == item:
+                continue
             card = edition._match_card()
             quote = item.source_id._shared_quote(item)
             if card and quote and revision([quote["revision"], card]) == item.match_basis:
@@ -118,7 +120,8 @@ class IncomingMatch(models.Model):
             ("match_due", "=", False), ("suggested_edition_id", "!=", False),
             ("suggested_edition_id.current", "=", False), ("sent_at", ">=", now - timedelta(days=7)),
         ])
-        enabled = Domain([("source_id.auto_matching", "=", True), ("source_id.state", "=", "active")])
+        enabled = Domain([("source_id.auto_matching", "=", True), ("source_id.state", "=", "active"),
+                          ("recording_paused", "=", False)])
         domain = enabled & (Domain("match_due", "<=", now) | superseded)
         item = self.sudo().search(domain, order="match_due,id", limit=1)
         if not item:
@@ -135,7 +138,7 @@ class IncomingMatch(models.Model):
         source = self.source_id
         org = source.organization_id
         quote = source._citation(self.id) if source.auto_matching and source._matching_enabled() else None
-        if not quote or self.recording_title:
+        if not quote:
             self._clear_match()
             return
         deadline = monotonic() + 35
@@ -147,11 +150,16 @@ class IncomingMatch(models.Model):
             return
         # Retain competing topics when judging ambiguity. A revision can retire
         # the earlier suggestion, but cannot redirect it to a different topic.
-        index, _ = rank_evidence(org, quote["text"], [card for _, card in choices], deadline)
+        text = quote["text"]
+        search = f"{self.recording_title}\n{text}" if self.recording_title else text
+        index, _ = rank_evidence(org, search, [card for _, card in choices], deadline)
         if index is None or (topic and choices[index][0].topic != topic):
             self._clear_match()
             return
         row, card = choices[index]
+        if self.recording_title and (row.seed_id or row).seed_recording_id == self:
+            self._clear_match()
+            return
         # The published excerpt is only a retrieval hint. Neither the comparison
         # model nor the suggestion record gets an extra copy of its text.
         card.pop("meeting_excerpt", None)

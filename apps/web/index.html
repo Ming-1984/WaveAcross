@@ -9507,6 +9507,13 @@ function challengeMatches(ref,m){
     (m.recordingId===ref.source||m.entryType==='room-note'&&Number(m.sourceId)===ref.source)&&m.edit===ref.edit;
 }
 
+function suggestedEvidenceLink(m){
+  if(!governedMap||state.timeView!=='days')return '';
+  const finding=memberFindings().find(f=>f.scope===m.org[0]&&f.pending?.some(ref=>challengeMatches(ref,m)));
+  return finding?'<a class="secondary" target="_top" href="/my/waveacross/sources/cite/'+
+    encodeURIComponent(m.recordingId||m.sourceId)+'">核对建议 · '+esc(finding.title)+'</a>':'';
+}
+
 function eventTopicLinks(m){
   if(!governedMap||!m||!known(m)||state.timeView==='replay')return '';
   const cards=topicIndex().byEvent.get(m.id)||[];
@@ -10821,13 +10828,10 @@ function activityPreview(id){
   const m=atlasIndexForScope().byKey.get(id);
   if(!m?.entryType||m.pub>NOW)return panelFrame('地图预览',title('此来源不可见'));
   if(governedMap&&m.entryType==='room-note'){
-    const suggested=state.timeView==='days'&&memberFindings().find(f=>f.scope===m.org[0]&&
-      f.pending?.some(ref=>challengeMatches(ref,m)));
     return panelFrame('共享消息',title(m.authorName)+'<div class="meta">'+esc(shownOrg(m)+' · '+m.platform)+'</div>'+
       '<div class="preview-when">'+esc(eventClock(m))+'<small>'+esc(locationLabel(m))+'</small></div>'+
       '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.body)+'</p>'+eventTopicLinks(m)+
-      actions('<a class="primary" target="_top" href="/my/waveacross/sources/cite/'+encodeURIComponent(m.sourceId)+'">'+
-        (suggested?'核对建议 · '+esc(suggested.title):'关联议题')+'</a>'));
+      actions(suggestedEvidenceLink(m)||'<a class="primary" target="_top" href="/my/waveacross/sources/cite/'+encodeURIComponent(m.sourceId)+'">关联议题</a>'));
   }
   if(memberAtlas&&m.entryType==='room-note')return panelFrame('组织消息',title(m.authorName)+'<div class="preview-when">'+esc(eventClock(m))+
     '<small>'+esc(locationLabel(m))+'</small></div><p>'+esc(m.body.slice(0,160))+'</p>'+actions(button('member-message',m.sourceId,'在讨论室查看与回复',true)));
@@ -12222,7 +12226,7 @@ function meetingRecordLink(section,id,card,label){
 function catalogPreview(m){
   if(m.recordingId){
     const excerpt=m.body.replace(/^(?:会议地点|活动地点|地点|Location|Venue)\s*[:：][^\n]*\n/i,'').trim()||m.body;
-    const link=meetingRecordLink('recordings',m.recordingId,m.card,'纪要与提醒');
+    const link=meetingRecordLink('recordings',m.recordingId,m.card,'纪要与提醒')+suggestedEvidenceLink(m);
     const isMeet=m.platform==='Google Meet';
     const venue=m.platform==='Microsoft Teams'&&m.cities.length?'日程地点 · '+locationLabel(m):locationLabel(m);
     const heading=isMeet||m.platform==='Microsoft Teams'?'转写摘录':m.platform==='Zoom'?'AI 摘要摘录':'会议纪要';

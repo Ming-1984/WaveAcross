@@ -148,6 +148,13 @@ function challengeMatches(ref,m){
     (m.recordingId===ref.source||m.entryType==='room-note'&&Number(m.sourceId)===ref.source)&&m.edit===ref.edit;
 }
 
+function suggestedEvidenceLink(m){
+  if(!governedMap||state.timeView!=='days')return '';
+  const finding=memberFindings().find(f=>f.scope===m.org[0]&&f.pending?.some(ref=>challengeMatches(ref,m)));
+  return finding?'<a class="secondary" target="_top" href="/my/waveacross/sources/cite/'+
+    encodeURIComponent(m.recordingId||m.sourceId)+'">核对建议 · '+esc(finding.title)+'</a>':'';
+}
+
 function eventTopicLinks(m){
   if(!governedMap||!m||!known(m)||state.timeView==='replay')return '';
   const cards=topicIndex().byEvent.get(m.id)||[];

@@ -40,6 +40,40 @@ class TestRecordings(TrustedMembers):
         settings.set_str("waveacross.summary_model", "test")
         settings.set_bool("waveacross.call_recaps", True)
 
+    def test_shared_minutes_enter_opted_in_topic_queue(self):
+        settings = self.env["ir.config_parameter"].sudo()
+        settings.set_bool("waveacross.topic_matching", True)
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        topic = ledger._first(self.peer, dict(ledger._new_form(), title="Repair hours", finding="Thirty minutes",
+                                              conditions="Saturday", next="Check the queue", confirm_publish="yes"))
+        self.source._set_matching(True, True)
+        self.assertFalse(self.item.match_due)
+        record = dict(ROW, id="second", title="Repair hours review", at=fields.Datetime.now().isoformat()+"+00:00")
+        item = self.source._share_minutes(self.mine, record, "Fifteen minutes this Saturday.")
+        self.assertTrue(item.match_due)
+        messages = self.env["waveacross.source.message"]
+        with patch("waveacross_runtime.inference.related_topic", return_value=0) as rank:
+            item.recording_paused = True
+            messages._match_incoming()
+            self.assertTrue(item.match_due)
+            rank.assert_not_called()
+            item.recording_paused = False
+            messages._match_incoming()
+            self.assertEqual(rank.call_args.args[0], record["title"]+"\n"+item.body)
+            duplicate = self.source._share_minutes(self.mine, record, item.body)
+            self.assertEqual(duplicate, item)
+            self.assertFalse(item.match_due)
+            self.assertEqual(messages._suggestions(self.org)[item.id]["topic"], topic)
+            item.recording_paused = True
+            self.assertNotIn(item.id, messages._suggestions(self.org))
+            item.recording_paused = False
+            self.source._share_minutes(self.mine, record, "Repairs took twenty minutes.")
+            self.assertNotIn(item.id, messages._suggestions(self.org))
+            self.assertTrue(item.match_due)
+        self.source._set_matching(False)
+        self.assertFalse(item.match_due)
+        self.assertFalse(item.suggested_edition_id)
+
     def test_group_ranking_only_uses_a_live_published_meeting_excerpt(self):
         from .. import sources
         self.enable_recaps()
@@ -52,6 +86,10 @@ class TestRecordings(TrustedMembers):
         values = dict(form, **form["defaults"], confirm_publish="yes")
         values["finding"] = "Only eight hours."
         topic = ledger._first(self.peer, values)
+        self.source._set_matching(True, True)
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
+            self.item._suggest_topic()
+        self.assertFalse(self.item.suggested_edition_id)
         self.patch(sources, "configured_token", lambda: "81001:" + "x" * 28)
         group = self.env["waveacross.source"].create({
             "organization_id": self.org.id, "operator_id": self.owner.id, "account": "81001",
@@ -1141,6 +1179,12 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         self.assertIn("暂无智能纪要", page.text)
         doc = html.fromstring(page.content)
         binding = doc.xpath('//input[@name="binding_id"]/@value')[0]
+        self.env["ir.config_parameter"].sudo().set_bool("waveacross.topic_matching", True)
+        settings_url = "/my/waveacross/recordings/matching"
+        form = dict(csrf_token=token, org=org, provider="tencent", binding_id=binding, enabled="yes")
+        self.assertEqual(self.url_open(settings_url, data=dict(form, binding_id="0")).status_code, 404)
+        self.assertIn("关闭匹配", self.url_open(settings_url, data=form).text)
+        self.assertIn("开启匹配", self.url_open(settings_url, data=dict(form, enabled="no")).text)
         no_date = post("preview", choice=doc.xpath('//*[@name="choice"]/@value')[1])
         self.assertIn("仅可预览", no_date.text)
         self.assertNotIn("共享纪要到", no_date.text)
