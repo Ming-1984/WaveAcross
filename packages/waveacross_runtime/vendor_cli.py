@@ -6,6 +6,7 @@ import re
 import subprocess
 import threading
 from datetime import UTC, datetime
+from time import monotonic
 from urllib.parse import urlsplit
 
 
@@ -103,7 +104,7 @@ class ProviderCLI:
         )
         return env
 
-    def run(self, provider, path, args, observe=None):
+    def run(self, provider, path, args, observe=None, *, cancelled=None):
         exe = self.executable(provider)
         if not exe.is_file():
             raise ValueError("本机尚未安装此官方工具，请由本机管理员运行官方工具安装器。")
@@ -117,9 +118,20 @@ class ProviderCLI:
             stderr=subprocess.STDOUT if observe else subprocess.DEVNULL,
             creationflags=flags,
         ) as process:
-            timer = threading.Timer(330 if observe else self.read_timeout, process.kill)
-            timer.daemon = True
-            timer.start()
+            # The CLI can be silent while waiting for consent. Observe a
+            # cancellation even while stdout.readline is blocked.
+            deadline = monotonic() + (330 if observe else self.read_timeout)
+            finished = threading.Event()
+
+            def watch():
+                while not finished.is_set():
+                    remaining = deadline - monotonic()
+                    if remaining <= 0 or (cancelled and cancelled()):
+                        process.kill()
+                        return
+                    finished.wait(min(remaining, 0.5) if cancelled else remaining)
+
+            threading.Thread(target=watch, daemon=True).start()
             try:
                 if observe:
                     for line in process.stdout:
@@ -133,7 +145,7 @@ class ProviderCLI:
                 if process.wait() != 0:
                     raise ValueError("官方工具未完成操作。请检查网络、账号权限和授权状态后重试。")
             finally:
-                timer.cancel()
+                finished.set()
         if raw:
             try:
                 result = json.loads(raw)

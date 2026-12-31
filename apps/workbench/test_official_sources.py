@@ -1,6 +1,8 @@
 """Contract tests using vendor-shaped responses and a temporary organization."""
 import json
+import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -9,6 +11,27 @@ from unittest.mock import patch
 from install_official_tools import check_version
 from official_sources import VendorCLI, SCOPES, TOOLS, auth_url
 from room import Room
+
+
+class AuthorizationProcessTests(unittest.TestCase):
+    def test_cancel_stops_a_silent_consent_process(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            from waveacross_runtime.vendor_cli import ProviderCLI
+            cli = ProviderCLI()
+            cancelled = threading.Event()
+            lines = []
+
+            def observe(line):
+                lines.append(line)
+                cancelled.set()
+
+            with patch.object(cli, "executable", return_value=Path(sys.executable), create=True):
+                with self.assertRaises(ValueError):
+                    cli.run("tencent", home, ["-c", "import time; print('waiting', flush=True); time.sleep(6)"],
+                            observe, cancelled=cancelled.is_set)
+                self.assertEqual(lines, ["waiting"])
+                self.assertEqual(cli.run("tencent", home, ["-c", """print('{"ok": true}')"""]), {"ok": True})
 
 
 class InstallerTests(unittest.TestCase):

@@ -1,6 +1,8 @@
 """Real Odoo memberships and portal. Replace only the external meeting provider."""
 
 from datetime import datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, Mock, patch
 
 from lxml import html
@@ -981,6 +983,43 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         item.recording_paused = True
         self.assertEqual(self.url_open(link).status_code, 404)
 
+    def test_pending_authorization_belongs_to_the_attempt_that_started_it(self):
+        self.first.password = "qa-only"
+        self.authenticate(self.first.login, "qa-only")
+        org = self.org.sudo().external_key
+        path = "/my/waveacross/sources/tencent"
+        self.patch(tencent, "TOOL", Mock())
+        with TemporaryDirectory() as directory:
+            home = Path(directory)
+            attempts = [KEY, "2" * 48]
+            for key in attempts:
+                (home / key).mkdir()
+            self.patch(tencent, "profile", lambda key: home / key)
+            begin = Mock(side_effect=[(key, "https://meeting.tencent.com/authorize") for key in attempts])
+            self.patch(tencent, "begin_login", begin)
+            page = self.url_open(path + "?org=" + org)
+            token = html.fromstring(page.content).xpath('//input[@name="csrf_token"]/@value')[0]
+
+            def post(action, attempt=""):
+                result = self.url_open(path, data={"org": org, "csrf_token": token,
+                                                   "action": action, "attempt": attempt})
+                return html.fromstring(result.content).xpath('//input[@name="attempt"]/@value')
+
+            initial, = post("connect")
+            self.assertEqual(post("connect"), [initial])
+            self.assertEqual(begin.call_count, 1)
+            self.assertEqual(post("cancel", initial), [])
+            self.assertTrue((home / KEY / "cancelled").exists())
+            latest, = post("connect")
+            self.assertNotEqual(initial, latest)
+            self.assertEqual(post("cancel", initial), [latest])
+            self.assertFalse((home / attempts[1] / "cancelled").exists())
+            (home / attempts[1] / "connected").touch()
+            self.assertEqual(post("finish", initial), [latest])
+            self.assertEqual(post("cancel", latest), [])
+            self.assertFalse(self.env["waveacross.source"].with_user(self.first)._personal_meetings(
+                self.members[self.first.id].sudo()))
+
     def test_preview_confirm_and_disconnect(self):
         self.first.password = "qa-only"
         self.authenticate(self.first.login, "qa-only")
@@ -1025,10 +1064,11 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         login = post("connect")
         self.assertIn("打开腾讯会议授权", login.text)
         self.assertNotIn(KEY, login.text)
+        attempt, = html.fromstring(login.content).xpath('//input[@name="attempt"]/@value')
         profile = Mock()
         profile.__truediv__ = lambda self, name: Mock(exists=lambda: name == "connected", is_file=lambda: True)
         with patch.object(tencent, "profile", return_value=profile):
-            page = post("finish")
+            page = post("finish", attempt=attempt)
         self.assertIn(ROW["title"], page.text)
         self.assertNotIn(ROW["id"], page.text)
         self.assertIn("未提供录制时间", page.text)
