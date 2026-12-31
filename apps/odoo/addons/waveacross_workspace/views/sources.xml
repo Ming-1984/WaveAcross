@@ -120,7 +120,11 @@
         </section>
         <section t-if="owner" class="my-4 col-lg-8" aria-label="飞书连接" id="feishu">
           <h2 class="h5">飞书</h2>
-          <p t-if="not feishu_enabled" class="text-muted">此组织尚未绑定飞书应用。</p>
+          <details t-if="not feishu_enabled">
+            <summary>首次绑定飞书应用</summary>
+            <p class="small mt-2 mb-1">请部署管理员在本工作区的启动命令后添加下列参数，并在飞书确认。将新机器人加入研究群后，回到这里选群。</p>
+            <code>--register-feishu-org <t t-out="selected.external_key"/></code>
+          </details>
           <t t-elif="picker">
             <form t-if="picker['groups']" method="post" action="/my/waveacross/sources/change">
               <t t-call="waveacross_workspace.source_action"/>
@@ -137,7 +141,7 @@
                 <a t-attf-href="?org={{selected.external_key}}">取消</a>
               </div>
             </form>
-            <p t-else="">机器人尚未加入可选的群。</p>
+            <p t-else="">本页没有可选的群。请确认机器人已加入研究群，再重新选群。</p>
             <div class="d-flex gap-3 align-items-center mt-2">
               <form t-if="picker['next']" method="post" action="/my/waveacross/sources#feishu">
                 <t t-call="waveacross_workspace.source_action"/>
