@@ -197,11 +197,13 @@ class Call(models.Model):
 
     def _snapshot(self):
         self.ensure_one()
+        participants = self._participants() if not self.ended_at else self.env["res.partner"]
         return {
             "id": self.id,
             "title": self.name,
             "recaps": bool(not self.ended_at and self.recap_allowed and self._recap_model()),
-            "count": 0 if self.ended_at else len(self._participants()),
+            "count": len(participants),
+            "attending": self.env.user.partner_id in participants,
             "areas": self.areas or [],
             "at": self.create_date.isoformat() + "Z",
             "ended": self.ended_at.isoformat() + "Z" if self.ended_at else None,
