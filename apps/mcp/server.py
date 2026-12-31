@@ -9,6 +9,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
+from topic_text import matches, terms
+
 
 def normalize_topic(topic):
     """Upgrade the read-time projection of an older file, leaving the file untouched."""
@@ -100,12 +102,11 @@ def serve(snapshot_path: Path) -> None:
     def search_topics(query: str = "") -> list[dict]:
         """Search by substring across visible topic titles, findings, conditions and evidence."""
         data, info = read()
-        terms = query.casefold().split()
+        words = terms(query)
         found = []
         for topic in data["topics"]:
             bodies = [e["body"] for e in data["evidence"] if e["topic"] == topic["id"]]
-            content = " ".join([topic["title"], topic["finding"], topic["conditions"], *bodies]).casefold()
-            if all(term in content for term in terms):
+            if matches(words, topic, bodies):
                 found.append({**{k: topic[k] for k in ("id", "title", "version", "publication_status", "finding", "link")}, "snapshot": info})
         return found
 

@@ -310,6 +310,13 @@
         <p>为「<t t-out="organization.name"/>」生成的只读密钥仅显示这一次，请保存到个人客户端的凭据设置。</p>
         <dl><dt>成员关系 ID</dt><dd><code t-out="membership"/></dd>
           <dt>授权密钥</dt><dd><code dir="ltr" class="text-break" t-out="key"/></dd></dl>
+        <details t-if="setup" class="mb-4" id="pi-setup">
+          <summary>用本机 Pi 连接此组织</summary>
+          <p class="mt-3">把上面的密钥存入环境变量 <code t-out="setup['variable']"/>。配置文件只引用变量名。</p>
+          <p>在 WaveAcross 根目录激活已安装 MCP 依赖的 Python 环境，用 PowerShell 或 Bash 运行以下命令。</p>
+          <pre class="text-wrap text-break user-select-all border rounded p-3" tabindex="0" t-out="setup['command']"/>
+          <p>从该目录启动 Pi，用 <code>/mcp</code> 检查连接。只在信任的项目和模型中使用，查询结果可能发给模型。</p>
+        </details>
         <a t-att-href="'/my/waveacross/research?org=' + organization.external_key + '&amp;connect=agent#agent-access'">返回组织研究</a>
       </div>
     </t>

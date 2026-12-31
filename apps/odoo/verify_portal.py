@@ -582,17 +582,23 @@ async def test():
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as session:
             await session.initialize()
-            assert {x.name for x in (await session.list_tools()).tools} == {'list_published_research','get_topic','get_evidence'}
+            assert {x.name for x in (await session.list_tools()).tools} == {'list_published_research','get_topic','get_evidence','search_topics'}
             res=await session.call_tool('list_published_research',{})
             assert not res.is_error and res.structured_content['items'][0]['title'] == '甲组实测'
-            detail=await session.call_tool('get_topic',{'topic':'qa'})
+            hits=await session.call_tool('search_topics',{'query':'甲组'})
+            assert [r['topic'] for r in hits.structured_content['items']]==['qa']
+            misses=await session.call_tool('search_topics',{'query':'乙组'})
+            assert not misses.structured_content['items']
+            detail=await session.call_tool('get_topic',{'topic':'qa','compare':True})
             if sys.argv[2:] == ['revised']:
                 assert not detail.is_error and detail.structured_content['version']==3
                 assert detail.structured_content['versions'][1]['version']==2
+                assert detail.structured_content['comparison']['version']==2
                 latest=await session.call_tool('get_evidence',{'topic':'qa','version':3})
                 assert latest.structured_content['evidence'][0]['excerpt']=='低温样机需要复测'
                 return
             assert not detail.is_error and detail.structured_content['version']==2 and detail.structured_content['versions'][1]['version']==1
+            assert detail.structured_content['comparison']['version']==1
             evidence=await session.call_tool('get_evidence',{'topic':'qa','version':2})
             assert not evidence.is_error
             first=evidence.structured_content['evidence'][0]

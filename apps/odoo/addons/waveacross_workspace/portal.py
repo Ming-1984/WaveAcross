@@ -17,6 +17,7 @@ from werkzeug.exceptions import BadRequest, Forbidden, NotFound, ServiceUnavaila
 from odoo.addons.portal.controllers.portal import pager
 
 from .contacts import member_name
+from .edition_reader import changed_fields
 from .measurement import highlights
 from .topic_ranking import rank_evidence
 from .verification import CITATION_LABELS, FREE_CLAIM, NOTICE_LISTS, revision as evidence_revision
@@ -1078,13 +1079,24 @@ class ResearchWorkspace(http.Controller):
         if action == "revoke":
             return request.redirect("/my/waveacross/research?" + urlencode({"org": org, "connect": "agent"}) + "#agent-access", code=303)
         token = keys._generate(scope, "WaveAcross · " + member.organization_id.name, fields.Datetime.now() + timedelta(hours=24), readonly=True)
-        return request.render("waveacross_workspace.agent_key", {"key": token, "membership": member.id,
+        origin = urlsplit(request.httprequest.url_root)
+        setup = None
+        if origin.scheme == "http" and origin.hostname in {"localhost", "127.0.0.1"}:
+            port = origin.port or 80
+            variable = f"WA_AGENT_{port}_{member.id}"
+            # Only integers and an unexpanded environment reference enter the command.
+            setup = {"variable": variable, "command": (
+                f"pi mcp add --local wa-{port}-{member.id} --exposure direct "
+                f"--env OM_ODOO_PORT={port} --env OM_ODOO_MEMBERSHIP={member.id} "
+                f"--env 'OM_ODOO_AGENT_TOKEN=${{{variable}}}' -- python apps/mcp/odoo_server.py"
+            )}
+        return request.render("waveacross_workspace.agent_key", {"key": token, "membership": member.id, "setup": setup,
                               "organization": member.organization_id}, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
 
     @http.route(["/waveacross/api/agent/<int:membership>/findings",
                  "/waveacross/api/agent/<int:membership>/findings/<string:topic>"],
                 type="http", auth="public", methods=["GET"], sitemap=False, save_session=False)
-    def agent_findings(self, membership, topic=None, after="", version="0", before="0", **kw):
+    def agent_findings(self, membership, topic=None, after="", version="0", before="0", compare="", **kw):
         header = request.httprequest.headers.get("Authorization", "")
         if not header.startswith("Bearer ") or not api_key.is_api_key(header[7:]):
             raise Forbidden()
@@ -1097,6 +1109,21 @@ class ResearchWorkspace(http.Controller):
             raise Forbidden()
         org = member.organization_id
         data = detail(org, topic, version, before) if topic else cards(org, after)
+        if compare == "1" and topic:
+            data["comparison"] = None
+            if data["version"] > 1:
+                try:
+                    prior = detail(org, topic, data["version"] - 1)
+                except NotFound:
+                    # Imported histories may begin at any version. Do not infer missing changes.
+                    prior = None
+                if prior:
+                    if prior["current_version"] != data["current_version"]:
+                        raise ServiceUnavailable()
+                    data["comparison"] = {
+                        "version": prior["version"], "href": prior["href"], "needs_review": prior["needs_review"],
+                        "fields": changed_fields(prior, data),
+                    }
         return request.make_json_response(data, headers=PRIVATE)
 
 

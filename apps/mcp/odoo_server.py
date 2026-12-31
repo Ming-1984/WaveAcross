@@ -9,6 +9,8 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
+from topic_text import matches, terms
+
 server = MCPServer("WaveAcross Governed Research")
 
 
@@ -43,11 +45,39 @@ def list_published_research(after: str = "") -> dict[str, object]:
 
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
-def get_topic(topic: str, version: int = 0, before: int = 0) -> dict[str, object]:
-    """Read a published version, change notes, shared evidence and version index. Zero selects the latest."""
+def search_topics(query: str, after: str = "") -> dict[str, object]:
+    """Find published titles by words in the title, finding or conditions. Repeat the same query
+    with next as after, even on empty pages. Call get_topic for the current source and changes."""
+    if len(query) > 360 or not (words := terms(query)):
+        raise ToolError("请输入 1 到 360 个字符的关键词")
+    # Keep search terms out of HTTP access logs and unrelated records out of the model.
+    for _ in range(3):
+        page = list_published_research(after)
+        hits = [{key: row[key] for key in ("topic", "version", "title", "href")}
+                for row in page["items"] if matches(words, row)]
+        cursor = page["next"]
+        if cursor and cursor <= after:
+            raise ToolError("目录游标已失效，请从第一页重新查找")
+        if hits or not cursor:
+            break
+        after = cursor
+    return {"bound": page["bound"], "items": hits, "next": cursor}
+
+
+@server.tool(annotations=ToolAnnotations(read_only_hint=True))
+def get_topic(topic: str, version: int = 0, before: int = 0, compare: bool = False) -> dict[str, object]:
+    """Read a published edition, citations and history. Zero selects the latest. Set compare to
+    compare with the preceding edition. A null comparison means no accessible predecessor.
+    Check needs_review on both editions before relying on a change."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", topic) or not (0 <= version < 2**31 and 0 <= before < 2**31):
         raise ToolError("议题或版本无效")
-    return fetch("/" + topic, {"version": version, "before": before})
+    params = {"version": version, "before": before}
+    if compare:
+        params["compare"] = 1
+    result = fetch("/" + topic, params)
+    if compare and "comparison" not in result:
+        raise ToolError("当前门户尚未支持版本对比，请升级工作区")
+    return result
 
 
 @server.tool(annotations=ToolAnnotations(read_only_hint=True))
