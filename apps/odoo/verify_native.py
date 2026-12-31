@@ -205,6 +205,17 @@ def verify_adoption(author, reviewer, url, root, org, screenshots):
     desk.goto(entry.evaluate("link => link.href"))
     author.wait_for_function("memberMapFindings[0]?.version === 2 && memberMapFindings[0]?.followup?.ready")
     expect(desk.locator("#my-reminders")).to_contain_text("新版已发布")
+    atlas = author.frame_locator("#atlas")
+    atlas.locator("#utterance").click()
+    atlas.locator('#quick-actions [data-question="我的提醒"]').click()
+    change = atlas.locator('#messages [data-pi-revision="1"]')
+    expect(change).to_have_text("查看变化 · v1 → v2")
+    change.press("Enter")
+    expect(atlas.locator("#messages .pi-change").first).to_be_visible()
+    expect(atlas.locator('#messages a[href$="?version=1"]')).to_have_text("查看 v1 全文 ↗")
+    expect(atlas.locator("#messages .reply-quote").first).to_contain_text("5°C")
+    if screenshots:
+        author.screenshot(path=str(screenshots / "地图-新版依据.png"))
     link = desk.locator("#contribution-inbox a")
     expect(link).to_have_count(1)
     expect(link).to_contain_text("v2 已采用你提交的资料")
@@ -409,6 +420,11 @@ else:
         verify_adoption(page, reviewer, url, root, org, screenshots)
         assert host.post(url + "/followup", data=dict(reminder, action="revision")).status_code == 409
         assert "followup" not in peer.get(api + "findings").json()["items"][0]
+        comparison = dict(target=topic, version=2, event="revision/1")
+        delta = host.get(api + "evidence", params=comparison).json()["record"]["comparison"]
+        assert delta["version"] == 1 and delta["fields"] and delta["href"].endswith("?version=1")
+        assert peer.get(api + "evidence", params=comparison).status_code == 409
+        assert host.get(api + "evidence", params=dict(comparison, event="revision/2")).status_code == 409
         page.goto(cite_url)
         expect(page.locator("#cite")).to_contain_text("当前是 v2")
         expect(page.locator("#cite [name=discussion], #cite details[open]")).to_have_count(0)
@@ -423,6 +439,7 @@ else:
         removal = html.fromstring(peer.get(url).content).get_element_by_id("withdraw-topic")
         hidden = {i.get("name"): i.get("value") for i in removal.xpath('.//input[@type="hidden"]')}
         peer.post(root + "/editions/" + org, data=dict(hidden, action="withdraw_topic", confirm="yes")).raise_for_status()
+        assert host.get(api + "evidence", params=comparison).status_code == 409
         # The call remains readable, but the withdrawn agenda must disappear in place.
         expect(marker).to_have_text("议题讨论", timeout=20000)
         expect(monitor.frame_locator("#atlas").locator("#atlas [aria-label*=上周样机续航复盘]")).to_have_count(0)

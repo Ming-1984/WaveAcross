@@ -247,6 +247,10 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 @media(pointer:coarse) {
   #conversation-panel :is(#chat-answer-method,#chat-connect-source),#convo #fold-chat {min-height:44px}
 }
+#convo .pi-change {margin-block:.7rem; overflow-wrap:anywhere}
+#convo .pi-change p {display:grid; grid-template-columns:auto 1fr; align-items:baseline; gap:.6rem; margin:.25rem 0}
+#convo .pi-change p:first-of-type {color:var(--wa-muted)}
+#convo .pi-change p small {font-variant-numeric:tabular-nums}
 #convo .wa-message-body .reply-quote {background:var(--wa-wash,#f2f5f3);border-inline-start:2px solid var(--wa-focus,#007d79);color:var(--wa-ink,#1a211e);font-size:.9rem;line-height:1.55;margin-block:.55rem;padding:.55rem .75rem}
 #convo .wa-message-body .reply-quote small {color:var(--wa-muted,#5f6563);margin-top:.2rem}
 
@@ -9231,7 +9235,7 @@ function recordingSuggestions(){
   return index.suggestions;
 }
 const reminderDelays={hour:'1 小时',day:'24 小时',week:'7 天'};
-function followupButton(item,chooseTime=false){
+function followupButton(item,chooseTime=false,comparing=false){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
   const due=item.followup;
   const target=item.callId?' data-call-reminder="'+esc(item.callId)+'"':item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
@@ -9241,6 +9245,13 @@ function followupButton(item,chooseTime=false){
     const status=due.after_version
       ? (due.ready?'新版已发布 · '+due.when:'等待新版发布')
       : (chooseTime?(due.ready?'已到提醒时间':'已设提醒'):(due.ready?'待跟进':'个人提醒'))+' · '+(due.when||due.at);
+    if(comparing && due.after_version && due.ready)return action('clear','清除提醒');
+    if(due.after_version && due.ready && parent.readMemberEvidence){
+      const compare='<button type="button" class="conv-link" data-pi-revision="'+esc(due.after_version)+
+        '" data-topic="'+esc(item.topic)+'" data-scope="'+esc(item.scope)+'" data-version="'+esc(item.version)+
+        '">查看变化 · v'+esc(due.after_version)+' → v'+esc(item.version)+'</button>';
+      return '<div class="pi-reminder"><small>'+esc(status)+'</small>'+compare+action('clear','清除提醒')+'</div>';
+    }
     if(chooseTime)return '<div class="pi-reminder"><span>'+esc(status)+'</span>'+action('clear','取消提醒')+'</div>';
     return action('clear',status+' · 取消提醒');
   }
