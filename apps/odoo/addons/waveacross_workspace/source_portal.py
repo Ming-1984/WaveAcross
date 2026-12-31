@@ -122,7 +122,7 @@ class SourcePortal(http.Controller):
                 if action == "connect_feishu":
                     if not kw.get("choice"):
                         raise BadRequest()
-                    model._feishu_groups(selected, kw.get("cursor", ""), kw["choice"])
+                    model._feishu_groups(selected, kw.get("cursor", ""), kw["choice"], threads=kw.get("threads") == "yes")
                 elif action == "connect_slack":
                     model._connect_slack(selected, kw.get("choice"), recover=kw.get("recover") == "yes")
                 elif action == "begin":
@@ -133,6 +133,8 @@ class SourcePortal(http.Controller):
                         raise NotFound()
                     if action in ("slack_recover", "slack_live"):
                         record._set_slack_recovery(action == "slack_recover")
+                    elif action in ("feishu_threads", "feishu_threads_stop"):
+                        record._set_feishu_threads(action == "feishu_threads")
                     elif action == "approve":
                         record._approve()
                     elif action in ("disconnect", "withdraw", "allow_matching", "auto_matching", "disable_matching"):

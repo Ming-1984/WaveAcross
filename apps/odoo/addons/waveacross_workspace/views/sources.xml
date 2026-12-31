@@ -68,6 +68,15 @@
               <small t-elif="source.checked_at">上次权限检查 · <t t-out="local_time(source.checked_at)"/></small>
               <small t-else="">等待权限检查</small>
               <small t-if="source.feishu_event_at and not source.problem">上次收到飞书事件 · <t t-out="local_time(source.feishu_event_at)"/></small>
+              <t t-if="source.provider == 'feishu'">
+                <small t-if="source.feishu_threads_since">话题回复补收自 <t t-out="local_time(source.feishu_threads_since)"/></small>
+                <form method="post" action="/my/waveacross/sources/change">
+                  <t t-call="waveacross_workspace.source_action"/>
+                  <input type="hidden" name="source" t-att-value="source.id"/>
+                  <button t-if="source.feishu_threads_since" class="btn btn-link btn-sm" name="action" value="feishu_threads_stop">停止补收新回复</button>
+                  <button t-else="" class="btn btn-outline-secondary btn-sm" name="action" value="feishu_threads">授权补收今后的话题回复</button>
+                </form>
+              </t>
               <form t-if="matching or source.matching_allowed" method="post" action="/my/waveacross/sources/change">
                 <t t-call="waveacross_workspace.source_action"/>
                 <input type="hidden" name="source" t-att-value="source.id"/>
@@ -122,6 +131,7 @@
                 <option t-foreach="picker['groups']" t-as="entry" t-att-value="entry['key']"><t t-out="entry['name']"/> · …<t t-out="entry['suffix']"/></option>
               </select>
               <p class="small text-muted mt-2">确认群成员同意后，后续群消息的文字将对「<t t-out="selected.name"/>」正式成员可见，可搜索和引用。</p>
+              <label class="form-check mb-3"><input type="checkbox" class="form-check-input" name="threads" value="yes" checked="checked"/>断线后补收本群今后的话题回复</label>
               <div class="d-flex align-items-center gap-3">
                 <button class="btn btn-primary" name="action" value="connect_feishu">授权并开始同步</button>
                 <a t-attf-href="?org={{selected.external_key}}">取消</a>
