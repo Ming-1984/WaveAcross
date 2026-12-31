@@ -148,7 +148,10 @@ def review_requests(notes, refs, href):
         }
     for row in notes:
         parent = replies.get(str(row["id"]))
-        if parent and parent in requests and row["id"] not in requests:
+        if not parent or parent not in requests:
+            continue
+        requests[parent]["has_reply"] = True
+        if row["id"] not in requests:
             requests[parent]["answers"].append({
                 "id": row["id"], "text": row["text"], "href": href(row, by_id[parent]),
             })
@@ -279,6 +282,10 @@ class CallRecap(models.Model):
             # Include a lookahead character so the preview can signal truncation.
             "points": [row["text"][:121] for row in card["points"]] if preview else [],
         }
+        # A reply can already report completion. Ask the member to check it
+        # instead of presenting this uncertain pick as work still to do.
+        if follow and follow["id"] in self.recap_refs.get("replies", {}).values():
+            result["hasReply"] = True
         if preview:
             if count := self.recap_refs.get("request_count"):
                 result["requestCount"] = count

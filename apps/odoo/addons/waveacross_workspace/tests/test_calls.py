@@ -1076,6 +1076,10 @@ class TestCallCards(RecapCase, HttpCase):
         recap, = page.xpath('//*[@id="recap"]')
         self.assertEqual(recap.text_content().count("Please share the image."), 1)
         self.assertEqual(recap.text_content().count("Not yet."), 1)
+        self.assertIn("有回复，待核对", recap.text_content())
+        self.assertNotIn("建议跟进", recap.text_content())
+        self.assertTrue(room._map_card()["hasReply"])
+        self.assertTrue(room._map_card(preview=True)["hasReply"])
         self.assertEqual(len(recap.xpath('.//details[@id="requests" and @open]//li')), 2)
         article, = page.xpath('//*[@data-evidence-stamp]')
         headers = {"X-WaveAcross-Evidence": article.get("data-evidence-stamp")}

@@ -164,7 +164,7 @@ function meetingSummary(meeting,view="chat",link=""){
   const action=callId?card?.action:lines[card.follow]?.trim();
   function excerpt(text,index,line){
     const task=index===null;
-    const value=task?'<strong>建议跟进</strong> · '+esc(text):esc(text.slice(0,120))+(text.length>120?'…':'');
+    const value=task?'<strong>'+(card.hasReply?'核对回复':'建议跟进')+'</strong> · '+esc(text):esc(text.slice(0,120))+(text.length>120?'…':'');
     const source=task?card.sources?.action:card.sources?.points?.[index];
     const href=callId?source?.href:meeting.original;
     if(view!=='preview'||!href?.startsWith('/my/waveacross/'))return '<p>'+value+'</p>';
