@@ -8,10 +8,10 @@ const allowed = new Set(groups.map(group => group.id));
 const atlas = document.getElementById("atlas");
 const notice = document.getElementById("atlas-status");
 const target = new URL(location.href).searchParams;
-let requested = target.get("meeting");
-let recording = requested ? null : target.get("recording");
+let requested = ["meeting", "recording", "call"].find(key => target.get(key));
 let catalogReady = false;
 let sharedReady = false;
+let callsReady = false;
 let disconnected = false;
 let findingPages = new Map();
 const updatesButton = document.getElementById("wa-updates-entry");
@@ -214,24 +214,22 @@ window.memberMapRequest = async function(path, payload, scope) {
         throw error;
     }
 };
-function openRecording() {
-    // Catalog and permission-checked message pages can arrive in either order.
-    if (!recording || !catalogReady || !sharedReady || disconnected) return;
+function openRequestedMeeting() {
+    if (!requested || !catalogReady || disconnected) return;
+    if ((requested === "recording" && !sharedReady) || (requested === "call" && !callsReady)) return;
     const frame = atlas.contentWindow;
-    const id = /^[1-9]\d{0,9}$/.test(recording) ? "recording-" + recording : "";
-    recording = null;
+    const value = target.get(requested);
+    const kind = requested;
+    const prefix = kind === "meeting" ? "org-meeting" : kind;
+    const id = /^[1-9]\d{0,9}$/.test(value) ? prefix + "-" + value : "";
+    requested = null;
     if (id && frame.getMeeting(id)) frame.selectMeeting(id, true, true);
-    else showNotice("这份纪要已撤下或不在当前地图范围内。");
+    else showNotice(kind === "recording" ? "这份纪要已撤下或不在当前地图范围内。" : "这场会议已撤下或不在当前地图范围内。");
 }
 window.memberMapReady = function(frame) {
     if (frame !== atlas?.contentWindow) return;
     catalogReady = true;
-    openRecording();
-    if (!requested) return;
-    const id = /^[1-9]\d*$/.test(requested) ? "org-meeting-" + requested : "";
-    requested = null;
-    if (id && frame.getMeeting(id)) frame.selectMeeting(id,true,true);
-    else showNotice("这场会议已撤下或不在当前地图范围内。");
+    openRequestedMeeting();
 };
 window.openMemberTopic = function(topic, scope, version, meeting) {
     const org = orgKey(scope);
@@ -403,7 +401,8 @@ async function refreshContext() {
         }
         atlas?.contentWindow?.memberContextChanged?.();
         sharedReady = results.every(([first]) => Array.isArray(first.messages));
-        openRecording();
+        callsReady = results.every(([first]) => Array.isArray(first.history));
+        openRequestedMeeting();
     } catch { disconnect(); }
 }
 // A credential belongs to one open, single-organization page. It is never

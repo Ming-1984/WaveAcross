@@ -121,6 +121,7 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     peer.wait_for_function("()=>window.memberMapCalls?.some(c=>c.count===1)")
     atlas.locator("#map-query").fill("跨城研究讨论")
     atlas.locator('[data-item^="call-"]').first.click()
+    expect(atlas.locator("#panel")).not_to_contain_text("你正在参会")
     atlas.get_by_role("button", name="打开入会预览").click()
     peer.wait_for_url("**/calls/*?enter=1")
     frame2 = join(peer)
@@ -132,9 +133,17 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     editor.fill("低温样机需要复测")
     editor.press("Enter")
     frame1.get_by_text("低温样机需要复测", exact=True).first.wait_for()
-    observer = host.context.new_page()
-    observer.goto(path + "/map?org=" + org)
-    observer.wait_for_function("window.memberMapCalls?.some(c=>c.areas.length===2&&c.count===2)", timeout=35000)
+    room_id = url.rsplit("/", 1)[1]
+    mobile_map = verify_live_map(peer, frame2, room_id, org, screenshots)
+    mobile_map.close()
+    observer = verify_live_map(host, frame1, room_id, org, screenshots)
+    observer.frame_locator("#atlas").locator("#panel").press("Escape")
+    foreign_map = host.context.new_page()
+    foreign_map.goto(f"{path}/map?org={other}&call={room_id}")
+    expect(foreign_map.locator("#atlas-status")).to_contain_text("不在当前地图范围内")
+    expect(foreign_map.frame_locator("#atlas").locator("#panel")).not_to_contain_text("跨城研究讨论")
+    foreign_map.close()
+    observer.bring_to_front()
 
     if screenshots:
         observer.frame_locator("#atlas").locator("#globe").click()
@@ -147,6 +156,10 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
         page.get_by_role("heading", name="会议聊天").wait_for()
         page.get_by_text("低温样机需要复测", exact=True).first.wait_for()
         assert page.request.get(base + native).status == 404
+    peer.get_by_role("link", name="在地图查看", exact=True).click()
+    expect(peer.frame_locator("#atlas").locator("#panel")).to_contain_text("跨城研究讨论")
+    peer.frame_locator("#atlas").locator(f'#panel .recording-controls a[href^="/my/waveacross/calls/{room_id}"]').last.click()
+    peer.get_by_role("heading", name="会议聊天").wait_for()
     observer.evaluate("()=>refreshContext()")
     observer.wait_for_function("window.memberMapCalls?.some(c=>c.ended && !c.count)")
     host.locator("#recap:not([data-pending]) .wa-quote").first.click()
@@ -160,7 +173,6 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     assistant = observer.frame_locator("#atlas")
     assistant.locator("#utterance").fill("我的提醒")
     assistant.locator("#send-chat").click()
-    room_id = url.rsplit("/", 1)[1]
     assistant.locator(f'a[href*="/calls/{room_id}#followup"]').first.click()
     observer.locator('#followup button[value="clear"]').click()
     expect(observer.locator('#followup button[value="day"]')).to_be_visible()
@@ -278,6 +290,39 @@ def lose_next_camera(frame):
             throw new DOMException('Requested device not found', 'NotFoundError');
         }
     }""")
+
+
+def verify_live_map(page, frame, room_id, org, screenshots):
+    from playwright.sync_api import expect
+
+    page.bring_to_front()
+    with page.expect_popup() as opened:
+        page.get_by_role("link", name="本场地图（新标签页）").click()
+    view = opened.value
+    view.wait_for_url("**/my/waveacross/map?**")
+    view.bring_to_front()
+    assert f"org={org}&call={room_id}" in view.url
+    panel = view.frame_locator("#atlas").locator("#panel")
+    expect(panel).to_contain_text("跨城研究讨论")
+    expect(panel).to_contain_text("你正在参会")
+    view.wait_for_function("id=>window.memberMapCalls?.some(c=>c.id===id&&c.areas.length===2&&c.count===2)",
+                           arg=int(room_id), timeout=35000)
+    before = frame.evaluate("()=>window.qaMedia()")
+    deadline = monotonic() + 15
+    while True:
+        after = frame.evaluate("()=>window.qaMedia()")
+        if (after["samples"] - before["samples"] >= 96000
+                and all(after[k] - before[k] >= 4 for k in ("received", "sent"))):
+            break
+        if monotonic() >= deadline:
+            raise AssertionError("Call media stopped while viewing the meeting map")
+        view.wait_for_timeout(200)
+    width = page.viewport_size["width"]
+    assert view.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    print(f"Live call map at {width}px; media delta:", {k: after[k]-before[k] for k in ("sent", "received", "samples")})
+    if screenshots:
+        view.screenshot(path=str(screenshots / f"{width}-本场地图.png"))
+    return view
 
 
 def verify_media(host, frame1, peer, frame2, screenshots):

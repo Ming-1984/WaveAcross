@@ -35,7 +35,7 @@ function catalogOverlayRows(localRows){
     const start=readInstant(call.at),stop=readInstant(call.ended);
     if(start==null||!Number.isSafeInteger(call.id))continue;
     const spots=[...new Set(call.areas.map(([x,y])=>coordinatePlace((x-1800)/10,(y-900)/10)).filter(Boolean))];
-    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,recaps:call.recaps,
+    rows.push({id:'call-'+call.id,callId:call.id,closed:Boolean(call.ended),online:call.count,attending:call.attending,recaps:call.recaps,
       title:call.title,start,end:Math.max(start+1,call.ended?stop:NOW+1),pub:start,
       org:[call.scope],cities:spots,planned:spots,multi:spots.length>2,level:null,platform:'站内会议',
       timeSource:'发起时间',blurb:''});
@@ -193,10 +193,11 @@ function catalogPreview(m){
         esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+
         eventTopicLinks(m)+meetingSummary(m,'preview',link)+'</div>');
     }
-    const link='<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+
+    const link=m.attending?button('catalog-call',m.id,'在此页打开入会预览'):
+      '<p>组织正式成员可查看会议聊天和获准的大致区域。'+(m.recaps?'会后由本地 AI 从聊天中摘选要点。':'')+'</p>'+
       button('catalog-call',m.id,'打开入会预览',true);
     return panelFrame('站内会议',title(discussionTitle(m))+'<div class="meta">'+esc(shownOrg(m))+' · '+
-      esc(phase(m))+'</div><div class="preview-when">'+esc(eventClock(m))+
+      esc(phase(m))+(m.attending?' · 你正在参会':'')+'</div><div class="preview-when">'+esc(eventClock(m))+
       '<small>'+esc(locationLabel(m))+'</small></div>'+eventTopicLinks(m)+actions(link));
   }
   const item=catalogCards.get(m.catalogId);

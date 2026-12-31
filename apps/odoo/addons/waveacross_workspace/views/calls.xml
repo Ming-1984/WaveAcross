@@ -108,11 +108,14 @@
                t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id'] if live_stamp else None"
                t-att-class="'wa-member wa-call-screen' if inside else 'container wa-record-page' if room.ended_at else 'wa-member container wa-desk'"
                t-attf-data-path="/my/waveacross/calls/{{room.id}}" t-att-data-csrf="request.csrf_token()">
+        <t t-set="call_map" t-value="'/my/waveacross/map?org=%s&amp;call=%s#map' % (organization.external_key, room.id)"/>
         <header t-if="not room.ended_at" class="wa-call-bar">
-          <a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}">共享会议</a>
+          <a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}" t-att-target="'_blank' if inside else None"
+             rel="noopener" t-att-aria-label="'共享会议（新标签页）' if inside else None">共享会议<span t-if="inside" aria-hidden="true"> ↗</span></a>
           <strong t-if="inside" t-out="room.name"/>
           <span id="wa-presence" role="status" t-out="str(count) + ' 人在线' if count else '等待入会'"/>
-          <a t-attf-href="/my/waveacross/map?org={{organization.external_key}}">地图</a>
+          <a t-att-href="call_map" t-att-target="'_blank' if inside else None" rel="noopener"
+             t-att-aria-label="'本场地图（新标签页）' if inside else None">本场地图<span t-if="inside" aria-hidden="true"> ↗</span></a>
           <form t-if="can_close" method="post" t-attf-action="/my/waveacross/calls/{{room.id}}/action">
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
             <input type="hidden" name="action" value="end"/>
@@ -134,7 +137,7 @@
           </t>
           <div class="text-muted"><t t-if="room.ended_at"><a t-attf-href="/my/waveacross/meetings?org={{organization.external_key}}">共享会议</a> / </t><t t-out="organization.name"/> · <t t-out="room.host_id.user_id.name"/> 主持</div>
           <h1 class="mt-3" t-out="room.name"/>
-          <p class="text-muted small" t-out="meeting_time"/>
+          <p class="text-muted small"><t t-out="meeting_time"/><t t-if="room.ended_at"> · <a t-att-href="call_map">在地图查看</a></t></p>
           <t t-if="room.ended_at">
             <t t-if="not before">
               <t t-call="waveacross_workspace.call_card"/>
