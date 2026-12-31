@@ -51,7 +51,9 @@ def list_my_updates(after: str = "") -> dict[str, object]:
     """Read my pending invitations, research changes and private inbox counts in this organization.
     With a contextual grant, review_candidates explains why each shared source is relevant to me.
     These are suggestions to check, not published conclusions. Open href in the member portal.
-    Requires personal-updates access. Follow next even on empty pages. This read takes no action."""
+    Invitation counts reflect outstanding requests at read time. Open the link to see who
+    invited you and respond in the portal. Requires personal-updates access.
+    Follow next even on empty pages. This read takes no action."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{0,100}", after):
         raise ToolError("分页游标无效")
     data = fetch(query={"updates": "1", "after": after})

@@ -84,7 +84,10 @@ function showWorkspaceNotice(results) {
             const dest = "/my/waveacross/workspace?org=" + encodeURIComponent(org) + "#" + link.anchor;
             if (!orgUpdates.has(org)) orgUpdates.set(org, new Map());
             const entries = orgUpdates.get(org);
-            if (link.field === "reviewCount" && pages[0].reviewSuggestions.every(ref => ref.original && ref.title)) {
+            const topics = link.anchor === "contact-inbox" ? pages.flatMap(page => page.items.filter(item => item.contact?.incoming)) : [];
+            if (topics.length === 1 && topics[0].incoming_href) {
+                entries.set(topics[0].incoming_href, {labels: [n + link.label], detail: topics[0].title});
+            } else if (link.field === "reviewCount" && pages[0].reviewSuggestions.every(ref => ref.original && ref.title)) {
                 for (const ref of pages[0].reviewSuggestions) {
                     const reason = ref.watching ? "关注的版本" : "我的验证";
                     entries.set(ref.original, {labels: [ref.title + " · 核对原文"], detail: [reason, "v" + ref.version, ref.when].filter(Boolean).join(" · ")});

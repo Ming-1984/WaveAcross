@@ -46,6 +46,9 @@ def agent_scopes(membership):
 def annotate_member_topics(env, member, items):
     offers = env["waveacross.contact"]._summaries(member, items, include_calls=True, personal=True)
     env["waveacross.verification"]._map_origins(member, items, offers=offers)
+    for row in items:
+        if row.get("contact", {}).get("incoming"):
+            row["incoming_href"] = topic_url(member.organization_id, row["topic"], row["version"]) + "&people=incoming#contacts"
 
 
 def agent_updates(member, after, *, briefing=False):
@@ -59,7 +62,7 @@ def agent_updates(member, after, *, briefing=False):
     for row in page["items"]:
         actions = []
         if row.get("contact", {}).get("incoming"):
-            actions.append({"kind": "invitation", "count": row["contact"]["incoming"], "href": row["href"] + "#contacts"})
+            actions.append({"kind": "invitation", "count": row["contact"]["incoming"], "href": row["incoming_href"]})
         if row.get("challenges") or row.get("comparisons"):
             actions.append({"kind": "evidence_changed", "count": len(row.get("challenges", [])) + len(row.get("comparisons", [])),
                             "href": row["href"]})
@@ -240,17 +243,21 @@ def matching_enabled(env):
     return env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching")
 
 
-def topic_contacts(model, member, topic, version, page=1, meeting="", *, citations=(), invitation=""):
-    mine, pairs, offers = model._for_topic(member, topic, version)
-    # Keep a single invitation action beside the evidence that prompted it.
-    matched = model._participants(member, citations, offers=offers)
-    suggested = {offer.id for offer, _ in matched.values()}
-    partner = model._edition_partner(member, topic, version, offers)
-    offers = offers.filtered(lambda r: r.id not in suggested)
-    if partner and partner[0] in offers:
-        # Retain the same pager and a single invitation form per person.
-        offers = partner[0] | offers
-    params = {"version": version, "people": 1}
+def topic_contacts(model, member, topic, version, page=1, meeting="", *, citations=(), invitation="", incoming_only=False):
+    if incoming_only:
+        pairs = model._visible(member, [topic], version=version, incoming_only=True)
+        mine = offers = pairs.browse()
+        matched, partner = {}, None
+    else:
+        mine, pairs, offers = model._for_topic(member, topic, version)
+        # Keep a single invitation action beside the evidence that prompted it.
+        matched = model._participants(member, citations, offers=offers)
+        suggested = {offer.id for offer, _ in matched.values()}
+        partner = model._edition_partner(member, topic, version, offers)
+        offers = offers.filtered(lambda r: r.id not in suggested)
+        if partner and partner[0] in offers:
+            offers = partner[0] | offers
+    params = {"version": version, "people": "incoming" if incoming_only else 1}
     if meeting:
         params["meeting"] = meeting
     size = 8
@@ -268,7 +275,7 @@ def topic_contacts(model, member, topic, version, page=1, meeting="", *, citatio
     visible = (pairs + offers)[start:start + size]
     return {
         "name": member_name(member), "mine": mine.id, "pager": pages, "total": len(offers),
-        "invitation": focus, "invitation_missing": bool(invitation and not focus),
+        "invitation": focus, "invitation_missing": bool(invitation and not focus), "incoming_only": incoming_only,
         "participants": {ref: {"id": o.id, "role": role, "name": member_name(o.member_id)}
                          for ref, (o, role) in matched.items()},
         "offers": [dict(id=r.id, name=member_name(r.member_id),
@@ -869,7 +876,8 @@ class ResearchWorkspace(http.Controller):
         people = {
             "organization": member.organization_id, "data": data, "source_meeting": meeting,
             "contacts": topic_contacts(request.env["waveacross.contact"], member, topic, data["version"],
-                                       page, meeting, citations=unread.values(), invitation=kw.get("invitation", "")) if current else None,
+                                       page, meeting, citations=unread.values(), invitation=kw.get("invitation", ""),
+                                       incoming_only=kw.get("people") == "incoming") if current else None,
         }
         if kw.get("people") == "panel":
             if not current:
@@ -929,6 +937,8 @@ class ResearchWorkspace(http.Controller):
             return request.make_json_response({"saved": True}, headers=PRIVATE)
         context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
         href = data["href"] + context
+        if action == "decline" and kw.get("people") == "incoming":
+            href += "&people=incoming"
         return request.redirect(invitation_url(href, int(target)) if action == "accept" else href + "#contacts", code=303)
 
     @http.route("/my/waveacross/research/<string:org>/<string:topic>/followup", type="http", auth="user",

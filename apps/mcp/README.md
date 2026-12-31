@@ -10,7 +10,7 @@ WaveAcross 提供两个 stdio MCP 服务。[组织服务](odoo_server.py)在每�
 
 | 正式成员工具 | 读到的内容 |
 |---|---|
-| `list_my_updates(after)` | 查询这个组织发给本人的邀请、已采用本人成果的版本和证据变化。成员授权待核建议详情后，第一页的 `review_candidates` 最多返回三条建议，包含议题、版本、关联原因、消息时间和原文链接。私人纪要仅返回数量和收件箱入口。 |
+| `list_my_updates(after)` | 按议题返回当前待本人回应的邀请数量，打开链接可在门户查看邀请人并回应。工具同时返回已采用本人成果的版本和证据变化。授权待核建议详情后，第一页的 `review_candidates` 最多返回三条建议，包含议题、版本、关联原因、消息时间和原文链接。私人纪要仅返回数量和收件箱入口。 |
 | `list_published_research(after)` | 当前结论、适用条件、版本、下一次验证及组织门户链接。用 `next` 续页；`bound` 区分未接库和零发布。 |
 | `search_topics(query, after)` | 检索当前题名、判断和适用条件。多个词以空格分隔，需全部命中。只返回题名、版本、标识和链接。 |
 | `get_topic(topic, version, before, compare, compare_from)` | 指定发布版、变更说明、已核准选摘和版本索引。省略版本取最新版，`next_before` 用于续读更早版本。 |
