@@ -875,6 +875,37 @@ class TestRecordings(TrustedMembers):
             )
             self.assertEqual(len(tencent.cli.recordings(None)["items"]), 3)
 
+    def test_changed_recording_reopens_only_the_sharers_tracked_preview(self):
+        now = fields.Datetime.now()
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        self.source.watch_since = now - timedelta(hours=2)
+        row = dict(ROW, at=(now - timedelta(hours=1)).isoformat() + "+00:00")
+        self.source._share_minutes(self.mine, row, "Initial minutes")
+        self.source._mark_opened(row)
+        old = alerts.sudo().search([("source_id", "=", self.source.id), ("external_id", "=", row["id"])])
+        self.assertTrue(old)
+        self.assertFalse(alerts._unread(self.mine))
+        self.item.verified_at = now - timedelta(minutes=20)
+        with patch.object(tencent.cli, "minutes", return_value={"minute": "Private correction"}):
+            self.item._recheck_recording()
+            self.item._check_recordings()
+        notice = alerts._unread(self.mine)
+        self.assertTrue(notice.changed_minutes)
+        self.assertEqual(notice.title, row["title"])
+        self.assertEqual(notice._record()["id"], row["id"])
+        self.assertFalse(old.exists() or self.source._citation(self.item.id))
+        self.assertFalse(alerts.with_user(self.second)._unread(self.peer))
+        self.assertFalse(self.item.body)
+        self.source._mark_opened(row)
+        self.assertFalse(alerts._unread(self.mine))
+        self.assertFalse(self.source._citation(self.item.id))
+        self.source._share_minutes(self.mine, row, "Private correction")
+        self.assertEqual(self.source._citation(self.item.id)["text"], "Private correction")
+        self.item.verified_at = now - timedelta(minutes=20)
+        with patch.object(tencent.cli, "minutes", return_value={"minute": ""}):
+            self.item._recheck_recording()
+        self.assertFalse(self.source._citation(self.item.id) or alerts._unread(self.mine))
+
     def test_recheck_suspends_and_does_not_publish_new_text(self):
         self.reminders._set(self.peer, False, "week", recording=self.item)
         quote = self.source._citation(self.item.id)
@@ -896,7 +927,7 @@ class TestRecordings(TrustedMembers):
         def check(result):
             self.item.verified_at = fields.Datetime.now() - timedelta(hours=1)
             with patch.object(tencent.cli, "minutes", side_effect=[result]):
-                self.item._check_recordings()
+                self.item._recheck_recording()
 
         original = self.source._map_revision()
         check(ValueError("not available"))
