@@ -630,13 +630,12 @@
           </button>
         </form>
       </dialog>
-      <dialog id="atlas-updates" aria-labelledby="atlas-updates-title" t-if="len(shown) &gt; 1">
+      <dialog id="atlas-updates" aria-labelledby="atlas-updates-title" t-if="shown">
         <form method="dialog" class="d-flex align-items-center justify-content-between mb-3">
           <h2 id="atlas-updates-title" class="h5 m-0">组织动态</h2>
           <button class="btn-close" aria-label="返回地图" autofocus="autofocus"/>
         </form>
         <div data-org-updates=""/>
-        <a class="d-block border-top pt-2" href="/my/waveacross/workspace">进入工作区</a>
       </dialog>
       <dialog id="atlas-contacts" aria-label="一起讨论">
         <button type="button" class="btn-close" aria-label="返回地图" autofocus="autofocus"/>
@@ -644,7 +643,7 @@
         <div class="wa-people"/>
       </dialog>
       <script src="/waveacross_workspace/static/src/map_contacts.js?v=1"></script>
-      <script src="/waveacross_workspace/static/src/map.js?v=34"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=35"></script>
       </section>
     </t>
   </template>

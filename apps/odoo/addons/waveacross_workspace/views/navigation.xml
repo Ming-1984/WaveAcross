@@ -12,7 +12,7 @@
         <link rel="apple-touch-icon" sizes="180x180" href="/waveacross_workspace/static/app/app-180.png"/>
         <meta name="theme-color" content="#fbfcfa"/>
       </t>
-      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=22"/>
+      <link t-if="request.session.uid" rel="stylesheet" href="/waveacross_workspace/static/src/site.css?v=23"/>
     </xpath>
     <xpath expr="//header/nav" position="before">
       <t t-set="wa_path" t-value="request.httprequest.path"/>
@@ -28,6 +28,10 @@
           <ul class="wa-account nav navbar-nav">
             <t t-call="portal.user_dropdown" _user_name="True" _icon="True" _icon_wrap_class.f="wa-mobile-account" _item_class.f="nav-item dropdown" _link_class.f="nav-link" _dropdown_menu_class.f="dropdown-menu-end"/>
           </ul>
+          <button t-if="wa_path == '/my/waveacross/map' and shown" id="wa-updates-entry" type="button"
+                  hidden="hidden" aria-label="组织动态" title="组织动态" aria-haspopup="dialog" aria-controls="atlas-updates">
+            <i class="fa fa-bell-o" aria-hidden="true"/><span data-count="" aria-hidden="true"/>
+          </button>
           <a class="wa-workspace-entry" t-att-href="'/my/waveacross/workspace' + wa_query"
              t-att-aria-current="'page' if wa_path == '/my/waveacross/workspace' else None">工作区</a>
         </nav>

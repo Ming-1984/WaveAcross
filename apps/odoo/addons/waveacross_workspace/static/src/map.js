@@ -14,8 +14,7 @@ let catalogReady = false;
 let sharedReady = false;
 let disconnected = false;
 let findingPages = new Map();
-const workspace = document.querySelector(".wa-workspace-entry");
-const workspaceHome = workspace?.getAttribute("href");
+const updatesButton = document.getElementById("wa-updates-entry");
 const updatesDialog = document.getElementById("atlas-updates");
 let orgUpdates = new Map();
 
@@ -47,15 +46,17 @@ function renderUpdates() {
     }
 }
 
-workspace?.addEventListener("click", event => {
-    if (!updatesDialog || orgUpdates.size < 2 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
+updatesButton?.addEventListener("click", () => {
+    if (!orgUpdates.size || !updatesDialog) return;
     renderUpdates();
     updatesDialog.showModal();
 });
+updatesDialog?.addEventListener("close", () => {
+    if (!updatesDialog.open) updatesDialog.querySelector("[data-org-updates]").replaceChildren();
+});
 
 function showWorkspaceNotice(results) {
-    if (!workspace) return;
+    if (!updatesButton || !updatesDialog) return;
     const links = [
         {anchor:"contact-inbox", label:" 个交流邀请待回应", count:item => item.contact?.incoming || 0},
         {anchor:"challenge-inbox", label:" 条新反例", count:item => item.challenges?.length || 0},
@@ -66,7 +67,7 @@ function showWorkspaceNotice(results) {
     ];
     orgUpdates = new Map();
     const labels = [];
-    let total = 0, href = workspaceHome;
+    let total = 0;
     for (const link of links) {
         let count = 0;
         for (const pages of results) {
@@ -75,36 +76,32 @@ function showWorkspaceNotice(results) {
             if (!n) continue;
             const org = pages[0].org;
             const dest = "/my/waveacross/workspace?org=" + encodeURIComponent(org) + "#" + link.anchor;
-            if (!total && !count) href = dest;
             if (!orgUpdates.has(org)) orgUpdates.set(org, new Map());
             const entries = orgUpdates.get(org);
-            if (!entries.has(dest)) entries.set(dest, []);
-            entries.get(dest).push(n + link.label);
+            if (link.field === "reviewCount" && pages[0].reviewSuggestions.every(ref => ref.original && ref.title)) {
+                for (const ref of pages[0].reviewSuggestions) {
+                    const reason = ref.watching ? "关注的版本" : "我的验证";
+                    entries.set(ref.original, [reason + " · " + ref.title + " · v" + ref.version + " · 核对原文"]);
+                }
+            } else {
+                if (!entries.has(dest)) entries.set(dest, []);
+                entries.get(dest).push(n + link.label);
+            }
             count += n;
         }
         if (count) labels.push(count + link.label);
         total += count;
     }
-    if (total) {
-        workspace.dataset.unread = String(total);
-        workspace.setAttribute("aria-label", "工作区，" + labels.join("，") + (labels.length === 1 && href.endsWith("#new-recordings") ? "，仅自己可见" : ""));
-    } else {
-        workspace.removeAttribute("data-unread");
-        workspace.removeAttribute("aria-label");
+    const returnFocus = !total && (updatesDialog.open || updatesButton === document.activeElement);
+    updatesButton.hidden = !total;
+    updatesButton.querySelector("[data-count]").textContent = String(total);
+    updatesButton.setAttribute("aria-label", ["组织动态", ...labels].join("，"));
+    if (updatesDialog.open && total) renderUpdates();
+    if (!total) {
+        updatesDialog.close();
+        updatesDialog.querySelector("[data-org-updates]").replaceChildren();
+        if (returnFocus) document.querySelector(".wa-workspace-entry")?.focus({preventScroll:true});
     }
-    const multiple = orgUpdates.size > 1 && updatesDialog;
-    if (multiple) {
-        workspace.setAttribute("aria-haspopup", "dialog");
-        workspace.setAttribute("aria-label", "工作区，" + orgUpdates.size + " 个组织有更新，" + labels.join("，"));
-    } else {
-        workspace.removeAttribute("aria-haspopup");
-    }
-    workspace.setAttribute("href", multiple ? workspaceHome : href);
-    if (updatesDialog?.open) {
-        if (orgUpdates.size) renderUpdates();
-        else updatesDialog.close();
-    }
-    if (!orgUpdates.size) updatesDialog?.querySelector("[data-org-updates]").replaceChildren();
 }
 window.memberOrganizations = groups;
 window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";

@@ -1,5 +1,6 @@
-.wa-workspace-entry[data-unread] {position:relative}
-.wa-workspace-entry[data-unread]::after {content:attr(data-unread);position:absolute;top:-5px;right:-6px;min-width:18px;padding:0 4px;line-height:16px;font-size:11px;text-align:center;border:1px solid #fff;border-radius:12px;background:#ffdf91;color:#372701}
+#wa-updates-entry {position:relative;flex:none;min-width:44px;min-height:44px;border:0;border-radius:8px;background:transparent;color:#175b49;font-size:18px}
+#wa-updates-entry:is(:hover,:focus-visible) {background:#e7f1ea}
+#wa-updates-entry [data-count] {position:absolute;top:1px;right:0;min-width:16px;padding:0 3px;line-height:16px;font-size:11px;border-radius:10px;background:#ffdf91;color:#372701}
 .wa-site-nav {display:flex;align-items:center;gap:clamp(1rem,4vw,3rem);min-height:58px;padding:0 clamp(16px,4vw,56px);background:#fbfcfa;border-bottom:1px solid #dbe3dd;color:#162821}
 .wa-brand img {display:block;width:118px;height:28px;object-fit:contain;object-position:left}
 .wa-mobile-account {display:none}
@@ -92,6 +93,7 @@
 
 @media(max-width:375px){
   .wa-site-nav {gap:6px}
+  .wa-site-nav:has(#wa-updates-entry:not([hidden])) .wa-brand img {width:76px}
   .wa-site-nav .wa-account .nav-link {display:flex;align-items:center;justify-content:center;min-width:36px;min-height:40px;max-width:44px}
   .wa-site-nav .wa-mobile-account {display:block;font-size:18px}
   .wa-site-nav .wa-account .nav-link::after {display:none}

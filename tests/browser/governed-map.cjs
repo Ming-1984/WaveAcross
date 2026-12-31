@@ -109,11 +109,11 @@ async function test(){
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
         '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-pi="'+(url.searchParams.has('pi')?'1':'')+'" data-match="'+(url.searchParams.has('model')?'1':'')+'" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
         url.searchParams.has('personal') ? '<dialog id="atlas-model"><form method="dialog"><button type="button" class="btn-close">取消</button><div data-setup><input type="password" required><button type="submit">使用</button></div><button type="button" data-forget>断开</button></form></dialog>' : '',
-        '<header class="atlas-nav"><a class="wa-workspace-entry" href="'+base+'/workspace">工作区</a><a href="'+base+'">我的组织</a>',
+        '<header class="atlas-nav"><button id="wa-updates-entry" hidden aria-haspopup="dialog"><span data-count></span></button><a class="wa-workspace-entry" href="'+base+'/workspace">工作区</a><a href="'+base+'">我的组织</a>',
         '<label>地图范围<select id="org-selector"><option value="">全部正式组织</option>'+options+'</select></label>',
         '<a href="'+base+'/research'+(selected?'?org='+selected:'')+'">组织研究</a></header><div id="atlas-status" role="status" hidden></div>',
         visible.length?'<iframe id="atlas" title="组织会议地图与时间线"></iframe>':'<p>取得正式成员权限后即可查看地图。</p>',
-        '<dialog id="atlas-updates" aria-label="组织动态"><form method="dialog"><button autofocus>返回地图</button></form><div data-org-updates></div><a href="'+base+'/workspace">进入工作区</a></dialog>',
+        '<dialog id="atlas-updates" aria-label="组织动态"><form method="dialog"><button autofocus>返回地图</button></form><div data-org-updates></div></dialog>',
         '<dialog id="atlas-contacts"><button class="btn-close" autofocus>返回地图</button><div role="status"></div><div class="wa-people"></div></dialog>',
         '<script src="'+staticRoot+'map_contacts.js"></script><script src="'+staticRoot+'map.js"></script></body></html>'
       ].join('');
@@ -231,9 +231,10 @@ async function test(){
       });
       await page.goto(origin+base+"/map");
       const desk=page.locator(".wa-workspace-entry");
-      await page.waitForFunction(()=>document.querySelector(".wa-workspace-entry").dataset.unread==="3");
+      const updates=page.locator("#wa-updates-entry");
+      await page.waitForFunction(()=>document.querySelector("#wa-updates-entry [data-count]").textContent==="3");
       assert.equal(await desk.getAttribute("href"),base+"/workspace");
-      await desk.focus(); await page.keyboard.press("Enter");
+      await updates.focus(); await page.keyboard.press("Enter");
       const dialog=page.getByRole("dialog",{name:"组织动态"});
       await dialog.waitFor();
       const first=dialog.locator("section").filter({has:page.getByRole("heading",{name:"器件社区"})});
@@ -248,9 +249,10 @@ async function test(){
       assert.equal(await page.evaluate(()=>document.activeElement.getAttribute("href")),base+"/workspace?org=beta#new-recordings");
       await page.keyboard.press("Escape");
       await dialog.waitFor({state:"hidden"});
-      assert.equal(await desk.getAttribute("aria-haspopup"),null);
+      assert.equal(await updates.evaluate(el=>el===document.activeElement),true);
       await desk.click();
-      assert.equal(new URL(page.url()).search,"?org=beta");
+      assert.equal(new URL(page.url()).pathname,base+"/workspace");
+      assert.equal(new URL(page.url()).search,"");
       await page.close();
     }
     await verifyShortNames(newPage,origin);
@@ -526,11 +528,16 @@ async function test(){
     // A completed background match changes the member's notice without
     // reloading the unchanged group messages or implying a reviewed challenge.
     const desk=page.locator('.wa-workspace-entry');
-    reviewSuggestions=[{source:42,edit:0,topic:'common-topic',version:2}];
+    reviewSuggestions=[{source:42,edit:0,topic:'common-topic',version:2,title:'夜间观星',watching:false,
+      original:base+'/sources/cite/42?original=reply-stamp'}];
     await page.evaluate(()=>refreshContext());
-    assert.equal(await desk.getAttribute('href'),base+'/workspace?org=alpha#suggested-evidence');
-    assert.equal(await desk.getAttribute('data-unread'),'1');
-    assert.match(await desk.getAttribute('aria-label'),/1 条相关资料待核对/);
+    assert.equal(await desk.getAttribute('href'),base+'/workspace');
+    const updates=page.locator('#wa-updates-entry');
+    assert.match(await updates.getAttribute('aria-label'),/1 条相关资料待核对/);
+    await updates.click();
+    const candidate=page.locator('#atlas-updates').getByRole('link',{name:'我的验证 · 夜间观星 · v2 · 核对原文'});
+    assert.equal(await candidate.getAttribute('href'),reviewSuggestions[0].original);
+    await page.keyboard.press('Escape');
     assert.equal(reads.filter(r=>r.kind==='messages').length,1);
     const review=map.locator('#panel a[href$="/sources/cite/42"]');
     await review.filter({hasText:'核对建议'}).waitFor();
@@ -539,7 +546,7 @@ async function test(){
     assert.equal(await review.textContent(),'关联议题');
     reviewSuggestions=[];
     await page.evaluate(()=>refreshContext());
-    assert.equal(await desk.getAttribute('data-unread'),null);
+    assert.equal(await updates.isHidden(),true);
     messageRevision='初稿:43';
     await page.evaluate(()=>refreshContext());
     await page.waitForFunction(()=>window.memberMapMessages.length===2);
@@ -585,8 +592,9 @@ async function test(){
     await rec.waitForFunction(()=>window.memberMapMessages?.some(item=>item.recording));
     assert.equal(await rec.evaluate(()=>window.memberCallReminders[0].recordingId),44);
     const workspace=rec.locator('.wa-workspace-entry');
-    assert.equal(await workspace.getAttribute("data-unread"),"2");
-    assert.equal(await workspace.getAttribute("href"),base+"/workspace?org=alpha#new-recordings");
+    const recordingUpdates=rec.locator("#wa-updates-entry");
+    assert.equal(await recordingUpdates.getAttribute("aria-label"),"组织动态，2 条新纪要");
+    assert.equal(await workspace.getAttribute("href"),base+"/workspace");
     const fm=rec.frameLocator('#atlas');
     await fm.locator('#utterance').fill('会后跟进');
     await fm.locator('#send-chat').click();
@@ -633,7 +641,7 @@ async function test(){
     await fm.locator('#messages').getByText(/当前范围内没有可查看的会后跟进建议/).waitFor();
     await suggestion.waitFor({state:'detached'});
     assert.doesNotMatch(await fm.locator('#messages').innerText(),/请补做一次启动验证/);
-    assert.equal(await workspace.getAttribute("data-unread"),null);
+    assert.equal(await recordingUpdates.isHidden(),true);
     assert.equal(await workspace.getAttribute("href"),base+"/workspace");
     includeCall=true;
     messageRevision='recording:44';

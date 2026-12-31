@@ -198,7 +198,7 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     assert "低温样机需要复测" not in analyst.locator("#verification").inner_text()
     analyst.goto(path + "/map?org=" + org)
     analyst.wait_for_function("window.memberMapFindings?.length")
-    expect(analyst.locator(".wa-workspace-entry")).not_to_have_attribute("data-unread", "1")
+    expect(analyst.locator("#wa-updates-entry")).to_be_hidden()
     peer.goto(f"{path}/workspace?org={org}")
     peer.locator("#review-inbox a").filter(has_text="会议发言").click()
     review = peer.locator("#verification article").filter(has_text="低温样机需要复测")
@@ -430,9 +430,8 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     analyst.bring_to_front()
     analyst.evaluate("() => refreshContext()")
     analyst.wait_for_function("window.memberMapFindings.some(f => f.challenges?.some(c => c.canDiscuss))")
-    entry = analyst.locator(".wa-workspace-entry")
-    expect(entry).to_have_attribute("data-unread", "1")
-    assert entry.get_attribute("href").endswith("#challenge-inbox")
+    entry = analyst.locator("#wa-updates-entry")
+    expect(entry).to_have_attribute("aria-label", "组织动态，1 条新反例")
     response = analyst.request.get(endpoint)
     assert "低温样机需要复测" not in response.text()
     item, = [i for i in response.json()["items"] if i.get("challenges")]
@@ -526,6 +525,7 @@ def check_challenge(analyst, author, reviewer, path, org, other, screenshots):
     if screenshots:
         analyst.screenshot(path=str(screenshots / "390-反例预览.png"))
     entry.click()
+    analyst.locator('#atlas-updates a[href$="#challenge-inbox"]').click()
     link = analyst.locator("#challenge-inbox .wa-challenge")
     expect(link).to_contain_text("低温样机需要复测")
     expect(analyst.get_by_text("甲组实测", exact=False)).to_have_count(1)

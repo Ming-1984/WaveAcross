@@ -1154,7 +1154,8 @@ class ResearchWorkspace(http.Controller):
                 data["meetingReminders"] = map_meeting_reminders(member)
                 data["reviewSuggestions"] = [
                     {"source": match["message"].id, "edit": match["message"].edit_number,
-                     "topic": match["topic"], "version": match["version"]}
+                     "topic": match["topic"], "version": match["version"], "title": match["title"],
+                     "watching": match["watching"], "original": match["original"]}
                     for match in request.env["waveacross.source.message"]._review_queue(member, personal_only=True)
                 ]
                 data["newRecordings"] = request.env["waveacross.recording.alert"]._unread_count(member)
