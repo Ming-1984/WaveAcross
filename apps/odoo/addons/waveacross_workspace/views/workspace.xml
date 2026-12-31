@@ -203,7 +203,7 @@
                   <small><t t-if="alert.source_id.provider != 'meet'"><t t-out="alert.source_id._platform()"/> · </t><t t-out="local_time(alert.meeting_at or alert.recorded_at)"/></small>
                 </div>
                 <button type="submit" class="btn btn-sm btn-outline-primary flex-shrink-0" name="choice" t-att-value="alert.id"
-                        t-out="{'meet': '查看转写', 'teams': '查看转写', 'zoom': '查看摘要'}.get(alert.source_id.provider, '预览纪要')"/>
+                        t-out="'预览更新' if alert.changed_minutes else {'meet': '查看转写', 'teams': '查看转写', 'zoom': '查看摘要'}.get(alert.source_id.provider, '预览纪要')"/>
               </form>
               <nav t-if="inbox_total &gt; 5" aria-label="新纪要翻页" class="d-flex align-items-center gap-3 py-2">
                 <small><t t-out="inbox_total"/> 条未读</small>

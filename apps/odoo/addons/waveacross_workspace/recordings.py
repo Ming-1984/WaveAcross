@@ -179,29 +179,36 @@ class Recording(models.Model):
             limit=5,
         )
         for index, item in enumerate(due):
-            source = item.source_id
-            if source in source._visible(source.organization_id):
-                try:
-                    body = source._read_recording(item)
-                except ConsentExpired:
-                    source._stop("个人授权已失效")
-                    continue
-                except RateLimited as exc:
-                    source._defer_reads(exc.delay)
-                    body = None
-                except (OSError, ValueError):
-                    body = None
-                if body is not None and body != item.body:
-                    item._revise(False, fields.Datetime.now())
-                elif item.recording_paused != (body is None):
-                    item.recording_paused = body is None
-                    source._messages_changed()
-                item.verified_at = fields.Datetime.now()
-            else:
-                source._stop("成员授权已失效")
+            item._recheck_recording()
             if self.env.context.get("ir_cron_progress_id"):
                 if not self.env["ir.cron"]._commit_progress(1, remaining=len(due) - index - 1):
                     break
+
+    def _recheck_recording(self):
+        self.ensure_one()
+        source = self.source_id
+        if source not in source._visible(source.organization_id):
+            source._stop("成员授权已失效")
+            return
+        try:
+            body = source._read_recording(self)
+        except ConsentExpired:
+            source._stop("个人授权已失效")
+            return
+        except RateLimited as exc:
+            source._defer_reads(exc.delay)
+            body = None
+        except (OSError, ValueError):
+            body = None
+        now = fields.Datetime.now()
+        if body is not None and body != self.body:
+            self._revise(False, now)
+            if body:
+                self.env["waveacross.recording.alert"]._changed_recording(self, now)
+        elif self.recording_paused != (body is None):
+            self.recording_paused = body is None
+            source._messages_changed()
+        self.verified_at = now
 
 
 class Membership(models.Model):

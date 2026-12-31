@@ -36,6 +36,7 @@ class RecordingAlert(models.Model):
     recorded_at = fields.Datetime(required=True)
     meeting_at = fields.Datetime()
     title = fields.Char()
+    changed_minutes = fields.Boolean(copy=False)
     confirmed = fields.Datetime()
     meet_pending = fields.Boolean(copy=False)
     meet_check_at = fields.Datetime(index=True, copy=False)
@@ -84,7 +85,24 @@ class RecordingAlert(models.Model):
         return totals
 
     def _mark_read(self):
-        self.write({"title": False, "meet_check_at": False})
+        self.write({"title": False, "meet_check_at": False, "changed_minutes": False})
+
+    @api.model
+    def _changed_recording(self, item, now):
+        """Reopen only a recording already tracked by this member's private watch."""
+        source = item.source_id
+        if not source.watch_since:
+            return
+        old = self.sudo().search([("source_id", "=", source.id), ("external_id", "=", item.external_id),
+                                  ("recorded_at", ">=", max(source.watch_since, now - WINDOW))], limit=1)
+        if old:
+            # Old tabs acknowledge specific inbox IDs. Give the correction its own ID.
+            values = {"source_id": source.id, "external_id": item.external_id, "title": item.recording_title,
+                      "recorded_at": old.recorded_at, "meeting_at": item.sent_at if source.provider == "zoom" else False,
+                      "confirmed": now,
+                      "changed_minutes": True}
+            old.unlink()
+            self.sudo().create(values)
 
     @api.model
     def _choice(self, member, source, choice):
