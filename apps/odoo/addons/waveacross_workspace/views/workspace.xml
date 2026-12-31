@@ -111,7 +111,7 @@
   </template>
   <template id="review_suggestions">
     <section t-if="suggestions" class="wa-desk-section" id="suggested-evidence">
-      <h2>群消息 · 建议关联</h2>
+      <h2>建议关联的资料</h2>
       <div t-foreach="suggestions" t-as="item">
         <a class="wa-desk-topic wa-challenge" t-att-href="item['href']">
           <strong><t t-if="item.get('watching')">我关注的版本 · </t><t t-elif="item['personal']">我的验证 · </t><t t-out="item['title']"/></strong>
@@ -122,7 +122,7 @@
             <q t-out="item['message'].body"/>
           </t>
           <q t-else="" t-out="item['message'].body[:120]"/>
-          <span><t t-out="item['message'].source_id._group_name()"/> · <t t-out="local_time(item['message'].sent_at)"/></span>
+          <span><t t-out="item['message'].recording_title or item['message'].source_id._group_name()"/> · <t t-out="local_time(item['message'].sent_at)"/></span>
         </a>
         <form method="post" action="/my/waveacross/suggestions/ignore" class="text-end">
           <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -434,7 +434,7 @@
           <input type="hidden" name="meeting" t-att-value="source_meeting"/>
           <button t-if="watch == 'watching'" name="action" value="unwatch_edition" class="btn btn-sm btn-outline-secondary">取消关注本版</button>
           <button t-else="" name="action" value="watch_edition" class="btn btn-sm btn-outline-primary">关注本版</button>
-          <small class="text-muted">在地图和工作区优先查看近 7 天的相关群消息。发布新版后自动结束。</small>
+          <small class="text-muted">在地图和工作区优先查看近 7 天的相关会议纪要和群消息。发布新版后自动结束。</small>
         </form>
         <details t-if="current and data.get('plan_status') and not reminder" class="mb-3 small">
           <summary>设置个人提醒</summary>

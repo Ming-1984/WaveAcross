@@ -23,7 +23,7 @@ function showWorkspaceNotice(results) {
         {anchor:"challenge-inbox", label:" 条新反例", count:item => item.challenges?.length || 0},
         {anchor:"challenge-inbox", label:" 条条件差异", count:item => item.comparisons?.length || 0},
         {anchor:"contribution-inbox", label:" 项提交已被新版采用", count:item => item.contribution ? 1 : 0},
-        {anchor:"suggested-evidence", label:" 条相关群消息待核对", field:"reviewCount"},
+        {anchor:"suggested-evidence", label:" 条相关资料待核对", field:"reviewCount"},
         {anchor:"new-recordings", label:" 条新纪要", field:"newRecordings"},
     ];
     const labels = [];

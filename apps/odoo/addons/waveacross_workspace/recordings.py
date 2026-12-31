@@ -1,6 +1,7 @@
 """Shared meeting lifecycle, source rechecks and private reminders."""
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
+from urllib.parse import urlencode
 
 from odoo import api, fields, http, models
 from odoo.exceptions import UserError
@@ -43,6 +44,11 @@ class RecordingSource(models.Model):
 
     def _read_recording(self, item):
         raise ValueError("Unsupported meeting provider")
+
+    def _can_match_recordings(self):
+        self.ensure_one()
+        return (self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching")
+                and self.env["waveacross.publication"].sudo()._owns(self.organization_id))
 
     def _share_minutes(self, member, record, body, *, recap=False):
         org = member.organization_id
@@ -224,6 +230,28 @@ def check_current(member, source):
 
 
 class RecordingPortal(http.Controller):
+    @http.route("/my/waveacross/recordings/matching", type="http", auth="user", methods=["POST"],
+                csrf=True, sitemap=False)
+    def matching(self, org, provider, binding_id, enabled):
+        if provider not in ("tencent", "meet", "teams", "zoom") or enabled not in ("yes", "no"):
+            raise BadRequest()
+        member = ResearchWorkspace._trusted(request.env.uid, **{"organization_id.external_key": org})
+        if not member:
+            raise NotFound()
+        member.organization_id._lock()
+        source = request.env["waveacross.source"]._personal_meetings(member, provider)
+        if not source or str(source.id) != binding_id:
+            raise NotFound()
+        allow = enabled == "yes"
+        if allow and not source._can_match_recordings():
+            raise BadRequest()
+        if source.auto_matching != allow:
+            source._set_matching(allow, allow)
+            member.organization_id._log(member.user_id, "开启共享纪要议题匹配" if allow else "关闭共享纪要议题匹配",
+                                        member, source._platform())
+            member.organization_id._refresh_maps()
+        return request.redirect(f"/my/waveacross/sources/{provider}?" + urlencode({"org": org}), code=303)
+
     @http.route(
         "/my/waveacross/recordings/<int:record_id>",
         type="http",

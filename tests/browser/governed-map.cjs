@@ -494,7 +494,7 @@ async function test(){
     await page.evaluate(()=>refreshContext());
     assert.equal(await desk.getAttribute('href'),base+'/workspace?org=alpha#suggested-evidence');
     assert.equal(await desk.getAttribute('data-unread'),'1');
-    assert.match(await desk.getAttribute('aria-label'),/1 条相关群消息待核对/);
+    assert.match(await desk.getAttribute('aria-label'),/1 条相关资料待核对/);
     assert.equal(reads.filter(r=>r.kind==='messages').length,1);
     const review=map.locator('#panel a[href$="/sources/cite/42"]');
     await review.filter({hasText:'核对建议'}).waitFor();

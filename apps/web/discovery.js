@@ -336,13 +336,10 @@ function activityPreview(id){
   const m=atlasIndexForScope().byKey.get(id);
   if(!m?.entryType||m.pub>NOW)return panelFrame('地图预览',title('此来源不可见'));
   if(governedMap&&m.entryType==='room-note'){
-    const suggested=state.timeView==='days'&&memberFindings().find(f=>f.scope===m.org[0]&&
-      f.pending?.some(ref=>challengeMatches(ref,m)));
     return panelFrame('共享消息',title(m.authorName)+'<div class="meta">'+esc(shownOrg(m)+' · '+m.platform)+'</div>'+
       '<div class="preview-when">'+esc(eventClock(m))+'<small>'+esc(locationLabel(m))+'</small></div>'+
       '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.body)+'</p>'+eventTopicLinks(m)+
-      actions('<a class="primary" target="_top" href="/my/waveacross/sources/cite/'+encodeURIComponent(m.sourceId)+'">'+
-        (suggested?'核对建议 · '+esc(suggested.title):'关联议题')+'</a>'));
+      actions(suggestedEvidenceLink(m)||'<a class="primary" target="_top" href="/my/waveacross/sources/cite/'+encodeURIComponent(m.sourceId)+'">关联议题</a>'));
   }
   if(memberAtlas&&m.entryType==='room-note')return panelFrame('组织消息',title(m.authorName)+'<div class="preview-when">'+esc(eventClock(m))+
     '<small>'+esc(locationLabel(m))+'</small></div><p>'+esc(m.body.slice(0,160))+'</p>'+actions(button('member-message',m.sourceId,'在讨论室查看与回复',true)));
