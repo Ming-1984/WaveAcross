@@ -113,6 +113,7 @@ async function test(){
         '<label>地图范围<select id="org-selector"><option value="">全部正式组织</option>'+options+'</select></label>',
         '<a href="'+base+'/research'+(selected?'?org='+selected:'')+'">组织研究</a></header><div id="atlas-status" role="status" hidden></div>',
         visible.length?'<iframe id="atlas" title="组织会议地图与时间线"></iframe>':'<p>取得正式成员权限后即可查看地图。</p>',
+        '<dialog id="atlas-updates" aria-label="组织动态"><form method="dialog"><button autofocus>返回地图</button></form><div data-org-updates></div><a href="'+base+'/workspace">进入工作区</a></dialog>',
         '<dialog id="atlas-contacts"><button class="btn-close" autofocus>返回地图</button><div role="status"></div><div class="wa-people"></div></dialog>',
         '<script src="'+staticRoot+'map_contacts.js"></script><script src="'+staticRoot+'map.js"></script></body></html>'
       ].join('');
@@ -219,6 +220,39 @@ async function test(){
     reads.length=0;
     includeCall=false;
     messageRevision='';
+    for (const width of [390,1440]) {
+      const page=await newPage(width);
+      let counts={alpha:2,beta:1};
+      await page.route("**/map/*/findings*",async route=>{
+        const upstream=await route.fetch({headers:{...route.request().headers(),"if-none-match":""}});
+        const data=await upstream.json();
+        const org=new URL(route.request().url()).pathname.split("/").at(-2);
+        await route.fulfill({json:{...data,newRecordings:counts[org]},headers:{"cache-control":"no-store"}});
+      });
+      await page.goto(origin+base+"/map");
+      const desk=page.locator(".wa-workspace-entry");
+      await page.waitForFunction(()=>document.querySelector(".wa-workspace-entry").dataset.unread==="3");
+      assert.equal(await desk.getAttribute("href"),base+"/workspace");
+      await desk.focus(); await page.keyboard.press("Enter");
+      const dialog=page.getByRole("dialog",{name:"组织动态"});
+      await dialog.waitFor();
+      const first=dialog.locator("section").filter({has:page.getByRole("heading",{name:"器件社区"})});
+      const second=dialog.locator("section").filter({has:page.getByRole("heading",{name:"创业社区"})});
+      assert.equal(await first.getByRole("link",{name:"2 条新纪要"}).getAttribute("href"),base+"/workspace?org=alpha#new-recordings");
+      const next=second.getByRole("link",{name:"1 条新纪要"});
+      assert.equal(await next.getAttribute("href"),base+"/workspace?org=beta#new-recordings");
+      await next.focus();
+      counts={alpha:0,beta:2};
+      await page.evaluate(()=>refreshContext());
+      assert.equal(await dialog.locator("section").count(),1);
+      assert.equal(await page.evaluate(()=>document.activeElement.getAttribute("href")),base+"/workspace?org=beta#new-recordings");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({state:"hidden"});
+      assert.equal(await desk.getAttribute("aria-haspopup"),null);
+      await desk.click();
+      assert.equal(new URL(page.url()).search,"?org=beta");
+      await page.close();
+    }
     await verifyShortNames(newPage,origin);
     await verifyScopedList(newPage,origin);
     // Only an explicit choice sends the question to the selected organization's model.

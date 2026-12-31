@@ -600,7 +600,7 @@
   <template id="map" name="组织地图">
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title">会议地图</t>
-      <link rel="stylesheet" href="/waveacross_workspace/static/src/map.css?v=5"/>
+      <link rel="stylesheet" href="/waveacross_workspace/static/src/map.css?v=6"/>
       <section id="governed-atlas" t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id']" t-att-data-pi="'1' if can_ask else None" t-att-data-match="'1' if can_match else None" t-att-data-csrf="request.csrf_token()" aria-label="会议地图" t-att-data-groups="groups" t-att-data-org="org_key">
         <label class="atlas-scope" t-if="len(all_orgs) &gt; 1">组织范围 <select id="org-selector">
           <option value="">全部正式组织</option>
@@ -628,13 +628,21 @@
           </button>
         </form>
       </dialog>
+      <dialog id="atlas-updates" aria-labelledby="atlas-updates-title" t-if="len(shown) &gt; 1">
+        <form method="dialog" class="d-flex align-items-center justify-content-between mb-3">
+          <h2 id="atlas-updates-title" class="h5 m-0">组织动态</h2>
+          <button class="btn-close" aria-label="返回地图" autofocus="autofocus"/>
+        </form>
+        <div data-org-updates=""/>
+        <a class="d-block border-top pt-2" href="/my/waveacross/workspace">进入工作区</a>
+      </dialog>
       <dialog id="atlas-contacts" aria-label="一起讨论">
         <button type="button" class="btn-close" aria-label="返回地图" autofocus="autofocus"/>
         <div role="status"/>
         <div class="wa-people"/>
       </dialog>
       <script src="/waveacross_workspace/static/src/map_contacts.js?v=1"></script>
-      <script src="/waveacross_workspace/static/src/map.js?v=33"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=34"></script>
       </section>
     </t>
   </template>
