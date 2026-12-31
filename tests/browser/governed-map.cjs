@@ -979,6 +979,11 @@ async function verifyPi(newPage,origin){
   await extra(R).focus();
   await pi.keyboard.press('Enter');
   await clearReminder.waitFor({timeout:5000});
+  await frame.locator('#messages [data-remind=clear]:focus').waitFor({timeout:5000});
+  assert.ok(await clearReminder.evaluate(el=>{
+    const box=el.getBoundingClientRect(), viewport=el.closest('#messages').getBoundingClientRect();
+    return box.top>=viewport.top-1 && box.bottom<=viewport.bottom+1;
+  }));
   assert.equal(prompts.length,beforeExpand);
   assert.equal(await clearReminder.count(),1);
   assert.match(await transcript.locator('.pi-reminder').innerText(),/23:00/);

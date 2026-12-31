@@ -339,8 +339,20 @@ window.WaveMemberPi = (() => {
     try {
       const fresh = await refreshRecord(s,controller.signal);
       if (session===s && record===s.record && !s.checkAgain) {
+        const expanded = s.adding;
         s.adding = null;
         applyRead(s,fresh);
+        if (expanded) requestAnimationFrame(()=>{
+          if (session!==s || s.record!==fresh || s.pending || s.preview || document.hidden) return;
+          // Lit replaced the pressed button. Reveal the newly checked field
+          // instead of sending the reader to the start of a long answer.
+          const selector = expanded==='read_contacts' ? '[data-contacts]' : '.pi-reminder';
+          const result = transcript.querySelector('vaadin-message:last-child '+selector);
+          result?.scrollIntoView({block:'nearest'});
+          if (document.activeElement===document.body) {
+            (result?.querySelector('button') || result)?.focus({preventScroll:true});
+          }
+        });
       }
     } catch {
       if (record===s.record && !controller.signal.aborted) expire(s);
@@ -446,8 +458,8 @@ window.WaveMemberPi = (() => {
         if (contacts) {
           // Never freeze someone's availability in an old turn.
           const status = latest && contactStatus(row);
-          const text = status || '本版暂无可邀请的成员';
-          summary += discuss(latest ? text+' · 一起讨论' : '查看当前交流意愿');
+          const text = status ? status+' · 一起讨论' : '本版暂无可邀请的成员 · 交流设置';
+          summary += discuss(latest ? text : '查看当前交流意愿');
         }
         let actions = '';
         if (latest) {
