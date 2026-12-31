@@ -29,27 +29,30 @@ class Organization(models.Model):
 class DiscussEvidence(models.Model):
     _inherit = "mail.message"
 
-    def _affected_map_organizations(self):
+    def _affected_calls(self):
         # Match the former audience before a public comment is removed or made private.
         channels = self.sudo().filtered(
             lambda m: m.model == "discuss.channel" and m.message_type == "comment" and not m.is_internal
         ).mapped("res_id")
         if not channels:
-            return self.env["waveacross.organization"]
+            return self.env["waveacross.call"].sudo()
         return self.env["waveacross.call"].sudo().search([
             ("channel_id", "in", channels),
-        ]).organization_id
+        ])
 
     def write(self, vals):
-        if not vals.keys() & {"body", "is_internal", "subtype_id", "author_id", "model", "res_id", "message_type"}:
+        visibility = {"is_internal", "subtype_id", "model", "res_id", "message_type"}
+        if not vals.keys() & (visibility | {"body", "date", "author_id"}):
             return super().write(vals)
-        affected = self._affected_map_organizations()
+        affected = self._affected_calls()
         result = super().write(vals)
-        affected._refresh_maps()
+        if vals.keys() & visibility:
+            affected |= self._affected_calls()
+        affected._comments_changed()
         return result
 
     def unlink(self):
-        affected = self._affected_map_organizations()
+        affected = self._affected_calls()
         result = super().unlink()
-        affected._refresh_maps()
+        affected._comments_changed()
         return result

@@ -370,6 +370,85 @@ class TestCalls(RecapCase, BusCase):
         self.assertTrue(self.room.recap_pending)
         return self.room, note
 
+    def test_corrected_recap_replaces_map_action_but_not_a_review(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = True
+        observation = self._comment("First exposure at 11:00", author_id=self.first.partner_id.id)
+        task = self._comment("Please check the gap")
+        private = self._comment("Unshared", is_internal=True)
+        self.env.cr.flush()
+        self.room._end(self.host)
+        reviewer = self.env["waveacross.publication"].with_user(self.second)
+        with patch("waveacross_runtime.inference.structured_local_chat", side_effect=[
+            '{"points":["1"],"action":"2"}', '{"points":["1"]}', '{"points":["1"]}',
+        ]) as model:
+            self.model._generate_recaps()
+            form = reviewer._proposal(self.peer, room=self.room)
+            before = self.room._map_card(preview=True)
+            self.assertEqual(before["action"], "Please check the gap")
+            private.body = "Still private"
+            self.assertFalse(self.room.recap_pending)
+            observation.body = "Correction: first exposure at 10:30"
+            task.unlink()
+            self.assertTrue(self.room.recap_pending)
+            self.assertFalse(self.room._map_card(preview=True))
+            self.assertFalse(reviewer._proposal(self.peer, room=self.room))
+            self.model._generate_recaps()
+            after = self.room._map_card(preview=True)
+            self.assertNotEqual(before["version"], after["version"])
+            self.assertFalse(after["action"])
+            self.assertFalse(self.room.has_recap_action)
+            self.assertIn("10:30", after["points"][0])
+            self.assertNotIn("private", model.call_args.args[3])
+            self.assertNotIn("11:00", model.call_args.args[3])
+            self.assertNotIn("gap", model.call_args.args[3])
+            with self.assertRaises(UserError):
+                reviewer._first(self.peer, dict(form, **form["defaults"], confirm_publish="yes"))
+            proposal = reviewer._proposal(self.peer, room=self.room)
+            topic = reviewer._first(self.peer, dict(proposal, **proposal["defaults"], confirm_publish="yes"))
+            observation.body = "Final time 10:20"
+            self.model._generate_recaps()
+            self.assertIn("10:20", self.room._map_card(preview=True)["points"][0])
+            ledger = self.env["waveacross.publication"]._edition(self.org, topic)
+            self.assertEqual(ledger["version"], 1)
+            self.assertNotIn("10:30", str(ledger))
+            self.assertNotIn("10:20", str(ledger))
+            observation.is_internal = True
+            self.assertTrue(self.room.recap_pending)
+            self.model._generate_recaps()
+            self.assertEqual(model.call_count, 3)
+            self.assertFalse(self.room.recap_pending or self.room.recap_refs)
+
+    def test_recap_refresh_ignores_unseen_history_and_respects_opt_out(self):
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = True
+        older = self._comment("Older observation")
+        for i in range(30):
+            recent = self._comment(f"Measurement {i}")
+        self.room._end(self.host)
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["30"]}') as model:
+            self.model._generate_recaps()
+            older.body = "Correction outside the input window"
+            self.assertFalse(self.room.recap_pending)
+            recent.body = "Mistake"
+            recent.body = "Measurement 29"
+            self.model._generate_recaps()
+            model.assert_called_once()
+            self.assertTrue(self.room._map_card(preview=True))
+            params.set_bool("waveacross.call_recaps", False)
+            recent.body = "Correction after opt-out"
+            self.assertFalse(self.room.recap_pending)
+            params.set_bool("waveacross.call_recaps", True)
+            self.room.recap_allowed = False
+            recent.unlink()
+            self.assertFalse(self.room.recap_pending)
+            self.model._generate_recaps()
+            model.assert_called_once()
+
     def test_retry_yields_to_other_meetings_and_rereads_discuss(self):
         params = self.env["ir.config_parameter"]
         params.set_str("waveacross.summary_model", "test")
