@@ -906,7 +906,8 @@ async function verifyPi(newPage,origin){
     assert.ok(await transcript.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.ok(await transcript.evaluate(el=>el.getBoundingClientRect().top>=0));
   }
-  for(const [names,reason,expected] of [[[E],'length',[]],[[F,'unknown'],'tool_calls',[F]]]){
+  for(const [names,reason,expected] of [[[E],'length',[]],[[F,'unknown'],'tool_calls',[F]],
+    [[F,'read_reminder','unknown'],'tool_calls',[F]]]){
     // A failed batch must revalidate the previous citation, never publish a partial answer.
     const beforeFailure=reads.length;
     assert.deepEqual(await sendBatch('未完成的追问',names,reason),expected);
@@ -920,7 +921,33 @@ async function verifyPi(newPage,origin){
     assert.equal(await answers.count(),1);
   }
   await method.click();
-  const R='read_reminder';
+  const R='read_reminder',C='read_contacts';
+  const extra=tool=>answers.last().locator('[data-pi-extra="'+tool+'"]');
+  // A real Flash response for this question asked for two unrelated reads.
+  // Keep the finding, do not expose cached offers, and preserve genuine failures.
+  await pi.setViewportSize({width:320,height:568});
+  const mixedStart=reads.length;
+  assert.deepEqual(await sendBatch('What are our next steps?',[R,F,C,R]),[F]);
+  await extra(C).waitFor();
+  assert.match(await answers.last().innerText(),/验证下一批样机/);
+  assert.doesNotMatch(await answers.last().innerText(),/愿意交流|已设提醒/);
+  assert.equal(await transcript.locator('[data-remind]').count(),0);
+  assert.equal(await extra(R).count(),1);
+  assert.ok(await transcript.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await extra('skip').click();
+  await extra(R).waitFor({state:'detached'});
+  await pi.evaluate(()=>refreshContext());
+  assert.ok(reads.slice(mixedStart).every(tool=>tool===F));
+  assert.equal(await transcript.getByText('重试').count(),0);
+  assert.deepEqual(writes,[]);
+  await method.click();
+  assert.deepEqual(await sendBatch('判断和我的提醒',[F,R]),[F]);
+  revoked=true;
+  await extra(R).click();
+  await transcript.getByText('重试').waitFor({timeout:5000});
+  assert.equal(await transcript.locator('[data-pi-extra],[data-remind],.reply-quote').count(),0);
+  revoked=false;
+  await method.click();
   planStatus='本次验证已完成';
   assert.deepEqual(await sendBatch('下一次验证是什么？',[F]),[F]);
   assert.match(await answers.last().innerText(),/本次验证已完成/);
@@ -936,7 +963,7 @@ async function verifyPi(newPage,origin){
   assert.deepEqual(await sendBatch('这个议题有我的提醒吗？',[R,R]),[R]);
   assert.deepEqual(writes,[]);
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 我的提醒');
-  const controls=transcript.locator('.pi-reminder button:not([data-remind=clear])');
+  const controls=transcript.locator('.pi-reminder button[data-remind]:not([data-remind=clear])');
   assert.deepEqual(await controls.allTextContents(),['1 小时后','24 小时后','7 天后']);
   await pi.setViewportSize({width:320,height:568});
   assert.ok(await transcript.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
@@ -946,7 +973,13 @@ async function verifyPi(newPage,origin){
   await clearReminder.waitFor({timeout:5000});
   assert.deepEqual(writes,['hour']);
   assert.deepEqual(await sendBatch('提醒我跟进',[R]),[R]);
-  assert.deepEqual(await sendBatch('我的提醒和原文',[E,R]),[E,R]);
+  assert.deepEqual(await sendBatch('我的提醒和原文',[E,R]),[E]);
+  assert.equal(await clearReminder.count(),0);
+  const beforeExpand=prompts.length;
+  await extra(R).focus();
+  await pi.keyboard.press('Enter');
+  await clearReminder.waitFor({timeout:5000});
+  assert.equal(prompts.length,beforeExpand);
   assert.equal(await clearReminder.count(),1);
   assert.match(await transcript.locator('.pi-reminder').innerText(),/23:00/);
   assert.equal(await clearReminder.innerText(),'取消提醒');
@@ -958,7 +991,6 @@ async function verifyPi(newPage,origin){
   assert.deepEqual(writes,['hour','clear']);
   await pi.setViewportSize({width:390,height:760});
   await method.click();
-  const C='read_contacts';
   assert.deepEqual(await sendBatch('查会议原文',[E]),[E]);
   assert.deepEqual(await sendBatch('谁愿意和我一起核对？',[C,C]),[C]);
   assert.deepEqual(prompts.at(-1),['查会议原文','谁愿意和我一起核对？']);
@@ -1003,7 +1035,17 @@ async function verifyPi(newPage,origin){
   contact={available:2};
   assert.deepEqual(await sendBatch('谁愿意交流？',[C]),[C]);
   assert.equal(await answers.getByText(/2 人愿意交流/).count(),1);
-  assert.deepEqual(await sendBatch('Who can help? Show my reminders and sources.',[C,R,E]),[C,E,R]);
+  assert.deepEqual(await sendBatch('Who can help? Show my reminders and sources.',[C,R,E]),[E]);
+  const mixedPrompts=prompts.length;
+  assert.equal(await transcript.locator('[data-remind]').count(),0);
+  assert.equal(await answers.last().locator('.pi-more').count(),1);
+  await extra(C).click();
+  await answers.last().getByText(/2 人愿意交流/).waitFor({timeout:5000});
+  assert.equal(await transcript.locator('[data-remind]').count(),0);
+  assert.equal(await extra(C).count(),0);
+  await extra(R).click();
+  await controls.first().waitFor({timeout:5000});
+  assert.equal(prompts.length,mixedPrompts);
   assert.equal(await controls.count(),3);
   assert.equal(await answers.last().locator('.pi-more').count(),1);
   const updateContacts=async(value,pattern)=>{
@@ -1203,6 +1245,23 @@ async function verifyPi(newPage,origin){
   await panel.locator('[data-act=back]').click();
   await transcript.getByText(/暂时无法核对/).waitFor();
   assert.equal(await transcript.locator('.reply-quote').count(),0);
+  // A member can leave the organization view while an extra read is in flight.
+  revoked=false;
+  await method.click();
+  assert.deepEqual(await sendBatch('查依据和交流意愿',[C,E]),[E]);
+  holdRead=new Promise(resolve=>{release=resolve;});
+  const extraRequest=pi.waitForRequest(r=>r.url().endsWith('/pi/read') &&
+    new URLSearchParams(r.postData()).get('tool')===C);
+  await extra(C).click();
+  await extraRequest;
+  await pi.locator('#org-selector').selectOption('beta');
+  await pi.waitForURL(origin+base+'/map?org=beta');
+  release();
+  await input.click();
+  assert.equal(await transcript.locator('[data-pi-extra],.reply-quote,[data-contacts]').count(),0);
+  assert.equal(await transcript.getByText(/查依据和交流意愿|愿意交流/).count(),0);
+  await pi.goto(origin+base+'/map?pi=1&org=alpha');
+  await input.click();
   hold=true;
   const pending=pi.waitForRequest('**/pi/stream');
   await ask('低温情况');
@@ -1212,7 +1271,7 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, opt-in personal reads, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
 
 async function verifyScopedList(newPage,origin){

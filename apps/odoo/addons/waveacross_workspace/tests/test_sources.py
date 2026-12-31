@@ -1342,6 +1342,12 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertEqual(mine["followup"], due)
         mixed = ask("read", tool="read_reminder", key=key, include_contacts="1").json()
         self.assertEqual(mixed, dict(mine, contact={"mine": 1}))
+        # Expanding a finding keeps its references without opting into the
+        # source projection or the other personal field.
+        finding = ask("read", tool="read_finding", key=key).json()
+        for tool, extra in (("read_contacts", {"contact": {"mine": 1}}), ("read_reminder", {"followup": due})):
+            expanded = ask("read", tool=tool, key=key, include_finding="1").json()
+            self.assertEqual(expanded, {**finding, **extra})
         self.assertEqual(reminders._mine(member, ["trial"])._display(), due)
         self.assertNotIn("followup", ask("read", tool="read_finding", key=key).json())
         self.assertEqual(ask("read", scope="other", tool="read_reminder", key=key).status_code, 404)

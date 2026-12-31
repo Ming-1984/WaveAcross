@@ -200,7 +200,7 @@ class MapAgent(http.Controller):
     @http.route("/my/waveacross/map/<string:org>/pi/<string:action>", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)
     def ask(self, org, action, question="", key="", prompts="", tool="", include_sources="", include_contacts="",
-            target="", version="", event="", **kw):
+            target="", version="", event="", include_finding="", **kw):
         def reply(data, status=200):
             return request.make_json_response(data, status=status, headers=PRIVATE)
 
@@ -281,7 +281,7 @@ class MapAgent(http.Controller):
                 if tool == "read_reminder":
                     reminder = actor.env["waveacross.followup"]._mine(actor, [fresh["topic"]])
                     fresh["followup"] = reminder._display() if reminder else None
-                if not evidence and tool in ("read_contacts", "read_reminder"):
+                if not evidence and include_finding != "1" and tool in ("read_contacts", "read_reminder"):
                     return reply({**fresh, "excerpts": []})
                 return reply(tool_result(actor, fresh, 6 if evidence else 3))
         try:
