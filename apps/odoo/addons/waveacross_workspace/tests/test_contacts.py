@@ -105,6 +105,19 @@ class TestTopicContacts(TrustedMembers, BusCase):
         self.assertEqual(len(mixed["requests"]), 1)
         self.assertEqual(len(mixed["offers"]), 7)
         self.assertEqual(mixed["total"], 8)
+        for offer in first["offers"]:
+            self.act(self.one, "invite", offer["id"])
+        last, = topic_contacts(model, self.one, "alpha", 2, page=2)["requests"]
+        focus = str(last["id"])
+        located = topic_contacts(model, self.one, "alpha", 2, invitation=focus)
+        self.assertEqual(located["requests"], [last])
+        self.assertEqual(located["invitation"], last["id"])
+        self.assertFalse(located["invitation_missing"])
+        hidden = topic_contacts(self.model.with_user(self.second), self.two, "alpha", 2, invitation=focus)
+        self.assertTrue(hidden["invitation_missing"])
+        self.assertFalse(hidden["requests"])
+        self.act(self.one, "cancel", last["id"])
+        self.assertTrue(topic_contacts(model, self.one, "alpha", 2, invitation=focus)["invitation_missing"])
 
     def test_decline_cancel_and_repeated_request(self):
         self.act(self.one, "open")

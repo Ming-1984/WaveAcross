@@ -141,6 +141,10 @@ def topic_url(org, topic, version=None):
     return url + ("?" + urlencode({"version": version}) if version else "")
 
 
+def invitation_url(edition_url, invitation):
+    return f"{edition_url}&invitation={invitation}#invitation"
+
+
 def visible_evidence(source):
     return (source.get("excerpt") and source.get("share_status") != "withheld"
             and source.get("source_status") in (None, "observed"))
@@ -228,7 +232,7 @@ def discussion_card(room, member, entries=None):
         return None
     href = topic_url(org, origin.topic, card["version"])
     if not room.agenda_id and card["version"] == origin.version:
-        href += "#contacts"
+        href = invitation_url(href, origin.id)
     return dict(card, href=href, started_version=origin.version)
 
 
@@ -236,7 +240,7 @@ def matching_enabled(env):
     return env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching")
 
 
-def topic_contacts(model, member, topic, version, page=1, meeting="", *, citations=()):
+def topic_contacts(model, member, topic, version, page=1, meeting="", *, citations=(), invitation=""):
     mine, pairs, offers = model._for_topic(member, topic, version)
     # Keep a single invitation action beside the evidence that prompted it.
     matched = model._participants(member, citations, offers=offers)
@@ -250,6 +254,13 @@ def topic_contacts(model, member, topic, version, page=1, meeting="", *, citatio
     if meeting:
         params["meeting"] = meeting
     size = 8
+    focus = None
+    if invitation:
+        for index, pair_id in enumerate(pairs.ids):
+            if str(pair_id) == invitation:
+                focus = pair_id
+                page = index // size + 1
+                break
     pages = pager(topic_url(member.organization_id, topic), len(pairs) + len(offers),
                   page=page, step=size, url_args=params)
     start = pages["offset"]
@@ -257,6 +268,7 @@ def topic_contacts(model, member, topic, version, page=1, meeting="", *, citatio
     visible = (pairs + offers)[start:start + size]
     return {
         "name": member_name(member), "mine": mine.id, "pager": pages, "total": len(offers),
+        "invitation": focus, "invitation_missing": bool(invitation and not focus),
         "participants": {ref: {"id": o.id, "role": role, "name": member_name(o.member_id)}
                          for ref, (o, role) in matched.items()},
         "offers": [dict(id=r.id, name=member_name(r.member_id),
@@ -281,9 +293,13 @@ def contact_links(member, entries, page):
         if not card or card["version"] != row.version:
             continue
         status = "等对方回应" if row.member_id == member else "待我回应"
+        href = invitation_url(topic_url(org, row.topic, row.version), row.id)
         if row.state == "accepted":
-            status = ("会后记录" if row.call_id.ended_at else "进入会议") if row.call_id else "已接受"
-        items.append({"href": topic_url(org, row.topic, row.version) + "#contacts",
+            status = "已接受"
+            if row.call_id and row.call_id.organization_id == org:
+                status = "会后记录" if row.call_id.ended_at else "查看会议"
+                href = f"/my/waveacross/calls/{row.call_id.id}"
+        items.append({"href": href,
                       "title": card["title"], "name": member_name(row._other(member)), "status": status})
     return items, page, len(rows) > 6
 
@@ -853,7 +869,7 @@ class ResearchWorkspace(http.Controller):
         people = {
             "organization": member.organization_id, "data": data, "source_meeting": meeting,
             "contacts": topic_contacts(request.env["waveacross.contact"], member, topic, data["version"],
-                                       page, meeting, citations=unread.values()) if current else None,
+                                       page, meeting, citations=unread.values(), invitation=kw.get("invitation", "")) if current else None,
         }
         if kw.get("people") == "panel":
             if not current:
@@ -912,7 +928,8 @@ class ResearchWorkspace(http.Controller):
         if kw.get("response") == "json":
             return request.make_json_response({"saved": True}, headers=PRIVATE)
         context = "&" + urlencode({"meeting": meeting}) if meeting_id(meeting) else ""
-        return request.redirect(data["href"] + context + "#contacts", code=303)
+        href = data["href"] + context
+        return request.redirect(invitation_url(href, int(target)) if action == "accept" else href + "#contacts", code=303)
 
     @http.route("/my/waveacross/research/<string:org>/<string:topic>/followup", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)

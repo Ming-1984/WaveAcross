@@ -130,6 +130,7 @@
 #cite summary span {font-size:.85rem;color:#165a48}
 #cite :is(.btn,.form-select),:is(#verification,#contacts) .btn {min-height:40px}
 #contacts {scroll-margin-top:5rem;overflow-wrap:anywhere}
+#contacts #invitation:target {scroll-margin-top:5rem;border-inline-start:3px solid #175b49;padding-inline-start:.75rem}
 #contacts .btn {display:inline-flex;align-items:center;padding-inline:10px;font-size:.95rem}
 #contacts :is(.btn-link,summary) {color:#175b49}
 #contacts summary {line-height:2.5rem;cursor:pointer}
