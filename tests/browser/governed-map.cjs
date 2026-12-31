@@ -239,7 +239,7 @@ async function test(){
       await dialog.waitFor();
       const first=dialog.locator("section").filter({has:page.getByRole("heading",{name:"器件社区"})});
       const second=dialog.locator("section").filter({has:page.getByRole("heading",{name:"创业社区"})});
-      assert.equal(await first.getByRole("link",{name:"2 条新纪要"}).getAttribute("href"),base+"/workspace?org=alpha#new-recordings");
+      assert.equal(await first.getByRole("link",{name:/2 条新纪要.*仅自己可见/}).getAttribute("href"),base+"/workspace?org=alpha#new-recordings");
       const next=second.getByRole("link",{name:"1 条新纪要"});
       assert.equal(await next.getAttribute("href"),base+"/workspace?org=beta#new-recordings");
       await next.focus();
