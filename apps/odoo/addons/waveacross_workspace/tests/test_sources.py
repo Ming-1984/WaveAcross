@@ -1292,6 +1292,17 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertEqual(selected.status_code, 200)
         self.assertNotIn("Result A", selected.text)
         key = selected.json()["key"]
+        # Explicit evidence requests have an event and edition instead of a prompt.
+        pin = dict(target="trial", version="2", event="call/71")
+        self.assertEqual(ask("resolve").status_code, 400)
+        self.assertEqual(ask("resolve", event="call/71").status_code, 400)
+        with patch.object(map_agent, "detail", return_value=row), patch.object(
+                map_agent, "linked_event", return_value=True) as linked:
+            self.assertEqual(ask("resolve", **pin).json()["key"], key)
+            self.assertEqual(linked.call_args.args[1:], ("trial", 2, "call/71"))
+            linked.return_value = False
+            self.assertEqual(ask("resolve", **pin).status_code, 409)
+            self.assertEqual(ask("read", event=pin["event"], key=key, tool="read_evidence").status_code, 409)
         with patch("waveacross_runtime.inference.related_topic", side_effect=AssertionError("unexpected model lookup")):
             self.assertEqual(ask("resolve", key=key, question="依据呢？").json(), {"key": key})
             self.assertEqual(ask("resolve", key=key, question="继续问 trial").json(), {"key": key})
@@ -1353,6 +1364,12 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertEqual(ask("read", scope="other", tool="read_reminder", key=key).status_code, 404)
         for prompts in ("[]", "{}", "[1]", "not-json", '[""]'):
             self.assertEqual(ask("stream", key=key, prompts=prompts).status_code, 400)
+        with patch.object(map_agent, "HTTPConnection") as stalled:
+            stalled.return_value.getresponse.side_effect = TimeoutError()
+            result = ask("stream", key=key, prompts='["Trial"]')
+            self.assertEqual(result.status_code, 504)
+            self.assertEqual(result.json(), {"state": "timeout"})
+            stalled.return_value.close.assert_called_once()
         with patch.object(map_agent, "HTTPConnection") as connect:
             upstream = connect.return_value.getresponse.return_value
             upstream.status = 200

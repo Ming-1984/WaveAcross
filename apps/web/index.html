@@ -9902,7 +9902,7 @@ const paintChat=(()=>{
     let messages;
     if(pi?.active){
       byId('conversation-title').textContent=[orgs[pi.organization||queryScope],pi.topicTitle].filter(Boolean).join(' · ');
-      byId('conversation-description').textContent='本地模型 · 仅自己可见';
+      byId('conversation-description').textContent=pi.evidenceOnly?'已发布资料 · 仅自己可见':'本地模型 · 仅自己可见';
       messages=pi.messages(bubble);
     }else if(recipient.value==='shelf'){
       byId('conversation-title').textContent=(orgs[scope]||'组织')+' · 共享判断';

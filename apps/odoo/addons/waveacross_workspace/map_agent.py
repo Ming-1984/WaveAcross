@@ -208,7 +208,7 @@ class MapAgent(http.Controller):
         if not model:
             return reply({"state": "off"}, 409)
         if action == "resolve":
-            if not question.strip() or len(question) > 360:
+            if len(question) > 360 or (not event and not question.strip()):
                 raise BadRequest()
             if target or version or event:
                 if key or not TOPIC.fullmatch(target) or not version.isdecimal() or not event:
@@ -286,5 +286,7 @@ class MapAgent(http.Controller):
                 return reply(tool_result(actor, fresh, 6 if evidence else 3))
         try:
             return provider_stream(model, fresh, prompts)
+        except TimeoutError:
+            return reply({"state": "timeout"}, 504)
         except (OSError, HTTPException, ValueError):
             return reply({"state": "unavailable"}, 503)

@@ -56,12 +56,12 @@ window.WaveMemberPi = (() => {
   method.addEventListener('click', () => {
     if (session?.pending) {
       const s = session;
-      if (!utterance.value) utterance.value = draftsByAudience.private = s.pending.question;
+      if (s.pending.question && !utterance.value) utterance.value = draftsByAudience.private = s.pending.question;
       s.pending = null;
       s.agent?.abort();
       s.controller.abort();
       s.controller = new AbortController();
-      s.status = '已停止，可以修改问题后重试。';
+      s.status = '已停止。';
     } else clear();
     paintChat(true);
     utterance.focus();
@@ -72,9 +72,9 @@ window.WaveMemberPi = (() => {
   }
   function expire(s) {
     if (session !== s) return;
-    const question = s.suspended ? null : s.first || s.pending?.question;
+    const question = s.selection ? '' : s.first || s.pending?.question;
     const next = start(s.scope,s.selection);
-    next.failed = question;
+    if (!s.suspended && (s.selection || question)) next.failed = {question};
     next.status = '资料已变化或暂时无法核对，请重新查询。';
     if (s.preview && page()?.id===s.preview.id) closePanel();
     else paintChat();
@@ -91,7 +91,12 @@ window.WaveMemberPi = (() => {
       if (active.evidence && values.tool==='read_finding') values.tool='read_evidence';
       if (values.tool && values.tool!=='read_evidence' && hasEvidence(s)) values.include_sources='1';
       const send = () => parent.askMemberPi(s.scope,action,{key,event:s.selection?.event||'',...values},AbortSignal.any([s.controller.signal,signal]));
-      if (action!=='read') return send();
+      if (action==='stream') return send().catch(error=>{
+        // Pi owns the stream. Keep only a safe explanation for this turn.
+        if (error.name==='TimeoutError') active.failure='模型响应超时。';
+        if (error.name==='NetworkError') active.failure='模型暂时不可用。';
+        throw error;
+      });
       // Tools are argument-free and pinned to this one version. Share
       // only identical reads in this prompt, never across turns or retries.
       if (!active.reads.has(values.tool)) active.reads.set(values.tool,send());
@@ -115,7 +120,7 @@ window.WaveMemberPi = (() => {
     });
   }
   function hasEvidence(s) {
-    return s.agent.state.messages.slice(0,s.completed).some(
+    return !!s.selection || s.agent.state.messages.slice(0,s.completed).some(
       m => m.role==='toolResult' && m.toolName==='read_evidence');
   }
   function refreshRecord(s, signal, record=s.record, reads) {
@@ -139,7 +144,7 @@ window.WaveMemberPi = (() => {
     if (!parent.askMemberPi || session?.preview || !eventId(m)) return '';
     return '<button type="button" class="secondary" data-pi-event="'+esc(eventId(m))+'" data-topic="'+
       esc(f.topic)+'" data-version="'+f.version+'" data-scope="'+esc(f.scope)+'" aria-label="'+
-      esc('让 Pi 查依据 · '+f.title+' · '+orgs[f.scope])+'">Pi 查依据</button>';
+      esc('查看议题依据 · '+f.title+' · '+orgs[f.scope])+'">查看依据</button>';
   }
   byId('panel').addEventListener('click',e=>{
     const button=e.target.closest('[data-pi-event]');
@@ -153,9 +158,11 @@ window.WaveMemberPi = (() => {
     closePanel();
     expandChat();
     start(org,{target:topic,version,event:piEvent});
-    void ask('请核对这个议题的出处和原文',true);
+    void ask();
   });
-  async function ask(question,fromEvent=false) {
+  async function ask(question='') {
+    const fromEvent = !question && !!session?.selection;
+    if (!question && !fromEvent) return;
     if (session?.suspended || session?.pending || session?.adding || session?.jump || session?.preview || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
     // Only an explicit retry can reuse an event with no completed turn.
@@ -164,13 +171,13 @@ window.WaveMemberPi = (() => {
     let s = session || start();
     const pending = s.pending = {question,reads:new Map(),deferred:new Map()};
     s.failed = s.unmatched = null;
-    s.status = s.record ? '正在接续议题…' : '正在查找相关判断…';
+    s.status = fromEvent ? '正在核对版本和出处…' : s.record ? '正在接续议题…' : '正在查找相关判断…';
     if (!fromEvent && utterance.value.trim() === question) utterance.value = draftsByAudience.private = '';
     paintChat(true);
     try {
       if (!s.agent || s.record) {
-        const context = !s.key && s.selection ? s.selection : {key:s.key||''};
-        const result = await parent.askMemberPi(s.scope,'resolve',{question,...context},s.controller.signal,
+        const context = fromEvent ? s.selection : {question,key:s.key||''};
+        const result = await parent.askMemberPi(s.scope,'resolve',context,s.controller.signal,
           (done,total) => {
             if (session !== s || s.pending !== pending) return;
             s.status = '正在匹配议题 · '+done+' / '+total;
@@ -179,7 +186,7 @@ window.WaveMemberPi = (() => {
         if (session!==s || s.pending!==pending) return;
         if (!s.key && s.selection && !result.key) return expire(s);
         if (result.state === 'timeout') {
-          s.failed = question;
+          s.failed = {question};
           s.status = '匹配议题超时。可以重试，或在问题里写出议题名称。';
           return;
         }
@@ -198,11 +205,28 @@ window.WaveMemberPi = (() => {
           s.unmatched = question;
           return;
         }
+        if (fromEvent) {
+          // A click already identifies the exact event and edition. Read
+          // evidence directly and defer the SDK until the first typed question.
+          const request = parent.askMemberPi(s.scope,'read',{
+            key:result.key,tool:'read_evidence',event:s.selection.event
+          },s.controller.signal);
+          pending.reads.set('read_evidence',request);
+          const record = await request;
+          if (session!==s || s.pending!==pending) return;
+          if (pending.revalidate) return expire(s);
+          s.key = result.key;
+          s.tools = result.tools;
+          s.optional = new Set();
+          s.record = record;
+          s.status = '';
+          return;
+        }
         if (!s.agent) {
           s.first = question;
           s.status = 'Pi 正在查询…';
           paintChat();
-          await connect(s,pending,result);
+          await connect(s,pending,{key:result.key,tools:result.tools || s.tools});
         }
       }
       if (s.agent) await s.agent.waitForIdle();
@@ -242,13 +266,6 @@ window.WaveMemberPi = (() => {
       s.dismissed = false;
       s.status = '';
       const history = s.agent.state.messages;
-      if (s.selection && !s.completed) {
-        // The preview shortcut requested evidence once. Keep the result visible,
-        // but don't steer later tool choices with that generated instruction.
-        const first = history[0], end = history.length;
-        s.agent.transformContext = async messages =>
-          messages[0] === first ? messages.slice(end) : messages;
-      }
       const turns = history.flatMap((m,i)=>m.role==='user'?[i]:[]);
       if (turns.length>6) s.agent.state.messages = history.slice(turns.at(-6));
       s.completed = s.agent.state.messages.length;
@@ -260,13 +277,16 @@ window.WaveMemberPi = (() => {
             const fresh = await refreshRecord(s,s.controller.signal);
             if (session===s && s.pending===pending) {
               s.record = fresh;
-              s.failed = question;
-              s.status = '这次追问没有完成。';
+              s.failed = {question};
+              s.status = pending.failure || '这次追问没有完成。';
             }
             return;
           } catch { /* Clear all history when the record cannot be revalidated. */ }
         }
-        if (s.pending===pending) expire(s);
+        if (!s.record && pending.failure) {
+          s.failed = {question};
+          s.status = pending.failure;
+        } else if (s.pending===pending) expire(s);
       }
     } finally {
       if (session===s) {
@@ -418,19 +438,12 @@ window.WaveMemberPi = (() => {
       const discuss = text => '<a class="conv-link" data-contacts="" aria-haspopup="dialog" target="_parent" href="'+esc(contactUrl(finding))+'">'+esc(text)+' ›</a>';
       // Only consent deferrals can be committed as errors. A real tool
       // failure rolls back the entire turn in ask().
-      const history = s.agent.state.messages.slice(0,s.completed).filter(m=>m.role!=='toolResult'||!m.isError);
-      const batch = new Set();
+      const history = s.agent?.state.messages.slice(0,s.completed).filter(m=>m.role!=='toolResult'||!m.isError) || [];
       let initial = true;
-      for (const [i,message] of history.entries()) {
-        if (message.role==='user') rows.push(bubble('user','我',message.content[0].text));
-        if (message.role!=='toolResult') continue;
-        batch.add(message.toolName);
-        if (history[i+1]?.role==='toolResult') continue;
-        const evidence = batch.has('read_evidence'), findingRead = batch.has('read_finding');
-        const latest = i===history.length-1;
+      function answer(batch,latest,direct=false) {
+        const evidence = direct || batch.has('read_evidence'), findingRead = batch.has('read_finding');
         const reminder = batch.has('read_reminder') || (latest && Object.hasOwn(row,'followup'));
         const contacts = batch.has('read_contacts') || (latest && Object.hasOwn(row,'contact'));
-        batch.clear();
         const detail = [row.conditions && '条件 · '+esc(row.conditions),row.next && '下一步 · '+esc(row.next)]
           .filter(Boolean).join('　');
         // A source-first answer still needs the statement its evidence supports.
@@ -490,19 +503,31 @@ window.WaveMemberPi = (() => {
                 choices.map(([name,text])=>button(name,text)).join('')+button('skip','跳过'))+'</div>';
           }
         }
+        if (direct) label = '议题依据 · v'+row.version;
         rows.push(bubble('assistant',label,summary+references,actions));
       }
+      const batch = new Set();
+      if (s.selection) answer(batch,!history.length,true);
+      for (const [i,message] of history.entries()) {
+        if (message.role==='user') rows.push(bubble('user','我',message.content[0].text));
+        if (message.role!=='toolResult') continue;
+        batch.add(message.toolName);
+        if (history[i+1]?.role==='toolResult') continue;
+        answer(batch,i===history.length-1);
+        batch.clear();
+      }
     }
-    const question = s.pending?.question || s.failed || s.unmatched;
+    const question = s.pending?.question || s.failed?.question || s.unmatched;
     if (question) rows.push(bubble('user','我',question));
-    if (s.failed) rows.push(bubble('assistant','Pi',esc(s.status),'<button class="conv-link" data-pi-retry>重试</button>'));
+    if (s.failed) rows.push(bubble('assistant',s.failed.question?'Pi':'议题依据',esc(s.status),'<button class="conv-link" data-pi-retry>重试</button>'));
     else if (s.status) rows.push({role:'waveacross-status',text:s.status});
     return rows;
   }
   window.addEventListener('pagehide',clear);
   function retry() {
-    if (session?.failed) return ask(session.failed,!!session.selection && !session.record);
+    if (session?.failed) return ask(session.failed.question);
   }
   return {sync,clear,ask,messages,recheck,preview,eventButton,retry,get organization(){return session?.scope;},
+    get evidenceOnly(){return !!session?.selection && !session.agent && !session.pending?.question;},
     get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.adding||session?.jump||session?.preview);}};
 })();

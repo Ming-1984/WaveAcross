@@ -378,6 +378,10 @@ if (mapRegion.dataset.pi === "1") {
         });
         if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
         if (!disconnected && action === "resolve" && response.status === 504) return {state:"timeout"};
+        if (!disconnected && action === "stream") {
+            if (response.status === 504) throw new DOMException("模型响应超时", "TimeoutError");
+            if ([502,503].includes(response.status)) throw new DOMException("模型暂时不可用", "NetworkError");
+        }
         if (disconnected || !response.ok) throw new Error("资料或权限已变化，重新查询。");
         if (action === "resolve" && response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
             return readResolution(response.body, progress);

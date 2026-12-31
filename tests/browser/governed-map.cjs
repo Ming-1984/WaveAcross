@@ -711,7 +711,7 @@ async function verifyPi(newPage,origin){
   await pi.route('**/map/alpha/pi/resolve',async route=>{
     const request=route.request();
     assert.equal(request.method(),'POST');
-    const params=new URLSearchParams(request.postData()),q=params.get('question');
+    const params=new URLSearchParams(request.postData()),q=params.get('question')||'';
     assert.equal(params.get('progress'),'1');
     if(q==='暂停匹配')return route.continue();
     if(q==='慢查询')return route.fulfill({contentType:'application/x-ndjson',body:'{"done":30,"total":120}\n{"state":"timeout"}\n'});
@@ -720,7 +720,8 @@ async function verifyPi(newPage,origin){
     if(q==='器件测量范围与续航复盘')return route.fulfill({json:{key:null,choices:[
       {topic:'common-topic',version:2},{topic:'battery',version:3},{topic:'hidden',version:4}]}});
     const selected=q==='未命中'?null:q.includes(other.title)?otherKey:params.get('key')||key;
-    await route.fulfill({json:{key:selected,tools:{read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒',read_contacts:'交流意愿'}}});
+    const tools={read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒',read_contacts:'交流意愿'};
+    await route.fulfill({json:params.get('key')===selected?{key:selected}:{key:selected,tools}});
   });
   await pi.route('**/map/alpha/pi/stream',async route=>{
     const body=new URLSearchParams(route.request().postData());
@@ -795,28 +796,43 @@ async function verifyPi(newPage,origin){
   assert.equal(await input.inputValue(),'保留草稿');
   assert.deepEqual(prompts,[]);
   const question=pi.waitForRequest('**/map/alpha/pi/resolve');
-  const stream=pi.waitForRequest('**/map/alpha/pi/stream');
   const tool=pi.waitForRequest('**/map/alpha/pi/read');
   await transcript.locator('[data-pi-retry]').click();
-  const [pin,turn,read]=await Promise.all([question,stream,tool].map(async r=>new URLSearchParams((await r).postData())));
+  const [pin,read]=await Promise.all([question,tool].map(async r=>new URLSearchParams((await r).postData())));
   assert.equal(pin.get('target'),'common-topic');
   assert.equal(pin.get('version'),'2');
-  assert.ok([pin,turn,read].every(p=>p.get('event')==='call/71'));
-  assert.deepEqual(JSON.parse(turn.get('prompts')),['请核对这个议题的出处和原文']);
+  assert.ok([pin,read].every(p=>p.get('event')==='call/71'));
+  assert.equal(pin.has('question'),false);
   assert.equal(read.get('tool'),'read_evidence');
   await transcript.locator('.pi-source').first().waitFor();
   assert.equal(await input.inputValue(),'保留草稿');
   assert.match(await frame.locator('#conversation-title').innerText(),/器件社区/);
   assert.deepEqual(writes,[]);
+  assert.equal(await frame.locator('#conversation-description').innerText(),'已发布资料 · 仅自己可见');
+  // The event already names an edition. Show its evidence before loading Pi.
+  assert.deepEqual(prompts,[]);
+  assert.equal(await transcript.locator('vaadin-message[data-chat-role="user"]').count(),0);
+  assert.equal(await transcript.locator('vaadin-message[data-chat-role="assistant"]').last().evaluate(el=>el.userName),'议题依据 · v2');
+  assert.equal(await frame.locator('body').evaluate(el=>el.ownerDocument.defaultView.performance.getEntriesByType('resource').some(r=>r.name.includes('/pi-session.js'))),false);
+  // A gateway timeout on the first actual question must leave the authorized evidence available.
+  await pi.route('**/map/alpha/pi/stream',route=>route.fulfill({status:504}),{times:1});
+  await input.fill('谁愿意交流？');
+  await send.click();
+  await transcript.getByText(/模型响应超时/).waitFor({timeout:6000});
+  assert.ok(await transcript.locator('.pi-source').count());
+  await transcript.locator('[data-pi-retry]').click();
+  await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
+  assert.deepEqual(prompts,[['谁愿意交流？']]);
+  assert.equal(await frame.locator('#conversation-description').innerText(),'本地模型 · 仅自己可见');
   // The evidence shortcut is not a user instruction for subsequent turns.
   // Keep actual questions, even an identical one, through the history limit.
   const followups=['谁愿意交流？','请核对这个议题的出处和原文','计划呢？','判断呢？','下一步','然后呢？','现状','依据呢？'];
-  for(const [i,q] of followups.entries()){
-    await input.fill(q);
+  for(let i=1;i<followups.length;i++){
+    await input.fill(followups[i]);
     await send.click();
     await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
     assert.deepEqual(prompts.at(-1),followups.slice(0,i+1).slice(-6));
-    if(!i)assert.ok(await transcript.locator('.pi-source').count());
+    assert.ok(await transcript.locator('.pi-source').count());
   }
   await input.fill('保留草稿');
   // A withdrawn association cannot pin the next question to the old topic.
@@ -825,7 +841,7 @@ async function verifyPi(newPage,origin){
   await transcript.getByText(/关联已失效/).waitFor({timeout:6500});
   assert.equal(await transcript.locator('.pi-source,[data-pi-retry]').count(),0);
   assert.equal(await input.inputValue(),'保留草稿');
-  assert.equal(prompts.length,1+followups.length);
+  assert.equal(prompts.length,followups.length);
   const nextQuestion=pi.waitForRequest('**/map/alpha/pi/resolve');
   await input.fill(other.title);
   await send.click();
@@ -852,8 +868,15 @@ async function verifyPi(newPage,origin){
   assert.equal(prompts.length,0);
   assert.deepEqual(reads,[]);
   await method.click();
-  const query=pi.waitForRequest('**/pi/stream',{timeout:6000});
+  // On a standalone timeout, the app must offer one deliberate retry
+  // without suggesting that the selected edition has changed.
+  await pi.route('**/map/alpha/pi/stream',route=>route.fulfill({status:504}),{times:1});
   await ask('低温情况');
+  await transcript.getByText(/模型响应超时/).waitFor();
+  assert.equal(await transcript.getByText(/资料已变化/).count(),0);
+  assert.deepEqual(reads,[]);
+  const query=pi.waitForRequest('**/pi/stream',{timeout:6000});
+  await transcript.locator('[data-pi-retry]').click();
   await query;
   await transcript.getByText('Pi 正在查询…').waitFor({timeout:5000});
   assert.equal(await method.innerText(),'停止');
@@ -867,7 +890,7 @@ async function verifyPi(newPage,origin){
   assert.equal(await transcript.locator('blockquote i').count(),0);
   fail=true;
   await ask('依据呢？');
-  await transcript.getByText('这次追问没有完成。').waitFor({timeout:6000});
+  await transcript.getByText(/模型暂时不可用/).waitFor({timeout:6000});
   fail=false;
   await transcript.getByText('重试').click();
   await frame.locator('#chat-answer-method').filter({hasText:'新对话'}).waitFor({timeout:5000});
@@ -1279,7 +1302,7 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, opt-in personal reads, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+  console.log('Pi provider: direct evidence with no SDK or prompt, manual timeout recovery, one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, opt-in personal reads, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
 
 async function verifyScopedList(newPage,origin){
