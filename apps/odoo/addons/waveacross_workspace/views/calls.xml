@@ -24,10 +24,39 @@
       <a t-if="older" t-attf-href="?org={{organization.external_key}}&amp;before={{older}}">更早的站内会议</a>
     </section>
   </template>
+  <template id="discussion_cite">
+    <a t-if="discussion and same_edition" class="btn btn-sm btn-outline-secondary my-1 wa-discussion-cite"
+       t-attf-href="/my/waveacross/calls/{{room.id}}/cite/{{quote['id']}}">补充到本次议题 · v<t t-out="discussion['version']"/></a>
+  </template>
+  <template id="request_review">
+    <details t-if="request_rows" id="requests" class="wa-recap my-3"
+             t-att-open="'open' if len(request_rows) &lt;= 3 or request.httprequest.args.get('review') == '1' else None">
+      <summary class="fw-semibold">
+        <t t-if="len(request_rows) == 1">核对请求与回复</t>
+        <t t-else="">核对 <t t-out="len(request_rows)"/> 条请求</t>
+      </summary>
+      <ol class="list-unstyled mb-0">
+        <li t-foreach="request_rows" t-as="entry" class="mt-3 pt-2 border-top">
+          <small class="text-muted" t-out="'建议跟进' if entry['suggested'] else '原文请求'"/>
+          <a class="wa-quote text-break" t-att-href="entry['href']">
+            <span t-out="entry['text']"/><small>原文 ›</small>
+          </a>
+          <t t-if="discussion" t-call="waveacross_workspace.discussion_cite"><t t-set="quote" t-value="entry"/></t>
+          <t t-foreach="entry['answers']" t-as="quote">
+            <a class="wa-quote text-break mt-2 ms-2 ps-2 border-start" t-att-href="quote['href']">
+              <span t-out="quote['text'][:120] + ('…' if len(quote['text']) &gt; 120 else '')"/>
+              <small>回复 ›</small>
+            </a>
+            <t t-call="waveacross_workspace.discussion_cite"/>
+          </t>
+        </li>
+      </ol>
+    </details>
+  </template>
   <template id="call_card">
-    <div t-att-data-recap-stamp="live_stamp" t-att-data-pending="'1' if pending else None">
+    <div t-att-id="'recap' if card or request_rows else None" t-att-data-recap-stamp="live_stamp" t-att-data-pending="'1' if pending else None">
       <t t-set="same_edition" t-value="discussion and discussion['started_version'] == discussion['version']"/>
-      <section t-if="card" id="recap" class="wa-recap">
+      <section t-if="summary_quotes" class="wa-recap">
         <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
           <h2 class="mb-0" t-out="'会后要点' if card.get('ai') else '最近发言'"/>
           <small t-if="card.get('ai')" class="text-muted">AI 选自<t t-if="older">最近 30 条</t>会议聊天</small>
@@ -37,7 +66,7 @@
             <button class="btn btn-sm btn-link p-0" name="action" value="recap">重新整理</button>
           </form>
         </div>
-        <t t-foreach="card['points'] + ([card['follow']] if card.get('follow') else [])" t-as="quote">
+        <t t-foreach="summary_quotes" t-as="quote">
           <strong t-if="quote == card.get('follow')" class="d-block mt-3">跟进线索</strong>
           <t t-set="reply" t-value="quote.get('reply')"/>
           <a t-if="reply" class="d-block small text-muted mt-2 text-break wa-reply-source"
@@ -46,10 +75,10 @@
             <span><t t-out="quote['text'][:240]"/><t t-if="len(quote['text']) &gt; 240">…</t></span>
             <small>原文 ↓</small>
           </a>
-          <a t-if="discussion and same_edition" class="btn btn-sm btn-outline-secondary my-1 wa-discussion-cite"
-             t-attf-href="/my/waveacross/calls/{{room.id}}/cite/{{quote['id']}}">补充到本次议题 · v<t t-out="discussion['version']"/></a>
+          <t t-call="waveacross_workspace.discussion_cite"/>
         </t>
       </section>
+      <t t-call="waveacross_workspace.request_review"/>
       <t t-call="waveacross_workspace.first_edition"/>
     </div>
   </template>

@@ -7,6 +7,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
+from .recap import review_requests
 from .portal import PRIVATE, ResearchWorkspace, citation_form, discussion_card, local_time, meeting_page
 
 
@@ -82,6 +83,17 @@ class CallPortal(http.Controller):
             values["first_form"] = request.env["waveacross.publication"]._proposal(member, room=room)
         else:
             values["first_form"] = None
+        values["request_rows"] = []
+        if not int(before) and values["recaps_enabled"] and room.recap_refs:
+            shared = [note for note in notes if note["text"]]
+            if card.get("ai") or room._current_recap(shared):
+                values["request_rows"] = review_requests(shared, room.recap_refs, room._original_href)
+        # Group the selected request and its responses once. Keep the signed
+        # model picks intact for publication, reminders and live revalidation.
+        grouped = {line["id"] for entry in values["request_rows"] for line in [entry, *entry["answers"]]}
+        values["summary_quotes"] = [
+            row for row in [*card.get("points", []), card.get("follow")] if row and row["id"] not in grouped
+        ]
         values.update(pending=card.get("pending"), retrying=card.get("retrying"))
         scope = ["call", member.id, room.id, room.name, room.host_id.user_id.name,
                  room.organization_id.name, int(before), older, notes, discussion and discussion["href"]]

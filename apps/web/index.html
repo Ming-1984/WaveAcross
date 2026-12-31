@@ -12210,10 +12210,16 @@ function catalogLink(id){
   if(governedMap&&scope?.startsWith('group:'))query.set('org',scope.slice(6));
   return '<a class="secondary" href="'+esc((governedMap?'/my/waveacross/map':'/map')+'?'+query)+'" target="_blank" rel="noopener noreferrer">成员地图链接 ↗</a>';
 }
+function meetingRecordLink(section,id,card,label){
+  const count=card?.requestCount;
+  const review=Number.isInteger(count)&&count>1;
+  return '<a class="primary" target="_parent" href="/my/waveacross/'+section+'/'+id+
+    (review?'?review=1#requests':'')+'">'+(review?'核对 '+count+' 条请求':label)+'</a>';
+}
 function catalogPreview(m){
   if(m.recordingId){
     const excerpt=m.body.replace(/^(?:会议地点|活动地点|地点|Location|Venue)\s*[:：][^\n]*\n/i,'').trim()||m.body;
-    const link='<a class="primary" target="_parent" href="/my/waveacross/recordings/'+m.recordingId+'">纪要与提醒</a>';
+    const link=meetingRecordLink('recordings',m.recordingId,m.card,'纪要与提醒');
     const isMeet=m.platform==='Google Meet';
     const venue=m.platform==='Microsoft Teams'&&m.cities.length?'日程地点 · '+locationLabel(m):locationLabel(m);
     const heading=isMeet||m.platform==='Microsoft Teams'?'转写摘录':m.platform==='Zoom'?'AI 摘要摘录':'会议纪要';
@@ -12230,7 +12236,7 @@ function catalogPreview(m){
   if(m.callId){
     if(m.closed){
       const card=callCards.rows.get(m.callId);
-      const link='<a class="primary" target="_parent" href="/my/waveacross/calls/'+m.callId+'">查看会后记录</a>';
+      const link=meetingRecordLink('calls',m.callId,card,'查看会后记录');
       return panelFrame('站内会议'+(card?' · AI 摘选':''),
         '<div class="recording-preview">'+title(discussionTitle(m))+'<div class="recording-meta">'+
         esc(shownOrg(m))+' · 已结束<br>'+esc(eventTimeRange(m))+' · '+esc(locationLabel(m))+'</div>'+

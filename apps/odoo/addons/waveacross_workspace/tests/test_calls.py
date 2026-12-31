@@ -488,6 +488,37 @@ class TestCalls(RecapCase, BusCase):
             links[str(answer.id)] = notes[index]["id"]
             self.assertEqual(message_choices(notes, replies=links)[1], expected)
 
+    def test_review_requests_links_only_current_chat_and_explicit_answers(self):
+        from ..recap import review_requests
+
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "test")
+        self.env["ir.config_parameter"].set_bool("waveacross.call_recaps", True)
+        self.room.recap_allowed = True
+        first = self._comment("Please share the images.")
+        self._comment("Please check the instrument.")
+        closed = self._comment("Please review the log.")
+        self._comment("Done.", parent_id=closed.id)
+        self._comment("Internal", parent_id=first.id, is_internal=True)
+        response = self._comment("Not yet.", parent_id=first.id)
+        self.env.cr.flush()
+        self.room._end(self.host)
+        with patch("waveacross_runtime.inference.structured_local_chat",
+                   return_value='{"points":[],"action":"2"}'):
+            self.model._generate_recaps()
+        self.assertNotIn("requestCount", self.room._map_card())
+        self.assertEqual(self.room._map_card(preview=True)["requestCount"], 2)
+        notes = self.room._chat()[0]
+        rows = review_requests(notes, self.room.recap_refs, self.room._original_href)
+        self.assertEqual([row["suggested"] for row in rows], [False, True])
+        self.assertEqual(rows[0]["text"], "Please share the images.")
+        self.assertEqual(len(rows[0]["answers"]), 1)
+        self.assertIn(f"/cite/{response.id}?", rows[0]["answers"][0]["href"])
+        self.assertIn("&reply=" + self.room._citation(first.id)["revision"], rows[0]["answers"][0]["href"])
+        self.assertNotIn("Internal", str(rows))
+        self.assertFalse(rows[1]["answers"])
+        first.body = "Edited"
+        self.assertFalse(self.room._map_card(preview=True))
+
     def test_deleted_parent_before_first_recap(self):
         from ..recap import message_choices
 
@@ -1020,6 +1051,38 @@ class TestCallCards(RecapCase, HttpCase):
         note.body = "<p><s>First image</s> Needs review</p>"
         self.assertEqual(self.url_open(link, headers=headers).status_code, 404)
         self.assertEqual(self.url_open(link).status_code, 404)
+
+    def test_request_review_groups_answers_once_and_expires_after_an_edit(self):
+        self.first.password = "qa-request"
+        self.authenticate(self.first.login, "qa-request")
+        host = self.members[self.first.id]
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        model = self.env["waveacross.call"].with_user(self.first)
+        room = model._start_room(host, "Observations")
+        first, _, reply = self.env["mail.message"].create([
+            dict(model="discuss.channel", res_id=room.channel_id.id, message_type="comment",
+                 subtype_id=self.env.ref("mail.mt_comment").id, body=body)
+            for body in ["Please share the image.", "Please confirm the time.", "Not yet."]
+        ])
+        reply.parent_id = first
+        self.env.cr.flush()
+        room._end(host)
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["3"],"action":"1"}'):
+            model._generate_recaps()
+        path = f"/my/waveacross/calls/{room.id}?review=1"
+        page = html.fromstring(self.url_open(path).content)
+        recap, = page.xpath('//*[@id="recap"]')
+        self.assertEqual(recap.text_content().count("Please share the image."), 1)
+        self.assertEqual(recap.text_content().count("Not yet."), 1)
+        self.assertEqual(len(recap.xpath('.//details[@id="requests" and @open]//li')), 2)
+        article, = page.xpath('//*[@data-evidence-stamp]')
+        headers = {"X-WaveAcross-Evidence": article.get("data-evidence-stamp")}
+        self.assertEqual(self.url_open(path, headers=headers).status_code, 204)
+        reply.body = "Done."
+        self.assertEqual(self.url_open(path, headers=headers).status_code, 409)
+        self.assertNotIn('id="requests"', self.url_open(path).text)
 
     def test_map_reply_original_follows_only_the_verified_parent(self):
         self.first.password = "qa-reply"

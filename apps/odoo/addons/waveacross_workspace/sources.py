@@ -376,6 +376,8 @@ class SourceMessage(models.Model):
                 if row.recording_title:
                     item["card"] = row._shared_card() if recaps else None
                     if item["card"]:
+                        if count := row.card_refs.get("request_count"):
+                            item["card"]["requestCount"] = count
                         item["original"] = row.source_id._shared_quote(row)["href"]
                     if row.recording_cities:
                         item["venues"] = row.recording_cities

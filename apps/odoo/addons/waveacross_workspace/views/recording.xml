@@ -29,15 +29,16 @@
   <template id="recording_card">
     <section id="recording-card" t-att-data-recap-stamp="live_stamp" t-att-data-edit="str(item.edit_number)" t-att-data-pending="'1' if pending else None">
       <t t-if="card">
-        <div class="wa-recap my-3">
+        <div t-if="card['points'] or not request_rows" class="wa-recap my-3">
           <small class="text-muted">AI 摘自共享纪要<t t-if="len(lines) &gt; 30">末尾 30 行</t></small>
           <p t-foreach="card['points']" t-as="idx" t-attf-id="line-{{idx + 1}}" class="mt-2 mb-0 text-break"
              t-out="lines[idx][:240] + ('…' if len(lines[idx]) &gt; 240 else '')"/>
-          <div t-if="card['follow'] is not None" class="mt-3 border-top pt-2">
+          <div t-if="card['follow'] is not None and not request_rows" class="mt-3 border-top pt-2">
             <strong>建议跟进</strong>
             <p class="mb-0 text-break" t-out="lines[card['follow']]"/>
           </div>
         </div>
+        <t t-call="waveacross_workspace.request_review"/>
         <t t-call="waveacross_workspace.first_edition"/>
         <details class="mb-3">
           <summary>共享原文</summary>
@@ -45,6 +46,7 @@
         </details>
       </t>
       <t t-else="">
+        <t t-call="waveacross_workspace.request_review"/>
         <p class="wa-message-copy" t-out="item.body"/>
         <p t-if="pending" role="status" class="text-muted small">正在整理要点…</p>
         <form t-if="retry" method="post" class="mb-3">

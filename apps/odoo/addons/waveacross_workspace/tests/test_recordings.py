@@ -849,6 +849,35 @@ class TestRecordings(TrustedMembers):
 
 @tagged("post_install", "-at_install")
 class TestRecordingPortal(TrustedMembers, HttpCase):
+    def test_request_review_keeps_line_numbers_without_creating_reminders(self):
+        self.second.password = "qa-review"
+        self.authenticate(self.second.login, "qa-review")
+        params = self.env["ir.config_parameter"]
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        sources = self.env["waveacross.source"].with_user(self.first)
+        self.patch(tencent, "profile", lambda key: MagicMock())
+        mine = self.members[self.first.id].sudo()
+        sources._connect_meetings(mine, KEY)
+        source = sources._personal_meetings(mine)
+        item = source._share_minutes(mine, ROW, "Please check the log.\n\nPlease send the image.", recap=True)
+        generation = source._map_revision()
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"action":"2"}'):
+            item._generate_recording_cards()
+        card = source._map_changes(generation)["items"][0]["card"]
+        self.assertEqual(card, {"points": [], "follow": 2, "requestCount": 2})
+        path = f"/my/waveacross/recordings/{item.id}?review=1"
+        page = html.fromstring(self.url_open(path).content)
+        review, = page.xpath('//details[@id="requests" and @open]')
+        first, second = review.xpath('.//a/@href')
+        self.assertTrue(first.endswith("&line=1#line-1"))
+        self.assertTrue(second.endswith("&line=3#line-3"))
+        self.assertEqual(review.text_content().count("建议跟进"), 1)
+        self.assertFalse(self.env["waveacross.followup"].with_user(self.second)._mine(self.members[self.second.id]))
+        item._revise("New recording", fields.Datetime.now())
+        self.assertNotIn('id="requests"', self.url_open(path).text)
+        self.assertNotIn("<mark", self.url_open(second).text)
+
     def test_recording_links_open_the_individual_shared_lines(self):
         self.second.password = "qa-only"
         self.authenticate(self.second.login, "qa-only")
