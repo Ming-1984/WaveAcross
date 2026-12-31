@@ -18,7 +18,7 @@ def dispatcher(app_id, deliver):
         if not message or message.chat_type != "group" or message.message_type not in ("text", "post"):
             return
         deliver({"chat_id": message.chat_id, "message_id": message.message_id,
-                 "create_time": message.create_time, "update_time": message.update_time,
+                 "create_time": message.create_time, "update_time": message.update_time, "parent_id": message.parent_id,
                  "msg_type": message.message_type, "body": {"content": message.content},
                  "sender": {"sender_type": "user"}})
 

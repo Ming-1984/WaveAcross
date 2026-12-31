@@ -72,7 +72,7 @@ async def exercise(env, count):
     domain = [("source_id", "=", row.id)]
     stamp = str(int(time() * 1000))
     identity = {"message_id": "om_local", "chat_id": chat}
-    message = {**identity, "create_time": stamp, "chat_type": "group", "message_type": "text",
+    message = {**identity, "create_time": stamp, "chat_type": "group", "message_type": "text", "parent_id": "om_sdk_parent",
                "content": json.dumps({"text": "local SDK test"})}
     data = {"sender": {"sender_type": "user"}, "message": message}
     apps = Mock(read_text=lambda **kw: json.dumps({org.external_key: app}))
@@ -89,6 +89,7 @@ async def exercise(env, count):
             await send("receive", data)
             item = messages.search(domain).ensure_one()
             assert row._citation(item.id)["text"] == "local SDK test"
+            assert item.feishu_parent_key == "om_sdk_parent" and not item._feishu_parent_quote()
             await ws.close()
             ws = await asyncio.wait_for(peers.get(), 3)
             await send("receive", data)

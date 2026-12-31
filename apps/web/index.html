@@ -10409,7 +10409,7 @@ function atlasIndexForScope(){
     const sent=readInstant(note.at);
     const revision=note.platform?(readInstant(note.revision)??sent):sent;
     const item=projectedSource('room-note',String(note.id),note.body.split('\n')[0].slice(0,70)||'组织讨论',sent,revision,scope,readVenue(venueLine(note.body)),null);
-    if(item){item.edit=note.edit;item.body=note.body;item.authorName=note.name;item.timeSource=note.platform?'原消息时间':'讨论室发送时间';item.platform=note.platform||'组织讨论室';rows.push(item);}
+    if(item){item.edit=note.edit;item.body=note.body;item.replyContext=note.replyContext;item.authorName=note.name;item.timeSource=note.platform?'原消息时间':'讨论室发送时间';item.platform=note.platform||'组织讨论室';rows.push(item);}
   }
   for(const e of readableReceipts()){
     if(e.provider==='tencent')continue;
@@ -10828,10 +10828,12 @@ function activityPreview(id){
   const m=atlasIndexForScope().byKey.get(id);
   if(!m?.entryType||m.pub>NOW)return panelFrame('地图预览',title('此来源不可见'));
   if(governedMap&&m.entryType==='room-note'){
+    const cite='/my/waveacross/sources/cite/'+encodeURIComponent(m.sourceId);
+    const context=m.replyContext?'<a class="secondary" target="_top" href="'+cite+'?original='+encodeURIComponent(m.replyContext)+'">查看回复上下文</a>':'';
     return panelFrame('共享消息',title(m.authorName)+'<div class="meta">'+esc(shownOrg(m)+' · '+m.platform)+'</div>'+
       '<div class="preview-when">'+esc(eventClock(m))+'<small>'+esc(locationLabel(m))+'</small></div>'+
       '<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(m.body)+'</p>'+eventTopicLinks(m)+
-      actions(suggestedEvidenceLink(m)||'<a class="primary" target="_top" href="/my/waveacross/sources/cite/'+encodeURIComponent(m.sourceId)+'">关联议题</a>'));
+      actions((suggestedEvidenceLink(m)||'<a class="primary" target="_top" href="'+cite+'">关联议题</a>')+context));
   }
   if(memberAtlas&&m.entryType==='room-note')return panelFrame('组织消息',title(m.authorName)+'<div class="preview-when">'+esc(eventClock(m))+
     '<small>'+esc(locationLabel(m))+'</small></div><p>'+esc(m.body.slice(0,160))+'</p>'+actions(button('member-message',m.sourceId,'在讨论室查看与回复',true)));

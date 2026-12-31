@@ -156,7 +156,7 @@ async function test(){
       if(url.searchParams.get('previous')==='初稿:43'&&revision==='修订:43'){
         const stamp=new Date(now-90000).toISOString();
         return send(200,jsonType,JSON.stringify({revision,items:[
-          {id:42,edit:1,platform:'Telegram',name:'柏林小组',body:'QZ研究 修订\n地点：柏林',at:stamp,revision:stamp}
+          {id:42,edit:1,platform:'飞书',name:'柏林小组',body:'QZ研究 修订\n地点：柏林',at:stamp,revision:stamp,replyContext:'new-stamp'}
         ]}));
       }
       return send(200,jsonType,'{"reset":true}');
@@ -165,8 +165,8 @@ async function test(){
       assert.equal(limit,1000);
       const stamp=new Date(now-90000).toISOString();
       const items=revision&&!revision.startsWith('recording:')?[42,43].filter(id=>id>after&&id<=Number(url.searchParams.get('until'))).map(id=>({
-        id,edit:0,platform:'Telegram',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
-        at:stamp,revision:stamp
+        id,edit:0,platform:'飞书',name:'柏林小组',body:(id===42?'QZ研究 '+revision.split(':')[0]:'追加消息')+'\n地点：柏林',
+        at:stamp,revision:stamp,replyContext:id===42?'reply-stamp':undefined
       })):[];
       if(revision==='recording:44'&&after<44)items.push({
         id:44,recording:true,edit:3,original:base+'/sources/cite/44?original=abc',card:{points:[1],follow:2},platform:'腾讯会议',name:'低温启动复测',
@@ -518,6 +518,8 @@ async function test(){
     await map.locator('#map-query').fill('QZ研究');
     await map.locator('[data-item="room-note:42"]').first().click();
     await map.getByRole('heading',{name:'柏林小组'}).waitFor();
+    assert.equal(await map.getByRole('link',{name:'查看回复上下文'}).getAttribute('href'),
+      base+'/sources/cite/42?original=reply-stamp');
     const topicLink=map.locator('#panel .event-topic');
     await topicLink.waitFor();
     assert.equal(await topicLink.getAttribute('href'),base+'/research/alpha/common-topic?version=2&people=1#contacts');

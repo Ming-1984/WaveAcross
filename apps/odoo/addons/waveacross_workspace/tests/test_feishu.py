@@ -708,6 +708,25 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         self.assertTrue(self.row.sync_cursor)
         self.assertEqual(len(self.messages_for_group()), 1)
 
+    def test_history_adds_reply_context_to_an_existing_copy(self):
+        self.push(self.event(parent_id="om_a"))
+        msg = self.messages_for_group().ensure_one()
+        self.assertFalse(msg.feishu_parent_key)
+        before = self.row._map_revision()
+        original = self.row._citation(msg.id)
+        event = self.event(parent_id="om_other", root_id="om_root")
+        self.pages[None] = {"items": [event]}
+        self.model._poll_feishu()
+        changes = self.row._map_changes(before)["items"]
+        self.assertEqual([(entry["id"], entry["replyContext"]) for entry in changes],
+                         [(msg.id, original["revision"])])
+        self.assertNotIn("om_other", json.dumps(changes))
+        self.assertEqual(msg.feishu_parent_key, "om_other")
+        self.assertEqual(original, self.row._citation(msg.id))
+        version = self.row._map_revision()
+        self.model._poll_feishu()
+        self.assertEqual(self.row._map_revision(), version)
+
     def test_recalled_citation_disappears_while_chat_history_is_paginating(self):
         event = self.event()
         self.pages[None] = {"items": [event]}
@@ -743,6 +762,59 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
             self.model._poll_feishu()
         self.assertEqual(self.row.state, "stopped")
         self.assertFalse(self.model._visible(self.org))
+
+
+@tagged("post_install", "-at_install")
+class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
+    def test_follow_reply_to_current_shared_parent(self):
+        group_model = self.model
+        groups = group_model._feishu_groups(self.org)["groups"]
+        for group in groups:
+            group_model._feishu_groups(self.org, choice=group["key"])
+        other, source = group_model._current(self.org).sorted("channel")
+        sent = (feishu.epoch(fields.Datetime.now()) + 2) * 1000
+        def deliver(group, key, text, **kwargs):
+            event = {"chat_id": group.channel, "message_id": key, "msg_type": "text",
+                     "create_time": str(sent), "sender": {"sender_type": "user"},
+                     "body": {"content": json.dumps({"text": text})}, **kwargs}
+            self.env["waveacross.source.message"].sudo()._receive_feishu(group, event)
+
+        deliver(other, "om_parent", "Another group's message")
+        deliver(source, "om_reply", "We repeated the measurement.", parent_id="om_parent", root_id="om_topic")
+        rows = self.env["waveacross.source.message"].sudo()
+        child = rows.search([("source_id", "=", source.id)]).ensure_one()
+        self.first.sudo().password = "qa-reply-only"
+        self.authenticate(self.first.login, "qa-reply-only")
+        page = self.url_open("/my/waveacross/sources?org=" + self.org.external_key)
+        href = html.fromstring(page.content).xpath('//a[text()="查看回复上下文"]/@href')[0]
+        self.assertEqual(href, source._citation(child.id)["href"])
+        def original():
+            return html.fromstring(self.url_open(href).content).get_element_by_id("original-message")
+        def status(stamp):
+            return self.url_open(href, headers={"X-WaveAcross-Evidence": stamp}).status_code
+
+        waiting = original()
+        self.assertIn("回复对象当前不可见", waiting.text_content())
+        self.assertNotIn("Another group's message", waiting.text_content())
+        deliver(source, "om_topic", "Root question")
+        deliver(source, "om_parent", "Please repeat the measurement.")
+        self.assertEqual(status(waiting.get("data-evidence-stamp")), 409)
+        visible = original()
+        self.assertIn("Please repeat the measurement.", visible.text_content())
+        self.assertNotIn("Root question", visible.text_content())
+        parent_href = visible.xpath('.//a[text()="回复的消息 · 查看当前原文"]/@href')[0]
+        parent = html.fromstring(self.url_open(parent_href).content).get_element_by_id("original-message")
+        self.assertIn("Please repeat the measurement.", parent.text_content())
+        deliver(source, "om_parent", "Repeat this twice.", update_time=str(sent + 1))
+        self.assertEqual(status(visible.get("data-evidence-stamp")), 409)
+        corrected = original()
+        self.assertIn("Repeat this twice.", corrected.text_content())
+        deliver(source, "om_parent", "", deleted=True)
+        self.assertEqual(status(corrected.get("data-evidence-stamp")), 409)
+        self.assertEqual(self.url_open(parent_href).status_code, 404)
+        self.assertNotIn("Repeat this twice.", original().text_content())
+        source._stop("QA")
+        self.assertEqual(self.url_open(href).status_code, 404)
 
 
 @tagged("post_install", "-at_install")
