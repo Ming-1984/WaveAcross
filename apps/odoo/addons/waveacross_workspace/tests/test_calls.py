@@ -410,6 +410,39 @@ class TestCalls(RecapCase, BusCase):
             self.room.recap_refs = {k: v for k, v in self.room.recap_refs.items() if k != "replies"}
             self.assertEqual(self.room._selected_notes(current)["follow"]["id"], first.id)
 
+    def test_reply_does_not_imply_completion(self):
+        from ..recap import message_choices
+
+        cases = [
+            ("请分享彗星原图。", ["并未取消。", "不能取消。", "如果已完成，请告诉我。", "电池已完成充电。"],
+             ["已完成。", "已发送。", "这项已取消。"]),
+            ("Please share the raw images.", ["Not done yet.", "Don't cancel.", "We have not cancelled it.",
+             "It should be ready tomorrow.", "If it's done, let us know.", "Calibration is done."],
+             ["Done.", "It is done.", "Cancelled."]),
+        ]
+        for request, open_replies, closed_replies in cases:
+            for reply in open_replies + closed_replies:
+                with self.subTest(reply=reply):
+                    notes = [{"id": 12, "text": request}, {"id": 35, "text": "Please check the mount."},
+                             {"id": 47, "text": reply}]
+                    expected = ["2", "1"] if reply in open_replies else ["2"]
+                    self.assertEqual(message_choices(notes, replies={"47": 12})[1], expected)
+                    # A later bare response only settles the second request.
+                    notes.append({"id": 79, "text": "Done."})
+                    self.assertEqual(message_choices(notes, replies={"47": 12})[1], expected[1:])
+
+    def test_expected_completion_is_not_an_observation(self):
+        from ..recap import message_choices
+
+        for answer in ["如果已完成，请告诉我。", "预计明天已完成。", "If it's done, let us know.",
+                       "It should be ready tomorrow."]:
+            notes = [{"id": 4, "text": "Please send the final frame."}, {"id": 7, "text": answer}]
+            for replies in (None, {"7": 4}):
+                with self.subTest(answer=answer, replies=replies):
+                    facts, pending = message_choices(notes, replies=replies)
+                    self.assertEqual(pending, ["1"])
+                    self.assertNotIn("2", facts)
+
     def test_map_recap_keeps_requested_share_but_not_a_question(self):
         from ..recap import message_choices
 

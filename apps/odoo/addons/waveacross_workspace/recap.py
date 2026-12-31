@@ -31,16 +31,19 @@ CANCEL = re.compile(
 )
 
 
-def _close_request(pending, text, status):
+CONDITIONAL = re.compile(r"如果|假如|一旦|预计|可能|\b(?:if|unless|should|would|might)\b", re.IGNORECASE)
+
+
+def _close_request(pending, candidates, text, status):
     """A named update closes one matching request. A bare reply closes the nearest."""
     from waveacross_runtime.inference import matches
 
     subject = re.sub(r"\s+(?:is|was|are|were)$", "", text[:status.start()].strip().casefold())
-    if subject in ("", "请", "please"):
+    if subject in ("", "请", "please", "it", "this", "这个", "这项"):
         subject = re.split(r"[，,。；;.!！\n]", text[status.end():], maxsplit=1)[0].strip().casefold()
         if re.fullmatch(r"了|needed|再\S{1,3}", subject):
             subject = ""
-    for key in reversed(pending):
+    for key in candidates:
         if not subject or matches(subject, pending[key]) or (len(text) > 96 and subject.startswith(pending[key])):
             del pending[key]
             return key
@@ -87,21 +90,22 @@ def message_choices(notes, *, replies=None):
         # Process every status in order, including repeated "done" replies.
         request = text
         if status := CANCEL.search(text):
+            # A condition or forecast is neither a result nor a settled request.
+            if CONDITIONAL.search(text, 0, status.start()):
+                continue
+            candidates = reversed(pending)
             if replies and str(row["id"]) in replies:
-                # A reply to a different, unavailable or already closed request
-                # must never silently fall back to the most recent one.
-                target = replies[str(row["id"])]
-                previous = next((k for k in pending if notes[int(k) - 1]["id"] == target), None)
-                pending.pop(previous, None)
-            else:
-                previous = _close_request(pending, text, status)
-            choices.pop(previous, None)
+                # An explicit reply narrows the candidates, not the evidence
+                # needed to close one. "Not done" still mentions "done".
+                parent = replies[str(row["id"])]
+                candidates = [k for k in pending if parent and notes[int(k) - 1]["id"] == parent]
+            choices.pop(_close_request(pending, candidates, text, status), None)
             # A completed item and a fresh request can share a source line.
             tail = re.split(r"[，,。；;.!！\n]", text[status.end():], maxsplit=1)
             request = tail[1] if len(tail) == 2 else ""
         if ACTION.search(request):
             if (text != fragment or CANCEL.search(request)
-                    or re.search(r"[?？]|是否|要不要|可能|如果|\b(?:not|if|unless)\b", request, re.I)):
+                    or CONDITIONAL.search(request) or re.search(r"[?？]|是否|要不要|\bnot\b", request, re.I)):
                 continue
             pending[key] = request.casefold()
         choices[key] = fragment
