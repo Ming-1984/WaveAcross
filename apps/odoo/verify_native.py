@@ -26,8 +26,10 @@ async def verify_agent(port, member, token, topic, version):
         async with ClientSession(*pipes) as agent:
             await agent.initialize()
             tools = (await agent.list_tools()).tools
-            assert {t.name for t in tools} == {"list_published_research", "get_topic", "get_evidence", "search_topics"}
+            assert {t.name for t in tools} == {"list_published_research", "get_topic", "get_evidence", "search_topics", "list_my_updates"}
             assert all(t.annotations.read_only_hint for t in tools)
+            restricted = await agent.call_tool("list_my_updates", {})
+            assert restricted.is_error and "403" in restricted.content[0].text
             visible = bool(version)
             result = await agent.call_tool("list_published_research", {})
             assert not result.is_error

@@ -10,6 +10,7 @@ WaveAcross 提供两个 stdio MCP 服务。[组织服务](odoo_server.py)在每�
 
 | 正式成员工具 | 读到的内容 |
 |---|---|
+| `list_my_updates(after)` | 这个组织发给本人的待回应邀请、已采用本人成果的版本和证据变化。第一页也返回待核对建议与私人纪要的数量。需要成员在签发时勾选「同时允许读取我的交流邀请、研究动态和私人纪要未读数」。 |
 | `list_published_research(after)` | 当前结论、适用条件、版本、下一次验证及组织门户链接。用 `next` 续页；`bound` 区分未接库和零发布。 |
 | `search_topics(query, after)` | 检索当前题名、判断和适用条件。多个词以空格分隔，需全部命中。只返回题名、版本、标识和链接。 |
 | `get_topic(topic, version, before, compare, compare_from)` | 指定发布版、变更说明、已核准选摘和版本索引。省略版本取最新版，`next_before` 用于续读更早版本。 |
@@ -25,7 +26,7 @@ WaveAcross 提供两个 stdio MCP 服务。[组织服务](odoo_server.py)在每�
 
 1. 完成下方安装，打开本机组织研究页，在「个人 Agent 授权」中生成密钥。展开「用本机 Pi 连接此组织」。
 2. 按页面给出的变量名，将密钥放入本次会话的环境。PowerShell 7 可用 `$env:WA_AGENT_18875_1 = Read-Host -MaskInput`，替换变量名，在提示后输入密钥。不要把密钥写入命令或项目文件。
-3. 在 WaveAcross 根目录激活安装了 MCP 的 Python 环境，运行页面给出的 `pi mcp add --local` 命令。从同一个终端和目录启动 Pi。检查项目信任提示和 `/mcp` 列出的四个工具。若已打开 Pi，更新变量后需重新启动。
+3. 在 WaveAcross 根目录激活安装了 MCP 的 Python 环境，运行页面给出的 `pi mcp add --local` 命令。从同一个终端和目录启动 Pi。检查项目信任提示和 `/mcp` 列出的只读工具。若已打开 Pi，更新变量后需重新启动。
 
 命令使用 [Pi 原生 MCP](https://github.com/earendil-works/pi/blob/v1.12.0/packages/coding-agent/docs/mcp.md) 的环境变量引用。每个端口和成员关系使用不同名称。项目配置保存在 `.pi/mcp.json`。只在信任的项目中启用，客户端和模型可能读取返回的材料。门户撤销授权会阻止后续读取，已经收到的材料仍受客户端留存策略约束。
 

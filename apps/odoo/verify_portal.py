@@ -582,7 +582,7 @@ async def test():
     async with stdio_client(params) as (reader, writer):
         async with ClientSession(reader, writer) as session:
             await session.initialize()
-            assert {x.name for x in (await session.list_tools()).tools} == {'list_published_research','get_topic','get_evidence','search_topics'}
+            assert {x.name for x in (await session.list_tools()).tools} == {'list_published_research','get_topic','get_evidence','search_topics', 'list_my_updates'}
             res=await session.call_tool('list_published_research',{})
             assert not res.is_error and res.structured_content['items'][0]['title'] == '甲组实测'
             hits=await session.call_tool('search_topics',{'query':'甲组'})
