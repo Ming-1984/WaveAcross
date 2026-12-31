@@ -194,7 +194,7 @@ function recordingSuggestions(){
   return index.suggestions;
 }
 const reminderDelays={hour:'1 小时',day:'24 小时',week:'7 天'};
-function followupButton(item,chooseTime=false){
+function followupButton(item,chooseTime=false,comparing=false){
   if(!window.WAVEACROSS_GOVERNED_MAP||!parent.setMemberFollowup)return '';
   const due=item.followup;
   const target=item.callId?' data-call-reminder="'+esc(item.callId)+'"':item.recordingId?' data-recording-reminder="'+esc(item.recordingId)+'"':'';
@@ -204,6 +204,13 @@ function followupButton(item,chooseTime=false){
     const status=due.after_version
       ? (due.ready?'新版已发布 · '+due.when:'等待新版发布')
       : (chooseTime?(due.ready?'已到提醒时间':'已设提醒'):(due.ready?'待跟进':'个人提醒'))+' · '+(due.when||due.at);
+    if(comparing && due.after_version && due.ready)return action('clear','清除提醒');
+    if(due.after_version && due.ready && parent.readMemberEvidence){
+      const compare='<button type="button" class="conv-link" data-pi-revision="'+esc(due.after_version)+
+        '" data-topic="'+esc(item.topic)+'" data-scope="'+esc(item.scope)+'" data-version="'+esc(item.version)+
+        '">查看变化 · v'+esc(due.after_version)+' → v'+esc(item.version)+'</button>';
+      return '<div class="pi-reminder"><small>'+esc(status)+'</small>'+compare+action('clear','清除提醒')+'</div>';
+    }
     if(chooseTime)return '<div class="pi-reminder"><span>'+esc(status)+'</span>'+action('clear','取消提醒')+'</div>';
     return action('clear',status+' · 取消提醒');
   }

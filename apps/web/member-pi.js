@@ -80,9 +80,9 @@ window.WaveMemberPi = (() => {
     if (session?.selection && session.failed && !session.record) {
       const {target,version,event} = session.selection;
       const ref = {scope:session.scope,topic:target,version:Number(version)};
-      if (!topicEvents(ref).some(m=>eventId(m)===event)) {
+      if (event.startsWith('revision/') ? !released(ref,event) : !topicEvents(ref).some(m=>eventId(m)===event)) {
         session.selection = session.failed = null;
-        session.status = '这条记录的议题关联已失效。';
+        session.status = event.startsWith('revision/') ? '提醒已清除或版本已变化。' : '这条记录的议题关联已失效。';
       }
     }
     method.hidden = !session;
@@ -194,6 +194,21 @@ window.WaveMemberPi = (() => {
       esc(f.topic)+'" data-version="'+f.version+'" data-scope="'+esc(f.scope)+'" aria-label="'+
       esc('查看议题依据 · '+f.title+' · '+orgs[f.scope])+'">查看依据</button>';
   }
+  function released(ref,event) {
+    return memberFindings().some(f=>f.scope===ref.scope && f.topic===ref.topic && f.version===ref.version &&
+      f.followup?.ready && f.followup.after_version && event==='revision/'+f.followup.after_version);
+  }
+  byId('messages').addEventListener('click',e=>{
+    const button=e.target.closest('[data-pi-revision]');
+    if (!button || memberQueryLoading() || session?.pending || session?.adding) return;
+    const {scope:org,topic,version,piRevision}=button.dataset;
+    const event='revision/'+piRevision;
+    if (!parent.readMemberEvidence || !owner().orgs.includes(org) || !released({scope:org,topic,version:Number(version)},event)) {
+      toast('提醒已清除或版本已变化。');return;
+    }
+    start(org,{target:topic,version,event});
+    void ask();
+  });
   byId('panel').addEventListener('click',e=>{
     const button=e.target.closest('[data-pi-event]');
     if (!button || memberQueryLoading()) return;
@@ -435,6 +450,7 @@ window.WaveMemberPi = (() => {
   }
   function pinnedFinding() {
     const row = !session?.suspended && session?.record;
+    if (row?.comparison && !released({...row,scope:session.scope},session.selection.event)) return null;
     return row && memberFindings().find(f=>f.scope===session.scope && f.topic===row.topic && f.version===row.version);
   }
   function messages(bubble) {
@@ -449,7 +465,8 @@ window.WaveMemberPi = (() => {
     }
     if (row) {
       const finding = pinnedFinding();
-      if (!finding) return [{role:'waveacross-status',text:'议题已更新，请开始新对话。'}];
+      if (!finding) return [{role:'waveacross-status',text:row.comparison ?
+        '提醒已清除或版本已变化。' : '议题已更新，请开始新对话。'}];
       const events=topicEvents(finding);
       const linked = new Set();
       const quotes = row.excerpts.map(e=>{
@@ -501,7 +518,16 @@ window.WaveMemberPi = (() => {
             if (row.next) summary += '<small>下一步 · '+esc(row.next)+'</small>';
           }
         } else {
-          if (initial || findingRead) summary = '<p>'+esc(row.finding)+'</p>';
+          if (direct && row.comparison) {
+            const {fields,version,needs_review,href} = row.comparison;
+            summary = fields.map(field=>'<div class="pi-change"><strong>'+esc(field.label)+'</strong>'+
+              '<p><small>v'+esc(version)+'</small>'+esc(field.before)+'</p>'+
+              '<p><small>v'+esc(row.version)+'</small>'+esc(field.after)+'</p></div>').join('') ||
+              '<p>两版的判断、条件和下一步相同。</p>';
+            summary += '<small><a class="pi-source" target="_blank" rel="noopener noreferrer" href="'+esc(href)+
+              '">查看 v'+esc(version)+' 全文 ↗</a></small>';
+            if (needs_review) summary += '<p class="pi-review">v'+esc(version)+' 的依据待复核。</p>';
+          } else if (initial || findingRead) summary = '<p>'+esc(row.finding)+'</p>';
           if (findingRead && detail) summary += '<small>'+detail+'</small>';
           initial = false;
         }
@@ -533,7 +559,7 @@ window.WaveMemberPi = (() => {
           // After sending an invitation, offer the same private reminder without another model turn.
           const waiting = contacts && row.contact?.outgoing;
           const controls = (!reminder && s.optional.has('read_reminder')) || (personalOnly && !reminder && !waiting) || (row.plan_status && !reminder && !target.followup && !waiting)
-            ? '' : followupButton(target,true);
+            ? '' : followupButton(target,true,!!row.comparison);
           let links = '';
           if (!personalOnly) {
             // Prefer a specific source invitation when available.
@@ -552,7 +578,7 @@ window.WaveMemberPi = (() => {
                 choices.map(([name,text])=>button(name,text)).join('')+button('skip','跳过'))+'</div>';
           }
         }
-        if (direct) label = '议题依据 · v'+row.version;
+        if (direct) label = row.comparison ? '议题变化 · v'+row.comparison.version+' → v'+row.version : '议题依据 · v'+row.version;
         rows.push(bubble('assistant',label,summary+references,actions));
       }
       const batch = new Set();

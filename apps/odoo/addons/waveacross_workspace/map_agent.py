@@ -8,7 +8,7 @@ from odoo import api, http
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound, ServiceUnavailable
 
-from .portal import PRIVATE, TOPIC, ResearchWorkspace, candidates, detail, matching_enabled, personal_pi_allowed, secure_model_page, visible_evidence
+from .portal import PRIVATE, TOPIC, ResearchWorkspace, candidates, compare_edition, detail, matching_enabled, personal_pi_allowed, secure_model_page, visible_evidence
 from .topic_ranking import named_topics, rank, worker_cache
 from .verification import revision
 
@@ -111,7 +111,20 @@ def _published_finding(member, topic, *, evidence, event):
     except NotFound:
         return None
     row = {k: published.get(k, "") for k in ("topic", "version", "title", "finding", "conditions", "next")}
-    if event and not linked_event(member, topic, row["version"], event):
+    if event.startswith("revision/"):
+        # Only this member's released reminder may select a non-adjacent baseline.
+        # Recheck on every tool read and before streaming a follow-up.
+        reminder = member.env["waveacross.followup"]._mine(member, [topic])
+        baseline = reminder.after_edition_id
+        if (not baseline or not reminder._display()["ready"] or event != f"revision/{baseline.version}"
+                or baseline.organization_id != member.organization_id or baseline.topic != topic
+                or baseline.withdrawn or baseline.version >= row["version"]):
+            return None
+        if evidence:
+            row["comparison"] = compare_edition(member.organization_id, published, baseline.version)
+            if not row["comparison"]:
+                return None
+    elif event and not linked_event(member, topic, row["version"], event):
         return None
     row["needs_review"] = published["needs_review"]
     if published.get("plan_status"):

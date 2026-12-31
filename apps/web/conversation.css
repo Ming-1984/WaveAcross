@@ -45,6 +45,10 @@
 @media(pointer:coarse) {
   #conversation-panel :is(#chat-answer-method,#chat-connect-source),#convo #fold-chat {min-height:44px}
 }
+#convo .pi-change {margin-block:.7rem; overflow-wrap:anywhere}
+#convo .pi-change p {display:grid; grid-template-columns:auto 1fr; align-items:baseline; gap:.6rem; margin:.25rem 0}
+#convo .pi-change p:first-of-type {color:var(--wa-muted)}
+#convo .pi-change p small {font-variant-numeric:tabular-nums}
 #convo .wa-message-body .reply-quote {background:var(--wa-wash,#f2f5f3);border-inline-start:2px solid var(--wa-focus,#007d79);color:var(--wa-ink,#1a211e);font-size:.9rem;line-height:1.55;margin-block:.55rem;padding:.55rem .75rem}
 #convo .wa-message-body .reply-quote small {color:var(--wa-muted,#5f6563);margin-top:.2rem}
 

@@ -112,6 +112,21 @@ def detail(org, topic, version, before="0"):
     return data
 
 
+def compare_edition(org, data, baseline):
+    """Compare two readable projections of one topic under the same current head."""
+    if not 0 < baseline < data["version"]:
+        return None
+    try:
+        prior = detail(org, data["topic"], baseline)
+    except NotFound:
+        # Imported histories may begin at any version. Never infer missing changes.
+        return None
+    if prior["current_version"] != data["current_version"]:
+        raise ServiceUnavailable()
+    return {"version": prior["version"], "href": prior["href"], "needs_review": prior["needs_review"],
+            "fields": changed_fields(prior, data)}
+
+
 def local_time(value):
     if not value:
         return ""
@@ -1112,20 +1127,7 @@ class ResearchWorkspace(http.Controller):
         org = member.organization_id
         data = detail(org, topic, version, before) if topic else cards(org, after)
         if compare == "1" and topic:
-            data["comparison"] = None
-            if data["version"] > 1:
-                try:
-                    prior = detail(org, topic, data["version"] - 1)
-                except NotFound:
-                    # Imported histories may begin at any version. Do not infer missing changes.
-                    prior = None
-                if prior:
-                    if prior["current_version"] != data["current_version"]:
-                        raise ServiceUnavailable()
-                    data["comparison"] = {
-                        "version": prior["version"], "href": prior["href"], "needs_review": prior["needs_review"],
-                        "fields": changed_fields(prior, data),
-                    }
+            data["comparison"] = compare_edition(org, data, data["version"] - 1)
         return request.make_json_response(data, headers=PRIVATE)
 
 

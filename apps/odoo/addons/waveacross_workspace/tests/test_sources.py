@@ -405,6 +405,35 @@ class TestSourceEvidence(IsolatedMatchQueue, SourceEvidenceFixture):
         self.assertFalse(row.after_edition_id)
         self.assertFalse(row._display()["ready"])
 
+    def test_revision_comparison_starts_at_my_subscription_not_the_penultimate_edition(self):
+        org = self.org.sudo()
+        rows = self.env["waveacross.publication"]._load_editions(org, [
+            dict(org=org.external_key, topic="trial", version=version, current=version == 3,
+                 published_at=f"2026-01-0{version}T00:00:00+00:00", withdrawn=False, legacy_audit=False,
+                 payload=dict(title="Comet", finding=finding, conditions="Clear", next=plan))
+            for version, finding, plan in [(1, "Waiting", "Check time"), (2, "Waiting", "Check overlap"),
+                                           (3, "Continuous", "Check overlap")]
+        ])
+        actor = self.members[self.first.id].with_user(self.first).sudo()
+        other = self.members[self.second.id].with_user(self.second).sudo()
+        reminder = self.env["waveacross.followup"].create(dict(
+            membership_id=actor.id, topic="trial", after_edition_id=rows[0].id))
+
+        def read(who=actor, event="revision/1"):
+            return map_agent._published_finding(who, "trial", evidence=True, event=event)
+
+        self.assertFalse(read())
+        reminder._release_revisions()
+        comparison = read()["comparison"]
+        self.assertEqual(comparison["version"], 1)
+        self.assertEqual([(d["field"], d["before"], d["after"]) for d in comparison["fields"]],
+                         [("finding", "Waiting", "Continuous"), ("next", "Check time", "Check overlap")])
+        self.assertFalse(read(other))
+        self.assertFalse(read(event="revision/2"))
+        self.assertNotIn("comparison", read(event=""))
+        reminder.unlink()
+        self.assertFalse(read())
+
     def test_only_saved_revision_is_published_and_original_stays_live(self):
         record = self._approve(self.values)
         org = self.org.sudo()
