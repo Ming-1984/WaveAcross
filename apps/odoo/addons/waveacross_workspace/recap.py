@@ -298,17 +298,27 @@ class CallRecap(models.Model):
         if not notes:
             return {}
         enabled = self.recap_allowed and self._recap_model()
-        refs = self.recap_refs or {}
-        if enabled and refs.get("revision") == revision(notes):
-            by_id = {item["id"]: item for item in notes}
-            ids = refs.get("points", [])
-            if not ids and refs.get("follow") is None:
-                # A completed selection with no evidence is not a failed job.
-                return {}
-            if (ids or refs.get("follow") in by_id) and all(i in by_id for i in ids):
-                return {"points": [by_id[i] for i in ids], "follow": by_id.get(refs.get("follow")), "ai": True}
+        if enabled:
+            selected = self._selected_notes(notes)
+            if selected is not None:
+                return selected
         return {"points": notes[-1:], "pending": enabled and self.recap_pending,
                 "retrying": bool(self.recap_retry_at), "retry": bool(enabled)}
+
+    def _selected_notes(self, notes):
+        """Validate saved line references against the currently shareable notes."""
+        self.ensure_one()
+        refs = self.recap_refs or {}
+        if not self.recap_allowed or not refs or refs.get("revision") != revision(notes):
+            return None
+        by_id = {item["id"]: item for item in notes}
+        ids = refs.get("points", [])
+        if not ids and refs.get("follow") is None:
+            # A completed selection with no evidence is not a failed job.
+            return {}
+        if (ids or refs.get("follow") in by_id) and all(i in by_id for i in ids):
+            return {"points": [by_id[i] for i in ids], "follow": by_id.get(refs.get("follow")), "ai": True}
+        return None
 
     @api.model
     def _generate_recaps(self):

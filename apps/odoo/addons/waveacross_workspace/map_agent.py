@@ -1,4 +1,4 @@
-"""Member Pi tool. The provider sees member questions and a published title. Quotes stay in Odoo."""
+"""Authorized map evidence and Pi tools. Only questions and a published title reach the model."""
 import json
 from http.client import HTTPConnection, HTTPException
 from time import monotonic
@@ -93,13 +93,16 @@ def current_finding(member, model, key, *, evidence=False, event=""):
     topic, _, stamp = key.partition(".")
     if not TOPIC.fullmatch(topic) or len(stamp) != 64:
         raise BadRequest()
+    row = _published_finding(member, topic, evidence=evidence, event=event)
+    return row if row and reference(member, model, row) == key else None
+
+
+def _published_finding(member, topic, *, evidence, event):
     try:
         published = detail(member.organization_id, topic, 0)
     except NotFound:
         return None
     row = {k: published.get(k, "") for k in ("topic", "version", "title", "finding", "conditions", "next")}
-    if reference(member, model, row) != key:
-        return None
     if event and not linked_event(member, topic, row["version"], event):
         return None
     row["needs_review"] = published["needs_review"]
@@ -197,6 +200,21 @@ def resolving(member, model, question, rows):
 
 
 class MapAgent(http.Controller):
+    @http.route("/my/waveacross/map/<string:org>/evidence", type="http", auth="user",
+                methods=["GET"], sitemap=False)
+    def evidence(self, org, target="", version="", event="", **kw):
+        """One authorized read for the selected event, with optional Pi follow-up context."""
+        member, model = current(request.env, org)
+        if not TOPIC.fullmatch(target) or not version.isdecimal() or not event:
+            raise BadRequest()
+        row = _published_finding(member, target, evidence=True, event=event)
+        if not row or str(row["version"]) != version:
+            return request.make_json_response({"state": "changed"}, status=409, headers=PRIVATE)
+        result = {"record": tool_result(member, row, 6)}
+        if model:
+            result.update(key=reference(member, model, row), tools=TOOLS)
+        return request.make_json_response(result, headers=PRIVATE)
+
     @http.route("/my/waveacross/map/<string:org>/pi/<string:action>", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)
     def ask(self, org, action, question="", key="", prompts="", tool="", include_sources="", include_contacts="",
@@ -208,19 +226,8 @@ class MapAgent(http.Controller):
         if not model:
             return reply({"state": "off"}, 409)
         if action == "resolve":
-            if len(question) > 360 or (not event and not question.strip()):
+            if target or version or event or not question.strip() or len(question) > 360:
                 raise BadRequest()
-            if target or version or event:
-                if key or not TOPIC.fullmatch(target) or not version.isdecimal() or not event:
-                    raise BadRequest()
-                try:
-                    row = detail(member.organization_id, target, 0)
-                except NotFound:
-                    row = None
-                if (not row or str(row["version"]) != version
-                        or not linked_event(member, target, row["version"], event)):
-                    return reply({"state": "changed"}, 409)
-                return reply({"key": reference(member, model, row), "tools": TOOLS})
             rows = candidates(member.organization_id, monotonic() + 8)
             semantic = matching_enabled(request.env)
             # An unnamed follow-up stays on the pinned edition. Never rebind

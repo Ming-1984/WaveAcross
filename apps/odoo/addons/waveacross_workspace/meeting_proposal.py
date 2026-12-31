@@ -48,7 +48,9 @@ class MeetingProposal(models.Model):
         """Bind new reviews to every point. Older publications approved only the first."""
         from .recap import PAGE
 
-        if not self.env["waveacross.call"]._recap_model():
+        # Only an existing edition supplies slots. Its live receipt and source
+        # permissions determine validity, independently of future inference.
+        if slots is None and not self.env["waveacross.call"]._recap_model():
             return None
         # Before paired reviews the form only displayed the first point,
         # even if the recap itself contained two observations.
@@ -58,8 +60,8 @@ class MeetingProposal(models.Model):
             if room.organization_id != org or room.agenda_id or not room.ended_at:
                 return None
             notes = room._chat()[0]
-            card = room._card(notes)
-            if not card.get("ai") or not card["points"]:
+            card = room._selected_notes([note for note in notes if note["text"]])
+            if not card or not card["points"]:
                 return None
             points, follow = card["points"], card.get("follow")
             ids = [p["id"] for p in points[:count]]

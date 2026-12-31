@@ -1273,6 +1273,32 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         ), patch("waveacross_runtime.inference._ollama", side_effect=[first, TimeoutError()]):
             self.assertEqual(lookup(), [{"done": 30, "total": 61}, {"state": "timeout"}])
 
+    def test_map_evidence_without_inference(self):
+        self.trust_owner()
+        self.authenticate(self.owner.login, "qa-source-only")
+        self.env["ir.config_parameter"].sudo().search([("key", "=", "waveacross.summary_model")]).unlink()
+        org = self.org.external_key
+        row = dict(topic="trial", version=2, title="Trial", finding="Published", private="do not show", evidence=[
+            dict(excerpt="Visible", name="Log"), dict(excerpt="Hidden", share_status="withheld")])
+        self.patch(portal, "published", lambda *args: dict(row))
+        path = f"/my/waveacross/map/{org}/evidence?target=trial&version=2&event=source/71/3"
+        with patch.object(map_agent, "linked_event", return_value=True) as linked:
+            response = self.url_open(path)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            self.assertEqual(linked.call_args.args[1:], ("trial", 2, "source/71/3"))
+            self.assertEqual(set(response.json()), {"record"})
+            record = response.json()["record"]
+            self.assertEqual(record["finding"], "Published")
+            self.assertTrue(record["needs_review"])
+            self.assertEqual([s["excerpt"] for s in record["sources"]], ["Visible"])
+            self.assertNotIn("private", record)
+            self.assertEqual(self.url_open(path.replace("version=2", "version=1")).status_code, 409)
+            self.assertEqual(self.url_open(path.split("&event")[0]).status_code, 400)
+            self.assertEqual(self.url_open(path.replace(f"/{org}/", "/other/")).status_code, 404)
+            linked.return_value = False
+            self.assertEqual(self.url_open(path).status_code, 409)
+
     def test_pi_tool_rechecks_access_and_version(self):
         self.trust_owner()
         self.authenticate(self.owner.login, "qa-source-only")
@@ -1292,17 +1318,17 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertEqual(selected.status_code, 200)
         self.assertNotIn("Result A", selected.text)
         key = selected.json()["key"]
-        # Explicit evidence requests have an event and edition instead of a prompt.
-        pin = dict(target="trial", version="2", event="call/71")
         self.assertEqual(ask("resolve").status_code, 400)
-        self.assertEqual(ask("resolve", event="call/71").status_code, 400)
-        with patch.object(map_agent, "detail", return_value=row), patch.object(
-                map_agent, "linked_event", return_value=True) as linked:
-            self.assertEqual(ask("resolve", **pin).json()["key"], key)
+        self.assertEqual(ask("resolve", question="Trial", event="call/71").status_code, 400)
+        path = f"/my/waveacross/map/{org}/evidence?target=trial&version=2&event=call/71"
+        with patch.object(map_agent, "linked_event", return_value=True) as linked:
+            preview = self.url_open(path).json()
+            self.assertEqual(preview["key"], key)
+            self.assertEqual(preview["record"]["finding"], "Result A")
             self.assertEqual(linked.call_args.args[1:], ("trial", 2, "call/71"))
             linked.return_value = False
-            self.assertEqual(ask("resolve", **pin).status_code, 409)
-            self.assertEqual(ask("read", event=pin["event"], key=key, tool="read_evidence").status_code, 409)
+            self.assertEqual(self.url_open(path).status_code, 409)
+            self.assertEqual(ask("read", event="call/71", key=key, tool="read_evidence").status_code, 409)
         with patch("waveacross_runtime.inference.related_topic", side_effect=AssertionError("unexpected model lookup")):
             self.assertEqual(ask("resolve", key=key, question="依据呢？").json(), {"key": key})
             self.assertEqual(ask("resolve", key=key, question="继续问 trial").json(), {"key": key})
