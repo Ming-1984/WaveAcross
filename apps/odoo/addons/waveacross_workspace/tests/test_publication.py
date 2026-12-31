@@ -1,3 +1,7 @@
+from datetime import timedelta
+
+from odoo import fields
+from odoo.tests import HttpCase, tagged
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from .test_verification import TrustedMembers
@@ -168,3 +172,49 @@ class TestPublicationImport(TrustedMembers):
             with self.assertRaises(ValidationError):
                 self.ledger._load_editions(self.org.sudo(), batch)
             self.assertFalse(self.ledger.search_count([("organization_id", "=", self.org.id)]))
+
+@tagged("post_install", "-at_install")
+class TestAgentEditionComparison(TrustedMembers, HttpCase):
+    def test_compare_with_last_read_edition_and_revoke(self):
+        org = self.org.sudo()
+        member = self.members[self.first.id]
+        ledger = self.env["waveacross.publication"]
+        rows = [
+            dict(org=org.external_key, topic="repairs", version=n, current=n == 4, withdrawn=False,
+                 published_at=f"2026-06-0{n}T09:00:00+00:00", legacy_audit=False,
+                 payload=dict(title="Repair hours", finding=finding, conditions="Saturday", next=plan))
+            for n, finding, plan in [(1, "30 minutes", "Count arrivals"), (3, "15 minutes", "Count arrivals"),
+                                     (4, "15 minutes", "Check next Saturday")]
+        ]
+        rows[0]["payload"]["evidence"] = [dict(name="Initial log", locator="line 1", excerpt="QA original")]
+        ledger._load_editions(org, rows)
+        keys = self.env["res.users.apikeys"].with_user(self.first)
+        scope = "waveacross.publications.%s" % member.id
+        key = keys._generate(scope, "QA edition comparison", fields.Datetime.now() + timedelta(hours=1), readonly=True)
+        def read(params):
+            return self.url_open(f"/waveacross/api/agent/{member.id}/findings/repairs?{params}",
+                                 headers={"Authorization": "Bearer " + key})
+
+        latest = read("compare_from=1").json()
+        changes = {item["field"]: (item["before"], item["after"]) for item in latest["comparison"]["fields"]}
+        self.assertEqual(changes, {"finding": ("30 minutes", "15 minutes"), "next": ("Count arrivals", "Check next Saturday")})
+        self.assertEqual(latest["version"], 4)
+        self.assertEqual(latest["comparison"]["version"], 1)
+        self.assertEqual(read("compare=1").json()["comparison"]["version"], 3)
+        self.assertEqual(read("version=3&compare_from=1").json()["comparison"]["version"], 1)
+        self.assertIsNone(read("compare_from=2").json()["comparison"])
+        self.assertIsNone(read("compare_from=4").json()["comparison"])
+        self.assertEqual(read("compare_from=-1").status_code, 400)
+        self.assertEqual(read("version=1&compare_from=4").status_code, 400)
+        self.assertFalse(latest["comparison"]["needs_review"])
+        reviewer = self.members[self.second.id]
+        original = ledger._edition(org, "repairs", 1)
+        ledger.with_user(self.second)._remove_shared(reviewer, "repairs", 1, "withhold", {
+            "slot": "0", "confirm": "yes", "expected": ledger._stamp(original),
+        })
+        fresh = read("compare_from=1").json()
+        self.assertTrue(fresh["comparison"]["needs_review"])
+        self.assertFalse(fresh["needs_review"])
+        self.assertNotIn("QA original", str(fresh))
+        keys.sudo().search([("scope", "=", scope), ("user_id", "=", self.first.id)]).unlink()
+        self.assertEqual(read("compare_from=1").status_code, 403)
