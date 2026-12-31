@@ -3,6 +3,7 @@ window.WaveMemberPi = (() => {
   let session = null;
   const method = byId('chat-answer-method');
   method.removeAttribute('data-chat-connection');
+  const personal = new Map([['read_contacts','查看交流意愿'],['read_reminder','查看我的提醒']]);
   function scope() {
     const ids = owner().orgs;
     const id = state.org === 'all' ? (ids.length === 1 ? ids[0] : session?.scope) : state.org;
@@ -27,6 +28,7 @@ window.WaveMemberPi = (() => {
       // The host refreshes the directory on return, then calls recheck().
       // An earlier tool read cannot authorize the resumed conversation.
       s.suspended=true;
+      s.adding=null;
       dropResult(s);
       s.controller.abort();
       s.controller=new AbortController();
@@ -92,6 +94,15 @@ window.WaveMemberPi = (() => {
       if (!active.reads.has(values.tool)) active.reads.set(values.tool,send());
       return active.reads.get(values.tool);
     });
+    // Pi validates each tool before this hook. A research question can elicit
+    // additional personal reads. Keep their IDs so only these deliberate
+    // deferrals are distinguishable from a failed or unknown tool.
+    s.agent.beforeToolCall = ({assistantMessage,toolCall}) => {
+      if (!personal.has(toolCall.name) || !assistantMessage.content.some(c=>
+        c.type==='toolCall' && (c.name==='read_finding'||c.name==='read_evidence'))) return;
+      s.pending?.deferred.set(toolCall.id,toolCall.name);
+      return {block:true,reason:'由成员点选查看'};
+    };
     s.agent.subscribe(event => {
       if (session!==s || !s.pending) return;
       const status = event.type==='tool_execution_start' ? '正在核对版本和出处…'
@@ -105,11 +116,12 @@ window.WaveMemberPi = (() => {
   }
   function refreshRecord(s, signal, record=s.record, reads) {
     const evidence = hasEvidence(s) || reads?.has('read_evidence');
-    const contacts = Object.hasOwn(record,'contact');
-    const tool = Object.hasOwn(record,'followup') ? 'read_reminder'
+    const contacts = Object.hasOwn(record,'contact') || s.adding==='read_contacts';
+    const tool = Object.hasOwn(record,'followup') || s.adding==='read_reminder' ? 'read_reminder'
       : contacts ? 'read_contacts' : evidence ? 'read_evidence' : 'read_finding';
     return parent.askMemberPi(s.scope,'read',{key:s.key,tool,event:s.selection?.event||'',
-      include_sources:evidence?'1':'0',include_contacts:contacts?'1':'0'},signal);
+      include_sources:evidence?'1':'0',include_contacts:contacts?'1':'0',
+      include_finding:!reads && s.optional?.size?'1':'0'},signal);
   }
   // An explicit event pick supplies only the reference. The member directory
   // and the server independently check the relation. Never send preview text.
@@ -140,13 +152,13 @@ window.WaveMemberPi = (() => {
     void ask('请核对这个议题的出处和原文',true);
   });
   async function ask(question,fromEvent=false) {
-    if (session?.suspended || session?.pending || session?.jump || session?.preview || !scope()) return;
+    if (session?.suspended || session?.pending || session?.adding || session?.jump || session?.preview || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
     // Only an explicit retry can reuse an event with no completed turn.
     const unfinished = session && !session.record && !fromEvent;
     if (session?.choices || (unfinished && (session.selection || (session.agent && session.first!==question)))) start();
     let s = session || start();
-    const pending = s.pending = {question,reads:new Map()};
+    const pending = s.pending = {question,reads:new Map(),deferred:new Map()};
     s.failed = s.unmatched = null;
     s.status = s.record ? '正在接续议题…' : '正在查找相关判断…';
     if (!fromEvent && utterance.value.trim() === question) utterance.value = draftsByAudience.private = '';
@@ -205,7 +217,8 @@ window.WaveMemberPi = (() => {
         return;
       }
       const results = s.agent.state.messages.slice(s.completed).filter(m=>m.role==='toolResult');
-      if (last?.role!=='toolResult' || results.some(r=>r.isError) || !pending.reads.size) throw Error();
+      if (last?.role!=='toolResult' || !pending.reads.size ||
+          results.some(r=>r.isError && pending.deferred.get(r.toolCallId)!==r.toolName)) throw Error();
       // Evidence includes the finding. Prefer its wider projection regardless
       // of which HTTP response arrived last.
       const reminder = pending.reads.get('read_reminder');
@@ -221,6 +234,8 @@ window.WaveMemberPi = (() => {
       }
       if (session!==s || s.pending!==pending) return;
       s.record = record;
+      s.optional = new Set(pending.deferred.values());
+      s.dismissed = false;
       s.status = '';
       const history = s.agent.state.messages;
       if (s.selection && !s.completed) {
@@ -259,7 +274,7 @@ window.WaveMemberPi = (() => {
   }
   function preview(ref) {
     const s=session;
-    if (!s?.record || s.pending || s.jump || s.preview || s.scope!==ref.scope) return;
+    if (!s?.record || s.pending || s.adding || s.jump || s.preview || s.scope!==ref.scope) return;
     s.jump=ref;
     void recheck();
   }
@@ -299,6 +314,21 @@ window.WaveMemberPi = (() => {
     dropResult(s);
     showTopicEvent(event);
   }
+  // Expand the existing answer through the same pinned revalidation as a
+  // map refresh. No new prompt, invitation or reminder write is needed.
+  byId('messages').addEventListener('click',event=>{
+    const button = event.target.closest('[data-pi-extra]');
+    const s = session;
+    if (!button || !s?.record || s.dismissed || s.adding || s.pending || s.preview ||
+        s.suspended || s.jump || s.scope!==scope() || !pinnedFinding()) return;
+    const tool = button.dataset.piExtra;
+    if (tool==='skip') s.dismissed = true;
+    else if (s.optional.has(tool)) {
+      s.adding = tool;
+      void recheck();
+    }
+    paintChat();
+  });
   async function recheck() {
     const s = session;
     if (s?.pending?.reads.size) s.pending.revalidate = true;
@@ -308,7 +338,22 @@ window.WaveMemberPi = (() => {
     const {record,controller} = s;
     try {
       const fresh = await refreshRecord(s,controller.signal);
-      if (session===s && record===s.record && !s.checkAgain) applyRead(s,fresh);
+      if (session===s && record===s.record && !s.checkAgain) {
+        const expanded = s.adding;
+        s.adding = null;
+        applyRead(s,fresh);
+        if (expanded) requestAnimationFrame(()=>{
+          if (session!==s || s.record!==fresh || s.pending || s.preview || document.hidden) return;
+          // Lit replaced the pressed button. Reveal the newly checked field
+          // instead of sending the reader to the start of a long answer.
+          const selector = expanded==='read_contacts' ? '[data-contacts]' : '.pi-reminder';
+          const result = transcript.querySelector('vaadin-message:last-child '+selector);
+          result?.scrollIntoView({block:'nearest'});
+          if (document.activeElement===document.body) {
+            (result?.querySelector('button') || result)?.focus({preventScroll:true});
+          }
+        });
+      }
     } catch {
       if (record===s.record && !controller.signal.aborted) expire(s);
     } finally {
@@ -360,10 +405,16 @@ window.WaveMemberPi = (() => {
       let review = '';
       for (const [refs,label] of [[finding.challenges,'核对反例'],[finding.comparisons,'核对条件']]) {
         const ref = refs?.find(r=>row.excerpts.some(e=>e.report===r.report));
-        if (ref) { review = challengeLink(finding,ref,label); break; }
+        if (ref) {
+          const target = s.optional.has('read_contacts') && !Object.hasOwn(row,'contact') ? {report:ref.report} : ref;
+          review = challengeLink(finding,target,label);
+          break;
+        }
       }
       const discuss = text => '<a class="conv-link" data-contacts="" aria-haspopup="dialog" target="_parent" href="'+esc(contactUrl(finding))+'">'+esc(text)+' ›</a>';
-      const history = s.agent.state.messages.slice(0,s.completed);
+      // Only consent deferrals can be committed as errors. A real tool
+      // failure rolls back the entire turn in ask().
+      const history = s.agent.state.messages.slice(0,s.completed).filter(m=>m.role!=='toolResult'||!m.isError);
       const batch = new Set();
       let initial = true;
       for (const [i,message] of history.entries()) {
@@ -372,9 +423,10 @@ window.WaveMemberPi = (() => {
         batch.add(message.toolName);
         if (history[i+1]?.role==='toolResult') continue;
         const evidence = batch.has('read_evidence'), findingRead = batch.has('read_finding');
-        const reminder = batch.has('read_reminder'), contacts = batch.has('read_contacts');
-        batch.clear();
         const latest = i===history.length-1;
+        const reminder = batch.has('read_reminder') || (latest && Object.hasOwn(row,'followup'));
+        const contacts = batch.has('read_contacts') || (latest && Object.hasOwn(row,'contact'));
+        batch.clear();
         const detail = [row.conditions && '条件 · '+esc(row.conditions),row.next && '下一步 · '+esc(row.next)]
           .filter(Boolean).join('　');
         // A source-first answer still needs the statement its evidence supports.
@@ -406,25 +458,33 @@ window.WaveMemberPi = (() => {
         if (contacts) {
           // Never freeze someone's availability in an old turn.
           const status = latest && contactStatus(row);
-          const text = status || '本版暂无可邀请的成员';
-          summary += discuss(latest ? text+' · 一起讨论' : '查看当前交流意愿');
+          const text = status ? status+' · 一起讨论' : '本版暂无可邀请的成员 · 交流设置';
+          summary += discuss(latest ? text : '查看当前交流意愿');
         }
         let actions = '';
         if (latest) {
           const target = reminder ? {...finding,followup:row.followup} : finding;
           // After sending an invitation, offer the same private reminder without another model turn.
           const waiting = contacts && row.contact?.outgoing;
-          const controls = (personalOnly && !reminder && !waiting) || (row.plan_status && !reminder && !target.followup && !waiting)
+          const controls = (!reminder && s.optional.has('read_reminder')) || (personalOnly && !reminder && !waiting) || (row.plan_status && !reminder && !target.followup && !waiting)
             ? '' : followupButton(target,true);
           let links = '';
           if (!personalOnly) {
             // Prefer a specific source invitation when available.
-            const available = !contacts && !review && contactStatus(finding);
+            const available = !contacts && !s.optional.has('read_contacts') && !review && contactStatus(finding);
             // Keep the activity list only when it adds events beyond these citations.
             const extra = linked.size<events.length || (!evidence && quotes.length>3);
             links = (available ? discuss(available) : review)+memberFindingButton(finding,undefined,extra);
           } else if (!contacts) links = memberFindingButton(finding,'查看议题 · v'+finding.version,false);
           actions = reminder ? controls+links : links+controls;
+          const choices = [...personal].filter(([name])=>s.optional.has(name) &&
+            !(name==='read_contacts' ? contacts : reminder));
+          if (choices.length && !s.dismissed && !s.pending) {
+            const button = (name,text)=>'<button type="button" class="conv-link" data-pi-extra="'+name+'">'+text+'</button>';
+            actions += '<div class="pi-reminder" role="group" aria-label="可选查询">'+
+              (s.adding ? '<small role="status">正在核对…</small>' :
+                choices.map(([name,text])=>button(name,text)).join('')+button('skip','跳过'))+'</div>';
+          }
         }
         rows.push(bubble('assistant',label,summary+references,actions));
       }
@@ -440,5 +500,5 @@ window.WaveMemberPi = (() => {
     if (session?.failed) return ask(session.failed,!!session.selection && !session.record);
   }
   return {sync,clear,ask,messages,recheck,preview,eventButton,retry,get organization(){return session?.scope;},
-    get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.jump||session?.preview);}};
+    get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.adding||session?.jump||session?.preview);}};
 })();
