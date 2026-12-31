@@ -76,6 +76,11 @@
 
 #messages .pi-reminder {display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; margin-block:.5rem}
 #messages .pi-reminder :is(span,small) {flex-basis:100%}
+@media (max-width: 540px) {
+  #messages .pi-reminder:has([data-remind="revision"]) {display:grid; flex-basis:100%; width:100%; grid-template-columns:repeat(2,minmax(0,1fr))}
+  #messages .pi-reminder:has([data-remind="revision"]) button.conv-link {width:100%; text-align:center; justify-content:center}
+  #messages .pi-reminder small {grid-column:1/-1}
+}
 #messages .pi-reminder small {color:var(--wa-muted)}
 #messages .pi-reminder button.conv-link {min-height:40px; padding:.4rem .6rem; border:1px solid var(--wa-edge); border-radius:.5rem; font-size:.9rem}
 #messages .pi-reminder button.conv-link:hover {background:var(--wa-wash); text-decoration:none}

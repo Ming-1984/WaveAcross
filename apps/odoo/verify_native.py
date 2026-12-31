@@ -180,13 +180,18 @@ def verify_conditions(browser, author, reviewer, analyst, url, root, org, call, 
 
 def verify_adoption(author, reviewer, url, root, org, screenshots):
     """Publish from a live Discuss record while the submitter keeps the map open."""
+    author.goto(url)
+    author.locator("#followup button[value=revision]").click()
+    expect(author.locator("#followup")).to_contain_text("等待新版发布")
     author.goto(f"{root}/map?org={org}")
     author.wait_for_function("window.memberMapFindingsReady && window.memberMapFindings.length === 1")
+    assert author.evaluate("memberMapFindings[0].followup.after_version === 1 && !memberMapFindings[0].followup.ready")
     assert author.evaluate("!memberMapFindings[0].contribution")
     reviewer.goto(url)
     draft = reviewer.locator("details.wa-draft").filter(has_text="补充测试条件")
     draft.locator("summary").first.click()
     draft.locator("button[value=save_revision]").click()
+    expect(reviewer.locator("#followup button[value=revision]")).to_be_visible()
     publish = reviewer.locator("details.wa-draft[open] .wa-publish")
     publish.locator("summary").click()
     publish.locator("input[name=confirm_publish]").check()
@@ -198,6 +203,8 @@ def verify_adoption(author, reviewer, url, root, org, screenshots):
     expect(entry).to_have_attribute("aria-label", "工作区，1 项提交已被新版采用")
     desk = author.context.new_page()
     desk.goto(entry.evaluate("link => link.href"))
+    author.wait_for_function("memberMapFindings[0]?.version === 2 && memberMapFindings[0]?.followup?.ready")
+    expect(desk.locator("#my-reminders")).to_contain_text("新版已发布")
     link = desk.locator("#contribution-inbox a")
     expect(link).to_have_count(1)
     expect(link).to_contain_text("v2 已采用你提交的资料")
@@ -223,6 +230,13 @@ def verify_adoption(author, reviewer, url, root, org, screenshots):
     author.wait_for_function("memberMapFindings.length === 1 && !memberMapFindings[0].contribution")
     desk.goto(root + "/workspace?org=" + org)
     expect(desk.locator("#contribution-inbox")).to_have_count(0)
+    desk.locator('#my-reminders a[href$="#followup"]').first.click()
+    expect(desk.locator("#followup")).to_contain_text("新版已发布")
+    desk.locator('#followup a[href="#edition-changes"]').click()
+    expect(desk.locator("#edition-changes:target[open] .wa-delta").first).to_be_visible()
+    if screenshots:
+        desk.screenshot(path=str(screenshots / "390-新版差异.png"))
+    print("Private reminder released at v2, separate from the contribution receipt.")
     print("Adopted Discuss source reached only the submitter, live map refreshed after publication and acknowledgement.")
 
 
@@ -393,6 +407,8 @@ else:
             if screenshots:
                 page.screenshot(path=str(screenshots / f"{width}-原生会议.png"))
         verify_adoption(page, reviewer, url, root, org, screenshots)
+        assert host.post(url + "/followup", data=dict(reminder, action="revision")).status_code == 409
+        assert "followup" not in peer.get(api + "findings").json()["items"][0]
         page.goto(cite_url)
         expect(page.locator("#cite")).to_contain_text("当前是 v2")
         expect(page.locator("#cite [name=discussion], #cite details[open]")).to_have_count(0)

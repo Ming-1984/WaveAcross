@@ -278,6 +278,11 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 
 #messages .pi-reminder {display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; margin-block:.5rem}
 #messages .pi-reminder :is(span,small) {flex-basis:100%}
+@media (max-width: 540px) {
+  #messages .pi-reminder:has([data-remind="revision"]) {display:grid; flex-basis:100%; width:100%; grid-template-columns:repeat(2,minmax(0,1fr))}
+  #messages .pi-reminder:has([data-remind="revision"]) button.conv-link {width:100%; text-align:center; justify-content:center}
+  #messages .pi-reminder small {grid-column:1/-1}
+}
 #messages .pi-reminder small {color:var(--wa-muted)}
 #messages .pi-reminder button.conv-link {min-height:40px; padding:.4rem .6rem; border:1px solid var(--wa-edge); border-radius:.5rem; font-size:.9rem}
 #messages .pi-reminder button.conv-link:hover {background:var(--wa-wash); text-decoration:none}
@@ -9233,14 +9238,16 @@ function followupButton(item,chooseTime=false){
   const action=(delay,label)=>'<button type="button" class="conv-link"'+target+' data-followup="'+esc(item.topic||'')+'" data-scope="'+esc(item.scope)+
     '" data-version="'+esc(item.version)+'" data-remind="'+delay+'">'+esc(label)+'</button>';
   if(due){
-    const status=(due.ready?'待跟进':'个人提醒')+' · '+(due.when||due.at);
-    if(chooseTime)return '<div class="pi-reminder"><span>'+esc(due.ready?'已到提醒时间':'已设提醒')+' · '+
-      esc(due.when||due.at)+'</span>'+action('clear','取消提醒')+'</div>';
+    const status=due.after_version
+      ? (due.ready?'新版已发布 · '+due.when:'等待新版发布')
+      : (chooseTime?(due.ready?'已到提醒时间':'已设提醒'):(due.ready?'待跟进':'个人提醒'))+' · '+(due.when||due.at);
+    if(chooseTime)return '<div class="pi-reminder"><span>'+esc(status)+'</span>'+action('clear','取消提醒')+'</div>';
     return action('clear',status+' · 取消提醒');
   }
   if(!chooseTime)return item.plan_status?'':action('day','24 小时后在站内提醒我');
   return '<div class="pi-reminder" role="group" aria-label="设置个人提醒"><small>在站内提醒我</small>'+
-    Object.entries(reminderDelays).map(([delay,time])=>action(delay,time+'后')).join('')+'</div>';
+    Object.entries(reminderDelays).map(([delay,time])=>action(delay,time+'后')).join('')+
+    (item.canFollowRevision?action('revision','新版发布时'):'')+'</div>';
 }
 if(window.WAVEACROSS_GOVERNED_MAP){
   document.addEventListener('click',async event=>{
@@ -9255,7 +9262,7 @@ if(window.WAVEACROSS_GOVERNED_MAP){
       else if(button.dataset.recordingReminder)
         await parent.setRecordingFollowup(scope,Number(button.dataset.recordingReminder),Number(version),remind);
       else await parent.setMemberFollowup(scope,followup,Number(version),remind);
-      toast(remind==='clear'?'已取消个人提醒':'已设为 '+reminderDelays[remind]+'后提醒');
+      toast(remind==='clear'?'已取消个人提醒':remind==='revision'?'新版发布时会提醒你':'已设为 '+reminderDelays[remind]+'后提醒');
     }catch{if(button.dataset.callReminder)syncCallCards('invalidate');toast('未确认保存结果，请重新查看「我的提醒」。');}
     finally{controls.forEach(el=>el.disabled=false);}
   });

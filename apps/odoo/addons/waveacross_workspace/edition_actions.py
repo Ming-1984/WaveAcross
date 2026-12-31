@@ -95,6 +95,10 @@ class EditionActions(models.Model):
             row.flush_recordset(["current"])
             ledger.create({"organization_id": org.id, "topic": topic, "version": version + 1,
                            "current": True, "withdrawn": True, "published_at": datetime.now(UTC).isoformat()})
+            self.env["waveacross.followup"].sudo().search([
+                ("membership_id.organization_id", "=", org.id), ("topic", "=", topic),
+                ("after_edition_id", "!=", False),
+            ]).unlink()
             org._refresh_maps()
             org._log(member.user_id, "撤回议题", member, f"{topic} v{version}")
             return

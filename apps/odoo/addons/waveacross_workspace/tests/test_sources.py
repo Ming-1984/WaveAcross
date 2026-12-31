@@ -368,6 +368,43 @@ class TestSourceEvidence(IsolatedMatchQueue, SourceEvidenceFixture):
         self.assertEqual(after["finding"], "Started three times")
         self.assertFalse(map_agent.tool_result(author, after)["excerpts"])
 
+    def test_personal_revision_reminder_is_once_per_edition(self):
+        org = self.org.sudo()
+        ledger = self.env["waveacross.publication"]
+        ledger._load_editions(org, [dict(org=org.external_key, topic="trial", version=2, current=True,
+            published_at="2026-01-01T00:00:00+00:00", withdrawn=False, legacy_audit=False,
+            payload=dict(title="Test", finding="Old", conditions="Indoor", next="More"))])
+        member, reviewer = self.members[self.first.id], self.members[self.second.id]
+        reminders = self.env["waveacross.followup"].with_user(self.first)
+        for version in (None, 1, 3):
+            with self.assertRaises(UserError):
+                reminders._set(member, "trial", "revision", version=version)
+        reminders._set(member, "trial", "day")
+        with self.assertRaises(UserError):
+            reminders._set(member, "trial", "revision", version=2)
+        reminders._set(member, "trial", "clear")
+        for _ in range(2):
+            reminders._set(member, "trial", "revision", version=2)
+        row = reminders._mine(member, ["trial"]).ensure_one()
+        reminders._release_revisions()
+        self.assertFalse(row.due)
+        self.assertEqual(row._display(), dict(after_version=2, at=None, when=None, ready=False))
+        ref = self._approve(dict(self.values, kind="context"))
+        self.assertFalse(row.due)
+        ledger._advance(reviewer, ledger._edition(org, "trial"), ref,
+                        dict(finding="Updated", conditions="Indoor", next="Repeat", change="New evidence"))
+        self.assertTrue(row._display()["ready"])
+        due = row.due
+        reminders._release_revisions()
+        self.assertEqual(row.due, due)
+        # A concurrent signup missed by the publication transaction is picked up by cron.
+        row.due = False
+        reminders._release_revisions()
+        self.assertTrue(row.due)
+        reminders._set(member, "trial", "hour")
+        self.assertFalse(row.after_edition_id)
+        self.assertFalse(row._display()["ready"])
+
     def test_only_saved_revision_is_published_and_original_stays_live(self):
         record = self._approve(self.values)
         org = self.org.sudo()
