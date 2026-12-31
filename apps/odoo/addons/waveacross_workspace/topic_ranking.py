@@ -19,28 +19,43 @@ def rank(org, text, items, **options):
     return related_topic(text, items, cache=worker_cache(org), **options)
 
 
-def named_topics(question, rows):
-    def normalized(text):
-        return unicodedata.normalize("NFKC", text).strip().casefold()
+def _normalized(text):
+    return unicodedata.normalize("NFKC", text).strip().casefold()
 
-    text = normalized(question)
 
-    def mentioned(title):
-        # Avoid treating "AI" inside "explain" as a change of topic.
+def _mentions(text, rows):
+    for row in rows:
+        title = _normalized(row["title"])
         if not title or title not in text:
-            return False
-        if not title.isascii():
-            return True
-        return re.search(r"(?<![a-z0-9])" + re.escape(title) + r"(?![a-z0-9])", text)
+            continue
+        pattern = re.escape(title)
+        if title.isascii():
+            # "AI" inside "explain" is not a topic mention.
+            pattern = r"(?<![a-z0-9])" + pattern + r"(?![a-z0-9])"
+        match = re.search(pattern, text)
+        if match:
+            yield row, match.span()
 
-    return [row for row in rows if mentioned(normalized(row["title"]))]
+
+def named_topics(question, rows):
+    return [row for row, _ in _mentions(_normalized(question), rows)]
 
 
-def rank_evidence(org, text, rows, deadline, *, nearby=None):
-    """Explicit mentions always take precedence over a similarity sort."""
-    named = named_topics(text, rows)
+def rank_evidence(org, text, rows, deadline, *, nearby=None, recording=False):
+    """Check ambiguity across the whole source before ranking a passage."""
+    normalized = _normalized(text)
+    mentions = list(_mentions(normalized, rows))
+    named = [row for row, _ in mentions]
     if len(named) > 1 or not rows:
         return None, named
+    if recording and mentions:
+        from waveacross_runtime.inference import QUERY_CHARS
+
+        start, end = mentions[0][1]
+        if end > QUERY_CHARS:
+            # A late agenda heading can locate evidence but cannot itself support a match.
+            lead = normalized[max(0, start - 16):start]
+            text = (lead + " " + normalized[end:end + QUERY_CHARS])[:QUERY_CHARS]
     index = rank(org, text, rows, deadline=deadline, evidence=True, nearby=None if named else nearby)
     if index is None or (named and rows[index] != named[0]):
         return None, named

@@ -152,7 +152,8 @@ class IncomingMatch(models.Model):
         # the earlier suggestion, but cannot redirect it to a different topic.
         text = quote["text"]
         search = f"{self.recording_title}\n{text}" if self.recording_title else text
-        index, _ = rank_evidence(org, search, [card for _, card in choices], deadline)
+        index, _ = rank_evidence(org, search, [card for _, card in choices], deadline,
+                                 recording=bool(self.recording_title))
         if index is None or (topic and choices[index][0].topic != topic):
             self._clear_match()
             return
