@@ -1,21 +1,29 @@
-"""Authorized map evidence and Pi tools. Only questions and a published title reach the model."""
+"""Scoped Pi tools. The optional personal model receives only the current question."""
 import json
-from http.client import HTTPConnection, HTTPException
+import re
+from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from time import monotonic
 
 from odoo import api, http
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound, ServiceUnavailable
 
-from .portal import PRIVATE, TOPIC, ResearchWorkspace, candidates, detail, matching_enabled, visible_evidence
+from .portal import PRIVATE, TOPIC, ResearchWorkspace, candidates, detail, matching_enabled, personal_pi_allowed, secure_model_page, visible_evidence
 from .topic_ranking import named_topics, rank, worker_cache
 from .verification import revision
 
 
-def current(env, org):
+PERSONAL_MODEL = ("personal", "deepseek-flash")
+
+
+def current(env, org, provider=""):
     member = ResearchWorkspace._trusted(env.uid, env=env, **{"organization_id.external_key": org})
     if not member:
         raise NotFound()
+    if provider:
+        if provider != "deepseek" or not personal_pi_allowed(env, member.organization_id):
+            return member, None
+        return member, PERSONAL_MODEL
     return member, env["ir.config_parameter"].sudo().get_str("waveacross.summary_model")
 
 
@@ -126,7 +134,7 @@ TOOLS = {
 }
 
 
-def provider_stream(model, row, prompts):
+def provider_stream(model, row, prompts, credential=None):
     """Forward the model's SSE bytes. No client-supplied endpoint, model, settings or tools."""
     if not isinstance(prompts, list) or not 1 <= len(prompts) <= 6 or not all(
             isinstance(q, str) and q.strip() and len(q) <= 360 for q in prompts):
@@ -136,16 +144,33 @@ def provider_stream(model, row, prompts):
     }} for name, description in TOOLS.items()]
     messages = [{"role": "system", "content": "你是研究助手。研究相关的提问必须调用工具获取资料，其他问题回答无关。"
                                          "只按最新问题选择工具。之前的问题仅用于理解指代。"}]
-    # Consecutive user messages confuse small chat templates. Mark the latest request explicitly.
-    previous = "上次的问题：" + " / ".join(prompts[:-1]) + "。" if len(prompts) > 1 else ""
-    messages.append({"role": "user", "content": "议题：" + row["title"][:120] + "。" + previous + "当前请求：" + prompts[-1]})
-    payload = dict(model=model, temperature=0, stream=True, max_tokens=256, tools=tools, messages=messages)
-    conn = HTTPConnection("summary", 11434, timeout=35)
+    headers = {"Content-Type": "application/json"}
+    payload = dict(temperature=0, stream=True, max_tokens=256, tools=tools, messages=messages)
+    if model == PERSONAL_MODEL:
+        if not re.fullmatch(r"[A-Za-z0-9._-]{12,256}", credential or ""):
+            return request.make_json_response({"state": "credential"}, status=422, headers=PRIVATE)
+        # Never forward a directory title, past questions or the results of a tool.
+        messages.append({"role": "user", "content": prompts[-1]})
+        payload.update(model=PERSONAL_MODEL[1], thinking={"type": "disabled"})
+        headers["Authorization"] = "Bearer " + credential
+        conn = HTTPSConnection("api.deepseek.com", timeout=45)
+        path = "/chat/completions"
+    else:
+        # Mark the latest request explicitly for small chat templates.
+        previous = "上次的问题：" + " / ".join(prompts[:-1]) + "。" if len(prompts) > 1 else ""
+        messages.append({"role": "user", "content": "议题：" + row["title"][:120] + "。" + previous + "当前请求：" + prompts[-1]})
+        payload.update(model=model)
+        conn = HTTPConnection("summary", 11434, timeout=35)
+        path = "/v1/chat/completions"
     try:
-        conn.request("POST", "/v1/chat/completions", json.dumps(payload).encode(), {"Content-Type": "application/json"})
+        conn.request("POST", path, json.dumps(payload).encode(), headers)
         upstream = conn.getresponse()
+        if model == PERSONAL_MODEL and upstream.status in (401, 402, 403, 429):
+            conn.close()
+            return request.make_json_response({"state": "provider"}, status=429 if upstream.status == 429 else 422,
+                                              headers=PRIVATE)
         if upstream.status != 200 or upstream.headers.get_content_type() != "text/event-stream":
-            raise ValueError("Local model stream unavailable")
+            raise ValueError("Model stream unavailable")
     except (OSError, HTTPException, ValueError):
         conn.close()
         raise
@@ -159,7 +184,7 @@ def provider_stream(model, row, prompts):
     return http.Response(events(), headers=PRIVATE + [("X-Accel-Buffering", "no")], content_type="text/event-stream")
 
 
-def resolving(member, model, question, rows):
+def resolving(member, model, question, rows, provider=""):
     """Release the request cursor while Ollama works. Recheck access between batches."""
     from waveacross_runtime.inference import topic_steps
 
@@ -170,7 +195,7 @@ def resolving(member, model, question, rows):
 
     def checked(index=None):
         with registry.cursor() as cr:
-            actor, configured = current(api.Environment(cr, uid, {}), org_key)
+            actor, configured = current(api.Environment(cr, uid, {}), org_key, provider)
             if (actor.id != member_id or configured != model or not matching_enabled(actor.env)
                     or rows != candidates(actor.organization_id, monotonic() + 8)):
                 raise ValueError("Directory changed")
@@ -202,9 +227,13 @@ def resolving(member, model, question, rows):
 class MapAgent(http.Controller):
     @http.route("/my/waveacross/map/<string:org>/evidence", type="http", auth="user",
                 methods=["GET"], sitemap=False)
-    def evidence(self, org, target="", version="", event="", **kw):
+    def evidence(self, org, target="", version="", event="", provider="", **kw):
         """One authorized read for the selected event, with optional Pi follow-up context."""
-        member, model = current(request.env, org)
+        if provider and not secure_model_page():
+            raise BadRequest()
+        member, model = current(request.env, org, provider)
+        if provider and not model:
+            return request.make_json_response({"state": "off"}, status=409, headers=PRIVATE)
         if not TOPIC.fullmatch(target) or not version.isdecimal() or not event:
             raise BadRequest()
         row = _published_finding(member, target, evidence=True, event=event)
@@ -218,11 +247,13 @@ class MapAgent(http.Controller):
     @http.route("/my/waveacross/map/<string:org>/pi/<string:action>", type="http", auth="user",
                 methods=["POST"], csrf=True, sitemap=False)
     def ask(self, org, action, question="", key="", prompts="", tool="", include_sources="", include_contacts="",
-            target="", version="", event="", include_finding="", **kw):
+            target="", version="", event="", include_finding="", provider="", **kw):
         def reply(data, status=200):
             return request.make_json_response(data, status=status, headers=PRIVATE)
 
-        member, model = current(request.env, org)
+        if provider and not secure_model_page():
+            raise BadRequest()
+        member, model = current(request.env, org, provider)
         if not model:
             return reply({"state": "off"}, 409)
         if action == "resolve":
@@ -240,7 +271,7 @@ class MapAgent(http.Controller):
                 if not named or (len(named) == 1 and named[0]["topic"] == topic):
                     return reply({"key": key})
             if semantic and not named and len(rows) > 30 and kw.get("progress") == "1":
-                return resolving(member, model, question, rows)
+                return resolving(member, model, question, rows, provider)
             try:
                 row = resolve(member.organization_id, question, rows, semantic, named)
             except TimeoutError:
@@ -248,7 +279,7 @@ class MapAgent(http.Controller):
             except (OSError, HTTPException, ValueError, TypeError, KeyError, OverflowError):
                 return reply({"state": "unavailable"}, 503)
             with request.env.registry.cursor() as cursor:
-                actor, configured = current(request.env(cr=cursor), org)
+                actor, configured = current(request.env(cr=cursor), org, provider)
                 if (actor.id != member.id or configured != model or semantic != matching_enabled(actor.env)
                         or rows != candidates(actor.organization_id, monotonic() + 8)):
                     return reply({"state": "changed"}, 409)
@@ -271,7 +302,7 @@ class MapAgent(http.Controller):
                 raise BadRequest() from exc
         # Re-resolve membership and the pinned version for every tool invocation, including refreshes.
         with request.env.registry.cursor() as cursor:
-            actor, configured = current(request.env(cr=cursor), org)
+            actor, configured = current(request.env(cr=cursor), org, provider)
             if actor.id != member.id or configured != model:
                 return reply({"state": "changed"}, 409)
             # Revalidate citations still visible in earlier turns against this same version.
@@ -292,7 +323,8 @@ class MapAgent(http.Controller):
                     return reply({**fresh, "excerpts": []})
                 return reply(tool_result(actor, fresh, 6 if evidence else 3))
         try:
-            return provider_stream(model, fresh, prompts)
+            credential = request.httprequest.headers.get("X-WaveAcross-Model-Key", "") if provider else None
+            return provider_stream(model, fresh, prompts, credential)
         except TimeoutError:
             return reply({"state": "timeout"}, 504)
         except (OSError, HTTPException, ValueError):

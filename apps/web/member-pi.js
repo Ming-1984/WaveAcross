@@ -3,6 +3,25 @@ window.WaveMemberPi = (() => {
   let session = null;
   const method = byId('chat-answer-method');
   method.removeAttribute('data-chat-connection');
+  const model = parent.memberPiModel;
+  if (model) {
+    const picker = document.createElement('button');
+    picker.type = 'button';
+    picker.id = 'composer-scope';
+    picker.setAttribute('aria-haspopup','dialog');
+    picker.title = '选择个人模型';
+    picker.setAttribute('aria-label','选择个人模型');
+    picker.onclick = () => model.open();
+    byId('composer-scope').replaceWith(picker);
+  }
+  function modelChanged() {
+    const selection = session?.selection, org = session?.scope;
+    clear();
+    if (selection && !page() && !byId('conversation-panel').hidden && scope()===org) {
+      start(org,selection);
+      void ask();
+    } else paintChat(true);
+  }
   const personal = new Map([['read_contacts','查看交流意愿'],['read_reminder','查看我的提醒']]);
   function scope() {
     const ids = owner().orgs;
@@ -10,7 +29,7 @@ window.WaveMemberPi = (() => {
     return ids.includes(id) ? id : null;
   }
   function canAsk() {
-    return !!(parent.askMemberPi && scope() && (!session?.record || session.key));
+    return !!(parent.askMemberPi && (!model || model.available) && scope() && (!session?.record || session.key));
   }
   function clear() {
     const old = session;
@@ -65,7 +84,7 @@ window.WaveMemberPi = (() => {
     if (method.textContent !== text) method.textContent = text;
     method.title = text;
     const pi = canAsk();
-    byId('composer-scope').textContent = pi ? 'Pi' : '私人查询';
+    byId('composer-scope').textContent = model?.personal ? 'Flash' : pi ? 'Pi' : model ? '模型' : '私人查询';
     utterance.placeholder = !pi ? '找会议、查出处…' : session?.record ? '继续追问这个议题…' : '问议题、查会议和出处…';
   }
   method.addEventListener('click', () => {
@@ -108,6 +127,8 @@ window.WaveMemberPi = (() => {
       const send = () => parent.askMemberPi(s.scope,action,{key,event:s.selection?.event||'',...values},AbortSignal.any([s.controller.signal,signal]));
       if (action==='stream') return send().catch(error=>{
         // Pi owns the stream. Keep only a safe explanation for this turn.
+        if (error.name==='ModelAccountError') active.failure='请检查个人模型密钥或余额。';
+        if (error.name==='ModelRateError') active.failure='个人模型请求频繁，请稍后重试。';
         if (error.name==='TimeoutError') active.failure='模型响应超时。';
         if (error.name==='NetworkError') active.failure='模型暂时不可用。';
         throw error;
@@ -545,7 +566,7 @@ window.WaveMemberPi = (() => {
   function retry() {
     if (session?.failed) return ask(session.failed.question);
   }
-  return {sync,clear,ask,messages,recheck,preview,eventButton,retry,get organization(){return session?.scope;},
+  return {sync,clear,modelChanged,ask,messages,recheck,preview,eventButton,retry,get organization(){return session?.scope;},
     get evidenceOnly(){return !canAsk() || (!!session?.selection && !session.agent && !session.pending?.question);},
     get topicTitle(){return pinnedFinding()?.title;},get available(){return canAsk();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.adding||session?.jump||session?.preview);}};
 })();
