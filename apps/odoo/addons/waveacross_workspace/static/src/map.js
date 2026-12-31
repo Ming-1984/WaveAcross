@@ -14,8 +14,7 @@ let catalogReady = false;
 let sharedReady = false;
 let disconnected = false;
 let findingPages = new Map();
-const workspace = document.querySelector(".wa-workspace-entry");
-const workspaceHome = workspace?.getAttribute("href");
+const updatesButton = document.getElementById("wa-updates-entry");
 const updatesDialog = document.getElementById("atlas-updates");
 let orgUpdates = new Map();
 
@@ -31,11 +30,17 @@ function renderUpdates() {
         heading.className = "h6 mb-1";
         heading.textContent = group.name;
         section.append(heading);
-        for (const [href, labels] of links) {
+        for (const [href, item] of links) {
             const link = document.createElement("a");
             link.className = "d-block py-2";
             link.href = href;
-            link.textContent = labels.join("，");
+            link.textContent = item.labels.join("，");
+            if (item.detail) {
+                const detail = document.createElement("small");
+                detail.className = "d-block text-muted";
+                detail.textContent = item.detail;
+                link.append(detail);
+            }
             section.append(link);
         }
         sections.push(section);
@@ -47,26 +52,28 @@ function renderUpdates() {
     }
 }
 
-workspace?.addEventListener("click", event => {
-    if (!updatesDialog || orgUpdates.size < 2 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
+updatesButton?.addEventListener("click", () => {
+    if (!orgUpdates.size || !updatesDialog) return;
     renderUpdates();
     updatesDialog.showModal();
 });
+updatesDialog?.addEventListener("close", () => {
+    if (!updatesDialog.open) updatesDialog.querySelector("[data-org-updates]").replaceChildren();
+});
 
 function showWorkspaceNotice(results) {
-    if (!workspace) return;
+    if (!updatesButton || !updatesDialog) return;
     const links = [
         {anchor:"contact-inbox", label:" 个交流邀请待回应", count:item => item.contact?.incoming || 0},
         {anchor:"challenge-inbox", label:" 条新反例", count:item => item.challenges?.length || 0},
         {anchor:"challenge-inbox", label:" 条条件差异", count:item => item.comparisons?.length || 0},
         {anchor:"contribution-inbox", label:" 项提交已被新版采用", count:item => item.contribution ? 1 : 0},
         {anchor:"suggested-evidence", label:" 条相关资料待核对", field:"reviewCount"},
-        {anchor:"new-recordings", label:" 条新纪要", field:"newRecordings"},
+        {anchor:"new-recordings", label:" 条新纪要", field:"newRecordings", detail:"仅自己可见"},
     ];
     orgUpdates = new Map();
     const labels = [];
-    let total = 0, href = workspaceHome;
+    let total = 0;
     for (const link of links) {
         let count = 0;
         for (const pages of results) {
@@ -75,36 +82,32 @@ function showWorkspaceNotice(results) {
             if (!n) continue;
             const org = pages[0].org;
             const dest = "/my/waveacross/workspace?org=" + encodeURIComponent(org) + "#" + link.anchor;
-            if (!total && !count) href = dest;
             if (!orgUpdates.has(org)) orgUpdates.set(org, new Map());
             const entries = orgUpdates.get(org);
-            if (!entries.has(dest)) entries.set(dest, []);
-            entries.get(dest).push(n + link.label);
+            if (link.field === "reviewCount" && pages[0].reviewSuggestions.every(ref => ref.original && ref.title)) {
+                for (const ref of pages[0].reviewSuggestions) {
+                    const reason = ref.watching ? "关注的版本" : "我的验证";
+                    entries.set(ref.original, {labels: [ref.title + " · 核对原文"], detail: [reason, "v" + ref.version, ref.when].filter(Boolean).join(" · ")});
+                }
+            } else {
+                if (!entries.has(dest)) entries.set(dest, {labels: [], detail: link.detail});
+                entries.get(dest).labels.push(n + link.label);
+            }
             count += n;
         }
         if (count) labels.push(count + link.label);
         total += count;
     }
-    if (total) {
-        workspace.dataset.unread = String(total);
-        workspace.setAttribute("aria-label", "工作区，" + labels.join("，") + (labels.length === 1 && href.endsWith("#new-recordings") ? "，仅自己可见" : ""));
-    } else {
-        workspace.removeAttribute("data-unread");
-        workspace.removeAttribute("aria-label");
+    const returnFocus = !total && (updatesDialog.open || updatesButton === document.activeElement);
+    updatesButton.hidden = !total;
+    updatesButton.querySelector("[data-count]").textContent = String(total);
+    updatesButton.setAttribute("aria-label", ["组织动态", ...labels].join("，"));
+    if (updatesDialog.open && total) renderUpdates();
+    if (!total) {
+        updatesDialog.close();
+        updatesDialog.querySelector("[data-org-updates]").replaceChildren();
+        if (returnFocus) document.querySelector(".wa-workspace-entry")?.focus({preventScroll:true});
     }
-    const multiple = orgUpdates.size > 1 && updatesDialog;
-    if (multiple) {
-        workspace.setAttribute("aria-haspopup", "dialog");
-        workspace.setAttribute("aria-label", "工作区，" + orgUpdates.size + " 个组织有更新，" + labels.join("，"));
-    } else {
-        workspace.removeAttribute("aria-haspopup");
-    }
-    workspace.setAttribute("href", multiple ? workspaceHome : href);
-    if (updatesDialog?.open) {
-        if (orgUpdates.size) renderUpdates();
-        else updatesDialog.close();
-    }
-    if (!orgUpdates.size) updatesDialog?.querySelector("[data-org-updates]").replaceChildren();
 }
 window.memberOrganizations = groups;
 window.memberMapOrganization = groups.find(g => g.id === selected)?.name || "组织地图";
