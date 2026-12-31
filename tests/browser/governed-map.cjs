@@ -1137,6 +1137,8 @@ async function verifyPi(newPage,origin){
   assert.deepEqual(await sendBatch('这个议题有我的提醒吗？',[R,R]),[R]);
   assert.deepEqual(writes,[]);
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 我的提醒');
+  const noReminder=answers.last().getByText('这个议题还没有设置个人提醒。',{exact:true});
+  await noReminder.waitFor({timeout:5000});
   const controls=transcript.locator('.pi-reminder button[data-remind]:not([data-remind=clear])');
   assert.deepEqual(await controls.allTextContents(),['1 小时后','24 小时后','7 天后']);
   await pi.setViewportSize({width:320,height:568});
@@ -1245,6 +1247,7 @@ async function verifyPi(newPage,origin){
   assert.equal(await controls.count(),4);
   await onPublish.click();
   await transcript.getByText('等待新版发布',{exact:true}).waitFor({timeout:5000});
+  assert.equal(await transcript.getByText('这个议题还没有设置个人提醒。',{exact:true}).count(),0);
   await clearReminder.click();
   await onPublish.waitFor({timeout:5000});
   assert.deepEqual(writes,['hour','clear','revision','clear']);
