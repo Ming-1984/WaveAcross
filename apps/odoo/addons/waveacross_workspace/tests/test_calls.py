@@ -161,6 +161,13 @@ class TestCalls(RecapCase, BusCase):
         self.assertFalse(reviewer._proposal(self.peer, room=self.room))
         with self.assertRaises(UserError):
             reviewer._first(self.peer, dict(values, topic=ledger._new_form()["topic"]))
+        params.set_bool("waveacross.call_recaps", False)
+        self.assertFalse(self.room._card(self.room._chat()[0]).get("ai"))
+        self.assertFalse(ledger._selection(org, self.room, None, self.peer))
+        self.assertEqual(ledger._edition(org, topic)["finding"], "Bench observation")
+        self.room.recap_allowed = False
+        self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))
+        self.room.recap_allowed = True
         note.write({"body": "<p><s>Bench observation</s></p>"})
         self.assertFalse(self.room._citation(note.id))
         self.assertNotIn("Bench observation", str(ledger._edition(org, topic)))

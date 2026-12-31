@@ -7,7 +7,10 @@ window.WaveMemberPi = (() => {
   function scope() {
     const ids = owner().orgs;
     const id = state.org === 'all' ? (ids.length === 1 ? ids[0] : session?.scope) : state.org;
-    return parent.askMemberPi && ids.includes(id) ? id : null;
+    return ids.includes(id) ? id : null;
+  }
+  function canAsk() {
+    return !!(parent.askMemberPi && scope() && (!session?.record || session.key));
   }
   function clear() {
     const old = session;
@@ -46,12 +49,12 @@ window.WaveMemberPi = (() => {
       }
     }
     method.hidden = !session;
-    const text = session?.pending ? '停止' : '新对话';
+    const text = session?.pending ? '停止' : canAsk() ? '新对话' : '关闭依据';
     if (method.textContent !== text) method.textContent = text;
     method.title = text;
-    const id = scope();
-    byId('composer-scope').textContent = id ? 'Pi' : '私人查询';
-    utterance.placeholder = session?.record ? '继续追问这个议题…' : id ? '问议题、查会议和出处…' : '找会议、查出处…';
+    const pi = canAsk();
+    byId('composer-scope').textContent = pi ? 'Pi' : '私人查询';
+    utterance.placeholder = !pi ? '找会议、查出处…' : session?.record ? '继续追问这个议题…' : '问议题、查会议和出处…';
   }
   method.addEventListener('click', () => {
     if (session?.pending) {
@@ -124,6 +127,12 @@ window.WaveMemberPi = (() => {
       m => m.role==='toolResult' && m.toolName==='read_evidence');
   }
   function refreshRecord(s, signal, record=s.record, reads) {
+    if (s.selection && !s.agent) {
+      return parent.readMemberEvidence(s.scope,s.selection,signal).then(result=>{
+        if (result.key!==s.key) throw Error();
+        return result.record;
+      });
+    }
     const evidence = hasEvidence(s) || reads?.has('read_evidence');
     const contacts = Object.hasOwn(record,'contact') || s.adding==='read_contacts';
     const tool = Object.hasOwn(record,'followup') || s.adding==='read_reminder' ? 'read_reminder'
@@ -141,7 +150,7 @@ window.WaveMemberPi = (() => {
     return '';
   }
   function eventButton(f,m) {
-    if (!parent.askMemberPi || session?.preview || !eventId(m)) return '';
+    if (!parent.readMemberEvidence || session?.preview || !eventId(m)) return '';
     return '<button type="button" class="secondary" data-pi-event="'+esc(eventId(m))+'" data-topic="'+
       esc(f.topic)+'" data-version="'+f.version+'" data-scope="'+esc(f.scope)+'" aria-label="'+
       esc('查看议题依据 · '+f.title+' · '+orgs[f.scope])+'">查看依据</button>';
@@ -152,7 +161,7 @@ window.WaveMemberPi = (() => {
     const {piEvent,scope:org,topic,version}=button.dataset;
     const ref={scope:org,topic,version:Number(version)};
     const current=state.timeView==='days' && topicEvents(ref).some(m=>m.id===page()?.id && eventId(m)===piEvent);
-    if (!current || !parent.askMemberPi || !owner().orgs.includes(org)) {
+    if (!current || !parent.readMemberEvidence || !owner().orgs.includes(org)) {
       renderPanel();toast('关联已变化，请重新查看。');return;
     }
     closePanel();
@@ -162,7 +171,7 @@ window.WaveMemberPi = (() => {
   });
   async function ask(question='') {
     const fromEvent = !question && !!session?.selection;
-    if (!question && !fromEvent) return;
+    if (!fromEvent && (!question || !canAsk())) return;
     if (session?.suspended || session?.pending || session?.adding || session?.jump || session?.preview || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
     // Only an explicit retry can reuse an event with no completed turn.
@@ -175,16 +184,28 @@ window.WaveMemberPi = (() => {
     if (!fromEvent && utterance.value.trim() === question) utterance.value = draftsByAudience.private = '';
     paintChat(true);
     try {
+      if (fromEvent) {
+        const read = parent.readMemberEvidence(s.scope,s.selection,s.controller.signal);
+        pending.reads.set('read_evidence',read);
+        const result = await read;
+        if (session!==s || s.pending!==pending) return;
+        if (pending.revalidate || result.record?.topic!==s.selection.target ||
+            result.record.version!==Number(s.selection.version)) return expire(s);
+        s.key = result.key;
+        s.tools = result.tools;
+        s.optional = new Set();
+        s.record = result.record;
+        s.status = '';
+        return;
+      }
       if (!s.agent || s.record) {
-        const context = fromEvent ? s.selection : {question,key:s.key||''};
-        const result = await parent.askMemberPi(s.scope,'resolve',context,s.controller.signal,
+        const result = await parent.askMemberPi(s.scope,'resolve',{question,key:s.key||''},s.controller.signal,
           (done,total) => {
             if (session !== s || s.pending !== pending) return;
             s.status = '正在匹配议题 · '+done+' / '+total;
             paintChat();
           });
         if (session!==s || s.pending!==pending) return;
-        if (!s.key && s.selection && !result.key) return expire(s);
         if (result.state === 'timeout') {
           s.failed = {question};
           s.status = '匹配议题超时。可以重试，或在问题里写出议题名称。';
@@ -203,23 +224,6 @@ window.WaveMemberPi = (() => {
         if (result.choices?.length) {
           s.choices = result.choices;
           s.unmatched = question;
-          return;
-        }
-        if (fromEvent) {
-          // A click already identifies the exact event and edition. Read
-          // evidence directly and defer the SDK until the first typed question.
-          const request = parent.askMemberPi(s.scope,'read',{
-            key:result.key,tool:'read_evidence',event:s.selection.event
-          },s.controller.signal);
-          pending.reads.set('read_evidence',request);
-          const record = await request;
-          if (session!==s || s.pending!==pending) return;
-          if (pending.revalidate) return expire(s);
-          s.key = result.key;
-          s.tools = result.tools;
-          s.optional = new Set();
-          s.record = record;
-          s.status = '';
           return;
         }
         if (!s.agent) {
@@ -529,5 +533,5 @@ window.WaveMemberPi = (() => {
   }
   return {sync,clear,ask,messages,recheck,preview,eventButton,retry,get organization(){return session?.scope;},
     get evidenceOnly(){return !!session?.selection && !session.agent && !session.pending?.question;},
-    get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.adding||session?.jump||session?.preview);}};
+    get topicTitle(){return pinnedFinding()?.title;},get available(){return canAsk();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.adding||session?.jump||session?.preview);}};
 })();

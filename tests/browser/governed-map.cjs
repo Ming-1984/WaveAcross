@@ -708,6 +708,17 @@ async function verifyPi(newPage,origin){
   });
   const dispatches=[];
   let unlink=false, expanded=false, reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
+  const tools={read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒',read_contacts:'交流意愿'};
+  const evidencePath='**/map/alpha/evidence?*';
+  let withModel=false;
+  await pi.route(evidencePath,async route=>{
+    const req=route.request(), args=new URL(req.url()).searchParams;
+    assert.equal(req.method(),'GET');
+    assert.deepEqual(Object.fromEntries(args),{target:'common-topic',version:'2',event:'call/71'});
+    const record={topic:'common-topic',title:data.alpha.title,version:2,finding:data.alpha.title+'已复核',
+      excerpts:[{call:71,report:208,room:'柏林会',label:'条件不同',href:base+'/calls/71',text:'测试引文'}]};
+    return route.fulfill(revoked?{status:409,json:{state:'changed'}}:{json:withModel?{record,key,tools}:{record}});
+  });
   await pi.route('**/map/alpha/pi/resolve',async route=>{
     const request=route.request();
     assert.equal(request.method(),'POST');
@@ -720,7 +731,6 @@ async function verifyPi(newPage,origin){
     if(q==='器件测量范围与续航复盘')return route.fulfill({json:{key:null,choices:[
       {topic:'common-topic',version:2},{topic:'battery',version:3},{topic:'hidden',version:4}]}});
     const selected=q==='未命中'?null:q.includes(other.title)?otherKey:params.get('key')||key;
-    const tools={read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒',read_contacts:'交流意愿'};
     await route.fulfill({json:params.get('key')===selected?{key:selected}:{key:selected,tools}});
   });
   await pi.route('**/map/alpha/pi/stream',async route=>{
@@ -781,6 +791,31 @@ async function verifyPi(newPage,origin){
         ]:[])]
     }});
   });
+  // A workspace without a provider can inspect the same linked event,
+  // then use ordinary member search without sending any prompt.
+  await pi.goto(origin+base+'/map');
+  const showEvent=async()=>{
+    await frame.locator('#map-query').fill('会后回访');
+    await frame.locator('#found-items [data-item="call-71"]').click();
+    await frame.locator('#panel [data-pi-event="call/71"]').click({timeout:5000});
+    await transcript.locator('.pi-source').first().waitFor();
+  };
+  await showEvent();
+  assert.equal(await frame.locator('#composer-scope').innerText(),'私人查询');
+  assert.equal(await method.innerText(),'关闭依据');
+  assert.equal(await input.getAttribute('placeholder'),'找会议、查出处…');
+  await input.fill('我的提醒');
+  await send.click();
+  await transcript.getByText('我的提醒',{exact:true}).first().waitFor();
+  assert.equal(await transcript.locator('.pi-source').count(),0);
+  await showEvent();
+  revoked=unlink=true;
+  await pi.evaluate(()=>refreshContext());
+  await transcript.getByText(/关联已失效/).waitFor({timeout:6500});
+  assert.equal(await transcript.locator('.pi-source,[data-pi-retry]').count(),0);
+  assert.deepEqual([reads,prompts,resolutions],[[],[],0]);
+  revoked=unlink=false;
+  withModel=true;
   await pi.goto(origin+base+'/map?pi=1');
   await input.click();
   assert.ok(await method.isHidden());
@@ -790,20 +825,15 @@ async function verifyPi(newPage,origin){
   await frame.locator('#map-query').fill('会后回访');
   await frame.locator('#found-items [data-item="call-71"]').click();
   // A temporary failure can retry the same selection without sending the draft.
-  await pi.route('**/map/alpha/pi/resolve',route=>route.fulfill({status:503}),{times:1});
+  await pi.route(evidencePath,route=>route.fulfill({status:503}),{times:1});
   await frame.locator('#panel [data-pi-event="call/71"]').click();
   await transcript.locator('[data-pi-retry]').waitFor({timeout:6000});
   assert.equal(await input.inputValue(),'保留草稿');
   assert.deepEqual(prompts,[]);
-  const question=pi.waitForRequest('**/map/alpha/pi/resolve');
-  const tool=pi.waitForRequest('**/map/alpha/pi/read');
+  const request=pi.waitForRequest(evidencePath);
   await transcript.locator('[data-pi-retry]').click();
-  const [pin,read]=await Promise.all([question,tool].map(async r=>new URLSearchParams((await r).postData())));
-  assert.equal(pin.get('target'),'common-topic');
-  assert.equal(pin.get('version'),'2');
-  assert.ok([pin,read].every(p=>p.get('event')==='call/71'));
-  assert.equal(pin.has('question'),false);
-  assert.equal(read.get('tool'),'read_evidence');
+  await request;
+  assert.deepEqual([reads,resolutions],[[],0]);
   await transcript.locator('.pi-source').first().waitFor();
   assert.equal(await input.inputValue(),'保留草稿');
   assert.match(await frame.locator('#conversation-title').innerText(),/器件社区/);
@@ -1303,7 +1333,7 @@ async function verifyPi(newPage,origin){
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
   await pi.close();
-  console.log('Pi provider: direct evidence with no SDK or prompt, manual timeout recovery, one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, opt-in personal reads, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
+  console.log('Member evidence with and without a model: direct read with no SDK or prompt, manual timeout recovery, one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, opt-in personal reads, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
 
 async function verifyScopedList(newPage,origin){

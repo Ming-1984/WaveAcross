@@ -115,9 +115,10 @@ function disconnect(accessChanged = false) {
     link.textContent = accessChanged ? "重新进入" : "重试";
     notice.append(" ", link);
 }
-async function get(org, resource, query, previous) {
+async function get(org, resource, query, previous, signal) {
+    const timeout = AbortSignal.timeout(15000);
     const response = await fetch("/my/waveacross/map/" + org + "/" + resource + query, {
-        signal: AbortSignal.timeout(15000), credentials: "same-origin", cache: "no-store", redirect: "manual",
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout, credentials: "same-origin", cache: "no-store", redirect: "manual",
         headers: previous?.tag ? {"If-None-Match": previous.tag} : {},
     });
     if (disconnected) throw new Error("地图会话已结束。");
@@ -344,6 +345,8 @@ async function refreshContext() {
         openRecording();
     } catch { disconnect(); }
 }
+window.readMemberEvidence = (scope, {target, version, event}, signal) =>
+    get(orgKey(scope), "evidence", "?" + new URLSearchParams({target, version, event}), null, signal);
 if (mapRegion.dataset.pi === "1") {
     // Progress frames carry counts only. A cut-off stream cannot select a topic.
     async function readResolution(body, progress) {

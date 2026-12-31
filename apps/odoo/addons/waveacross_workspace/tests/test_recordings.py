@@ -101,6 +101,9 @@ class TestRecordings(TrustedMembers):
         row = ledger.search([("topic", "=", topic)]).ensure_one()
         self.assertNotIn("11:00", str(row._match_card(for_ranking=True)))
         self.assertEqual([q["href"].split("#")[-1] for q in view["evidence"]], ["line-1", "line-2"])
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "")
+        self.assertFalse(ledger._selection(self.org, None, self.item, self.peer))
+        self.assertEqual(ledger._edition(self.org.sudo(), topic)["finding"], texts[1])
         self.item.recording_paused = True
         expired = ledger._edition(self.org.sudo(), topic)
         self.assertNotIn("Hawaii", str(expired))
