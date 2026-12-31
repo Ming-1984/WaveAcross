@@ -208,7 +208,10 @@ window.showMemberRoom = function(scope) {
 };
 window.manageMemberGroups = () => location.assign("/my/waveacross");
 document.getElementById("org-selector")?.addEventListener("change", event => {
-    location.assign("/my/waveacross/map" + (event.target.value ? "?org=" + encodeURIComponent(event.target.value) : ""));
+    const next = event.target.value;
+    // History restores form values. Keep this document's label with its authorized data.
+    event.target.value = selected;
+    location.assign("/my/waveacross/map" + (next ? "?org=" + encodeURIComponent(next) : ""));
 });
 async function sharedMessages(org, snapshot, previous, retry = true) {
     const revision = snapshot.messageRevision;

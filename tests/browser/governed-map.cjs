@@ -1447,6 +1447,10 @@ async function verifyPi(newPage,origin){
   await pi.waitForURL(origin+base+'/map?org=beta');
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
+  await pi.goBack();
+  await pi.waitForURL(origin+base+'/map?pi=1&org=alpha');
+  await pi.waitForFunction(()=>window.memberMapFindingsReady);
+  assert.equal(await pi.locator('#org-selector').inputValue(),'alpha');
   await pi.close();
   console.log('Member evidence with and without a model: direct read with no SDK or prompt, manual timeout recovery, one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, opt-in personal reads, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }
