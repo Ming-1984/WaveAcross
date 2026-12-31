@@ -375,6 +375,8 @@ class SourceMessage(models.Model):
                         "revision": row.revision.isoformat() + "Z", "edit": row.edit_number}
                 if row.recording_title:
                     item["card"] = row._shared_card() if recaps else None
+                    if item["card"]:
+                        item["original"] = row.source_id._shared_quote(row)["href"]
                     if row.recording_cities:
                         item["venues"] = row.recording_cities
                 remaining -= len(json.dumps(item, ensure_ascii=False).encode("utf-8")) + 2

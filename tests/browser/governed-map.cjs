@@ -146,7 +146,9 @@ async function test(){
       assert.equal(org,'alpha');
       const room=url.searchParams.get('room');
       if(room)assert.equal(room,'71');
-      const items=includeCall&&actionVisible?[{id:71,version:'rev71',message:312,action:'请补充现场照片',points:room?['样机已到货']:[]}]:[];
+      const items=includeCall&&actionVisible?[{id:71,version:'rev71',message:312,action:'请补充现场照片',points:room?['样机已到货']:[],
+        sources:room?{points:[{href:base+'/calls/71/cite/311?original=abc&reply=def',reply:'<确认到货时间>'}],
+          action:{href:base+'/calls/71/cite/312?original=ghi'}}:undefined}]:[];
       return send(200,jsonType,JSON.stringify({items,next:null}));
     }
     if(kind==='changes'){
@@ -166,7 +168,7 @@ async function test(){
         at:stamp,revision:stamp
       })):[];
       if(revision==='recording:44'&&after<44)items.push({
-        id:44,recording:true,edit:3,card:{points:[1],follow:2},platform:'腾讯会议',name:'低温启动复测',
+        id:44,recording:true,edit:3,original:base+'/sources/cite/44?original=abc',card:{points:[1],follow:2},platform:'腾讯会议',name:'低温启动复测',
         body:'地点：深圳、柏林\n一次失败\n请补做一次启动验证',at:stamp,revision:stamp
       });
       return send(200,jsonType,JSON.stringify({items,revision,next:null}));
@@ -540,6 +542,9 @@ async function test(){
     const detail=fm.getByRole('link',{name:'纪要与提醒'});
     assert.match(await fm.locator('#panel .event-topic').innerText(),/器件测量范围/);
     assert.equal(await detail.getAttribute('href'),base+'/recordings/44');
+    const sourceLinks=fm.locator('#panel .recap-source');
+    assert.deepEqual(await sourceLinks.evaluateAll(rows=>rows.map(a=>a.getAttribute('href'))),
+      [2,3].map(n=>base+'/sources/cite/44?original=abc&line='+n+'#line-'+n));
     await fm.locator('#panel [data-remind="day"]').click();
     await fm.locator('#panel [data-remind="clear"]').waitFor();
     assert.equal(reminded,true);
@@ -590,7 +595,31 @@ async function test(){
     assert.match(await fm.locator('#panel .event-topic').innerText(),/器件测量范围/);
     const panelCall=fm.locator('#panel [data-call-reminder="71"]');
     await fm.locator('#panel').getByText('样机已到货').waitFor();
-    assert.equal(await fm.getByRole('link',{name:'核对原文'}).getAttribute('href'),base+'/calls/71#message-312');
+    assert.equal(await fm.getByRole('link',{name:'查看会后记录'}).getAttribute('href'),base+'/calls/71');
+    assert.equal(await sourceLinks.first().getAttribute('href'),base+'/calls/71/cite/311?original=abc&reply=def');
+    assert.equal(await sourceLinks.first().locator('small').innerText(),'回复「<确认到货时间>」');
+    assert.equal(await sourceLinks.last().getAttribute('href'),base+'/calls/71/cite/312?original=ghi');
+    assert.equal(await sourceLinks.last().getAttribute('target'),'_parent');
+    // Enter from search without an open chat, which also hides the projection controls.
+    const short=await newPage(320);
+    await short.setViewportSize({width:320,height:568});
+    await short.goto(origin+base+'/map?org=alpha');
+    await short.waitForFunction(()=>window.memberMapCalls?.length);
+    const shortFrame=short.frameLocator('#atlas');
+    const modes=shortFrame.locator('#map-controls');
+    await modes.waitFor({state:'visible'});
+    await shortFrame.locator('#map-query').fill('会后回访');
+    await shortFrame.locator('#found-items [data-item="call-71"]').click();
+    const nextStep=shortFrame.locator('#panel .recap-source').last();
+    await nextStep.waitFor();
+    await modes.waitFor({state:'hidden'});
+    assert.ok(await nextStep.evaluate(a=>{
+      const rect=id=>document.getElementById(id).getBoundingClientRect();
+      return rect('panel').top>=rect('map-query').bottom && a.getBoundingClientRect().bottom<=rect('rail').top;
+    }),'Both citations fit above the timeline on a short phone');
+    await shortFrame.getByRole('button',{name:'关闭面板'}).click();
+    await modes.waitFor({state:'visible'});
+    await short.close();
     await panelCall.click();
     await fm.locator('#panel [data-call-reminder="71"][data-remind="clear"]').waitFor();
     await capture(rec,'会后回访');

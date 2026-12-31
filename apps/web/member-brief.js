@@ -162,17 +162,26 @@ function meetingSummary(meeting,view="chat",link=""){
   if(!card&&!callId)return '';
   const lines=callId?null:meeting.body.split('\n');
   const action=callId?card?.action:lines[card.follow]?.trim();
-  const points=view==='actions'?'':(card?.points||[]).map(point=>{
-    const text=callId?point:lines[point]?.trim()||'';
-    return '<p>'+esc(text.slice(0,120))+(text.length>120?'…':'')+'</p>';
-  }).join('');
+  function excerpt(text,index,line){
+    const task=index===null;
+    const value=task?'<strong>建议跟进</strong> · '+esc(text):esc(text.slice(0,120))+(text.length>120?'…':'');
+    const source=task?card.sources?.action:card.sources?.points?.[index];
+    const href=callId?source?.href:meeting.original;
+    if(view!=='preview'||!href?.startsWith('/my/waveacross/'))return '<p>'+value+'</p>';
+    const url=callId?href:href+'&line='+(line+1)+'#line-'+(line+1);
+    const context=source?.reply?'<small>回复「'+esc(source.reply)+'」</small>':'';
+    return '<a class="recap-source" target="_parent" href="'+esc(url)+'"><span>'+context+value+
+      '</span><span>'+(callId?'原文':'第 '+(line+1)+' 行')+' ›</span></a>';
+  }
+  const points=view==='actions'?'':(card?.points||[]).map((point,index)=>
+    excerpt(callId?point:lines[point]?.trim()||'',index,point)).join('');
   const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&
     (callId?r.callId===callId:r.recordingId===recordingId));
   const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup});
-  const follow=action?'<p><strong>建议跟进</strong> · '+esc(action)+'</p>':'';
+  const follow=action?excerpt(action,null,card.follow):'';
   if(view==='actions')return follow+button;
-  if(view==='preview')return '<div class="recording-summary">'+follow+
-    '<div class="recording-controls">'+button+link+'</div>'+points+'</div>';
+  if(view==='preview')return '<div class="recording-summary">'+points+follow+
+    '<div class="recording-controls">'+button+link+'</div></div>';
   return '<section class="meeting-finding"><h2>AI 摘自共享纪要</h2>'+points+follow+button+'</section>';
 }
 function meetingSuggestions(limit=6){

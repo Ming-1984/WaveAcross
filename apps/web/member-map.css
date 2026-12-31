@@ -4,6 +4,15 @@
 .governed-atlas #notice{z-index:9;width:max-content;max-width:min(420px,calc(100vw - 28px));bottom:auto}
 @media(max-width:619px){.governed-atlas #notice{top:8px}}
 .governed-atlas #atlas-head{position:fixed;display:grid;grid-template-columns:minmax(0,32rem);grid-template-rows:var(--atlas-action);justify-content:center;height:auto;padding:10px var(--atlas-edge);background:transparent;border:0;box-shadow:none;pointer-events:none}
+/* A member has one search row. On short phones give the open recap
+   the space between that row and the timeline until the preview closes. */
+@media(max-width:619px) and (max-height:640px){
+  .governed-atlas #app:not(.work-mode) #panel[data-view="preview"]:not([hidden]):has(.recap-source){
+    --atlas-header:calc(var(--atlas-action) + 20px);
+    max-height:var(--panel-room);
+  }
+  .governed-atlas #app:has(#panel[data-view="preview"]:not([hidden]) .recap-source) #map-controls{display:none}
+}
 /* The map clips its own drawing above the timeline. Keep the search results
    in the viewport even when that drawing is shorter than one result. */
 .governed-atlas #discovery{width:100%;max-height:min(480px,calc(100dvh - var(--atlas-action) - 28px))}

@@ -143,6 +143,11 @@
           <h1 class="h3 mb-2" t-out="quote['room']"/>
           <p class="text-muted mb-0">发送于 <time t-att-datetime="quote['at']" t-att-title="quote['at']" t-out="local_time(quote['at'])"/></p>
           <p t-if="changed" class="mt-3 mb-0 fw-semibold" role="status">原文已更正。以下是最新内容，请重新核对。</p>
+          <p t-if="reply_changed" class="mt-3 mb-0 fw-semibold" role="status">回复对象已变化或不可见，请重新核对会议上下文。</p>
+          <div t-if="reply" class="mt-3 border-start ps-3 text-break">
+            <small class="text-muted">回复的发言</small>
+            <p class="mb-0" style="white-space:pre-wrap" t-out="reply['text']"/>
+          </div>
           <p t-if="focus" class="mt-3 mb-0 text-muted">引用第 <t t-out="focus['number']"/> 行</p>
           <blockquote class="wa-recap mb-4 fs-5 lh-lg text-break" t-attf-id="message-{{quote['id']}}" style="white-space:pre-wrap"><t t-if="focus"><t t-out="focus['before']"/><mark t-attf-id="line-{{focus['number']}}" tabindex="-1" style="scroll-margin-top:6rem" t-out="focus['text']"/><t t-out="focus['after']"/></t><t t-else="" t-out="quote['text']"/></blockquote>
           <div class="d-flex gap-3 flex-wrap align-items-center">
