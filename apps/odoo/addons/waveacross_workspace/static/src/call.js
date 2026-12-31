@@ -5,9 +5,51 @@
   const frame = root.querySelector('iframe');
   const status = root.querySelector('#wa-presence');
   let busy = false, located = false, connected = false, failures = 0;
-  root.querySelector('header form')?.addEventListener('submit', event => {
-    if (!confirm('结束所有人的通话？')) event.preventDefault();
-  });
+  const form = root.querySelector('header form');
+  const notice = root.querySelector('#wa-post-status');
+  if (notice) {
+    const end = form.querySelector('button');
+    const label = notice.querySelector('span');
+    const [cancel, discard] = notice.querySelectorAll('button');
+    let attempt = 0;
+    cancel.onclick = () => {
+      ++attempt;
+      frame.inert = end.disabled = false;
+      notice.hidden = true;
+      end.focus();
+    };
+    discard.onclick = () => {
+      if (confirm('未发出的消息不会进入会议记录。仍然结束会议？')) form.submit();
+    };
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (end.disabled || !confirm('结束所有人的通话？')) return;
+      const current = ++attempt;
+      const chat = frame.contentDocument;
+      frame.inert = end.disabled = true;
+      notice.hidden = false;
+      discard.hidden = true;
+      label.textContent = '正在等待消息发送完成…';
+      let saved = false;
+      try {
+        saved = await frame.contentWindow.waPostsSaved?.();
+      } catch {
+        // A reload or unavailable Discuss service cannot confirm delivery.
+      }
+      if (current !== attempt || !frame.isConnected) return;
+      if (saved && chat === frame.contentDocument) {
+        form.submit();
+        return;
+      }
+      frame.inert = end.disabled = false;
+      label.textContent = '未确认消息送达，请检查聊天中的发送状态并重试。';
+      discard.hidden = false;
+    });
+  } else {
+    form?.addEventListener('submit', event => {
+      if (!confirm('结束所有人的通话？')) event.preventDefault();
+    });
+  }
   function shareArea() {
     if (located || !navigator.geolocation) return;
     located = true;
