@@ -88,6 +88,7 @@ function disconnect(accessChanged = false) {
     if (disconnected) return;
     finishOpening();
     disconnected = true;
+    window.memberPiModel?.forget();
     document.getElementById("atlas-contacts")?.close();
     allowed.clear();
     findingPages.clear();
@@ -125,6 +126,7 @@ async function get(org, resource, query, previous, signal) {
     if (response.status === 304 && previous?.tag) return previous;
     if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) {
         if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (resource === "evidence") await checkPersonalPolicy(response, signal);
         throw new Error("组织资料暂不可读。");
     }
     const data = await response.json();
@@ -206,7 +208,10 @@ window.showMemberRoom = function(scope) {
 };
 window.manageMemberGroups = () => location.assign("/my/waveacross");
 document.getElementById("org-selector")?.addEventListener("change", event => {
-    location.assign("/my/waveacross/map" + (event.target.value ? "?org=" + encodeURIComponent(event.target.value) : ""));
+    const next = event.target.value;
+    // History restores form values. Keep this document's label with its authorized data.
+    event.target.value = selected;
+    location.assign("/my/waveacross/map" + (next ? "?org=" + encodeURIComponent(next) : ""));
 });
 async function sharedMessages(org, snapshot, previous, retry = true) {
     const revision = snapshot.messageRevision;
@@ -345,9 +350,67 @@ async function refreshContext() {
         openRecording();
     } catch { disconnect(); }
 }
+// A credential belongs to one open, single-organization page. It is never
+// handed to the iframe, Pi's transcript, a URL, or the regular map reads.
+const modelDialog = groups.length === 1 && window.isSecureContext && document.getElementById("atlas-model");
+const localPi = mapRegion.dataset.pi === "1";
+async function checkPersonalPolicy(response, signal) {
+    if (response.status !== 409 || !window.memberPiModel?.personal) return;
+    const error = await response.json().catch(() => null);
+    if (error?.state !== "off" || signal?.aborted || disconnected) return;
+    window.memberPiModel.forget();
+    delete window.memberPiModel;
+    if (!localPi) delete window.askMemberPi;
+    atlas.contentWindow?.WaveMemberPi?.modelChanged(true);
+}
+const provider = () => window.memberPiModel?.personal ? {provider:"deepseek"} : {};
 window.readMemberEvidence = (scope, {target, version, event}, signal) =>
-    get(orgKey(scope), "evidence", "?" + new URLSearchParams({target, version, event}), null, signal);
-if (mapRegion.dataset.pi === "1") {
+    get(orgKey(scope), "evidence", "?" + new URLSearchParams({target, version, event, ...provider()}), null, signal);
+if (localPi || modelDialog) {
+    let credential = "";
+    if (modelDialog) {
+        const input = modelDialog.querySelector("input");
+        const setup = modelDialog.querySelector("[data-setup]");
+        const forget = modelDialog.querySelector("[data-forget]");
+        function close() {
+            input.value = "";
+            input.setCustomValidity("");
+            modelDialog.close();
+        }
+        function change(value) {
+            credential = value;
+            close();
+            atlas.contentWindow?.WaveMemberPi?.modelChanged();
+        }
+        modelDialog.querySelector(".btn-close").onclick = close;
+        modelDialog.addEventListener("cancel", close);
+        input.oninput = () => input.setCustomValidity("");
+        modelDialog.querySelector("form").onsubmit = event => {
+            event.preventDefault();
+            if (disconnected || credential || !modelDialog.open) return;
+            if (!/^[A-Za-z0-9._-]{12,256}$/.test(input.value.trim())) {
+                input.setCustomValidity("请检查密钥格式。");
+                input.reportValidity();
+                return;
+            }
+            change(input.value.trim());
+        };
+        forget.onclick = () => change("");
+        window.memberPiModel = {
+            get personal() { return Boolean(credential); },
+            get available() { return localPi || Boolean(credential); },
+            open() {
+                if (disconnected) return;
+                setup.hidden = Boolean(credential);
+                forget.hidden = !credential;
+                input.disabled = Boolean(credential);
+                modelDialog.showModal();
+                (credential ? forget : input).focus();
+            },
+            forget() { credential = ""; close(); },
+        };
+        window.addEventListener("pagehide", window.memberPiModel.forget);
+    }
     // Progress frames carry counts only. A cut-off stream cannot select a topic.
     async function readResolution(body, progress) {
         const reader = body.pipeThrough(new TextDecoderStream()).getReader();
@@ -374,14 +437,22 @@ if (mapRegion.dataset.pi === "1") {
     window.askMemberPi = async function(scope, action, values, signal, progress) {
         const org = orgKey(scope);
         if (action === "resolve" && progress && window.TextDecoderStream) values = {...values, progress:"1"};
+        const headers = {};
+        if (credential && action === "stream") {
+            headers["X-WaveAcross-Model-Key"] = credential;
+            values = {...values, prompts:JSON.stringify(JSON.parse(values.prompts).slice(-1))};
+        }
         const response = await fetch("/my/waveacross/map/" + org + "/pi/" + action, {
-            method: "POST", body: new URLSearchParams({...values, csrf_token: mapRegion.dataset.csrf}),
+            method: "POST", headers, body: new URLSearchParams({...values, ...provider(), csrf_token: mapRegion.dataset.csrf}),
             mode: "same-origin", redirect: "manual", cache: "no-store",
             signal: AbortSignal.any([signal, AbortSignal.timeout(65000)]),
         });
         if (response.type === "opaqueredirect" || [401,403,404].includes(response.status)) disconnect(true);
+        if (response.status === 409) await checkPersonalPolicy(response, signal);
         if (!disconnected && action === "resolve" && response.status === 504) return {state:"timeout"};
         if (!disconnected && action === "stream") {
+            if (response.status === 422) throw new DOMException("检查密钥或余额", "ModelAccountError");
+            if (response.status === 429) throw new DOMException("稍后重试", "ModelRateError");
             if (response.status === 504) throw new DOMException("模型响应超时", "TimeoutError");
             if ([502,503].includes(response.status)) throw new DOMException("模型暂时不可用", "NetworkError");
         }

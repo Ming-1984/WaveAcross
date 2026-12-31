@@ -46,3 +46,9 @@
   .governed-atlas #app #convo:not([hidden]):has(#conversation-panel:not([hidden])){--chat-footer:6px}
   .governed-atlas #conversation-panel #messages{padding-block:6px}
 }
+
+.governed-atlas #composer button#composer-scope{
+  min-height:40px;padding-inline:5px;border:0;border-radius:7px;cursor:pointer;
+  color:var(--wa-primary);font:inherit;font-size:.82rem;background:var(--wa-wash)
+}
+.governed-atlas button#composer-scope::after{content:"";display:inline-block;width:6px;height:6px;margin:0 2px 3px 7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}

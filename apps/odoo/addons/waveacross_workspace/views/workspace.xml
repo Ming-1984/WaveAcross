@@ -570,7 +570,7 @@
   <template id="map" name="组织地图">
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title">会议地图</t>
-      <link rel="stylesheet" href="/waveacross_workspace/static/src/map.css?v=4"/>
+      <link rel="stylesheet" href="/waveacross_workspace/static/src/map.css?v=5"/>
       <section id="governed-atlas" t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id']" t-att-data-pi="'1' if can_ask else None" t-att-data-match="'1' if can_match else None" t-att-data-csrf="request.csrf_token()" aria-label="会议地图" t-att-data-groups="groups" t-att-data-org="org_key">
         <label class="atlas-scope" t-if="len(all_orgs) &gt; 1">组织范围 <select id="org-selector">
           <option value="">全部正式组织</option>
@@ -578,13 +578,33 @@
         </select></label>
       <div id="atlas-status" role="status" hidden="hidden"/>
       <iframe id="atlas" title="组织会议地图与时间线"/>
+      <dialog id="atlas-model" t-if="byok" aria-labelledby="atlas-model-title">
+        <form method="dialog" autocomplete="off">
+          <div class="d-flex align-items-center justify-content-between mb-3">
+            <h2 id="atlas-model-title" class="h5 mb-0">个人模型</h2>
+            <button class="btn-close" type="button" aria-label="取消"/>
+          </div>
+          <p class="mb-1"><strong>DeepSeek Flash</strong> · <t t-out="shown.name"/></p>
+          <p class="text-muted">每次提问，本工作区将你的密钥、当次问题和工具说明发给 api.deepseek.com。费用由个人账号承担。</p>
+          <p>会议原文、历史问题和工具结果留在工作区。请勿在问题中填写未获准外发的内容。</p>
+          <div data-setup="">
+            <label for="atlas-key" class="form-label">DeepSeek 官方 API Key</label>
+            <input id="atlas-key" class="form-control" type="password" autocomplete="off" required="required" maxlength="256" minlength="12" spellcheck="false"/>
+            <p class="form-text">密钥仅供当前页面使用。切换模型会开始新对话。</p>
+            <button type="submit" class="btn btn-primary w-100 mt-2">同意并使用个人模型</button>
+          </div>
+          <button data-forget="" type="button" class="btn btn-outline-secondary w-100" hidden="hidden">
+            <t t-if="can_ask">断开并恢复组织模型</t><t t-else="">断开并恢复私人查询</t>
+          </button>
+        </form>
+      </dialog>
       <dialog id="atlas-contacts" aria-label="一起讨论">
         <button type="button" class="btn-close" aria-label="返回地图" autofocus="autofocus"/>
         <div role="status"/>
         <div class="wa-people"/>
       </dialog>
       <script src="/waveacross_workspace/static/src/map_contacts.js?v=1"></script>
-      <script src="/waveacross_workspace/static/src/map.js?v=32"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=33"></script>
       </section>
     </t>
   </template>

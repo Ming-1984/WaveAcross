@@ -28,6 +28,16 @@ STATUS = {"observed": "最近已收录", "superseded": "来源已有新版", "wi
 TOPIC = re.compile(r"[A-Za-z0-9_-]{1,100}")
 
 
+def secure_model_page():
+    http_request = request.httprequest
+    return http_request.is_secure or http_request.host.partition(":")[0] in ("127.0.0.1", "localhost")
+
+
+def personal_pi_allowed(env, org):
+    """Also checked between batches outside the HTTP request context."""
+    return env["ir.config_parameter"].sudo().get_bool("waveacross.pi_deepseek." + org.external_key, False)
+
+
 def device_identifier():
     # Same non-authenticating identifier as res.device.log, stable through soft rotation.
     return request.session.sid[:STORED_SESSION_BYTES]
@@ -910,6 +920,7 @@ class ResearchWorkspace(http.Controller):
         groups = [{"id": r.external_key, "name": r.name, "native": bool(r.native_meetings)} for r in shown]
         return request.render("waveacross_workspace.map", {"all_orgs": all_orgs, "groups": json.dumps(groups),
                               "shown": shown, "org_key": org or "", "can_match": matching_enabled(request.env),
+                              "byok": len(shown) == 1 and secure_model_page() and personal_pi_allowed(request.env, shown),
                               "can_ask": bool(request.env["ir.config_parameter"].sudo().get_str("waveacross.summary_model"))},
                               headers=PRIVATE)
 

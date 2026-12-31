@@ -9900,9 +9900,12 @@ const paintChat=(()=>{
     byId('conversation-title').textContent=room?orgs[scope]+' · 讨论室':queryTitle;
     byId('conversation-description').textContent=room?'发言对本组织成员和获准 Agent 可见':window.WAVEACROSS_GOVERNED_MAP?(pi?.available?'本地模型和检索 · 仅自己可见':'共享资料检索 · 仅自己可见'):'本机检索 · 仅自己可见';
     let messages;
+    if(window.WAVEACROSS_GOVERNED_MAP && parent.memberPiModel?.personal)
+      byId('conversation-description').textContent='DeepSeek Flash · 个人密钥';
     if(pi?.active){
       byId('conversation-title').textContent=[orgs[pi.organization||queryScope],pi.topicTitle].filter(Boolean).join(' · ');
-      byId('conversation-description').textContent=pi.evidenceOnly?'已发布资料 · 仅自己可见':'本地模型 · 仅自己可见';
+      byId('conversation-description').textContent=parent.memberPiModel?.personal?'DeepSeek Flash · 个人密钥':
+        pi.evidenceOnly?'已发布资料 · 仅自己可见':'本地模型 · 仅自己可见';
       messages=pi.messages(bubble);
     }else if(recipient.value==='shelf'){
       byId('conversation-title').textContent=(orgs[scope]||'组织')+' · 共享判断';

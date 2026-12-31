@@ -108,6 +108,7 @@ async function test(){
       const markup=[
         '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
         '<link rel="stylesheet" href="'+staticRoot+'map.css"><style>body{height:100dvh;margin:0}</style><body id="governed-atlas" data-pi="'+(url.searchParams.has('pi')?'1':'')+'" data-match="'+(url.searchParams.has('model')?'1':'')+'" data-groups=\''+JSON.stringify(visible)+'\' data-org="'+selected+'">',
+        url.searchParams.has('personal') ? '<dialog id="atlas-model"><form method="dialog"><button type="button" class="btn-close">取消</button><div data-setup><input type="password" required><button type="submit">使用</button></div><button type="button" data-forget>断开</button></form></dialog>' : '',
         '<header class="atlas-nav"><a class="wa-workspace-entry" href="'+base+'/workspace">工作区</a><a href="'+base+'">我的组织</a>',
         '<label>地图范围<select id="org-selector"><option value="">全部正式组织</option>'+options+'</select></label>',
         '<a href="'+base+'/research'+(selected?'?org='+selected:'')+'">组织研究</a></header><div id="atlas-status" role="status" hidden></div>',
@@ -202,6 +203,7 @@ async function test(){
   try{
     includeCall=true;
     messageRevision='初稿:42';
+    await verifyPersonal(newPage,origin);
     await verifyPi(newPage,origin);
     assert.ok(reads.some(r=>r.kind==='messages'&&r.org==='alpha'));
     assert.ok(!reads.some(r=>r.kind==='messages'&&r.org!=='alpha'));
@@ -682,6 +684,56 @@ async function test(){
   }
 }
 test().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function verifyPersonal(newPage,origin){
+  const page=await newPage(390),frame=page.frameLocator('#atlas'),dialog=page.locator('#atlas-model');
+  const picker=frame.locator('#composer-scope'),input=frame.locator('#utterance');
+  const dummy='fixture-personal-key',question=data.alpha.title+'的结论是什么？',calls=[];
+  await page.route('**/map/alpha/pi/*',async route=>{
+    const req=route.request(),action=req.url().split('/').pop(),body=new URLSearchParams(req.postData());
+    assert.ok(!req.postData().includes(dummy));
+    assert.equal(body.get('provider'),'deepseek');
+    assert.equal(req.headers()['x-waveacross-model-key'],action==='stream'?dummy:undefined);
+    calls.push(action);
+    if(calls.length===3)return route.fulfill({status:409,json:{state:'off'}});
+    if(action==='resolve')return route.fulfill({json:{key:'trial.'+'a'.repeat(64),tools:{
+      read_finding:'研究判断',read_evidence:'出处',read_reminder:'我的提醒',read_contacts:'交流意愿'}}});
+    assert.equal(action,'stream');
+    assert.deepEqual(JSON.parse(body.get('prompts')),[question]);
+    return route.fulfill({status:422,json:{state:'provider'}});
+  });
+  await page.goto(origin+base+'/map?org=alpha&personal=1');
+  await input.fill(question);
+  await picker.click();
+  await dialog.locator('input').fill(dummy);
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.locator('input').inputValue(),'');
+  assert.equal(await input.inputValue(),question);
+  await picker.click();
+  await dialog.locator('input').fill(dummy);
+  await dialog.locator('[type=submit]').click();
+  assert.equal(await picker.innerText(),'Flash');
+  assert.deepEqual(calls,[]);
+  await frame.locator('#send-chat').click();
+  await frame.locator('#messages').getByText(/密钥或余额/).first().waitFor({timeout:6000});
+  assert.deepEqual(calls,['resolve','stream']);
+  for(const context of page.frames()){
+    assert.ok(await context.evaluate(value=>![document.documentElement.outerHTML,
+      JSON.stringify(localStorage),JSON.stringify(sessionStorage)].some(s=>s.includes(value)),dummy));
+  }
+  await picker.click();
+  await dialog.locator('[data-forget]').click();
+  assert.equal(await picker.innerText(),'模型');
+  await picker.click();
+  await dialog.locator('input').fill(dummy);
+  await dialog.locator('[type=submit]').click();
+  await input.fill(question);
+  await frame.locator('#send-chat').click();
+  await page.waitForFunction(()=>!window.memberPiModel && !window.askMemberPi,null,{timeout:5000});
+  assert.equal(await picker.innerText(),'私人查询');
+  assert.deepEqual(calls,['resolve','stream','resolve']);
+  await page.close();
+}
 
 async function verifyPi(newPage,origin){
   // The real Pi runtime must call the scoped read tool, not display provider output.
@@ -1395,6 +1447,10 @@ async function verifyPi(newPage,origin){
   await pi.waitForURL(origin+base+'/map?org=beta');
   await input.click();
   assert.equal(await transcript.getByText(/测试引文|低温情况/).count(),0);
+  await pi.goBack();
+  await pi.waitForURL(origin+base+'/map?pi=1&org=alpha');
+  await pi.waitForFunction(()=>window.memberMapFindingsReady);
+  assert.equal(await pi.locator('#org-selector').inputValue(),'alpha');
   await pi.close();
   console.log('Member evidence with and without a model: direct read with no SDK or prompt, manual timeout recovery, one composer, topic switch, ambiguity, scoped review link, citation previews, background resume and revalidation, SDK stream, stop, retry, deduplicated and mixed tools, opt-in personal reads, private reminder confirmation, scoped opt-in contacts, truncated and unknown calls, revoke, no match, fold and switch during streaming passed.');
 }

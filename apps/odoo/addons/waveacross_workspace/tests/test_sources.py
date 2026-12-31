@@ -1273,6 +1273,71 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         ), patch("waveacross_runtime.inference._ollama", side_effect=[first, TimeoutError()]):
             self.assertEqual(lookup(), [{"done": 30, "total": 61}, {"state": "timeout"}])
 
+    def test_personal_pi_per_organization(self):
+        self.trust_owner()
+        self.authenticate(self.owner.login, "qa-source-only")
+        org = self.org.external_key
+        settings = self.env["ir.config_parameter"].sudo()
+        settings.set_str("waveacross.summary_model", "")
+        policy = "waveacross.pi_deepseek." + org
+        page = "/my/waveacross/map?org=" + org
+        doc = html.fromstring(self.url_open(page).content)
+        self.assertFalse(doc.xpath('//*[@id="atlas-model"]'))
+        token = doc.get_element_by_id("governed-atlas").get("data-csrf")
+        row = dict(topic="trial", version=2, title="Private title", finding="Private finding", conditions="Lab")
+        self.patch(map_agent, "candidates", lambda *args: [dict(row)])
+        self.patch(portal, "published", lambda *args: dict(row))
+        self.patch(map_agent, "linked_event", lambda *args: True)
+
+        def ask(action, credential="", **values):
+            headers = {"X-WaveAcross-Model-Key": credential} if credential else {}
+            return self.url_open(f"/my/waveacross/map/{org}/pi/{action}", headers=headers,
+                                 data={"csrf_token": token, "provider": "deepseek", **values})
+
+        question = dict(question="Private title")
+        self.assertEqual(ask("resolve", **question).status_code, 409)
+        settings.set_bool(policy, True)
+        doc = html.fromstring(self.url_open(page).content)
+        self.assertEqual(len(doc.xpath('//*[@id="atlas-model"]')), 1)
+        self.assertEqual(ask("resolve", provider="other", **question).status_code, 409)
+        self.assertEqual(ask("resolve", provider="", **question).status_code, 409)
+        key = ask("resolve", **question).json()["key"]
+        path = f"/my/waveacross/map/{org}/evidence?target=trial&version=2&event=call/71"
+        self.assertNotIn("key", self.url_open(path).json())
+        self.assertEqual(self.url_open(path + "&provider=deepseek").json()["key"], key)
+        self.assertEqual(ask("read", key=key, tool="read_finding").json()["finding"], "Private finding")
+        settings.set_str("waveacross.summary_model", "fixture")
+        self.assertEqual(ask("read", key=key, provider="", tool="read_finding").status_code, 409)
+        params = dict(key=key, prompts=json.dumps(["Earlier question", "Next?"]))
+        test_value = "example-credential"
+        with patch.object(map_agent, "HTTPSConnection") as connect:
+            self.assertEqual(ask("stream", **params).status_code, 422)
+            connect.assert_not_called()
+            upstream = connect.return_value.getresponse.return_value
+            upstream.status = 200
+            upstream.headers.get_content_type.return_value = "text/event-stream"
+            upstream.__iter__.return_value = [b"data: [DONE]\n\n"]
+            result = ask("stream", test_value, **params)
+            self.assertEqual(result.content, b"data: [DONE]\n\n")
+            connect.assert_called_once_with("api.deepseek.com", timeout=45)
+            verb, path_sent, body, headers = connect.return_value.request.call_args.args
+            self.assertEqual((verb, path_sent), ("POST", "/chat/completions"))
+            self.assertEqual(headers["Authorization"], "Bearer " + test_value)
+            payload = json.loads(body)
+            self.assertEqual(payload["model"], "deepseek-flash")
+            self.assertEqual(payload["messages"][-1], {"role":"user", "content":"Next?"})
+            for hidden in ("Earlier question", "Private title", "Private finding", test_value, key):
+                self.assertNotIn(hidden, body.decode())
+            for status, expected in [(401, 422), (429, 429), (302, 503)]:
+                upstream.status = status
+                self.assertEqual(ask("stream", test_value, **params).status_code, expected)
+            connect.reset_mock()
+            settings.set_bool(policy, False)
+            self.assertEqual(ask("stream", test_value, **params).status_code, 409)
+            self.assertEqual(ask("read", key=key, tool="read_finding").status_code, 409)
+            self.assertEqual(self.url_open(path + "&provider=deepseek").status_code, 409)
+            connect.assert_not_called()
+
     def test_map_evidence_without_inference(self):
         self.trust_owner()
         self.authenticate(self.owner.login, "qa-source-only")

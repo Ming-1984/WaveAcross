@@ -29,7 +29,9 @@ Three projects have different responsibilities here.
 
 ### Asking Pi about a published finding
 
-One composer serves both search and the organization’s local model. When a question resolves to a published topic, the map loads [Pi Agent Core and its OpenAI Completions provider](../apps/web/components/pi-session.js) on demand. The provider talks to [Ollama’s compatible endpoint](https://docs.ollama.com/api/openai-compatibility) through the signed-in portal. It cannot run commands, open files, set reminders or publish records.
+One composer serves search, the organization’s local model and optional personal inference. When a question resolves to a published topic, the map loads [Pi Agent Core and its OpenAI Completions provider](../apps/web/components/pi-session.js) on demand. The local provider talks to [Ollama’s compatible endpoint](https://docs.ollama.com/api/openai-compatibility) through the signed-in portal. It cannot run commands, open files, set reminders or publish records.
+
+An administrator can allow [personal DeepSeek Flash](https://api-docs.deepseek.com/quick_start/pricing/) [per organization](../apps/odoo/README.md#在地图里问-pi). A member opts in on a single-organization map. The parent page keeps the credential in memory and sends it to Odoo only on the same-origin stream POST. Odoo checks membership, policy and the provider-bound edition reference. It sends only the current question and fixed instructions and tool definitions to the official HTTPS endpoint. The client cannot configure a destination. Disconnecting or switching models resets Pi. Redact request bodies and credential headers at the proxy and in tracing.
 
 **查看依据** works in every signed-in workspace with a linked meeting or shared message. The map makes one same-origin GET to `/my/waveacross/map/<org>/evidence` with the event reference, topic and edition. Odoo checks membership, the current edition and the exact event link, then resolves approved excerpts against live sources. A changed link or edition returns 409. The response is private and uncached.
 
