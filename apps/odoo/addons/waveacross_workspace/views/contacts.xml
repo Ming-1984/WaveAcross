@@ -59,9 +59,14 @@
         <form t-foreach="contacts['offers']" t-as="offer" method="post" t-att-action="endpoint" class="border-top py-2">
           <t t-call="waveacross_workspace.contact_fields"/>
           <input type="hidden" name="target" t-att-value="offer['id']"/>
+          <input t-if="offer.get('basis')" type="hidden" name="basis" t-att-value="offer['basis']"/>
           <div class="d-flex align-items-center gap-2 justify-content-between">
             <strong class="text-break" t-out="offer['name']"/>
             <button name="action" value="invite" class="btn btn-sm btn-outline-secondary flex-shrink-0">邀请交流</button>
+          </div>
+          <div t-if="offer.get('basis')" class="small text-muted mt-1">
+            <t t-out="'提交了本版采用的资料' if offer['basis'] == 'contributor' else '复核了本版采用的资料'"/>
+            <a class="ms-1" t-att-href="offer['href']" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>
           </div>
         </form>
         <small class="text-muted">对方将收到「<t t-out="contacts['name']"/>」发来的站内邀请。</small>

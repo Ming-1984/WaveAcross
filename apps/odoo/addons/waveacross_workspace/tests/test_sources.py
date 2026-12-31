@@ -912,6 +912,53 @@ class TestSourceEvidence(IsolatedMatchQueue, SourceEvidenceFixture):
         offers._respond(host, data, "withdraw", offer.id)
         self.assertFalse(counts(reader))
 
+    def test_edition_contact_requires_current_consent_and_live_source(self):
+        _, reader = self._verifier()
+        owner, reviewer = self.members[self.first.id], self.members[self.second.id]
+        ledger = self.env["waveacross.publication"]
+        org = self.org.sudo()
+        ledger._load_editions(org, [dict(org=org.external_key, topic="trial", version=2, current=True,
+            published_at="2026-06-12T02:00:00+00:00", withdrawn=False, legacy_audit=False,
+            payload=dict(title="Comet", finding="One station", conditions="Clear", next="Compare"))])
+        model = self.env["waveacross.contact"]
+        contacts = model.with_user(reader.user_id)
+        before = ledger._edition(org, "trial")
+        model.with_user(self.first)._respond(owner, before, "open")
+        ref = self._approve(dict(self.values, kind="context"))
+        ledger._advance(reviewer, before, ref, dict(finding="Two stations", conditions="Clear",
+                                                     next="Review", change="Other station"))
+        latest = ledger._edition(org, "trial")
+
+        def offers():
+            return portal.topic_contacts(contacts, reader, "trial", 3)["offers"]
+
+        self.assertFalse(offers())  # Consent on v2 never carries over.
+        model.with_user(self.first)._respond(owner, latest, "open")
+        model.with_user(self.second)._respond(reviewer, latest, "open")
+        contributor, other = offers()
+        self.assertEqual(contributor["basis"], "contributor")
+        self.assertEqual(contributor["href"], ref._live_quote()["href"])
+        self.assertNotIn("basis", other)
+        self.assertNotIn("href", other)
+        self.assertFalse(contacts._visible(reader, inbox=True))
+        self.assertEqual(portal.topic_contacts(model.with_user(self.first), owner, "trial", 3)
+                         ["offers"][0]["basis"], "reviewer")
+        with self.assertRaises(UserError):
+            contacts._respond(reader, latest, "invite", other["id"], basis="contributor")
+        self.row.state = "stopped"
+        self.assertTrue(all("basis" not in offer for offer in offers()))
+        with self.assertRaises(UserError):
+            contacts._respond(reader, latest, "invite", contributor["id"], basis="contributor")
+        self.row.state = "active"
+        model.with_user(self.first)._respond(owner, latest, "withdraw", contributor["id"])
+        with self.assertRaises(UserError):
+            contacts._respond(reader, latest, "invite", contributor["id"], basis="contributor")
+        fallback, = offers()
+        self.assertEqual((fallback["id"], fallback["basis"]), (other["id"], "reviewer"))
+        contacts._respond(reader, latest, "invite", fallback["id"], basis="reviewer")
+        self.assertEqual(contacts._visible(reader, inbox=True).ensure_one().recipient_id, reviewer)
+        self.assertFalse(offers())
+
     def test_reviewer_requires_current_offer_and_unchanged_evidence(self):
         reader, member = self._verifier()
         reader._decide(member, "trial", 2, "claim", {})

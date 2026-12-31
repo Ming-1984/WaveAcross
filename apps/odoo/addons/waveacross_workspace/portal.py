@@ -194,7 +194,11 @@ def topic_contacts(model, member, topic, version, page=1, meeting="", *, citatio
     # Keep a single invitation action beside the evidence that prompted it.
     matched = model._participants(member, citations, offers=offers)
     suggested = {offer.id for offer, _ in matched.values()}
+    partner = model._edition_partner(member, topic, version, offers)
     offers = offers.filtered(lambda r: r.id not in suggested)
+    if partner and partner[0] in offers:
+        # Retain the same pager and a single invitation form per person.
+        offers = partner[0] | offers
     params = {"version": version, "people": 1}
     if meeting:
         params["meeting"] = meeting
@@ -208,7 +212,9 @@ def topic_contacts(model, member, topic, version, page=1, meeting="", *, citatio
         "name": member_name(member), "mine": mine.id, "pager": pages, "total": len(offers),
         "participants": {ref: {"id": o.id, "role": role, "name": member_name(o.member_id)}
                          for ref, (o, role) in matched.items()},
-        "offers": [{"id": r.id, "name": member_name(r.member_id)} for r in visible if not r.recipient_id],
+        "offers": [dict(id=r.id, name=member_name(r.member_id),
+                        **({"basis": partner[1], "href": partner[2]} if partner and r == partner[0] else {}))
+                   for r in visible if not r.recipient_id],
         "requests": [{"id": r.id, "name": member_name(r._other(member)), "state": r.state,
                       "incoming": r.recipient_id == member, "room": r.call_id.id,
                       "ended": bool(r.call_id.ended_at)} for r in visible if r.recipient_id],
@@ -790,7 +796,8 @@ class ResearchWorkspace(http.Controller):
             return request.make_response("议题已更新，请打开最新版。", headers=PRIVATE, status=409)
         try:
             with request.env.cr.savepoint():
-                room = request.env["waveacross.contact"]._respond(member, data, action, int(target))
+                room = request.env["waveacross.contact"]._respond(
+                    member, data, action, int(target), basis=kw.get("basis", ""))
                 if room:
                     return request.redirect(f"/my/waveacross/calls/{room.id}?enter=1", code=303)
         except UserError as exc:
