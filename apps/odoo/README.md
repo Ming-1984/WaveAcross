@@ -401,9 +401,11 @@ Odoo 保存工作区及频道标识、频道名、消息时间、当前文字和
 
 ### 部署者
 
-为每个组织配置一个专用的飞书企业自建应用，启用机器人能力。按[群组接口](https://open.feishu.cn/document/server-docs/group/chat/intro)和[获取群历史消息](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/reference/im-v1/message/list)申请群信息、消息读取及 `im:message.group_msg` 权限，完成租户审批。只把机器人加入允许共享的群。组织负责人在选群时可以看到机器人已加入的群名。
+首次接入时，在「组织连接 → 飞书 → 首次绑定飞书应用」取得当前组织的参数。将 `--register-feishu-org <组织UUID>` 加到该部署原有的启动命令，保持项目名、状态目录和端口一致。目标组织须已在运行中的门户获批。
 
-在 Odoo 治理后台查找获批组织的 UUID。使用现有部署的 `--project`、`--state-dir` 和 `--port` 参数，在终端运行下列命令。按提示输入 App ID 和 App Secret，密钥输入时不会回显。
+部署者在终端打开飞书确认链接。启动器复用事件镜像里的[飞书官方 SDK](https://github.com/larksuite/oapi-sdk-python/blob/v2_main/README.zh.md) 创建专用应用，凭据直接写入部署状态目录。注册请求指定群信息、消息只读及 `im:message.group_msg` 三项应用权限和收取、撤回消息两种事件。按飞书租户要求完成审批、启用机器人并发布后，将机器人加入允许共享的群。组织负责人在工作区选群并确认后开始收取。
+
+已有专用应用或需要轮换密钥时，沿用现有部署参数，使用以下选项，按提示输入 App ID 和 App Secret。
 
 ```powershell
 python apps/odoo/launch.py --feishu-org <组织UUID>

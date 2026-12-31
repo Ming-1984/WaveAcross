@@ -923,6 +923,11 @@ class TestFeishuPortal(FeishuFixture, HttpCase):
         page = self.url_open(path + "?org=" + org)
         self.assertIn("连接飞书群", page.text)
         self.assertFalse(self.calls)
+        with patch.dict(self.apps, clear=True):
+            unbound = self.url_open(path + "?org=" + org)
+            self.assertIn("--register-feishu-org " + org, unbound.text)
+            self.assertNotIn("授权并开始同步", unbound.text)
+        self.assertFalse(self.calls)
         token = html.fromstring(page.content).xpath('//input[@name="csrf_token"]/@value')[0]
         data = {"org": org, "csrf_token": token}
         picker = self.url_open(path, data=data)

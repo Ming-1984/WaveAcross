@@ -1,5 +1,6 @@
 """Start the local Odoo portal with a persistent Compose project and state directory."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 from uuid import UUID
@@ -89,25 +90,66 @@ def install_tmeet(directory):
             os.replace(stage, target_file)
 
 
-def configure_feishu(path, org, remove):
-    apps = json.loads(path.read_text(encoding="utf8") or "{}")
+def register_feishu(command, env, project, org):
+    # Registration creates a vendor resource. Check the target before requesting it.
+    found = subprocess.check_output(command + ["exec", "-T", "db", "psql", "-U", "postgres", "-d", "waveacross",
+        "-Atc", f"SELECT count(*) FROM waveacross_organization WHERE state='approved' AND external_key='{UUID(org)}'"],
+        env=env, text=True).strip()
+    if found != "1":
+        raise SystemExit("Choose an approved organization in this running deployment.")
+    subprocess.run(command + ["--profile", "feishu-events", "build", "feishu-events"], env=env, check=True)
+    # Run the pinned SDK outside the deployment networks and credential mounts.
+    result = subprocess.run(["docker", "run", "--rm", "-i", "--log-driver=none", "--read-only",
+        "--cap-drop=ALL", "--security-opt=no-new-privileges", "--entrypoint", "python3",
+        project + "-feishu-events", "-B", "-"], input=(HERE / "feishu_registration.py").read_bytes(),
+        stdout=subprocess.PIPE, timeout=900)
+    if result.returncode:
+        raise SystemExit("Feishu connection was not saved.")
+    return json.loads(result.stdout)
+
+
+@contextmanager
+def feishu_bindings(path):
+    # Lock a stable sibling; replace_secret atomically replaces the data file.
+    with path.with_suffix(".lock").open("a+b") as lock:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        apps = json.loads(path.read_text(encoding="utf8") or "{}")
+        yield apps
+        replace_secret(path, json.dumps(apps))
+
+
+def configure_feishu(path, org, remove, register=None):
     if remove:
-        if org not in apps:
-            raise ValueError("This organization has no Feishu app.")
-        del apps[org]
+        with feishu_bindings(path) as apps:
+            if not apps.pop(org, None):
+                raise ValueError("This organization has no Feishu app.")
+        return
+    if register:
+        if org in json.loads(path.read_text(encoding="utf8") or "{}"):
+            raise ValueError("This organization already has a Feishu app.")
+        registration = register()
+        app, secret = registration["id"], registration["secret"]
     else:
         app = input("Feishu custom App ID: ").strip()
-        if not re.fullmatch(r"cli_[A-Za-z0-9_-]{4,100}", app):
-            raise ValueError("Invalid Feishu App ID.")
+        secret = getpass("Feishu App Secret: ").strip()
+    if not isinstance(app, str) or not re.fullmatch(r"cli_[A-Za-z0-9_-]{4,100}", app):
+        raise ValueError("Invalid Feishu App ID.")
+    if not isinstance(secret, str) or not secret.strip():
+        raise ValueError("Empty App Secret.")
+    with feishu_bindings(path) as apps:
+        if register and org in apps:
+            raise ValueError("A Feishu app was connected while waiting for confirmation.")
         if any(key != org and row["id"] == app for key, row in apps.items()):
             raise ValueError("Use a dedicated app for each organization.")
-        secret = getpass("Feishu App Secret: ").strip()
-        if not secret:
-            raise ValueError("Empty App Secret.")
         previous = apps.get(org)
         binding = previous["binding"] if previous and previous["id"] == app else secrets.token_hex(16)
         apps[org] = {"id": app, "secret": secret, "binding": binding}
-    replace_secret(path, json.dumps(apps))
 
 
 def configure_slack(path, org, remove):
@@ -192,6 +234,7 @@ def main():
     connector.add_argument("--slack-org", type=UUID, help="Enable a dedicated Slack Socket Mode app for an organization")
     connector.add_argument("--remove-slack-org", type=UUID, help="Remove the Slack binding and stop sharing")
     connector.add_argument("--feishu-org", type=UUID, help="Assign a dedicated Feishu custom app to an organization UUID")
+    connector.add_argument("--register-feishu-org", type=UUID, help="Create a dedicated app with Feishu confirmation")
     connector.add_argument("--remove-feishu-org", type=UUID, help="Remove a Feishu app binding and stop sharing")
     connector.add_argument("--telegram-bot", action="store_true", help="Provision a dedicated Telegram bot via a hidden prompt")
     parser.add_argument("--summary-model", help="Enable the private Ollama service and provision this local model for member briefs")
@@ -239,11 +282,12 @@ def main():
         if args.stop or (args.slack_org and not sys.stdin.isatty()):
             parser.error("Configure Slack in an interactive terminal when starting the portal.")
         configure_slack(state / "slack.apps", str(args.slack_org or args.remove_slack_org), bool(args.remove_slack_org))
-    if args.feishu_org or args.remove_feishu_org:
+    feishu_org = args.register_feishu_org or args.feishu_org or args.remove_feishu_org
+    if feishu_org:
         if args.stop or (args.feishu_org and not sys.stdin.isatty()):
             parser.error("Configure the app in an interactive terminal when starting the portal.")
-        configure_feishu(state / "feishu.apps", str(args.feishu_org or args.remove_feishu_org),
-                         bool(args.remove_feishu_org))
+        register = (lambda: register_feishu(command, env, args.project, str(feishu_org))) if args.register_feishu_org else None
+        configure_feishu(state / "feishu.apps", str(feishu_org), bool(args.remove_feishu_org), register)
     if args.telegram_bot:
         if args.stop or not sys.stdin.isatty():
             parser.error("Configure the bot in an interactive terminal when starting the portal.")
@@ -308,7 +352,7 @@ def main():
     use_matching = matching_setting.exists() if args.topic_matching is None else args.topic_matching
     profile = ["--profile", "summary"] if args.stop or use_summary or use_matching else []
     action = ["stop"] if args.stop else ["up", "-d", "--wait", "--wait-timeout", "360"]
-    if args.telegram_bot or args.feishu_org or args.remove_feishu_org:
+    if args.telegram_bot or feishu_org:
         # Replacing a bind-mounted file requires a new mount. Leave PostgreSQL running.
         action.extend(["--force-recreate", "--no-deps", "odoo"])
         subprocess.run(command + profile + ["up", "-d", "--wait", "db"] + (["publications"] if legacy else []) +
