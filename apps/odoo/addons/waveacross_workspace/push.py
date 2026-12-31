@@ -158,7 +158,7 @@ class PushDevice(models.Model):
         key, items = next(iter(groups.items()))
         if len(groups) == len(items) == 1:
             _, (_, href) = items[0]
-            return href + "#followup"
+            return href
         return f"/my/waveacross/workspace?org={key}&due=1#my-reminders"
 
     def _deliver(self, now):

@@ -266,25 +266,39 @@ def challenge_links(member, entries):
     return links
 
 
+def reminder_anchor(key):
+    return "#followup" if key == "all" else "?review=1#request-" + key
+
+
 def reminder_target(row, current):
     """Resolve a member's reminder using the caller's current authorized topics."""
     org = row.membership_id.organization_id
     if row.recording_id:
         rec = row.recording_id
         if rec.source_id.organization_id == org and rec.recording_title and rec.source_id._citation(rec.id):
-            return rec.recording_title, f"/my/waveacross/recordings/{rec.id}"
+            return meeting_target(row, rec, rec.recording_title, f"/my/waveacross/recordings/{rec.id}")
     elif row.call_id:
         if row.call_id.organization_id == org and row.call_id.ended_at:
-            return row.call_id.name, f"/my/waveacross/calls/{row.call_id.id}"
+            return meeting_target(row, row.call_id, row.call_id.name, f"/my/waveacross/calls/{row.call_id.id}")
     elif row.topic in current:
         card = current[row.topic]
-        return card.get("title", ""), topic_url(org, row.topic, card["version"])
+        return card.get("title", ""), topic_url(org, row.topic, card["version"]) + "#followup"
+    return None
+
+
+def meeting_target(row, meeting, title, href):
+    href += reminder_anchor(row.request_key)
+    if row.request_key == "all":
+        return title, href
+    for entry in meeting._request_rows():
+        if entry["key"] == row.request_key:
+            return entry["text"] + " · " + title, href
     return None
 
 
 def reminder_item(row, target):
     title, href = target
-    return {**row._display(), "href": href + "#followup", "title": title}
+    return {**row._display(), "href": href, "title": title}
 
 
 def reminder_links(member, entries, page, due=None):

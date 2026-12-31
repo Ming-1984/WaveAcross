@@ -36,7 +36,7 @@
         <t t-else="">核对 <t t-out="len(request_rows)"/> 条请求</t>
       </summary>
       <ol class="list-unstyled mb-0">
-        <li t-foreach="request_rows" t-as="entry" class="mt-3 pt-2 border-top">
+        <li t-foreach="request_rows" t-as="entry" class="mt-3 pt-2 border-top" t-attf-id="request-{{entry['key']}}">
           <small t-if="entry['suggested']" class="text-muted"
                  t-out="'有回复，待核对' if entry.get('has_reply') else '建议跟进'"/>
           <small t-else="" class="text-muted">原文请求</small>
@@ -51,6 +51,20 @@
             </a>
             <t t-call="waveacross_workspace.discussion_cite"/>
           </t>
+          <details class="mt-2 small">
+            <t t-set="due" t-value="entry['due']"/>
+            <summary class="text-primary py-2">
+              <t t-if="due"><t t-out="'待跟进' if due['ready'] else '我的提醒'"/> · <t t-out="due['when']"/></t>
+              <t t-else="">提醒我跟进这条请求</t>
+            </summary>
+            <form method="post" class="d-flex flex-wrap gap-2"
+                  t-att-action="'/my/waveacross/calls/%s/action' % room.id if room else '/my/waveacross/recordings/%s' % item.id">
+              <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+              <input type="hidden" name="request_key" t-att-value="entry['key']"/>
+              <input t-if="not room" type="hidden" name="edit" t-att-value="str(item.edit_number)"/>
+              <t t-call="waveacross_workspace.reminder_times"/>
+            </form>
+          </details>
         </li>
       </ol>
     </details>
@@ -126,6 +140,7 @@
               <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-3"
                     t-attf-action="/my/waveacross/calls/{{room.id}}/action">
                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <strong t-if="request_rows">整场会议</strong>
                 <t t-call="waveacross_workspace.reminder_controls"/>
               </form>
             </t>

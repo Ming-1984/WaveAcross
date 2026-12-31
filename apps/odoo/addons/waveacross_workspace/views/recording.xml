@@ -76,6 +76,7 @@
           <form id="followup" method="post" class="d-flex flex-wrap align-items-center gap-2 my-4 border-top pt-3">
             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
             <input type="hidden" name="edit" t-att-value="str(item.edit_number)"/>
+            <strong t-if="request_rows">整份纪要</strong>
             <t t-call="waveacross_workspace.reminder_controls"/>
           </form>
           <details t-if="can_withdraw">

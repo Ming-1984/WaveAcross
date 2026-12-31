@@ -50,10 +50,13 @@
           </span>
           <span t-elif="due" role="status"><t t-out="'待跟进' if due['ready'] else '我的提醒'"/> · <t t-out="due['when']"/></span>
           <span t-else="">站内提醒我</span>
+          <t t-call="waveacross_workspace.reminder_times"/>
+  </template>
+  <template id="reminder_times">
           <button class="btn btn-sm btn-outline-secondary" name="action" value="hour">1 小时后</button>
           <button class="btn btn-sm btn-outline-secondary" name="action" value="day">24 小时后</button>
           <button class="btn btn-sm btn-outline-secondary" name="action" value="week">7 天后</button>
-          <button t-if="reminder" class="btn btn-sm btn-link" name="action" value="clear">取消提醒</button>
+          <button t-if="due" class="btn btn-sm btn-link" name="action" value="clear">取消提醒</button>
   </template>
   <template id="research_entry" inherit_id="waveacross_governance.portal_governance">
     <xpath expr="//t[@t-call='portal.portal_layout']" position="attributes">

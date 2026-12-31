@@ -175,6 +175,31 @@ class TestReminders(TrustedMembers):
         self.assertFalse(self.device.exists())
         self.assertEqual(self.post.call_count, 3)
 
+    def test_two_requests_share_one_alert_and_recheck_the_original(self):
+        source = self.env["waveacross.source"].with_user(self.first)
+        with patch.object(tencent, "profile", return_value=MagicMock()):
+            source._connect_meetings(self.member, "1" * 48)
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "test")
+        self.env["ir.config_parameter"].set_bool("waveacross.call_recaps", True)
+        item = source._personal_meetings(self.member)._share_minutes(
+            self.member, {"id": "file_a", "title": "周会", "at": "2026-06-20T10:00:00+08:00", "pending": False},
+            "请分享原图。\n请确认拍摄时间。", recap=True)
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"action":"2"}'):
+            item._generate_recording_cards()
+        first, second = item._request_rows()
+        for entry in (first, second):
+            self.reminders._set(self.member, False, "hour", recording=item, request_key=entry["key"])
+        self.tick(60)
+        self.post.assert_called_once()
+        self.assertEqual(self.payload.call_args.kwargs["payload"], "followup")
+        self.assertTrue(self.device._open_target().endswith("&due=1#my-reminders"))
+        self.reminders._set(self.member, False, "day", recording=item, request_key=first["key"])
+        self.assertTrue(self.device._open_target().endswith("?review=1#request-" + second["key"]))
+        item._revise("Updated", self.now)
+        self.assertFalse(self.device._open_target())
+        self.tick(24 * 60)
+        self.post.assert_called_once()
+
     def test_shared_recording_paused_before_delivery(self):
         source = self.env["waveacross.source"].with_user(self.first)
         with patch.object(tencent, "profile", return_value=MagicMock()):
