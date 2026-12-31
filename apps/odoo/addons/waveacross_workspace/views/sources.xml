@@ -195,11 +195,11 @@
             <small class="text-muted"><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></small>
             <p class="wa-message-copy" t-out="item.body[:180] if item.recording_title else item.body"/>
             <div class="d-flex flex-wrap gap-3 small">
-              <a t-if="item.feishu_parent_key" t-att-href="item.source_id._shared_quote(item)['href']">查看回复上下文</a>
-              <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">
-                <t t-if="item.id in suggestions">建议关联 · <t t-out="suggestions[item.id]['title']"/></t>
-                <t t-else="">关联议题</t>
-              </a>
+              <a t-if="item.id in suggestions" t-att-href="suggestions[item.id]['original']">建议关联 · <t t-out="suggestions[item.id]['title']"/></a>
+              <t t-else="">
+                <a t-if="item.feishu_parent_key" t-att-href="item.source_id._shared_quote(item)['href']">查看回复上下文</a>
+                <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
+              </t>
               <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}">纪要与提醒</a>
               <details t-elif="owner">
                 <summary>撤下消息</summary>

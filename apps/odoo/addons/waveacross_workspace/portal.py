@@ -516,6 +516,11 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
                     focus = dict(number=number, text=lines[number - 1],
                                  before="".join(t + "\n" for t in lines[:number - 1]),
                                  after="".join("\n" + t for t in lines[number:]))
+        # A cited line already has its own marker. Otherwise show the exact
+        # clauses this member is being asked to compare with the edition.
+        comparison = review and not focus and review["comparison"]
+        if comparison:
+            quote["parts"] = highlights(quote["text"], comparison)
         return request.render("waveacross_workspace.original_message", {
             "organization": org, "quote": quote, "live_stamp": stamp,
             "changed": changed, "local_time": local_time, "focus": focus,
@@ -523,6 +528,7 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
             "feishu_reply": feishu_reply,
             "context_url": context_url, "recording": recording,
             "external": external, "origin": origin, "labels": CITATION_LABELS,
+            "hint": comparison and comparison["hint"],
             "match": dict(review, href=topic_url(org, review["topic"], review["version"])) if review else None,
             "claims": {review["topic"]: review["claim"]} if review and review["claim"] else {},
         }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
