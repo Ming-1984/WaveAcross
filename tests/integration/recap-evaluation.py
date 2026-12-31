@@ -30,6 +30,14 @@ CASES = [
     ('a22', ['请更新海报。', '海报已经完成。'], [2], None),
     ('a23', ['测得的流量是 21', '测得的流量是 22'], [1, 2], None),
     ('a24', ['Thanks!', 'Please review the image.', 'We lost the first exposure.'], [3], 2),
+    ('b01', ['请复核观测表。', '归档已完成。'], [2], 1),
+    ('b02', ['Please send the chart.', 'Alignment completed.'], [2], 1),
+    ('b03', ['请整理图像。', '整理已完成，请核对曝光时间。'], [], 2),
+    ('b04', ["I'll send the images tomorrow."], [], 1),
+    ('b05', ['请发送原图。', '请不要发送原图。'], [], None),
+    ('b06', ['Please submit the notes.', 'Please do not submit the notes.'], [], None),
+    ('b07', ['请确认轮班表。', '请准备晚餐。', '晚餐已就绪。'], [3], 1),
+    ('b08', ['Please verify the map.', 'Please send the log.', 'Done.'], [3], 1),
 ]
 
 
