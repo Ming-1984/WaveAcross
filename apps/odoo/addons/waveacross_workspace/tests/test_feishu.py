@@ -708,6 +708,24 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
         self.assertTrue(self.row.sync_cursor)
         self.assertEqual(len(self.messages_for_group()), 1)
 
+    def test_recalled_citation_disappears_while_chat_history_is_paginating(self):
+        event = self.event()
+        self.pages[None] = {"items": [event]}
+        self.model._poll_feishu()
+        message = self.messages_for_group().ensure_one()
+        self.pages.clear()
+        tomorrow = self.now + timedelta(days=1)
+        with patch.object(fields.Datetime, "now", return_value=tomorrow):
+            self.model._poll_feishu()
+        self.assertTrue(self.row._citation(message.id))
+        self.old["om_a"] = {"items": [{**event, "deleted": True}]}
+        self.pages[None] = {"has_more": True, "page_token": "more", "items": []}
+        with patch.object(fields.Datetime, "now", return_value=tomorrow + timedelta(minutes=5)):
+            self.model._poll_feishu()
+        self.assertEqual(self.row.sync_cursor["page"], "more")
+        self.assertTrue(message.withdrawn)
+        self.assertFalse(self.row._citation(message.id))
+
     def test_old_recheck_and_channel_loss(self):
         self.pages[None] = {"items": [self.event()]}
         self.model._poll_feishu()
