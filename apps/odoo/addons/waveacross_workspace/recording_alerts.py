@@ -162,6 +162,9 @@ class RecordingWatch(models.Model):
     def _scan_recordings(self, now, *, recent=False):
         # A vendor page token belongs to an immutable query. Never move the
         # bounds of an in-flight sweep when a new recording arrives.
+        if self.provider == "tencent" and self.read_after and self.read_after > now:
+            self["recent_due" if recent else "watch_due"] = self.read_after
+            return
         state = (self.recent_cursor if recent else self.sync_cursor) or {}
         window = RECENT if recent else WINDOW
         start = datetime.fromisoformat(state["start"]) if state else max(self.watch_since, now - window)
@@ -323,7 +326,7 @@ class RecordingWatch(models.Model):
             return
         if source.recent_due and source.recent_due <= now:
             return
-        source.recent_due = now
+        source.recent_due = max(now, source.read_after or now)
         self.env.ref("waveacross_workspace.cron_recording_alerts")._trigger()
 
     read_after = fields.Datetime(copy=False)
@@ -384,7 +387,8 @@ class RecordingWatch(models.Model):
             except ConsentExpired:
                 source._stop("个人授权已失效")
             except RateLimited as exc:
-                source._retry_recordings(now, due == "recent_due", due == "meet_due")
+                if source.provider != "tencent":
+                    source._retry_recordings(now, due == "recent_due", due == "meet_due")
                 source._defer_reads(exc.delay)
             except (ValueError, OSError):
                 source._retry_recordings(now, due == "recent_due", due == "meet_due")

@@ -612,6 +612,22 @@ class TestRecordings(TrustedMembers):
         self.assertNotIn(self.source.id, self.model._listeners())
         self.assertEqual(self.item.body, "摘要")
 
+    def test_tencent_quota_preserves_history_cursor_and_delays_events(self):
+        now = fields.Datetime.now()
+        window = {"start": (now - timedelta(hours=1)).isoformat(), "end": now.isoformat(), "page": "page2"}
+        self.source.write({"watch_since": now - timedelta(days=1), "watch_due": now,
+                           "sync_cursor": window})
+        with patch.object(tencent.cli, "recordings", side_effect=tencent.RateLimited(3600)) as read:
+            self.model._poll_recordings()
+            self.assertEqual(self.source.sync_cursor, window)
+            self.assertGreater(self.source.read_after, now)
+            self.assertEqual(self.source.watch_due, self.source.read_after)
+            self.model._wake_recordings(self.source.id, self.source.account)
+            self.assertEqual(self.source.recent_due, self.source.read_after)
+            self.model._poll_recordings()
+            read.assert_called_once()
+            self.assertEqual(read.call_args.args[1], "page2")
+
     def test_recent_event_interrupts_history_without_reverting_or_reopening_alerts(self):
         alerts = self.env["waveacross.recording.alert"].with_user(self.first)
         now = fields.Datetime.now()
@@ -1182,6 +1198,10 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
             post("read", through=str(late.id))
             self.assertEqual(findings().json()["newRecordings"], 0)
         self.assertIn("开启提醒", post("unwatch", binding_id=binding).text)
+        with patch.object(tencent.cli, "ended_meetings", side_effect=tencent.RateLimited(3600)) as limited:
+            self.assertIn("今日 CLI 使用次数已达上限", post("history").text)
+            self.assertIn("下次尝试时间", post("history").text)
+            limited.assert_called_once()
         self.assertIn("连接已变更", post("disconnect", binding_id="0").text)
         self.assertTrue(self.url_open(endpoint).json()["items"])
         post("disconnect", binding_id=binding)

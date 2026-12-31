@@ -3,14 +3,14 @@
 import time
 from urllib.parse import urlencode
 
-from odoo import http
+from odoo import fields, http
 from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
 
 from . import tencent
 from .portal import ResearchWorkspace, local_time
-from .recordings import HEADERS, check_current
+from .recordings import HEADERS, RateLimited, check_current
 from .verification import revision
 
 ROOT = "/my/waveacross/sources/tencent"
@@ -111,6 +111,8 @@ class TencentPortal(http.Controller):
                 elif action:
                     raise UserError("请重新授权。")
             else:
+                if source.read_after and source.read_after > fields.Datetime.now():
+                    raise UserError("腾讯会议今日 CLI 使用次数已达上限。下次尝试时间为 " + local_time(source.read_after))
                 path = tencent.profile(source.account)
                 if action in ("preview", "alert"):
                     if action == "alert":
@@ -162,6 +164,10 @@ class TencentPortal(http.Controller):
                     values.update(page=page, revision=revision)
                 else:
                     raise BadRequest()
+        except RateLimited as exc:
+            check_current(member, source)
+            source._defer_reads(exc.delay)
+            values["notice"] = "腾讯会议今日 CLI 使用次数已达上限。下次尝试时间为 " + local_time(source.read_after)
         except UserError as exc:
             values["notice"] = str(exc)
         except (ValueError, OSError):
