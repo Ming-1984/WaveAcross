@@ -32,17 +32,31 @@ CANCEL = re.compile(
 
 
 CONDITIONAL = re.compile(r"如果|假如|一旦|预计|可能|\b(?:if|unless|should|would|might)\b", re.IGNORECASE)
+BREAK = re.compile(r"[，,。；;.!！\n]")
 
 
-def _close_request(pending, candidates, text, status):
+def _status_parts(text, status):
+    """Separate a new request from the named result, in either order."""
+    before = text[:status.start()]
+    after = BREAK.split(text[status.end():], maxsplit=1)
+    prefix = BREAK.split(before, maxsplit=1)
+    preceding = prefix[0] if len(prefix) == 2 and ACTION.search(prefix[0]) else ""
+    subject = prefix[1] if preceding else before
+    subject = re.sub(r"\s+(?:is|was|are|were)$", "", subject.strip().casefold())
+    if subject in ("", "请", "please", "it", "this", "这个", "这项"):
+        subject = after[0].strip().casefold()
+        if re.fullmatch(r"了|needed|再\S{1,3}", subject):
+            subject = ""
+    return subject, preceding, after[1] if len(after) == 2 else ""
+
+
+def _close_request(pending, candidates, text, subject, preceding):
     """A named update closes one matching request. A bare reply closes the nearest."""
     from waveacross_runtime.inference import matches
 
-    subject = re.sub(r"\s+(?:is|was|are|were)$", "", text[:status.start()].strip().casefold())
-    if subject in ("", "请", "please", "it", "this", "这个", "这项"):
-        subject = re.split(r"[，,。；;.!！\n]", text[status.end():], maxsplit=1)[0].strip().casefold()
-        if re.fullmatch(r"了|needed|再\S{1,3}", subject):
-            subject = ""
+    # A bare "Done" may refer to the new sentence itself.
+    if preceding and (not subject or matches(subject, preceding.casefold())):
+        return None
     for key in candidates:
         if not subject or matches(subject, pending[key]) or (len(text) > 96 and subject.startswith(pending[key])):
             del pending[key]
@@ -93,16 +107,18 @@ def message_choices(notes, *, replies=None):
             # A condition or forecast is neither a result nor a settled request.
             if CONDITIONAL.search(text, 0, status.start()):
                 continue
+            subject, preceding, request = _status_parts(text, status)
             candidates = reversed(pending)
             if replies and str(row["id"]) in replies:
-                # An explicit reply narrows the candidates, not the evidence
-                # needed to close one. "Not done" still mentions "done".
+                # Never infer a finding from a bare "Done" without its parent.
                 parent = replies[str(row["id"])]
+                if not parent and not subject and not ACTION.search(request):
+                    continue
                 candidates = [k for k in pending if parent and notes[int(k) - 1]["id"] == parent]
-            choices.pop(_close_request(pending, candidates, text, status), None)
-            # A completed item and a fresh request can share a source line.
-            tail = re.split(r"[，,。；;.!！\n]", text[status.end():], maxsplit=1)
-            request = tail[1] if len(tail) == 2 else ""
+            closed = _close_request(pending, candidates, text, subject, preceding)
+            choices.pop(closed, None)
+            if preceding and closed:
+                request = preceding
         if ACTION.search(request):
             if (text != fragment or CANCEL.search(request)
                     or CONDITIONAL.search(request) or re.search(r"[?？]|是否|要不要|\bnot\b", request, re.I)):
@@ -202,6 +218,11 @@ class CallRecap(models.Model):
     recap_pending = fields.Boolean(copy=False, index=True)
     recap_retry_at = fields.Datetime(copy=False)
     recap_refs = fields.Json(copy=False)
+    # Only surviving replies. The relation disappears with the reply, and
+    # contains neither the removed message nor a second copy of its text.
+    detached_reply_ids = fields.Many2many(
+        "mail.message", "waveacross_detached_reply", copy=False, groups=fields.NO_ACCESS,
+    )
     # This flag only identifies candidates. Always resolve
     # the original messages again before showing or acting on a suggestion.
     has_recap_action = fields.Boolean(compute="_compute_recap_action", store=True, index=True)
@@ -369,13 +390,14 @@ class CallRecap(models.Model):
         rows = self.env["mail.message"].sudo().search_fetch(domain, ["parent_id"])
         ids = set(rows.ids)
         former = (self.recap_refs or {}).get("replies", {})
+        detached = set(self.sudo().detached_reply_ids.ids)
         links = {}
         for message in rows:
             parent = message.parent_id.id
             key = str(message.id)
             # Odoo clears parent_id when a message is deleted. Keep only an
             # unavailable marker so a short reply cannot close another task.
-            if parent or key in former:
+            if parent or key in former or message.id in detached:
                 links[key] = parent if parent in ids and parent < message.id else False
         return links
 

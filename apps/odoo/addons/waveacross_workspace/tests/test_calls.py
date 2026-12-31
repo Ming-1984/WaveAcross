@@ -383,7 +383,7 @@ class TestCalls(RecapCase, BusCase):
         reviewer = self.env["waveacross.publication"].with_user(self.second)
         with patch("waveacross_runtime.inference.structured_local_chat", side_effect=[
             '{"points":["3"],"action":"2"}', '{"points":["3"],"action":"1"}',
-            '{"points":["2"],"action":"1"}',
+            '{"action":"1"}',
         ]) as model:
             self.model._generate_recaps()
             self.assertEqual(model.call_args.args[4]["properties"]["action"]["enum"], ["2", "0"])
@@ -405,7 +405,8 @@ class TestCalls(RecapCase, BusCase):
             self.assertEqual(self.room.recap_refs["replies"], {str(answer.id): False})
             self.assertEqual(self.room._map_card(preview=True)["action"], "Please check the cable.")
             current = self.room._chat()[0]
-            self.assertNotIn("reply", self.room._selected_notes(current)["points"][0])
+            self.assertNotIn("Done.", model.call_args.args[3])
+            self.assertFalse(self.room._selected_notes(current)["points"])
             # Legacy receipts still resolve the same source without adding a parent.
             self.room.recap_refs = {k: v for k, v in self.room.recap_refs.items() if k != "replies"}
             self.assertEqual(self.room._selected_notes(current)["follow"]["id"], first.id)
@@ -486,6 +487,69 @@ class TestCalls(RecapCase, BusCase):
         for index, expected in [(0, ["2"]), (1, ["1"])]:
             links[str(answer.id)] = notes[index]["id"]
             self.assertEqual(message_choices(notes, replies=links)[1], expected)
+
+    def test_deleted_parent_before_first_recap(self):
+        from ..recap import message_choices
+
+        self.room.recap_allowed = True
+        parent = self._comment("Please check the clock.")
+        target = self._comment("Please share the images.")
+        answer = self._comment("Done.", parent_id=parent.id)
+        self.env.cr.flush()
+        parent.unlink()
+        self.room._end(self.host)
+        self.assertFalse(self.room.recap_refs)
+        self.assertFalse(answer.parent_id)
+        notes = self.room._chat()[0]
+        links = self.room._reply_links(notes)
+        self.assertEqual(message_choices(notes, replies=links), ({"1": notes[0]["text"]}, ["1"]))
+        self.assertEqual(links, {str(answer.id): False})
+        answer.parent_id = target.id
+        self.assertEqual(self.room._reply_links(notes), {str(answer.id): target.id})
+        self.assertFalse(message_choices(notes, replies=self.room._reply_links(notes))[1])
+        answer.unlink()
+        self.env.invalidate_all()
+        self.assertFalse(self.room.sudo().detached_reply_ids)
+
+    def test_detached_reply_ignores_hidden_parent_and_batch_removal(self):
+        from ..recap import select_messages
+
+        self.room.recap_allowed = True
+        hidden = self._comment("Private request", is_internal=True)
+        self._comment("请分享图片。")
+        answer = self._comment("已完成。", parent_id=hidden.id)
+        deleted = self._comment("已取消。", parent_id=hidden.id)
+        detached = self._comment("Done.", parent_id=hidden.id)
+        detached.parent_id = False
+        (hidden | deleted).unlink()
+        self.room._end(self.host)
+        self.assertEqual(set(self.room.sudo().detached_reply_ids.ids), {answer.id, detached.id})
+        notes = self.room._chat()[0]
+        self.assertEqual(self.room._reply_links(notes), {str(answer.id): False, str(detached.id): False})
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"action":"1"}') as chat:
+            selection = select_messages("test", notes, replies=self.room._reply_links(notes))
+            self.assertEqual(selection["follow"], notes[0]["id"])
+            self.assertEqual(chat.call_args.args[4]["required"], ["action"])
+            self.assertNotIn("Private request", str(chat.call_args))
+
+    def test_completed_request_and_next_step_share_a_line(self):
+        from ..recap import message_choices
+
+        pairs = [
+            ("请发送日志。", "请分享影像。日志已完成。"),
+            ("Please send the log.", "Please share the images. The log is ready."),
+            ("请发送日志。", "日志已完成。请分享影像。"),
+            ("Please send the log.", "The log is ready. Please share the images."),
+        ]
+        for ask, answer in pairs:
+            notes = [{"id": 11, "text": ask}, {"id": 28, "text": answer}]
+            for links in (None, {"28": 11}):
+                with self.subTest(answer=answer, links=links):
+                    self.assertEqual(message_choices(notes, replies=links), ({"2": answer}, ["2"]))
+        for answer in ["Please share the images. The log is not ready.", "Please share the images. Done.",
+                       "Please share the images. The images are ready."]:
+            notes[1]["text"] = answer
+            self.assertEqual(message_choices(notes, replies={"28": 11})[1], ["1"])
 
     def test_corrected_recap_replaces_map_action_but_not_a_review(self):
         params = self.env["ir.config_parameter"]
