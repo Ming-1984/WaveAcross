@@ -1,6 +1,7 @@
 """Read-only personal previews and explicitly shared organization recordings."""
 
 import time
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 from odoo import fields, http
@@ -48,6 +49,7 @@ class TencentPortal(http.Controller):
             "organization": member.organization_id,
             "source": source,
             "page": None,
+            "notes": False,
             "history": None,
             "preview": None,
             "notice": None,
@@ -122,7 +124,7 @@ class TencentPortal(http.Controller):
                         items = state.get("history_items" if action == "history_preview" else "items", [])
                         row = next((r for r in items if revision(r) == choice), None)
                     if not row or row["pending"]:
-                        raise UserError("请重新选择可用的录制。")
+                        raise UserError("请重新选择可预览的纪要或笔记。")
                     details = tencent.cli.preview(path, row["id"])
                     check_current(member, source)
                     source._mark_opened(row)
@@ -157,14 +159,24 @@ class TencentPortal(http.Controller):
                                             "history_items": records,
                                             "until": state.get("until", time.time() + 600)}
                     values.update(history=history, revision=revision)
-                elif action in ("", "next"):
-                    cursor = state.get("next") if action else ""
-                    if action and not cursor:
-                        raise UserError("请刷新录制列表。")
-                    page = tencent.cli.recordings(path, cursor)
+                elif action in ("", "next", "notes", "notes_next"):
+                    notes = action in ("notes", "notes_next")
+                    following = action in ("next", "notes_next")
+                    cursor = state.get("next") if following else ""
+                    window = state.get("note_window") if following else None
+                    if following and (not cursor or bool(window) != notes):
+                        raise UserError("请重新打开列表。")
+                    if notes:
+                        if not following:
+                            end = datetime.now(UTC)
+                            start = end - timedelta(days=30)
+                            window = [dt.isoformat(timespec="seconds") for dt in (start, end)]
+                        page = tencent.cli.notes(path, window, cursor)
+                    else:
+                        page = tencent.cli.recordings(path, cursor)
                     check_current(member, source)
-                    request.session[key] = {**page, "source": source.id, "until": time.time() + 600}
-                    values.update(page=page, revision=revision)
+                    request.session[key] = {**page, "source": source.id, "note_window": window, "until": time.time() + 600}
+                    values.update(page=page, notes=notes, revision=revision)
                 else:
                     raise BadRequest()
         except RateLimited as exc:

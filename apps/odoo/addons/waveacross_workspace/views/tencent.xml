@@ -5,7 +5,7 @@
       <t t-set="additional_title">腾讯会议</t>
       <main class="container py-4 wa-sources">
         <div class="col-lg-8 mx-auto">
-          <a t-if="preview or history" t-attf-href="?org={{selected.external_key}}">‹ 我的录制</a>
+          <a t-if="preview or history or notes" t-attf-href="?org={{selected.external_key}}">‹ 腾讯会议</a>
           <a t-else="" t-attf-href="/my/waveacross/sources?org={{selected.external_key}}">‹ 组织连接</a>
           <h1 class="h3 mt-4 mb-2" t-out="preview['title'] if preview else '腾讯会议'"/>
           <p class="text-muted"><t t-out="selected.name"/> · <t t-if="preview and preview['at']"><t t-out="local_time(preview['at'])"/> · </t>仅自己可见</p>
@@ -24,17 +24,17 @@
               <script src="/waveacross_workspace/static/src/tencent-wait.js"/>
             </div>
             <t t-elif="not source">
-              <p>选择自己的云录制，预览后决定分享哪一场纪要。</p>
+              <p>预览自己的云录制纪要和元宝笔记，选择要分享给组织的内容。</p>
               <button class="btn btn-primary" name="action" value="connect">连接腾讯会议</button>
             </t>
             <t t-elif="page">
-              <h2 class="h5 mt-4">近 30 天的录制</h2>
-              <p t-if="not page['items']" class="text-muted">没有可读取的云录制。</p>
+              <h2 class="h5 mt-4" t-out="'近 30 天的元宝笔记' if notes else '近 30 天的录制'"/>
+              <p t-if="not page['items']" class="text-muted" t-out="'没有可读取的元宝笔记。' if notes else '没有可读取的云录制。'"/>
               <input type="hidden" name="action" value="preview"/>
               <div t-foreach="page['items']" t-as="record" class="wa-source-row align-items-center">
-                <div><strong t-out="record['title']"/><small t-out="local_time(record['at']) or '未提供录制时间'"/></div>
+                <div><strong t-out="record['title']"/><small t-out="local_time(record['at']) or ('未提供笔记时间' if notes else '未提供录制时间')"/></div>
                 <small t-if="record['pending']">暂无智能纪要</small>
-                <button t-else="" class="btn btn-sm btn-outline-primary" name="choice" t-att-value="revision(record)">预览纪要</button>
+                <button t-else="" class="btn btn-sm btn-outline-primary" name="choice" t-att-value="revision(record)" t-out="'预览笔记' if notes else '预览纪要'"/>
               </div>
             </t>
             <t t-elif="history">
@@ -43,11 +43,11 @@
               <input type="hidden" name="action" value="history_preview"/>
               <div t-foreach="history['items']" t-as="meeting" class="border-bottom py-2">
                 <div><strong t-out="meeting['title']"/><small class="d-block text-muted" t-out="local_time(meeting['at']) or '未提供开始时间'"/></div>
-                <small t-if="not meeting['records']" class="text-muted">暂无可预览的录制</small>
+                <small t-if="not meeting['records']" class="text-muted">本条参会记录未附录制或笔记</small>
                 <div t-foreach="meeting['records']" t-as="record" class="d-flex align-items-center gap-2 flex-wrap mt-2">
                   <span t-if="record['title'] != meeting['title'] or len(meeting['records']) &gt; 1" t-out="record['title']"/>
                   <small t-if="len(meeting['records']) &gt; 1 and record['at']" t-out="local_time(record['at'])"/>
-                  <button class="btn btn-sm btn-outline-primary" name="choice" t-att-value="revision(record)">预览纪要</button>
+                  <button class="btn btn-sm btn-outline-primary" name="choice" t-att-value="revision(record)" t-out="'预览元宝笔记' if record.get('yuanbao') else '预览纪要'"/>
                 </div>
               </div>
             </t>
@@ -73,7 +73,7 @@
                   <t t-call="waveacross_workspace.recording_opt_in"/>
                   <button class="btn btn-primary" name="action" value="share">共享纪要到「<t t-out="selected.name"/>」</button>
                 </t>
-                <p t-else="">腾讯会议未提供录制时间，仅可预览。</p>
+                <p t-else="">腾讯会议未提供时间，仅可预览。</p>
               </div>
             </t>
           </form>
@@ -83,7 +83,8 @@
           </form>
           <form t-if="source and not preview and not history" method="post" action="/my/waveacross/sources/tencent" class="mt-3">
             <t t-call="waveacross_workspace.source_action"/>
-            <button t-if="page and page['next']" class="btn btn-outline-primary" name="action" value="next">下一页</button>
+            <button t-if="page and page['next']" class="btn btn-outline-primary" name="action" t-att-value="'notes_next' if notes else 'next'">下一页</button>
+            <button t-if="enabled and not notes" class="btn btn-link" name="action" value="notes">查看元宝笔记</button>
             <button t-if="enabled" class="btn btn-link" name="action" value="history">查看已结束的会议</button>
             <a t-if="notice" t-attf-href="?org={{selected.external_key}}">重新读取</a>
             <details class="mt-4">

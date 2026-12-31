@@ -972,6 +972,71 @@ class TestRecordings(TrustedMembers):
 
 @tagged("post_install", "-at_install")
 class TestRecordingPortal(TrustedMembers, HttpCase):
+    def test_yuanbao_without_recording(self):
+        self.first.password = "qa-only"
+        self.authenticate(self.first.login, "qa-only")
+        model = self.env["waveacross.source"].with_user(self.first)
+        self.patch(tencent, "TOOL", Mock())
+        self.patch(tencent, "profile", lambda key: MagicMock())
+        member = self.members[self.first.id]
+        model._connect_meetings(member, KEY)
+        source = model._personal_meetings(member)
+        url = "/my/waveacross/sources/tencent"
+        org = self.org.sudo().external_key
+        note = {"minute_id": "file_a", "subject": "合成笔记", "minute_start_time": ROW["at"]}
+        content = {**note, "overview": "测试概览", "summary_points": "可核对的要点", "todos": ["私人的待办"]}
+        windows = []
+
+        def provider(_, path, args):
+            if args[:2] == ["record", "search"]:
+                return {"records": []}
+            if args[:2] == ["meeting", "list-ended"]:
+                return {"meeting_info_list": [{"subject": note["subject"], "start_time": ROW["at"], "minutes": [note]}]}
+            if args[:2] == ["minutes", "search"]:
+                windows.append(args[2:8])
+                if "--page-token" in args:
+                    self.assertEqual(args[-1], "opaque")
+                    return {"minutes": [dict(note, minute_start_time="")]}
+                return {"minutes": [note], "next_page_token": "opaque"}
+            self.assertEqual(args, ["minutes", "get", "--minute-id", "file_a", "--todos=false"])
+            return {"minutes": [content]}
+
+        self.patch(tencent.cli, "run", provider)
+        first = self.url_open(url + "?org=" + org)
+        token, = html.fromstring(first.content).xpath('(//input[@name="csrf_token"])[1]/@value')
+
+        def post(action, choice=""):
+            return self.url_open(url, data={"org": org, "csrf_token": token, "action": action, "choice": choice})
+
+        def choice(response):
+            value, = html.fromstring(response.content).xpath('//*[@name="choice"]/@value')
+            return value
+
+        self.assertIn("查看元宝笔记", first.text)
+        post("notes")
+        self.assertIn("重新打开", post("next").text)
+        missing = post("preview", choice(post("notes_next")))
+        self.assertEqual(windows[0], windows[1])
+        self.assertNotIn("共享纪要到", missing.text)
+        self.assertIn("仅可预览", missing.text)
+        preview = post("history_preview", choice(post("history")))
+        self.assertIn("可核对的要点", preview.text)
+        self.assertNotIn("私人的待办", preview.text)
+        content["overview"] = "修订概览"
+        self.assertIn("有更新", post("share", choice(preview)).text)
+        messages = self.env["waveacross.source.message"].sudo()
+        domain = [("source_id", "=", source.id), ("external_id", "=", "yuanbao:file_a")]
+        self.assertFalse(messages.search(domain))
+        for _ in range(2):
+            preview = post("preview", choice(post("notes")))
+            self.assertIn("修订概览", post("share", choice(preview)).text)
+        item, = messages.search(domain)
+        self.assertEqual(item.body, "修订概览\n\n可核对的要点")
+        content["minute_id"] = "unrelated"
+        item.verified_at = fields.Datetime.now() - timedelta(hours=1)
+        item._recheck_recording()
+        self.assertTrue(item.recording_paused)
+
     def test_request_review_keeps_line_numbers_without_creating_reminders(self):
         self.second.password = "qa-review"
         self.authenticate(self.second.login, "qa-review")

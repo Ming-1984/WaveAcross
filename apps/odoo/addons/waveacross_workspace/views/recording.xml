@@ -8,6 +8,7 @@
         <strong t-out="'新转写提醒' if source.provider in ('meet', 'teams') else '新纪要提醒'"/>
         <small t-if="not source.watch_since and source.provider in ('meet', 'teams')">仅检查今后开始的会议，转写就绪时通知你。</small>
         <small t-elif="not source.watch_since and source.provider == 'zoom'">仅提醒开启后生成的摘要，正文由你选择分享。</small>
+        <small t-elif="not source.watch_since and source.provider == 'tencent'">云录制生成纪要后，在工作台提醒你。</small>
         <small t-elif="not source.watch_since">新纪要和已共享纪要的修订会出现在你的工作台。</small>
         <small t-elif="source.problem" t-out="source.problem"/>
         <small t-elif="source.recent_cursor">正在检查近期会议</small>
