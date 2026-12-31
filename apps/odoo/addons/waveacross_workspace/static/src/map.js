@@ -141,7 +141,7 @@ async function get(org, resource, query, previous, signal) {
                     Object.entries(data.recordingReminders || {}).map(([id,{title,...followup}]) =>
                         ({recordingId:Number(id), scope:'group:' + org, title, followup}))),
                 calls: (data.calls || []).map(row => ({...row, scope:'group:' + org})),
-                items: data.items.map(item => ({...item, scope: "group:" + org}))};
+                items: data.items.map(item => ({...item, canFollowRevision: !!data.revisionReminders, scope: "group:" + org}))};
     }
     return data;
 }

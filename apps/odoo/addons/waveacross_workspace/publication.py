@@ -239,6 +239,7 @@ class Publication(models.Model):
             "contribution_unread": (citation.membership_id != member and citation.membership_id.state == "trusted"
                                     and citation.membership_id.user_id.active),
         })
+        self.env["waveacross.followup"]._release_revisions(previous)
         org._refresh_maps()
         org._log(member.user_id, "发布议题修订", member, f"{row.topic} v{row.version} · #{citation.id}")
         return row.version

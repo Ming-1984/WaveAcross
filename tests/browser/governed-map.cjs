@@ -742,13 +742,14 @@ async function verifyPi(newPage,origin){
   const input=frame.locator('#utterance');
   const key='trial.'+'a'.repeat(64),otherKey='battery.'+'b'.repeat(64);
   const other={topic:'battery',version:3,title:'续航复盘',finding:'室温八小时'};
-  let planStatus='', contact={available:2}, batch=null, available=true, holdRead, reminder=null, earlierOnly=false;
+  let planStatus='', contact={available:2}, batch=null, available=true, holdRead, reminder=null, revisionReminders=false, earlierOnly=false;
   const writes=[];
   await pi.route('**/research/alpha/common-topic/followup',async route=>{
     const params=new URLSearchParams(route.request().postData());
     assert.equal(params.get('version'),'2');
     writes.push(params.get('action'));
-    reminder=params.get('action')==='clear'?null:{at:'2026-06-14T15:00:00Z',when:'2026-06-14 23:00+08:00'};
+    reminder=params.get('action')==='clear'?null:params.get('action')==='revision'
+      ?{after_version:2,ready:false,at:null,when:null}:{at:'2026-06-14T15:00:00Z',when:'2026-06-14 23:00+08:00'};
     await route.fulfill({json:{saved:true}});
   });
   await pi.route('**/map/alpha/findings*',async route=>{
@@ -756,6 +757,7 @@ async function verifyPi(newPage,origin){
     const data=await response.json();
     if(unlink)data.items[0].origins=[];
     data.items[0].comparisons=unlink?[]:[{report:208,call:71,canDiscuss:available}];
+    data.revisionReminders=revisionReminders;
     data.items[0].followup=reminder;
     data.items.push(other);
     await route.fulfill({json:data});
@@ -1135,6 +1137,8 @@ async function verifyPi(newPage,origin){
   assert.deepEqual(await sendBatch('这个议题有我的提醒吗？',[R,R]),[R]);
   assert.deepEqual(writes,[]);
   assert.equal(await answers.last().evaluate(el=>el.userName),'Pi · 我的提醒');
+  const noReminder=answers.last().getByText('这个议题还没有设置个人提醒。',{exact:true});
+  await noReminder.waitFor({timeout:5000});
   const controls=transcript.locator('.pi-reminder button[data-remind]:not([data-remind=clear])');
   assert.deepEqual(await controls.allTextContents(),['1 小时后','24 小时后','7 天后']);
   await pi.setViewportSize({width:320,height:568});
@@ -1236,6 +1240,18 @@ async function verifyPi(newPage,origin){
   await updateContacts({incoming:1},/1 个邀请待回应/);
   await updateContacts({},/本版暂无可邀请的成员/);
   assert.deepEqual(writes,['hour','clear']);
+  revisionReminders=true;
+  await pi.evaluate(()=>document.getElementById('governed-atlas').dispatchEvent(new Event('waveacross:refresh')));
+  const onPublish=transcript.locator('[data-remind="revision"]');
+  await onPublish.waitFor({timeout:5000});
+  assert.equal(await controls.count(),4);
+  await onPublish.click();
+  await transcript.getByText('等待新版发布',{exact:true}).waitFor({timeout:5000});
+  assert.equal(await transcript.getByText('这个议题还没有设置个人提醒。',{exact:true}).count(),0);
+  await clearReminder.click();
+  await onPublish.waitFor({timeout:5000});
+  assert.deepEqual(writes,['hour','clear','revision','clear']);
+  assert.equal(prompts.length,mixedPrompts);
   await method.click();
   assert.deepEqual(await sendBatch('先看依据',[E]),[E]);
   assert.equal(await answers.count(),1);

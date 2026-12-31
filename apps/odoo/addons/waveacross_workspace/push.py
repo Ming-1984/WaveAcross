@@ -108,7 +108,7 @@ class PushDevice(models.Model):
 
     def _target(self, row):
         """Resolve before delivery. Let transient publication failures reach the retry loop."""
-        if not row or row.due > fields.Datetime.now():
+        if not row or not row.due or row.due > fields.Datetime.now():
             return
         member = row.membership_id
         org = member.organization_id
@@ -202,6 +202,7 @@ class PushDevice(models.Model):
 
     @api.model
     def _notify_due(self):
+        self.env["waveacross.followup"]._release_revisions()
         now = fields.Datetime.now()
         self.flush_model(["through", "retry_at", "user_id"])
         self.env["waveacross.followup"].flush_model(["membership_id", "due"])

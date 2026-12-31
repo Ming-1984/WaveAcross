@@ -495,7 +495,11 @@ window.WaveMemberPi = (() => {
         const personalOnly = !findingRead && !evidence;
         let summary = '';
         if (personalOnly) {
-          if (reminder && (!latest || !row.followup)) summary = '<p>'+esc(row.next || row.title)+'</p>';
+          if (reminder && !latest) summary = '<p>'+esc(row.next || row.title)+'</p>';
+          else if (reminder && !row.followup) {
+            summary = '<p>这个议题还没有设置个人提醒。</p>';
+            if (row.next) summary += '<small>下一步 · '+esc(row.next)+'</small>';
+          }
         } else {
           if (initial || findingRead) summary = '<p>'+esc(row.finding)+'</p>';
           if (findingRead && detail) summary += '<small>'+detail+'</small>';

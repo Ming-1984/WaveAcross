@@ -44,7 +44,11 @@
   </template>
   <template id="reminder_controls">
           <t t-set="due" t-value="reminder and reminder._display()"/>
-          <span t-if="due" role="status"><t t-out="'待跟进' if due['ready'] else '我的提醒'"/> · <t t-out="due['when']"/></span>
+          <span t-if="due and due.get('after_version')" role="status">
+            <t t-if="due['ready']">新版已发布 · <t t-out="due['when']"/></t>
+            <t t-else="">等待新版发布</t>
+          </span>
+          <span t-elif="due" role="status"><t t-out="'待跟进' if due['ready'] else '我的提醒'"/> · <t t-out="due['when']"/></span>
           <span t-else="">站内提醒我</span>
           <button class="btn btn-sm btn-outline-secondary" name="action" value="hour">1 小时后</button>
           <button class="btn btn-sm btn-outline-secondary" name="action" value="day">24 小时后</button>
@@ -220,7 +224,8 @@
               <p t-elif="not reminders" class="small" t-out="'本页的提醒暂不可查看。' if more_reminders or reminder_page &gt; 1 else '当前组织暂无提醒。'"/>
               <a t-foreach="reminders" t-as="item" class="wa-desk-row" t-att-href="item['href']">
                 <strong t-out="item['title']"/>
-                <span><b t-if="item['ready']">待跟进 · </b><time t-att-datetime="item['at']" t-out="item['when']"/></span>
+                <span t-if="not item['at']">等待新版发布</span>
+                <span t-else=""><b t-if="item['ready']" t-out="'新版已发布 · ' if item.get('after_version') else '待跟进 · '"/><time t-att-datetime="item['at']" t-out="item['when']"/></span>
               </a>
               <nav t-if="reminder_page &gt; 1 or more_reminders" aria-label="我的提醒翻页" class="d-flex align-items-center gap-3 py-2">
                 <a t-if="reminder_page &gt; 1" t-attf-href="?org={{organization.external_key}}&amp;inbox={{inbox_page}}{{'&amp;due=1' if due_only else ''}}&amp;reminders_page={{reminder_page - 1}}#my-reminders">上一页</a>
@@ -350,6 +355,9 @@
           <input type="hidden" name="version" t-att-value="data['version']"/>
           <input type="hidden" name="meeting" t-att-value="source_meeting"/>
           <t t-call="waveacross_workspace.reminder_controls"/>
+          <button t-if="can_follow_revision and not reminder" name="action" value="revision"
+                  class="btn btn-sm btn-outline-secondary">新版发布时</button>
+          <a t-if="reminder and reminder.after_edition_id and reminder.due and changes" href="#edition-changes">查看变化</a>
         </form>
   </template>
   <template id="evidence_notice">
@@ -381,7 +389,8 @@
           <a href="#evidence">查看出处</a>
           <button name="action" value="read_contribution" class="btn btn-sm btn-outline-primary">标为已读</button>
         </form>
-        <details t-if="changes" id="edition-changes" class="mb-4">
+        <details t-if="changes" id="edition-changes" class="mb-4"
+                 t-att-open="'open' if current and reminder and reminder.after_edition_id and reminder.due else None">
           <summary class="text-primary">与 v<t t-out="data['version'] - 1"/> 对比 · <t t-out="'、'.join([line[0] for line in changes])"/></summary>
           <div class="wa-delta" t-foreach="changes" t-as="line">
             <div>

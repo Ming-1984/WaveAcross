@@ -750,6 +750,7 @@ class ResearchWorkspace(http.Controller):
             "contribution": current and bool(ledger._contributions(member, topic=topic)),
             "unread_challenges": unread.keys(),
             "condition_label": CITATION_LABELS["conditions"],
+            "can_follow_revision": current and ledger.sudo()._owns(member.organization_id),
             "reminder": request.env["waveacross.followup"]._mine(member, [topic]),
             "current": current,
             "contact_notice": request.session.pop("waveacross_contact_notice", None),
@@ -791,10 +792,10 @@ class ResearchWorkspace(http.Controller):
     def followup(self, org, topic, version, action, meeting="", **kw):
         member = self._member(org)
         data = detail(member.organization_id, topic, version)
-        if data["version"] != data["current_version"]:
+        if data["version"] != data["current_version"] or (action == "revision" and version != str(data["version"])):
             return request.make_response("议题已更新，请打开最新版。", headers=PRIVATE, status=409)
         try:
-            request.env["waveacross.followup"]._set(member, topic, action)
+            request.env["waveacross.followup"]._set(member, topic, action, version=data["version"])
         except UserError as exc:
             raise BadRequest() from exc
         if kw.get("response") == "json":
@@ -1024,6 +1025,7 @@ class ResearchWorkspace(http.Controller):
             data = batch._map_page(sources._map_revision(), int(limit))
         elif resource == "findings":
             data = cards(member.organization_id, after)
+            data["revisionReminders"] = request.env["waveacross.publication"].sudo()._owns(member.organization_id)
             if not after:
                 model = request.env["waveacross.call"].sudo()
                 data["calls"] = [room._snapshot() for room in model._active_for(member.organization_id)]
