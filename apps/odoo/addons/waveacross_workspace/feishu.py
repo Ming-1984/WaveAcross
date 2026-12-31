@@ -128,11 +128,12 @@ class FeishuSource(models.Model):
             if event["chat_id"] != self.channel:
                 continue
             messages._receive_feishu(self, event)
+        # Recheck one older citation per page, even while this window is catching up.
+        self._refresh_older(access, start)
         if next_token:
             self.sync_cursor = {"through": state.get("through", 0), "end": end, "page": next_token}
             self.env.ref("waveacross_workspace.cron_feishu").sudo()._trigger()
         else:
-            self._refresh_older(access, start)
             self.sync_cursor = {"through": end}
         self.write({"problem": False, "checked_at": now})
 
