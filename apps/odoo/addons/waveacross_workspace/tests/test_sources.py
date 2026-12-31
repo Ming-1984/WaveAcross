@@ -1112,6 +1112,45 @@ class TestSourceEvidence(IsolatedMatchQueue, SourceEvidenceFixture):
 
 @tagged("post_install", "-at_install")
 class TestConditionPortal(SourceEvidenceFixture, HttpCase):
+    def test_submit_current_suggestion_from_its_original(self):
+        member = self.members[self.first.id]
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        topic = ledger._first(self.members[self.second.id], dict(
+            ledger._new_form(), title="Observing time", finding="One hour", conditions="Clear sky",
+            next="Compare again", confirm_publish="yes"))
+        now = fields.Datetime.now()
+        msg = self.item._append(self.row, "night", "Second observation", now, now)
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
+            msg._suggest_topic()
+        url = self.row._citation(msg.id)["href"]
+        self.first.password = "qa-original-review"
+        self.authenticate(self.first.login, "qa-original-review")
+
+        def form():
+            article = html.fromstring(self.url_open(url).content).get_element_by_id("original-message")
+            choice, = article.xpath(".//form[input[@name='original_review']]")
+            self.assertIn("Clear sky", choice.text_content())
+            self.assertFalse(choice.xpath(".//select/option[@selected]"))
+            values = {n.get("name"): n.get("value") for n in choice.xpath(".//input[@type='hidden']")}
+            return choice.get("action"), dict(values, kind="context", action="cite"), article.get("data-evidence-stamp")
+
+        endpoint, old, stamp = form()
+        self.model.with_user(self.first)._decide(member, topic, 1, "claim", {})
+        self.assertEqual(self.url_open(url, headers={"X-WaveAcross-Evidence": stamp}).status_code, 409)
+        self.url_open(endpoint, data=old)
+        domain = [("source_message_id", "=", msg.id)]
+        self.assertFalse(self.model.sudo().search(domain))
+        endpoint, data, _ = form()
+        self.url_open(endpoint, data=data)
+        self.url_open(endpoint, data=data)
+        record = self.model.sudo().search(domain).ensure_one()
+        self.assertEqual((record.state, record.topic, record.report), ("pending", topic, "补充材料"))
+        self.assertFalse(record.claim_id)
+        self.assertEqual(record._live_quote()["href"], url)
+        self.assertFalse(html.fromstring(self.url_open(url).content).xpath("//input[@name='original_review']"))
+
     def test_personal_agent_follows_review_reason_without_receiving_message_text(self):
         mine, peer = self.members[self.first.id], self.members[self.second.id]
         self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)

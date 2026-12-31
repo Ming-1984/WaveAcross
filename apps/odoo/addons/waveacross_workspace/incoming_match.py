@@ -61,6 +61,20 @@ class IncomingMatch(models.Model):
             queue.extend(dict(item, personal=False) for item in other.values())
         return queue
 
+    def _original_review(self, member, parent_quote):
+        """Bind an inline review to the suggestion, reply context and available claim the member saw."""
+        self.ensure_one()
+        if not self.suggested_edition_id or self.source_id.organization_id != member.organization_id:
+            return None
+        match = self._suggestions(member.organization_id, messages=self,
+                                  extra=[("ignored_by_ids", "not in", [member.id])]).get(self.id)
+        if not match:
+            return None
+        claims = self.env["waveacross.verification"]._open_claims(member, [match["topic"]])
+        claim = claims.filtered(lambda task: task.version == match["version"])[:1]
+        stamp = revision([member.id, self.match_basis, parent_quote and parent_quote["revision"], claim.id])
+        return dict(match, claim=claim.id, review_stamp=stamp)
+
     def _ignore_match(self, member, basis):
         """An old tab must not silence a corrected message, or affect anyone else's queue."""
         self.ensure_one()
