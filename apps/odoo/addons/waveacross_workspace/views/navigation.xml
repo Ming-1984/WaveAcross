@@ -30,7 +30,7 @@
           </ul>
           <button t-if="wa_path == '/my/waveacross/map' and shown" id="wa-updates-entry" type="button"
                   hidden="hidden" aria-label="组织动态" title="组织动态" aria-haspopup="dialog" aria-controls="atlas-updates">
-            <i class="fa fa-bell-o" aria-hidden="true"/><span data-count="" aria-hidden="true"/>
+            动态<span data-count="" aria-hidden="true"/>
           </button>
           <a class="wa-workspace-entry" t-att-href="'/my/waveacross/workspace' + wa_query"
              t-att-aria-current="'page' if wa_path == '/my/waveacross/workspace' else None">工作区</a>

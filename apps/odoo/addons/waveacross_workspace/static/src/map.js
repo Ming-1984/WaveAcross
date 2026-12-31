@@ -30,11 +30,17 @@ function renderUpdates() {
         heading.className = "h6 mb-1";
         heading.textContent = group.name;
         section.append(heading);
-        for (const [href, labels] of links) {
+        for (const [href, item] of links) {
             const link = document.createElement("a");
             link.className = "d-block py-2";
             link.href = href;
-            link.textContent = labels.join("，");
+            link.textContent = item.labels.join("，");
+            if (item.detail) {
+                const detail = document.createElement("small");
+                detail.className = "d-block text-muted";
+                detail.textContent = item.detail;
+                link.append(detail);
+            }
             section.append(link);
         }
         sections.push(section);
@@ -81,11 +87,11 @@ function showWorkspaceNotice(results) {
             if (link.field === "reviewCount" && pages[0].reviewSuggestions.every(ref => ref.original && ref.title)) {
                 for (const ref of pages[0].reviewSuggestions) {
                     const reason = ref.watching ? "关注的版本" : "我的验证";
-                    entries.set(ref.original, [reason + " · " + ref.title + " · v" + ref.version + " · 核对原文"]);
+                    entries.set(ref.original, {labels: [ref.title + " · 核对原文"], detail: [reason, "v" + ref.version, ref.when].filter(Boolean).join(" · ")});
                 }
             } else {
-                if (!entries.has(dest)) entries.set(dest, []);
-                entries.get(dest).push(n + link.label);
+                if (!entries.has(dest)) entries.set(dest, {labels: []});
+                entries.get(dest).labels.push(n + link.label);
             }
             count += n;
         }

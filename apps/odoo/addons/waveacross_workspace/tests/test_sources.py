@@ -1754,6 +1754,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
 
     def test_automatic_suggestion_across_pages_and_stop(self):
         self.trust_owner()
+        self.owner.tz = "Asia/Shanghai"
         row = self.pair()
         row._approve()
         self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
@@ -1790,7 +1791,8 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         response = self.url_open(api)
         self.assertEqual(response.json()["reviewSuggestions"], [
             {"topic": "test30", "version": 1, "source": item.id, "edit": item.edit_number,
-             "watching": False, "title": "Topic 30", "original": row._shared_quote(item)["href"]}])
+             "watching": False, "title": "Topic 30", "original": row._shared_quote(item)["href"],
+             "when": (item.sent_at + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M CST")}])
         self.assertNotIn(item.body, response.text)
         desk = root + "/workspace?org=" + self.org.external_key
         suggested = html.fromstring(self.url_open(desk).content).get_element_by_id("suggested-evidence")

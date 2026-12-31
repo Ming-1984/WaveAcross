@@ -535,7 +535,7 @@ async function test(){
     const updates=page.locator('#wa-updates-entry');
     assert.match(await updates.getAttribute('aria-label'),/1 条相关资料待核对/);
     await updates.click();
-    const candidate=page.locator('#atlas-updates').getByRole('link',{name:'我的验证 · 夜间观星 · v2 · 核对原文'});
+    const candidate=page.locator('#atlas-updates').getByRole('link',{name:/夜间观星 · 核对原文.*我的验证 · v2/});
     assert.equal(await candidate.getAttribute('href'),reviewSuggestions[0].original);
     await page.keyboard.press('Escape');
     assert.equal(reads.filter(r=>r.kind==='messages').length,1);
