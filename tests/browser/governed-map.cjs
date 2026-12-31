@@ -705,6 +705,7 @@ async function verifyPi(newPage,origin){
     data.items.push(other);
     await route.fulfill({json:data});
   });
+  const dispatches=[];
   let expanded=false, reads=[], prompts=[], resolutions=0, noQuotes=false, revoked=false, hold=true, fail=false;
   await pi.route('**/map/alpha/pi/resolve',async route=>{
     const request=route.request();
@@ -727,7 +728,7 @@ async function verifyPi(newPage,origin){
     assert.ok(questions.length<=6 && questions.every(q=>typeof q==='string'));
     assert.ok(!body.has('tools')&&!body.has('model')&&!body.has('messages'));
     prompts.push(questions);
-    const name=questions.at(-1)==='依据呢？'?'read_evidence':'read_finding';
+    const name=['请核对这个议题的出处和原文','依据呢？'].includes(questions.at(-1))?'read_evidence':'read_finding';
     const chunk=(delta,finish_reason=null)=>'data: '+JSON.stringify({id:'qa',model:'test',object:'chat.completion.chunk',choices:[{index:0,delta,finish_reason}]})+'\n\n';
     if(hold)return route.continue();
     if(fail)return route.fulfill({status:503,json:{state:'unavailable'}});
@@ -752,6 +753,8 @@ async function verifyPi(newPage,origin){
     assert.equal(body.get('key'),key);
     assert.equal(body.has('question'),false);
     reads.push(body.get('tool'));
+    // Periodic permission refreshes carry both visibility flags. They are not Pi tool calls.
+    if(!body.has('include_contacts'))dispatches.push(body.get('tool'));
     const withhold=noQuotes;
     if(holdRead) {
       const wait=holdRead;
@@ -779,6 +782,28 @@ async function verifyPi(newPage,origin){
   await pi.goto(origin+base+'/map?pi=1');
   await input.click();
   assert.ok(await method.isHidden());
+  // Pick one agenda from all organizations without forwarding the draft or meeting title.
+  hold=false;
+  await input.fill('保留草稿');
+  await frame.locator('#map-query').fill('会后回访');
+  await frame.locator('#found-items [data-item="call-71"]').click();
+  const question=pi.waitForRequest('**/map/alpha/pi/resolve');
+  const stream=pi.waitForRequest('**/map/alpha/pi/stream');
+  const tool=pi.waitForRequest('**/map/alpha/pi/read');
+  await frame.locator('#panel [data-pi-event="call/71"]').click();
+  const [pin,turn,read]=await Promise.all([question,stream,tool].map(async r=>new URLSearchParams((await r).postData())));
+  assert.equal(pin.get('target'),'common-topic');
+  assert.equal(pin.get('version'),'2');
+  assert.ok([pin,turn,read].every(p=>p.get('event')==='call/71'));
+  assert.deepEqual(JSON.parse(turn.get('prompts')),['请核对这个议题的出处和原文']);
+  assert.equal(read.get('tool'),'read_evidence');
+  await transcript.locator('.pi-source').first().waitFor();
+  assert.equal(await input.inputValue(),'保留草稿');
+  assert.match(await frame.locator('#conversation-title').innerText(),/器件社区/);
+  assert.deepEqual(writes,[]);
+  await method.click();
+  assert.ok(await method.isHidden());
+  hold=true;prompts=[];reads=[];resolutions=0;
   await pi.goto(origin+base+'/map?pi=1&org=alpha');
   await pi.waitForFunction(()=>window.memberMapFindingsReady);
   const ask=async q=>{await input.fill(q);await send.click();};
@@ -818,13 +843,13 @@ async function verifyPi(newPage,origin){
   assert.equal(await transcript.locator('[data-open-finding]').count(),1);
   const answers=transcript.locator('vaadin-message[data-chat-role="assistant"]');
   const sendBatch=async(q,names,reason)=>{
-    const before=prompts.length,start=reads.length;
+    const before=prompts.length,start=dispatches.length;
     batch={names,reason};
     await ask(q);
     await method.filter({hasText:'新对话'}).waitFor({timeout:6000});
     fail=false;
     assert.equal(prompts.length,before+1);
-    return reads.slice(start).sort();
+    return dispatches.slice(start).sort();
   };
   const F='read_finding',E='read_evidence';
   assert.deepEqual(await sendBatch('请查判断',[F,F,F]),[F]);
@@ -848,9 +873,11 @@ async function verifyPi(newPage,origin){
     assert.ok(await transcript.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.ok(await transcript.evaluate(el=>el.getBoundingClientRect().top>=0));
   }
-  for(const [names,reason,expected] of [[[E],'length',[E]],[[F,'unknown'],'tool_calls',[E,F]]]){
-    // A failed batch may refresh the previous citations but never publish a partial answer.
+  for(const [names,reason,expected] of [[[E],'length',[]],[[F,'unknown'],'tool_calls',[F]]]){
+    // A failed batch must revalidate the previous citation, never publish a partial answer.
+    const beforeFailure=reads.length;
     assert.deepEqual(await sendBatch('未完成的追问',names,reason),expected);
+    assert.ok(reads.slice(beforeFailure).includes(E));
     assert.equal(await transcript.getByText(/本版原始摘录/).count(),1);
     await transcript.getByText('重试').click();
     await method.filter({hasText:'新对话'}).waitFor({timeout:6000});

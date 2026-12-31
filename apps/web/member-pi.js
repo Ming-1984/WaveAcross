@@ -5,7 +5,7 @@ window.WaveMemberPi = (() => {
   method.removeAttribute('data-chat-connection');
   function scope() {
     const ids = owner().orgs;
-    const id = state.org === 'all' && ids.length === 1 ? ids[0] : state.org;
+    const id = state.org === 'all' ? (ids.length === 1 ? ids[0] : session?.scope) : state.org;
     return parent.askMemberPi && ids.includes(id) ? id : null;
   }
   function clear() {
@@ -15,14 +15,14 @@ window.WaveMemberPi = (() => {
     old?.controller.abort();
   }
   function sync(visible) {
-    const id = scope(), s = session;
+    const s = session;
     // Keep a completed turn while reading its map preview or another tab.
     // Collapsing it or switching scopes still forgets it.
     const peeking = s?.preview && page()?.id===s.preview.id && !document.hidden &&
       !byId('conversation-panel').hidden && ['activity','preview'].includes(page()?.type);
     const park = document.hidden && s?.record && !s.pending && !s.preview && !s.jump &&
       !page() && !byId('conversation-panel').hidden;
-    if (s && (id!==s.scope || (!visible && !peeking && !park))) clear();
+    if (s && (scope()!==s.scope || (!visible && !peeking && !park))) clear();
     else if (park && !s.suspended) {
       // The host refreshes the directory on return, then calls recheck().
       // An earlier tool read cannot authorize the resumed conversation.
@@ -38,6 +38,7 @@ window.WaveMemberPi = (() => {
     const text = session?.pending ? '停止' : '新对话';
     if (method.textContent !== text) method.textContent = text;
     method.title = text;
+    const id = scope();
     byId('composer-scope').textContent = id ? 'Pi' : '私人查询';
     utterance.placeholder = session?.record ? '继续追问这个议题…' : id ? '问议题、查会议和出处…' : '找会议、查出处…';
   }
@@ -54,14 +55,14 @@ window.WaveMemberPi = (() => {
     paintChat(true);
     utterance.focus();
   });
-  function start() {
+  function start(org=scope(),selection=null) {
     clear();
-    return session = {scope:scope(),controller:new AbortController(),completed:0};
+    return session = {scope:org,selection,controller:new AbortController(),completed:0};
   }
   function expire(s) {
     if (session !== s) return;
     const question = s.suspended ? null : s.first || s.pending?.question;
-    const next = start();
+    const next = start(s.scope,s.selection);
     next.failed = question;
     next.status = '资料已变化或暂时无法核对，请重新查询。';
     if (s.preview && page()?.id===s.preview.id) closePanel();
@@ -75,7 +76,7 @@ window.WaveMemberPi = (() => {
       const active = s.pending;
       if (session!==s || !active || signal.aborted) throw new DOMException('Stopped','AbortError');
       if (values.tool && values.tool!=='read_evidence' && hasEvidence(s)) values.include_sources='1';
-      const send = () => parent.askMemberPi(s.scope,action,{key,...values},AbortSignal.any([s.controller.signal,signal]));
+      const send = () => parent.askMemberPi(s.scope,action,{key,event:s.selection?.event||'',...values},AbortSignal.any([s.controller.signal,signal]));
       if (action!=='read') return send();
       // Tools are argument-free and pinned to this one version. Share
       // only identical reads in this prompt, never across turns or retries.
@@ -98,29 +99,60 @@ window.WaveMemberPi = (() => {
     const contacts = Object.hasOwn(record,'contact');
     const tool = Object.hasOwn(record,'followup') ? 'read_reminder'
       : contacts ? 'read_contacts' : evidence ? 'read_evidence' : 'read_finding';
-    return parent.askMemberPi(s.scope,'read',{key:s.key,tool,
+    return parent.askMemberPi(s.scope,'read',{key:s.key,tool,event:s.selection?.event||'',
       include_sources:evidence?'1':'0',include_contacts:contacts?'1':'0'},signal);
   }
-  async function ask(question) {
+  // An explicit event pick supplies only the reference. The member directory
+  // and the server independently check the relation. Never send preview text.
+  function eventId(m) {
+    if (m.callId) return 'call/'+m.callId;
+    if (Number.isInteger(m.edit) && (m.recordingId || m.entryType==='room-note'))
+      return 'source/'+(m.recordingId||m.sourceId)+'/'+m.edit;
+    return '';
+  }
+  function eventButton(f,m) {
+    if (!parent.askMemberPi || session?.preview || !eventId(m)) return '';
+    return '<button type="button" class="secondary" data-pi-event="'+esc(eventId(m))+'" data-topic="'+
+      esc(f.topic)+'" data-version="'+f.version+'" data-scope="'+esc(f.scope)+'" aria-label="'+
+      esc('让 Pi 查依据 · '+f.title+' · '+orgs[f.scope])+'">Pi 查依据</button>';
+  }
+  byId('panel').addEventListener('click',e=>{
+    const button=e.target.closest('[data-pi-event]');
+    if (!button || memberQueryLoading()) return;
+    const {piEvent,scope:org,topic,version}=button.dataset;
+    const ref={scope:org,topic,version:Number(version)};
+    const current=state.timeView==='days' && topicEvents(ref).some(m=>m.id===page()?.id && eventId(m)===piEvent);
+    if (!current || !parent.askMemberPi || !owner().orgs.includes(org)) {
+      renderPanel();toast('关联已变化，请重新查看。');return;
+    }
+    closePanel();
+    expandChat();
+    start(org,{target:topic,version,event:piEvent});
+    void ask('请核对这个议题的出处和原文',true);
+  });
+  async function ask(question,fromEvent=false) {
     if (session?.suspended || session?.pending || session?.jump || session?.preview || !scope()) return;
     if (question.length > 360) { toast('问题请控制在 360 字以内。'); return; }
     // A stopped first prompt has no completed context to follow up on.
-    if (session?.choices || (session?.agent && !session.record && session.first!==question)) clear();
+    if (session?.choices || (session?.agent && !session.record && session.first!==question))
+      start(scope(),session.selection);
     let s = session || start();
     const pending = s.pending = {question,reads:new Map()};
     s.failed = s.unmatched = null;
     s.status = s.record ? '正在接续议题…' : '正在查找相关判断…';
-    if (utterance.value.trim() === question) utterance.value = draftsByAudience.private = '';
+    if (!fromEvent && utterance.value.trim() === question) utterance.value = draftsByAudience.private = '';
     paintChat(true);
     try {
       if (!s.agent || s.record) {
-        const result = await parent.askMemberPi(s.scope,'resolve',{question,key:s.key || ''},s.controller.signal,
+        const context = !s.key && s.selection ? s.selection : {key:s.key||''};
+        const result = await parent.askMemberPi(s.scope,'resolve',{question,...context},s.controller.signal,
           (done,total) => {
             if (session !== s || s.pending !== pending) return;
             s.status = '正在匹配议题 · '+done+' / '+total;
             paintChat();
           });
         if (session!==s || s.pending!==pending) return;
+        if (!s.key && s.selection && !result.key) return expire(s);
         if (result.state === 'timeout') {
           s.failed = question;
           s.status = '匹配议题超时。可以重试，或在问题里写出议题名称。';
@@ -388,6 +420,6 @@ window.WaveMemberPi = (() => {
     return rows;
   }
   window.addEventListener('pagehide',clear);
-  return {sync,clear,ask,messages,recheck,preview,retry:()=>session?.failed && ask(session.failed),
+  return {sync,clear,ask,messages,recheck,preview,eventButton,get organization(){return session?.scope;},retry:()=>session?.failed && ask(session.failed),
     get topicTitle(){return pinnedFinding()?.title;},get available(){return !!scope();},get active(){return !!session;},get busy(){return !!(session?.suspended||session?.pending||session?.jump||session?.preview);}};
 })();
