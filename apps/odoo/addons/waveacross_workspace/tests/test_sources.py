@@ -1112,6 +1112,55 @@ class TestSourceEvidence(IsolatedMatchQueue, SourceEvidenceFixture):
 
 @tagged("post_install", "-at_install")
 class TestConditionPortal(SourceEvidenceFixture, HttpCase):
+    def test_personal_agent_follows_review_reason_without_receiving_message_text(self):
+        mine, peer = self.members[self.first.id], self.members[self.second.id]
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.row._set_matching(True, True)
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        topic = ledger._first(peer, dict(ledger._new_form(), title="Shared observing time", finding="One hour",
+                                         conditions="Clear sky", next="Repeat on Sunday", confirm_publish="yes"))
+        self.model.with_user(self.first)._decide(mine, topic, 1, "claim", {})
+        now = fields.Datetime.now()
+        msg = self.item._append(self.row, "extra", "Unpublished group observation", now, now)
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
+            msg._suggest_topic()
+
+        def issue(kind, member):
+            return self.env["res.users.apikeys"].with_user(member.user_id)._generate(
+                f"waveacross.{kind}.{member.id}", "QA", now + timedelta(hours=1), readonly=True)
+
+        def read(key, member=mine):
+            return self.url_open(f"/waveacross/api/agent/{member.id}/findings?updates=1",
+                                 headers={"Authorization": "Bearer " + key})
+
+        self.assertEqual(read(issue("publications", mine)).status_code, 403)
+        limited = read(issue("updates", mine)).json()
+        self.assertNotIn("review_candidates", limited)
+        self.assertEqual(limited["inbox"][0]["count"], 1)
+        key = issue("briefing", mine)
+        payload = read(key)
+        self.assertNotIn(msg.body, payload.text)
+        quote = self.row._citation(msg.id)
+        self.assertEqual(payload.json()["review_candidates"], [{
+            "topic": topic, "version": 1, "title": "Shared observing time", "reason": "assigned_verification",
+            "sent_at": quote["at"], "href": quote["href"],
+        }])
+        self.assertEqual(read(key, peer).status_code, 403)
+        peer_key = issue("briefing", peer)
+        self.assertFalse(read(peer_key, peer).json()["review_candidates"])
+        msg.suggested_edition_id.write({"watch_member_ids": [(4, peer.id)]})
+        watched = read(peer_key, peer).json()["review_candidates"]
+        self.assertEqual([(r["reason"], r["href"]) for r in watched], [("watched_version", quote["href"])])
+        msg.with_user(self.first)._ignore_match(mine, msg.match_basis)
+        self.assertFalse(read(key).json()["review_candidates"])
+        self.assertEqual(read(peer_key, peer).json()["review_candidates"], watched)
+        msg._revise("A different observation", now)
+        with patch("waveacross_runtime.inference.related_topic", return_value=0):
+            msg._suggest_topic()
+        self.assertNotEqual(read(key).json()["review_candidates"][0]["href"], quote["href"])
+        msg._revise(False, now)
+        self.assertFalse(read(key).json()["review_candidates"])
+
     def test_read_one_message_without_loading_connections_or_topic_picker(self):
         self.first.password = "qa-original"
         self.authenticate(self.first.login, "qa-original")

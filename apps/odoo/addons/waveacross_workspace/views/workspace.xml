@@ -292,13 +292,13 @@
           <t t-call="waveacross_workspace.first_edition"/>
           <details class="my-3" id="agent-access" t-att-open="'open' if open_agent else None">
             <summary>个人 Agent 授权</summary>
-             <p t-if="agent_key" class="my-2" role="status">已授权<span t-if="agent_key.expiration_date"> · 至 <t t-out="local_time(agent_key.expiration_date)"/></span><span t-if="legacy_key"> · 仅可读取判断列表</span></p>
+             <p t-if="agent_key" class="my-2" role="status">已授权<span t-if="agent_key.expiration_date"> · 至 <t t-out="local_time(agent_key.expiration_date)"/></span><span t-if="legacy_key"> · 仅可读取判断列表</span><span t-elif="count_only_updates"> · 待核建议仅显示数量</span></p>
             <p t-else="" class="my-2" role="status">当前没有有效授权。</p>
             <p class="my-2">允许个人 Agent 读取本组织发布的判断、版本及获准共享的来源摘录。授权有效期为 24 小时，更换后旧密钥失效。</p>
             <form action="/my/waveacross/agent" method="post" class="d-flex flex-wrap gap-2">
               <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
               <input type="hidden" name="org" t-att-value="organization.external_key"/>
-              <label class="w-100"><input type="checkbox" name="updates" value="yes" t-att-checked="agent_updates_enabled or None"/> 同时允许读取我的交流邀请、研究动态和私人纪要未读数</label>
+              <label class="w-100"><input type="checkbox" name="updates" value="briefing" t-att-checked="agent_updates_enabled or None"/> 同时允许读取我的邀请、研究动态和私人纪要未读数。待核建议包括议题名称、与我的关系和原文链接。</label>
               <button name="action" value="issue" class="btn btn-sm btn-outline-primary" t-out="'更换授权' if agent_key else '生成授权'"/>
               <button t-if="agent_key" name="action" value="revoke" class="btn btn-sm btn-outline-secondary">撤销授权</button>
             </form>
@@ -329,7 +329,7 @@
       <div class="container py-4"><h1 class="h3">个人 Agent 授权</h1>
         <p>为「<t t-out="organization.name"/>」生成的只读密钥仅显示这一次，请保存到个人客户端的凭据设置。</p>
         <dl><dt>成员关系 ID</dt><dd><code t-out="membership"/></dd>
-          <dt>读取范围</dt><dd t-out="'已发布的组织研究和我的动态' if updates else '已发布的组织研究'"/>
+          <dt>读取范围</dt><dd t-out="{'publications': '已发布的组织研究', 'updates': '已发布的组织研究和我的动态', 'briefing': '已发布的组织研究、我的动态与待核建议详情'}[grant_kind]"/>
           <dt>授权密钥</dt><dd><code dir="ltr" class="text-break" t-out="key"/></dd></dl>
         <details t-if="setup" class="mb-4" id="pi-setup">
           <summary>用本机 Pi 连接此组织</summary>

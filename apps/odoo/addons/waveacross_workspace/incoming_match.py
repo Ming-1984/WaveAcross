@@ -103,6 +103,7 @@ class IncomingMatch(models.Model):
             if card and quote and revision([quote["revision"], card]) == item.match_basis:
                 comparison = visible_comparison(quote["text"], card, item.match_comparison) if model else False
                 result[item.id] = {**card, "message": item, "comparison": comparison,
+                                   "original": quote["href"], "sent_at": quote["at"],
                                    "href": f"/my/waveacross/sources/cite/{item.id}"}
                 if limit and len(result) == limit:
                     break
