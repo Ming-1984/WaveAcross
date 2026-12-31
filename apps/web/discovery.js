@@ -55,7 +55,7 @@ function discoveryResults(q,offset=0,limit=resultPageSize,within=null){
     const cut=visibilityMinute();
     const lookups=terms.map(text=>({text,cities:new Map(),orgs:new Set(owner().orgs.filter(id=>orgs[id]?.toLowerCase().includes(text)))}));
     // Current publications have no playback clock. Never attach them to a past search.
-    const links=governedMap&&query&&state.timeView==='days'?topicIndex().byEvent:null;
+    const links=window.WAVEACROSS_GOVERNED_MAP&&query&&state.timeView==='days'?topicIndex().byEvent:null;
     for(const m of within||index.rows){
       if(m.pub>(m.calendarKey?cut:NOW)||(kind==='meeting'&&m.entryType)||(kind==='info'&&!m.entryType))continue;
       const title=query?m.title.toLowerCase():'';
