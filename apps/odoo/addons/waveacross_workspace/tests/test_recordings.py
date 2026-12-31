@@ -686,6 +686,61 @@ class TestRecordings(TrustedMembers):
         self.assertNotIn(self.source.id, self.model._listeners())
         self.assertEqual(self.item.body, "摘要")
 
+    def test_private_note_watch_reconciles_both_lists_before_withdrawal(self):
+        now = fields.Datetime.now()
+        self.source._watch(self.mine, True, tencent_notes=True)
+        self.source.write({"watch_since": now - timedelta(hours=1), "tencent_notes_since": now - timedelta(minutes=10)})
+        row = dict(ROW, at=(now - timedelta(minutes=5)).isoformat() + "Z")
+        note = dict(row, id="yuanbao:file_a", title="独立元宝笔记")
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        empty = {"items": [], "next": ""}
+        pages = [
+            {"items": [note, dict(note, id="yuanbao:no-time", at=""),
+                       dict(note, id="yuanbao:older", at=(now - timedelta(minutes=11)).isoformat() + "Z")], "next": "n2"},
+            {"items": [note], "next": ""},
+            {"items": [dict(note, title="已修正标题")], "next": ""},
+            empty,
+        ]
+        with patch.object(tencent.cli, "recordings", return_value={"items": [row], "next": ""}), \
+             patch.object(tencent.cli, "notes", side_effect=pages) as notes, \
+             patch.object(tencent.cli, "minutes") as body:
+            self.source._scan_recordings(now)
+            self.assertEqual(self.source.sync_cursor["stream"], "yuanbao")
+            self.source._scan_recordings(now + timedelta(seconds=1))
+            self.source._scan_recordings(now + timedelta(seconds=2))
+            self.assertEqual(notes.call_args_list[0].args[1], notes.call_args_list[1].args[1])
+            self.assertEqual(notes.call_args.args[-1], "n2")
+            self.assertCountEqual(alerts._unread(self.mine).mapped("external_id"), [row["id"], note["id"]])
+            self.assertFalse(alerts.with_user(self.second)._unread(self.peer))
+            self.source._mark_opened(row)
+            self.source._scan_recordings(now + timedelta(minutes=1))
+            self.assertEqual(alerts._unread(self.mine).title, note["title"])
+            self.source._scan_recordings(now + timedelta(minutes=1, seconds=1))
+            self.assertEqual(alerts._unread(self.mine).title, "已修正标题")
+            self.source._scan_recordings(now + timedelta(minutes=2))
+            self.source._scan_recordings(now + timedelta(minutes=2, seconds=1))
+            self.assertFalse(alerts._unread(self.mine))
+            body.assert_not_called()
+        with patch.object(tencent.cli, "recordings", return_value={"items": [row, dict(row, id="other")], "next": ""}), \
+             patch.object(tencent.cli, "notes", return_value={"items": [note], "next": "more"}):
+            self.source._scan_recordings(now + timedelta(minutes=3))
+            self.source._scan_recordings(now + timedelta(minutes=3, seconds=1))
+            self.assertCountEqual(alerts._unread(self.mine).mapped("external_id"), ["other", note["id"]])
+            self.source._watch_notes(self.mine, False)
+            self.assertFalse(self.source.sync_cursor)
+            self.assertEqual(alerts._unread(self.mine).external_id, "other")
+            self.assertTrue(self.source.watch_since)
+        self.source._watch(self.mine, False)
+        self.assertFalse(self.source.tencent_notes_since)
+        self.source._watch(self.mine, True)
+        self.source.watch_since = now - timedelta(hours=1)
+        with patch.object(tencent.cli, "recordings", return_value=empty), patch.object(tencent.cli, "notes") as notes:
+            self.source._scan_recordings(now)
+            self.source._mark_opened(note)
+            notes.assert_not_called()
+            self.assertFalse(self.source.sync_cursor)
+            self.assertFalse(alerts.sudo().search_count([("source_id", "=", self.source.id)]))
+
     def test_tencent_quota_preserves_history_cursor_and_delays_events(self):
         now = fields.Datetime.now()
         window = {"start": (now - timedelta(hours=1)).isoformat(), "end": now.isoformat(), "page": "page2"}
@@ -983,7 +1038,8 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         source = model._personal_meetings(member)
         url = "/my/waveacross/sources/tencent"
         org = self.org.sudo().external_key
-        note = {"minute_id": "file_a", "subject": "合成笔记", "minute_start_time": ROW["at"]}
+        now = fields.Datetime.now()
+        note = {"minute_id": "file_a", "subject": "合成笔记", "minute_start_time": now.isoformat() + "Z"}
         content = {**note, "overview": "测试概览", "summary_points": "可核对的要点", "todos": ["私人的待办"]}
         windows = []
 
@@ -1005,14 +1061,34 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         first = self.url_open(url + "?org=" + org)
         token, = html.fromstring(first.content).xpath('(//input[@name="csrf_token"])[1]/@value')
 
-        def post(action, choice=""):
-            return self.url_open(url, data={"org": org, "csrf_token": token, "action": action, "choice": choice})
+        def post(action, choice="", **options):
+            return self.url_open(url, data={"org": org, "csrf_token": token, "action": action, "choice": choice, **options})
 
         def choice(response):
             value, = html.fromstring(response.content).xpath('//*[@name="choice"]/@value')
             return value
 
         self.assertIn("查看元宝笔记", first.text)
+        self.assertIn('name="include_notes"', first.text)
+        binding = {"binding_id": str(source.id)}
+        self.assertIn('value="watch_notes"', post("watch", **binding).text)
+        self.assertIn('value="unwatch_notes"', post("watch_notes", **binding).text)
+        self.assertIn('value="watch_notes"', post("unwatch_notes", **binding).text)
+        post("watch_notes", **binding)
+        source.write({"watch_since": now - timedelta(minutes=2), "tencent_notes_since": now - timedelta(minutes=1)})
+        for seconds in (1, 2, 3):
+            source._scan_recordings(now + timedelta(seconds=seconds))
+        alerts = self.env["waveacross.recording.alert"].with_user(self.first)
+        alert, = alerts._unread(member)
+        self.assertEqual(alert.external_id, "yuanbao:file_a")
+        private = post("alert", str(alert.id))
+        self.assertIn("可核对的要点", private.text)
+        self.assertFalse(alerts._unread(member))
+        messages = self.env["waveacross.source.message"].sudo()
+        domain = [("source_id", "=", source.id), ("external_id", "=", "yuanbao:file_a")]
+        self.assertFalse(messages.search(domain))
+        self.assertIn("可核对的要点", post("share", choice(private)).text)
+        windows.clear()
         post("notes")
         self.assertIn("重新打开", post("next").text)
         missing = post("preview", choice(post("notes_next")))
@@ -1024,9 +1100,7 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         self.assertNotIn("私人的待办", preview.text)
         content["overview"] = "修订概览"
         self.assertIn("有更新", post("share", choice(preview)).text)
-        messages = self.env["waveacross.source.message"].sudo()
-        domain = [("source_id", "=", source.id), ("external_id", "=", "yuanbao:file_a")]
-        self.assertFalse(messages.search(domain))
+        self.assertNotIn("修订概览", messages.search(domain).body)
         for _ in range(2):
             preview = post("preview", choice(post("notes")))
             self.assertIn("修订概览", post("share", choice(preview)).text)

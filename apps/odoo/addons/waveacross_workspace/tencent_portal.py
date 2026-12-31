@@ -59,11 +59,14 @@ class TencentPortal(http.Controller):
             "ai": bool(request.env["waveacross.call"]._recap_model()), "recap": True,
         }
         try:
-            if action in ("watch", "unwatch", "disconnect") and source:
+            if action in ("watch", "unwatch", "watch_notes", "unwatch_notes", "disconnect") and source:
                 if kw.get("binding_id") != str(source.id):
                     raise UserError("连接已变更，请刷新后重试。")
+                if action in ("watch_notes", "unwatch_notes"):
+                    source._watch_notes(member, action == "watch_notes")
+                    return request.redirect(url, code=303)
                 if action != "disconnect":
-                    source._watch(member, action == "watch")
+                    source._watch(member, action == "watch", tencent_notes=kw.get("include_notes") == "yes")
                     return request.redirect(url, code=303)
                 member.organization_id._lock()
                 source._stop("本人断开腾讯会议")
