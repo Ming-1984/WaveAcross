@@ -888,12 +888,24 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
         peer = self.members[self.second.id]
         self.assertFalse(reminders._mine(peer, recordings=True))
         self.assertEqual(set(reminders._mine(peer).mapped("request_key")), set(keys))
+        feed = f"/my/waveacross/map/{peer.organization_id.external_key}/findings"
+        first_page = self.url_open(feed)
+        entries = first_page.json()["meetingReminders"]
+        self.assertEqual({entry["href"] for entry in entries}, {path + "#request-" + key for key in keys})
+        self.assertTrue(all(r["request"] and r["recordingId"] == item.id for r in entries))
+        headers = {"If-None-Match": first_page.headers["ETag"]}
+        self.assertEqual(self.url_open(feed, headers=headers).status_code, 304)
         page = html.fromstring(remind(keys[0], "clear").content)
         self.assertEqual(page.xpath('//li[.//button[@value="clear"]]/@id'), ["request-" + keys[1]])
         self.assertEqual(reminders._mine(peer).request_key, keys[1])
+        refreshed = self.url_open(feed, headers=headers)
+        survivor, = refreshed.json()["meetingReminders"]
+        self.assertIn("Please send the image.", survivor["title"])
+        self.assertNotIn("Please check the log.", refreshed.text)
         item._revise("New recording", fields.Datetime.now())
         self.assertFalse(reminders._mine(peer))
         self.assertEqual(remind(keys[1], "day").status_code, 409)
+        self.assertFalse(self.url_open(feed, headers=headers).json()["meetingReminders"])
         self.assertNotIn('id="requests"', self.url_open(path).text)
         self.assertNotIn("<mark", self.url_open(second).text)
 

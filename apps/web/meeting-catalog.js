@@ -282,17 +282,22 @@ function startMeetingCatalog(){
   window.addEventListener('hashchange',whenVisible);
   document.addEventListener('visibilitychange',whenVisible);
 }
+function syncChatTrigger(opened){
+  const trigger=byId('expand-chat'),label=opened?'收起对话':'展开对话';
+  const count=window.WAVEACROSS_GOVERNED_MAP?memberReminderCount():0;
+  const status=count?'有 '+count+' 项待跟进':'';
+  trigger.setAttribute('aria-expanded',String(opened));
+  trigger.setAttribute('aria-label',label);
+  trigger.toggleAttribute('data-due',!!count);
+  if(status)trigger.setAttribute('aria-description',status);
+  else trigger.removeAttribute('aria-description');
+  trigger.title=status?label+' · '+status:label;
+}
 function refreshMapPanels(){
   update();
   if(['preview','atlas-list'].includes(page()?.type))renderPanel();
-  if(governedMap){
-    const count=memberReminderCount(),trigger=byId('expand-chat');
-    trigger.toggleAttribute('data-due',count>0);
-    trigger.title=count?'有 '+count+' 项待跟进':'展开对话';
-    if(count)trigger.setAttribute('aria-description',trigger.title);
-    else trigger.removeAttribute('aria-description');
-  }
   if(!byId('conversation-panel').hidden)paintChat();
+  else if(governedMap)syncChatTrigger(false);
   if(!byId('discovery').hidden)showDiscovery();
 }
 function memberContextChanged(){

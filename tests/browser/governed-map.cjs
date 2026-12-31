@@ -31,7 +31,7 @@ const data={
 const jsonType='application/json';
 const htmlType='text/html; charset=utf-8';
 async function test(){
-  let reminded=true,callReminded=true,actionVisible=true;
+  let reminded=true,callReminded=true,actionVisible=true,individual=false;
   let reviewSuggestions=[],includeCall=false,messageRevision="",signedIn=true,delayFinding=false,lateResponse;
   const activeOrgs=new Set(orgs.map(org=>org.id));
   const bound=new Set(activeOrgs);
@@ -177,12 +177,19 @@ async function test(){
     const meeting=includeCall && org==='alpha' ? {
       calls:[{id:71,title:'会后回访',areas:[[580,1280]],count:0,
         at:new Date(now-120000).toISOString(),ended:new Date(now-60000).toISOString()}],
-      callReminders:callReminded?{71:{title:'会后回访',...personal.followup}}:{}
     }:{};
-    const recordingReminders=revision==='recording:44'&&reminded?{44:{title:'低温启动复测',...personal.followup}}:{};
+    const meetingReminders=[];
+    if(meeting.calls&&individual)for(const n of [1,2]){
+      meetingReminders.push({callId:71,title:'请核对第 '+n+' 张照片 · 会后回访',request:true,
+        followup:personal.followup,href:base+'/calls/71?review=1#request-'+String(n).repeat(64)});
+    }
+    if(meeting.calls&&callReminded)meetingReminders.push({callId:71,title:'会后回访',
+      followup:personal.followup,request:false,href:base+'/calls/71#followup'});
+    if(revision==='recording:44'&&reminded)meetingReminders.push({recordingId:44,title:'低温启动复测',
+      followup:personal.followup,request:false,href:base+'/recordings/44#followup'});
     // Deliberately keep an older reference during the incremental message edit.
     const origins=[{call:71},{source:42,edit:0},{source:44,edit:3}];
-    const body=JSON.stringify({...meeting,recordingReminders,reviewSuggestions:org==='alpha'?reviewSuggestions:[],newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,origins,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
+    const body=JSON.stringify({...meeting,meetingReminders,reviewSuggestions:org==='alpha'?reviewSuggestions:[],newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,origins,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -360,10 +367,27 @@ async function test(){
     await reminder.waitFor();
     assert.equal(await map.locator('#quick-actions [data-question="我的提醒"]').count(),0);
     assert.match(await reminder.innerText(),/会后回访.*1970-01-01 08:00[+]08:00/);
+    individual=true;
+    await page.evaluate(()=>refreshContext());
+    const tasks=map.locator('#messages a[href*="?review=1#request-"]');
+    await tasks.nth(1).waitFor();
+    assert.equal(await tasks.count(),2);
+    assert.equal(await tasks.nth(1).getAttribute('href'),base+'/calls/71?review=1#request-'+'2'.repeat(64));
+    assert.equal(await tasks.first().getAttribute('target'),'_parent');
+    assert.equal(await map.locator('#expand-chat').getAttribute('title'),'收起对话 · 有 4 项待跟进');
+    assert.equal(await map.locator('#atlas [data-activity=due]').count(),2);
+    callReminded=false;
+    await page.evaluate(()=>refreshContext());
+    await reminder.waitFor({state:'detached'});
+    assert.equal(await tasks.count(),2);
+    assert.equal(await map.locator('#expand-chat').getAttribute('aria-description'),'有 3 项待跟进');
+    individual=false;
+    callReminded=true;
     includeCall=false;
     await page.evaluate(()=>refreshContext());
     await reminder.waitFor({state:'detached'});
     assert.equal(await map.locator('#atlas [data-activity=due]').count(),1);
+    assert.equal(await tasks.count(),0);
     await map.locator('#fold-chat').click();
     bound.delete('alpha');
     await map.locator('#day-records').getByText(/1 场/).waitFor();

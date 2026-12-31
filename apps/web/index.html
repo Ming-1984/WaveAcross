@@ -489,6 +489,9 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 #messages .wa-message-body > p { margin-block: .2rem; }
 #messages .wa-message-body > .chat-meeting-time { color: var(--wa-muted); font-size: .85rem; }
 #quick-actions [data-clear-context] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#messages .meeting-reminder { padding-block: .48rem; text-decoration: none; }
+#messages .meeting-reminder:hover { text-decoration: underline; }
+#messages .meeting-reminder small { display: block; color: var(--wa-muted); font-weight: 450; }
 #messages .conv-link[data-go=meetings], #messages .conv-link[data-go=topics] { font-size: .83rem; font-weight: 450; }
 #messages .wa-message-body blockquote { margin: .35rem 0 .65rem; padding: .08rem 0 .08rem .7rem; border-inline-start: 2px solid var(--wa-edge); color: var(--wa-muted); }
 #composer.pico #utterance:focus-visible { box-shadow: inset 0 -2px var(--wa-focus); }
@@ -9221,9 +9224,10 @@ function meetingSummary(meeting,view="chat",link=""){
   }
   const points=view==='actions'?'':(card?.points||[]).map((point,index)=>
     excerpt(callId?point:lines[point]?.trim()||'',index,point)).join('');
-  const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&
+  const reminders=(parent.memberCallReminders||[]).filter(r=>r.scope===scope&&
     (callId?r.callId===callId:r.recordingId===recordingId));
-  const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup});
+  const reminder=reminders.find(r=>!r.request);
+  const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup,hasRequests:reminders.some(r=>r.request)});
   const follow=action?excerpt(action,null,card.follow):'';
   if(view==='actions')return follow+button;
   if(view==='preview')return '<div class="recording-summary">'+points+follow+
@@ -9267,9 +9271,9 @@ function followupButton(item,chooseTime=false,comparing=false){
       return '<div class="pi-reminder"><small>'+esc(status)+'</small>'+compare+action('clear','清除提醒')+'</div>';
     }
     if(chooseTime)return '<div class="pi-reminder"><span>'+esc(status)+'</span>'+action('clear','取消提醒')+'</div>';
-    return action('clear',status+' · 取消提醒');
+    return action('clear',(item.hasRequests?'整场会议 · ':'')+status+' · 取消提醒');
   }
-  if(!chooseTime)return item.plan_status?'':action('day','24 小时后在站内提醒我');
+  if(!chooseTime)return item.plan_status?'':action('day',item.hasRequests?'24 小时后提醒我回顾整场会议':'24 小时后在站内提醒我');
   return '<div class="pi-reminder" role="group" aria-label="设置个人提醒"><small>在站内提醒我</small>'+
     Object.entries(reminderDelays).map(([delay,time])=>action(delay,time+'后')).join('')+
     (item.canFollowRevision?action('revision','新版发布时'):'')+'</div>';
@@ -9804,9 +9808,10 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
       return rows.slice(0,shown).map(item=>{
         if(!item.callId&&!item.recordingId)return memberFindingButton(item)+followupButton(item);
         const date=item.followup.when||item.followup.at;
-        const path=item.recordingId?'recordings/'+Number(item.recordingId):'calls/'+Number(item.callId);
-        return '<a class="conv-link" target="_parent" href="/my/waveacross/'+path+'#followup">'+
-          esc(orgs[item.scope]+' · '+item.title+' · '+(item.followup.ready?'待跟进 · ':'')+date)+' ›</a>';
+        const label=item.request&&parent.memberOrganizations?.length===1?item.title:orgs[item.scope]+' · '+item.title;
+        const when=(item.followup.ready?'待跟进 · ':'')+date;
+        const meta=item.request?'<small>'+esc(when)+' ›</small>':' · '+esc(when)+' ›';
+        return '<a class="conv-link meeting-reminder" target="_parent" href="'+esc(item.href)+'">'+esc(label)+meta+'</a>';
       }).join('')+
         (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }
@@ -9911,9 +9916,7 @@ const paintChat=(()=>{
   function paintChat(force=false,keepPosition=false){
     syncConversationScope();composerState();syncCallCards();
     const room=recipient.value==='room', scope=deliveryScope(), opened=!byId('conversation-panel').hidden;
-    byId('expand-chat').setAttribute('aria-expanded',String(opened));
-    byId('expand-chat').setAttribute('aria-label',opened?'收起对话':'展开对话');
-    byId('expand-chat').title=opened?'收起对话':'展开对话';
+    syncChatTrigger(opened);
     byId('chat-answer-method').hidden=room||!!window.WAVEACROSS_GOVERNED_MAP;
     byId('chat-connect-source').hidden=room||!scope||!(memberAtlas?parent.WaveOfficial:liveConfig?.personalSources);
     const pi=window.WaveMemberPi;
@@ -12331,17 +12334,22 @@ function startMeetingCatalog(){
   window.addEventListener('hashchange',whenVisible);
   document.addEventListener('visibilitychange',whenVisible);
 }
+function syncChatTrigger(opened){
+  const trigger=byId('expand-chat'),label=opened?'收起对话':'展开对话';
+  const count=window.WAVEACROSS_GOVERNED_MAP?memberReminderCount():0;
+  const status=count?'有 '+count+' 项待跟进':'';
+  trigger.setAttribute('aria-expanded',String(opened));
+  trigger.setAttribute('aria-label',label);
+  trigger.toggleAttribute('data-due',!!count);
+  if(status)trigger.setAttribute('aria-description',status);
+  else trigger.removeAttribute('aria-description');
+  trigger.title=status?label+' · '+status:label;
+}
 function refreshMapPanels(){
   update();
   if(['preview','atlas-list'].includes(page()?.type))renderPanel();
-  if(governedMap){
-    const count=memberReminderCount(),trigger=byId('expand-chat');
-    trigger.toggleAttribute('data-due',count>0);
-    trigger.title=count?'有 '+count+' 项待跟进':'展开对话';
-    if(count)trigger.setAttribute('aria-description',trigger.title);
-    else trigger.removeAttribute('aria-description');
-  }
   if(!byId('conversation-panel').hidden)paintChat();
+  else if(governedMap)syncChatTrigger(false);
   if(!byId('discovery').hidden)showDiscovery();
 }
 function memberContextChanged(){

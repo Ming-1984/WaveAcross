@@ -154,9 +154,10 @@ const {goButton,refObject,interpret,memberShortcut,memberFindingButton,responseF
       return rows.slice(0,shown).map(item=>{
         if(!item.callId&&!item.recordingId)return memberFindingButton(item)+followupButton(item);
         const date=item.followup.when||item.followup.at;
-        const path=item.recordingId?'recordings/'+Number(item.recordingId):'calls/'+Number(item.callId);
-        return '<a class="conv-link" target="_parent" href="/my/waveacross/'+path+'#followup">'+
-          esc(orgs[item.scope]+' · '+item.title+' · '+(item.followup.ready?'待跟进 · ':'')+date)+' ›</a>';
+        const label=item.request&&parent.memberOrganizations?.length===1?item.title:orgs[item.scope]+' · '+item.title;
+        const when=(item.followup.ready?'待跟进 · ':'')+date;
+        const meta=item.request?'<small>'+esc(when)+' ›</small>':' · '+esc(when)+' ›';
+        return '<a class="conv-link meeting-reminder" target="_parent" href="'+esc(item.href)+'">'+esc(label)+meta+'</a>';
       }).join('')+
         (rows.length>shown?'<button type="button" class="conv-link" data-more-reminders="'+privateHistory().indexOf(entry)+'">查看更多</button>':'');
     }

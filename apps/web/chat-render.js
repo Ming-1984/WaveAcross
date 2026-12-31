@@ -63,9 +63,7 @@ const paintChat=(()=>{
   function paintChat(force=false,keepPosition=false){
     syncConversationScope();composerState();syncCallCards();
     const room=recipient.value==='room', scope=deliveryScope(), opened=!byId('conversation-panel').hidden;
-    byId('expand-chat').setAttribute('aria-expanded',String(opened));
-    byId('expand-chat').setAttribute('aria-label',opened?'收起对话':'展开对话');
-    byId('expand-chat').title=opened?'收起对话':'展开对话';
+    syncChatTrigger(opened);
     byId('chat-answer-method').hidden=room||!!window.WAVEACROSS_GOVERNED_MAP;
     byId('chat-connect-source').hidden=room||!scope||!(memberAtlas?parent.WaveOfficial:liveConfig?.personalSources);
     const pi=window.WaveMemberPi;

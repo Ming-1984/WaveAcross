@@ -175,9 +175,10 @@ function meetingSummary(meeting,view="chat",link=""){
   }
   const points=view==='actions'?'':(card?.points||[]).map((point,index)=>
     excerpt(callId?point:lines[point]?.trim()||'',index,point)).join('');
-  const reminder=(parent.memberCallReminders||[]).find(r=>r.scope===scope&&
+  const reminders=(parent.memberCallReminders||[]).filter(r=>r.scope===scope&&
     (callId?r.callId===callId:r.recordingId===recordingId));
-  const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup});
+  const reminder=reminders.find(r=>!r.request);
+  const button=followupButton({scope,callId,recordingId,version:callId?card?.version||'':meeting.edit,followup:reminder?.followup,hasRequests:reminders.some(r=>r.request)});
   const follow=action?excerpt(action,null,card.follow):'';
   if(view==='actions')return follow+button;
   if(view==='preview')return '<div class="recording-summary">'+points+follow+
@@ -221,9 +222,9 @@ function followupButton(item,chooseTime=false,comparing=false){
       return '<div class="pi-reminder"><small>'+esc(status)+'</small>'+compare+action('clear','清除提醒')+'</div>';
     }
     if(chooseTime)return '<div class="pi-reminder"><span>'+esc(status)+'</span>'+action('clear','取消提醒')+'</div>';
-    return action('clear',status+' · 取消提醒');
+    return action('clear',(item.hasRequests?'整场会议 · ':'')+status+' · 取消提醒');
   }
-  if(!chooseTime)return item.plan_status?'':action('day','24 小时后在站内提醒我');
+  if(!chooseTime)return item.plan_status?'':action('day',item.hasRequests?'24 小时后提醒我回顾整场会议':'24 小时后在站内提醒我');
   return '<div class="pi-reminder" role="group" aria-label="设置个人提醒"><small>在站内提醒我</small>'+
     Object.entries(reminderDelays).map(([delay,time])=>action(delay,time+'后')).join('')+
     (item.canFollowRevision?action('revision','新版发布时'):'')+'</div>';
