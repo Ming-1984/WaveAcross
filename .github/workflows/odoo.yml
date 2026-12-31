@@ -41,6 +41,10 @@ jobs:
           launch() { python apps/odoo/launch.py --project "$native" --state-dir "$RUNNER_TEMP/native" --port 18981 "$@"; }
           container_id() { docker inspect --format '{{.Id}}' "$native-$1-1"; }
           test ! -e apps/workbench
+          # Exercise a valid leading dash in the very first database initialization.
+          mkdir -m 700 "$RUNNER_TEMP/native"
+          python -c 'import secrets; print("-" + secrets.token_urlsafe(36))' > "$RUNNER_TEMP/native/administrator.secret"
+          chmod 444 "$RUNNER_TEMP/native/administrator.secret"
           launch
           python apps/odoo/verify_native.py --container "$native-odoo-1" --port 18981
           db=$(container_id db)
