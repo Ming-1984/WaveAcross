@@ -26,7 +26,7 @@ class TencentPortal(http.Controller):
         waiting = False
         if pending.get("profile") and pending["until"] > time.time():
             path = tencent.profile(pending["profile"])
-            waiting = not (path / "connected").exists() and not (path / "failed").exists()
+            waiting = not any((path / marker).exists() for marker in ("connected", "failed", "cancelled"))
         return request.make_json_response({"waiting": waiting}, headers=HEADERS)
 
     @http.route(ROOT, type="http", auth="user", website=True, methods=["GET", "POST"], csrf=True, sitemap=False)
@@ -79,6 +79,8 @@ class TencentPortal(http.Controller):
                 return request.render("waveacross_workspace.tencent", values, headers=HEADERS)
             if not source:
                 if action == "connect":
+                    if state.get("profile"):
+                        return request.redirect(url, code=303)
                     profile, link = tencent.begin_login()
                     request.session[key] = {
                         "source": False,
@@ -87,19 +89,24 @@ class TencentPortal(http.Controller):
                         "until": time.time() + 330,
                     }
                     return request.redirect(url, code=303)
-                if action == "cancel":
-                    request.session.pop(key, None)
-                    return request.redirect(url, code=303)
                 if state.get("profile"):
+                    # An older tab cannot cancel or finish a later attempt.
+                    attempt = revision(state["profile"])
+                    if action in ("cancel", "finish") and kw.get("attempt") != attempt:
+                        return request.redirect(url, code=303)
                     path = tencent.profile(state["profile"])
-                    if (path / "failed").exists():
+                    if action == "cancel":
+                        (path / "cancelled").touch()
+                        request.session.pop(key, None)
+                        return request.redirect(url, code=303)
+                    if (path / "failed").exists() or (path / "cancelled").exists():
                         request.session.pop(key, None)
                         raise UserError("腾讯会议授权未完成，请重试。")
                     if action == "finish" and (path / "connected").exists():
                         model._connect_meetings(member, state["profile"])
                         request.session.pop(key, None)
                         return request.redirect(url, code=303)
-                    values["auth_link"] = state["link"]
+                    values.update(auth_link=state["link"], attempt=attempt)
                 elif action:
                     raise UserError("请重新授权。")
             else:

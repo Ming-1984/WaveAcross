@@ -82,6 +82,7 @@ def begin_login():
     path.mkdir(parents=True, mode=0o700)
     ready = threading.Event()
     links = []
+    cancelled = path / "cancelled"
 
     def observe(line):
         link = login_url(line, "tencent")
@@ -91,8 +92,9 @@ def begin_login():
 
     def run():
         try:
-            cli.run("tencent", path, ["auth", "login", "--no-browser"], observe)
-            (path / "connected").touch()
+            cli.run("tencent", path, ["auth", "login", "--no-browser"], observe, cancelled=cancelled.exists)
+            if not cancelled.exists():
+                (path / "connected").touch()
         except (OSError, ValueError):
             (path / "failed").touch()
         finally:
@@ -101,6 +103,7 @@ def begin_login():
     threading.Thread(target=run, daemon=True).start()
     ready.wait(12)
     if not links:
+        cancelled.touch()
         raise UserError("无法打开腾讯会议授权，请稍后重试。")
     return key, links[0]
 
