@@ -87,12 +87,13 @@ class SourcePortal(http.Controller):
         slack_enabled = bool(not fragment and owner and slack.binding(selected))
         directory = slack_enabled and request.env["waveacross.slack.directory"]._current(selected)
         connected = set(sources.filtered(lambda r: r.provider == "slack").mapped("channel"))
+        # Platform names are public. Read site configuration only for authorized members.
         meetings = [
-            ("tencent", "腾讯会议", "云录制纪要与元宝笔记", model._tencent_enabled()),
-            ("zoom", "Zoom", "我主持的会议与 AI 摘要", bool(zoom.config(request.env))),
-            ("teams", "Microsoft Teams", "日历会议与转写摘录", bool(teams.config(request.env))),
-            ("meet", "Google Meet", "我的会议与转写摘录", model._meet_enabled()),
-        ] if can_read else []
+            ("tencent", "腾讯会议", "云录制纪要与元宝笔记", can_read and model._tencent_enabled()),
+            ("zoom", "Zoom", "我主持的会议与 AI 摘要", can_read and bool(zoom.config(request.env))),
+            ("teams", "Microsoft Teams", "日历会议与转写摘录", can_read and bool(teams.config(request.env))),
+            ("meet", "Google Meet", "我的会议与转写摘录", can_read and model._meet_enabled()),
+        ]
         template = "shared_records" if fragment else "sources"
         return request.render("waveacross_workspace." + template, {
             "before": int(before),

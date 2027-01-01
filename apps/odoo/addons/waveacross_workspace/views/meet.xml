@@ -4,7 +4,7 @@
       <t t-set="additional_title" t-value="label"/>
       <main class="container py-4 wa-sources">
         <div class="col-lg-8 mx-auto wa-record">
-          <a t-attf-href="/my/waveacross/sources?org={{selected.external_key}}">‹ 组织连接</a>
+          <a t-attf-href="/my/waveacross/sources?org={{selected.external_key}}">‹ 连接会议与群聊</a>
           <h1 class="h3 mt-4" t-out="label"/>
           <p class="text-muted"><t t-out="selected.name"/> · 仅自己可见</p>
           <t t-if="source and not notes and (enabled or source.watch_since)" t-call="waveacross_workspace.recording_watch"/>

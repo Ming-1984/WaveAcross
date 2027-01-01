@@ -467,6 +467,13 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             browser_page.get_by_role("button", name="打开工作区导航").click()
             browser_page.get_by_role("link", name="工作台", exact=True).click()
             assert browser_page.url == workspace + "?org=" + a[0]
+            connect = browser_page.locator(".wa-desk").get_by_role("link", name="连接会议与群聊")
+            assert connect.get_attribute("href") == "/my/waveacross/sources?org=" + a[0]
+            connect.click()
+            directory = browser_page.locator('section[aria-label="个人会议"]')
+            for service in ("腾讯会议", "Zoom", "Microsoft Teams", "Google Meet"):
+                directory.get_by_text(service, exact=True).first.wait_for()
+            browser_page.go_back()
             assert browser_page.locator("#work-navigation a").count() == 5
             assert browser_page.locator('#work-navigation a',has_text="共享会议").get_attribute("href")=="/my/waveacross/meetings?org="+a[0]
             browser_page.get_by_role("button", name="打开工作区导航").click()

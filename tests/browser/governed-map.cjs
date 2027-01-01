@@ -705,6 +705,14 @@ async function test(){
     }),'Both citations fit above the timeline on a short phone');
     await shortFrame.getByRole('button',{name:'关闭面板'}).click();
     await modes.waitFor({state:'visible'});
+    // A landscape phone shares its height with the portal header and org selector.
+    await short.setViewportSize({width:844,height:290});
+    const camera=shortFrame.getByRole('button',{name:'缩放与复位'});
+    await camera.click();
+    const zoom=shortFrame.getByRole('button',{name:'放大',exact:true});
+    await zoom.click({timeout:3000});
+    await short.keyboard.press('Escape');
+    assert.ok(await camera.evaluate(el=>el===document.activeElement));
     await short.close();
     await panelCall.click();
     await fm.locator('#panel [data-call-reminder="71"][data-remind="clear"]').waitFor();
@@ -820,6 +828,7 @@ async function verifyPersonal(newPage,origin){
   await page.goto(origin+base+'/map?org=alpha&personal=1');
   await input.fill(question);
   await picker.click();
+  assert.ok(await dialog.locator('.btn-close').evaluate(el=>el===document.activeElement));
   await dialog.locator('input').fill(dummy);
   await page.keyboard.press('Escape');
   assert.equal(await dialog.locator('input').inputValue(),'');

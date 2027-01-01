@@ -171,8 +171,7 @@
   .search-key { display: none; }
   #discovery { width: calc(100vw - 28px); max-height: 48dvh; }
   #map-controls { bottom: calc(var(--composer-height,56px) + 20px); left: var(--atlas-edge); }
-  #app:has(#panel:not([hidden])) #map-controls { top: calc(var(--atlas-header) + 8px); right: var(--atlas-edge); left: auto; bottom: auto; }
-  #app:has(#panel:not([hidden])) .camera-menu { inset: calc(100% + 8px) 0 auto auto; }
+  #app:has(#panel:not([hidden])) #map-controls { visibility: hidden; }
   #map-controls .switch button, #camera-settings>summary { min-height: 38px; }
   #convo { width: calc(100vw - 28px); bottom: calc(var(--rail) + 10px); }
   #app:not(.work-mode) #rail { padding: 0 var(--atlas-edge) max(0px,env(safe-area-inset-bottom)); grid-template-columns: 1fr auto; grid-template-rows: 42px 53px; gap: 0 5px; }
@@ -199,6 +198,8 @@
   #map-brand, #find-area, #map-org, #atlas-head #menu { grid-row: 1; }
   #map-brand { grid-column: 1; } #find-area { grid-column: 2; } #map-org { grid-column: 3; } #atlas-head #menu { grid-column: 4; }
   #map-controls { bottom: calc(var(--composer-height,54px) + 16px); }
+  #map-controls:has(#camera-settings[open]) { z-index: 7; }
+  .camera-menu { left:calc(100% + 8px); top:50%; bottom:auto; transform:translateY(-50%); }
   #app:not(.work-mode) #rail { display: grid; grid-template-columns: auto auto minmax(0,1fr); grid-template-rows: auto; padding-inline: var(--atlas-edge); }
   #rail .identity, #rail .transport, #rail #time-wrap { grid-row: auto; grid-column: auto; }
   #rail #time-wrap { height: 61px; margin-inline: 10px; }
