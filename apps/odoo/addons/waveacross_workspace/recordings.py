@@ -1,4 +1,6 @@
 """Shared meeting lifecycle, source rechecks and private reminders."""
+import base64
+import hashlib
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
 from urllib.parse import urlencode
@@ -15,6 +17,10 @@ from .verification import revision
 from .portal import PRIVATE, ResearchWorkspace, local_time, meeting_page, reminder_anchor
 
 HEADERS = PRIVATE + [("Referrer-Policy", "no-referrer")]
+
+
+def pkce_challenge(verifier):
+    return base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
 
 
 class RateLimited(OSError):

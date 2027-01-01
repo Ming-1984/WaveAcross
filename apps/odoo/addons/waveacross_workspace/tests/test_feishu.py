@@ -1,7 +1,8 @@
 """Native permissions, QWeb, cursor and revision checks with Feishu API fixtures."""
 from datetime import timedelta
 import json
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
+from urllib.parse import parse_qs, urlsplit
 
 from lxml import html
 from odoo import fields
@@ -9,7 +10,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests import HttpCase, tagged
 from odoo.tests.common import new_test_user
 
-from .. import feishu, measurement, topic_ranking
+from .. import feishu, feishu_minutes, measurement, topic_ranking
 from .test_sources import IsolatedMatchQueue
 from .test_verification import TrustedMembers
 
@@ -854,6 +855,77 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
 
 @tagged("post_install", "-at_install")
 class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
+    def test_private_minute_from_shared_message(self):
+        key = "obcnq3b9jl72l83w4f149w9c"
+        url = "https://team.feishu.cn/minutes/" + key
+        self.assertEqual(feishu_minutes.minute_keys(url + " " + url), [key])
+        for other in (url.replace(".cn/", ".cn.example.com/"), url + "/other", url.replace("https:", "http:")):
+            self.assertFalse(feishu_minutes.minute_keys(other))
+        group = self.model._feishu_groups(self.org)["groups"][0]
+        self.model._feishu_groups(self.org, choice=group["key"])
+        source = self.model._current(self.org).ensure_one()
+        item = self.env["waveacross.source.message"].sudo().create({
+            "source_id": source.id, "external_id": "om_minutes", "sent_at": fields.Datetime.now(),
+            "revision": fields.Datetime.now(), "body": "复测记录 " + url})
+        start = feishu_minutes.ROOT + "/" + str(item.id)
+        self.first.sudo().password = "qa-minute-only"
+        self.authenticate(self.first.login, "qa-minute-only")
+        directory = "/my/waveacross/sources?org=" + self.org.external_key
+        self.assertNotIn(start, self.url_open(directory).text)
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_str("web.base.url", "https://workspace.example")
+        params.set_bool("waveacross.feishu_minutes." + self.org.external_key, True)
+        form = html.fromstring(self.url_open(directory).content).xpath(f'//form[@action="{start}"]')[0]
+        data = {i.get("name"): i.get("value") for i in form.xpath("./input")}
+
+        def begin():
+            result = self.url_open(start, data=data, allow_redirects=False)
+            self.assertEqual(result.status_code, 303)
+            target = urlsplit(result.headers["Location"])
+            self.assertEqual(target.hostname, "accounts.feishu.cn")
+            auth = parse_qs(target.query)
+            self.assertEqual(auth["scope"], [feishu_minutes.SCOPE])
+            self.assertEqual(auth["code_challenge_method"], ["S256"])
+            return feishu_minutes.CALLBACK + "?code=fixture&state=" + auth["state"][0], auth["code_challenge"][0]
+
+        self.assertEqual(self.url_open(start, data=dict(data, minute="unknown")).status_code, 404)
+        callback, challenge = begin()
+        transcript = MagicMock()
+        transcript.status_code = 200
+        transcript.headers = {"Content-Type": "text/plain"}
+        transcript.iter_content.return_value = [b"00:10 <test> private transcript"]
+        transcript.__enter__.return_value = transcript
+        with patch.object(feishu_minutes, "requests") as vendor:
+            vendor.post.return_value = Mock(status_code=200, json=lambda: {"access_token": "fixture-user"})
+            vendor.get.return_value = transcript
+            page = self.url_open(callback)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("00:10 &lt;test&gt; private transcript", page.text)
+            self.assertIn("no-store", page.headers["Cache-Control"])
+            self.assertIn("message-" + str(item.id), page.text)
+            self.assertEqual(feishu_minutes.pkce_challenge(vendor.post.call_args.kwargs["data"]["code_verifier"]), challenge)
+            self.assertEqual(vendor.get.call_args.args, ("https://open.feishu.cn/open-apis/minutes/v1/minutes/" + key + "/transcript",))
+            self.assertEqual(vendor.get.call_args.kwargs["headers"]["Authorization"], "Bearer fixture-user")
+            self.assertNotIn("private transcript", self.url_open(directory).text)
+            self.assertEqual(self.url_open(callback).status_code, 400)
+            transcript.status_code = 403
+            self.assertIn("无法导出", self.url_open(begin()[0]).text)
+            callback, _ = begin()
+            self.assertIn("未获得飞书授权", self.url_open(callback.replace("code=fixture", "error=access_denied")).text)
+            self.assertEqual(vendor.get.call_count, 2)
+            callback, _ = begin()
+            item._revise("同一链接的新版本 " + url, fields.Datetime.now())
+            self.assertEqual(self.url_open(callback).status_code, 404)
+            self.assertEqual(vendor.get.call_count, 2)
+            callback, _ = begin()
+            def withdraw_while_reading(*_):
+                item._revise("", fields.Datetime.now())
+                return "withdrawn private transcript"
+            with patch.object(feishu_minutes, "read_transcript", side_effect=withdraw_while_reading):
+                hidden = self.url_open(callback)
+                self.assertEqual(hidden.status_code, 404)
+                self.assertNotIn("withdrawn private transcript", hidden.text)
+
     def test_follow_reply_to_current_shared_parent(self):
         group_model = self.model
         groups = group_model._feishu_groups(self.org)["groups"]

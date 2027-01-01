@@ -190,6 +190,12 @@
             <small class="text-muted"><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></small>
             <p class="wa-message-copy" t-out="item.body[:180] if item.recording_title else item.body"/>
             <div class="d-flex flex-wrap gap-3 small">
+              <form t-foreach="minute_links.get(item.id, [])" t-as="minute" method="post"
+                    t-attf-action="/my/waveacross/sources/feishu/minutes/{{item.id}}">
+                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                <input type="hidden" name="minute" t-att-value="minute"/>
+                <button class="btn btn-link btn-sm p-0">用我的飞书账号查看逐字稿<t t-if="minute_size &gt; 1"> · <t t-out="minute_index + 1"/></t></button>
+              </form>
               <a t-if="item.id in suggestions" t-att-href="suggestions[item.id]['original']">建议关联 · <t t-out="suggestions[item.id]['title']"/></a>
               <t t-else="">
                 <a t-if="item.feishu_parent_key" t-att-href="item.source_id._shared_quote(item)['href']">查看回复上下文</a>
@@ -210,6 +216,18 @@
           <a t-if="more" t-attf-href="?org={{selected.external_key}}&amp;before={{messages[-1].id}}">更早的消息</a>
         </section>
       </div>
+    </t>
+  </template>
+  <template id="feishu_minute" name="飞书妙记逐字稿">
+    <t t-call="waveacross_workspace.member_layout">
+      <t t-set="additional_title">飞书妙记</t>
+      <main class="container py-4">
+        <a t-att-href="back">返回群消息</a>
+        <h1 class="h3 my-3">飞书妙记逐字稿</h1>
+        <p class="text-muted">个人预览 · 仅自己可见</p>
+        <p t-if="notice" role="status" t-out="notice"/>
+        <div t-if="transcript" class="wa-message-copy text-break" t-out="transcript"/>
+      </main>
     </t>
   </template>
 </odoo>
