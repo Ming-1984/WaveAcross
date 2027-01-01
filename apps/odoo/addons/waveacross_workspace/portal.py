@@ -466,11 +466,11 @@ def meeting_page(template, fragment, scope, values):
                           headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
 
 
-def citation_stamp(member, quote, enabled, rows):
+def citation_stamp(member, quote, enabled, rows, suggestion=None):
     # Ignore display order and UI-only decorations. Include matches from later pages.
     visible = sorted((row["topic"], row["version"], row["title"], row["finding"], row.get("conditions"))
                      for row in rows)
-    return evidence_revision([member.id, quote["revision"], quote["room"], enabled, visible])
+    return evidence_revision([member.id, quote["revision"], quote["room"], enabled, visible, suggestion])
 
 
 def citation_form(origin, member, message_id, after, revision, *, source_message=None, passage=""):
@@ -538,6 +538,10 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
         entries = None
     enabled = bool(entries and (after or len(entries["items"]) > 1) and origin._matching_enabled())
     page_keys = {row["topic"] for row in entries["items"]} if entries else set()
+    suggestion = None
+    if not after and entries and source_message and origin.auto_matching:
+        suggestion = source_message._suggestions(org, viewer=member, messages=source_message).get(message_id)
+    suggestion_stamp = (suggestion["topic"], suggestion["version"], suggestion["comparison"]) if suggestion else None
     if request.httprequest.method == "GET" and "X-WaveAcross-Evidence" in request.httprequest.headers:
         if entries is None:
             raise ServiceUnavailable()
@@ -547,7 +551,7 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
             raise BadRequest()
         rows = list(entries["items"])
         rows.extend(detail(org, k, 0) for k in keys if k not in page_keys)
-        return evidence_check(citation_stamp(member, quote, enabled, rows))
+        return evidence_check(citation_stamp(member, quote, enabled, rows, suggestion_stamp))
     mentioned = set()
     nearby = []
     match, notice, hint = None, "", None
@@ -561,23 +565,19 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
             else:
                 notice = ("会议发起时是 v%s，当前是 v%s。请核对新版后再选择议题。"
                           % (discussion["started_version"], discussion["version"]))
-    if (not after and entries and origin._name == "waveacross.source" and origin.auto_matching
-            and request.httprequest.method == "GET"):
-        messages = request.env["waveacross.source.message"]
-        suggestion = messages._suggestions(org, messages=messages.browse(message_id)).get(message_id)
-        if suggestion:
-            key = suggestion["topic"]
-            items = entries["items"]
-            match = next((row for row in items if row["topic"] == key), None)
-            if match:
-                items.remove(match)
-            else:
-                match = dict(suggestion, href=topic_url(org, key, suggestion["version"]))
-            items.insert(0, match)
-            comparison = suggestion["comparison"]
-            if comparison and match["version"] == suggestion["version"]:
-                hint = comparison["hint"]
-                quote["parts"] = highlights(quote["text"], comparison)
+    if suggestion and request.httprequest.method == "GET":
+        key = suggestion["topic"]
+        items = entries["items"]
+        match = next((row for row in items if row["topic"] == key), None)
+        if match:
+            items.remove(match)
+        else:
+            match = dict(suggestion, href=topic_url(org, key, suggestion["version"]))
+        items.insert(0, match)
+        comparison = suggestion["comparison"]
+        if comparison and match["version"] == suggestion["version"]:
+            hint = comparison["hint"]
+            quote["parts"] = highlights(quote["text"], comparison)
     if request.httprequest.method == "POST" and entries and entries["items"]:
         retry_url = request.httprequest.path + ("?" + urlencode({"passage": passage, "after": after}) if passage else "")
         if not enabled or revision != quote["revision"]:
@@ -631,7 +631,7 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
                          if entries and entries["next"] else "",
             "origin": origin,
             "external": origin._name == "waveacross.source",
-            "live_stamp": citation_stamp(member, quote, enabled, entries["items"]) if entries else None,
+            "live_stamp": citation_stamp(member, quote, enabled, entries["items"], suggestion_stamp) if entries else None,
             "extra_topics": ",".join(row["topic"] for row in entries["items"] if row["topic"] not in page_keys)
                             if entries else "",
             "quote": quote,
@@ -1197,7 +1197,8 @@ class ResearchWorkspace(http.Controller):
                 data["reviewSuggestions"] = [
                     {"source": match["message"].id, "edit": match["message"].edit_number,
                      "topic": match["topic"], "version": match["version"], "title": match["title"],
-                     "watching": match["watching"], "original": match["original"], "when": local_time(match["sent_at"])}
+                     "watching": match["watching"], "original": match["original"], "when": local_time(match["sent_at"]),
+                     "reviewLabel": match["review_label"]}
                     for match in request.env["waveacross.source.message"]._review_queue(member, personal_only=True)
                 ]
                 data["newRecordings"] = request.env["waveacross.recording.alert"]._unread_count(member)

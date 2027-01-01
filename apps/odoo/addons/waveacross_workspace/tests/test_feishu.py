@@ -79,6 +79,32 @@ class TestFeishu(IsolatedMatchQueue, FeishuFixture, TrustedMembers):
                   "binding": self.app["binding"], "event": event}
         self.model.sudo()._push_feishu(**{**params, **values})
 
+    def test_busy_topic_leaves_room_for_other_personal_verifications(self):
+        self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
+        self.env["ir.config_parameter"].set_str("waveacross.summary_model", "")
+        self.row._set_matching(True, True)
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        member = self.members[self.first.id]
+        checks = self.env["waveacross.verification"].with_user(self.first)
+        inbox = self.messages.with_user(self.first)
+        titles = ["电池寿命", "显微镜校准", "志愿者排班"]
+        for letter, title in zip("abc", titles):
+            topic = letter * 32
+            ledger._first(self.members[self.second.id], dict(topic=topic, title=title, finding="首轮完成",
+                          conditions="首轮试点", next="再测一次", confirm_publish="yes"))
+            checks._decide(member, topic, 1, "claim", {})
+        observations = [2, 1] + [0] * 14 + [None]
+        with patch("waveacross_runtime.inference.related_topic", side_effect=observations):
+            for i, index in enumerate(observations):
+                self.push(self.event(f"om_test{i}", titles[index] + "有新的试验记录" if index is not None else "午餐已送达"))
+                self.messages._match_incoming()
+        queue = inbox._review_queue(member, personal_only=True)
+        self.assertEqual([r["title"] for r in queue], titles)
+        self.assertEqual([r["message"].external_id for r in queue], ["om_test15", "om_test1", "om_test0"])
+        self.assertEqual([r["original"] for r in queue], [self.row._citation(r["message"].id)["href"] for r in queue])
+        peer_inbox = self.messages.with_user(self.second)
+        self.assertFalse(peer_inbox._review_queue(self.members[self.second.id], personal_only=True))
+
     def test_claim_ahead_of_newer_suggestions(self):
         self.env["ir.config_parameter"].set_bool("waveacross.topic_matching", True)
         self.row._set_matching(True, True)

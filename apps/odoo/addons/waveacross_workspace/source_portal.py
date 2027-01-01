@@ -68,7 +68,7 @@ class SourcePortal(http.Controller):
                 domain.append(("id", "<", int(before)))
             messages = messages.sudo().search(domain, order="id desc", limit=31)
         page = messages[:30]
-        suggestions = messages._suggestions(selected, messages=page) if page else {}
+        suggestions = messages._suggestions(selected, viewer=member, messages=page) if page else {}
         # Bound the check to the same visible slice. Later arrivals must not
         # interrupt someone reading a citation or managing a connection.
         stamp = revision([request.env.uid, selected.id, owner, [
