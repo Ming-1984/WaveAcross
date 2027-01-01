@@ -32,7 +32,10 @@ class SourcePortal(http.Controller):
         member = ResearchWorkspace._trusted(request.env.uid, organization_id=origin.organization_id.id)
         if not member:
             raise NotFound()
-        return citation_form(origin, member, message_id, after, kw.get("revision"), source_message=item)
+        passage = request.httprequest.args.get("passage", "")
+        if passage:
+            feishu_minutes.reviewed_passage(message_id, passage)
+        return citation_form(origin, member, message_id, after, kw.get("revision"), source_message=item, passage=passage)
 
     @http.route("/my/waveacross/sources", type="http", auth="user", website=True, methods=["GET", "POST"], csrf=True, sitemap=False)
     def sources(self, org="", before="0", cursor="", **kw):

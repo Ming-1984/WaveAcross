@@ -225,6 +225,7 @@
                  t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id']">
           <a t-att-href="quote['href']">← 返回原文</a>
           <h1 class="mt-3">关联议题</h1>
+          <p t-if="passage">附妙记第 <t t-out="passage.split('.')[1]"/> 段定位。复核人需用自己的飞书账号查看。</p>
           <t t-call="waveacross_workspace.meeting_quote"/>
           <p t-if="entries is None" role="alert">研究库暂时不可用。<a href="">重试</a></p>
           <p t-elif="not entries['items']" class="text-muted"><t t-out="organization.name"/> 暂无已发布的议题。</p>
@@ -244,9 +245,9 @@
               <t t-foreach="entries['items'][1:]" t-as="card">
                 <t t-call="waveacross_workspace.citation_choice"/>
               </t>
-              <a t-if="entries['next']" t-attf-href="?after={{entries['next']}}">更多议题</a>
+              <a t-if="next_page" t-att-href="next_page">更多议题</a>
             </details>
-            <a t-elif="entries['next']" t-attf-href="?after={{entries['next']}}">更多议题</a>
+            <a t-elif="next_page" t-att-href="next_page">更多议题</a>
           </t>
         </article>
       </section>
@@ -258,6 +259,7 @@
       <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
       <input type="hidden" t-att-name="'source' if external else 'call'" t-att-value="origin.id"/>
       <input type="hidden" name="message" t-att-value="quote['id']"/>
+      <input t-if="passage" type="hidden" name="passage" t-att-value="passage"/>
       <input t-if="card.get('started_version')" type="hidden" name="discussion" value="1"/>
       <input type="hidden" name="revision" t-att-value="quote['revision']"/>
       <input t-if="card.get('review_stamp')" type="hidden" name="original_review" t-att-value="card['review_stamp']"/>

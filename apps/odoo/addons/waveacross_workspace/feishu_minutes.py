@@ -9,7 +9,7 @@ import requests
 from odoo import http
 from odoo.http import request
 from odoo.tools.misc import hmac as odoo_hmac
-from werkzeug.exceptions import BadRequest, NotFound
+from werkzeug.exceptions import BadRequest, Gone, NotFound
 
 from .portal import ResearchWorkspace
 from .recordings import HEADERS, pkce_challenge
@@ -20,6 +20,7 @@ ROOT = "/my/waveacross/sources/feishu/minutes"
 CALLBACK = ROOT + "/callback"
 SCOPE = "minutes:minutes.transcript:export"
 SESSION = "wa_feishu_minute"
+VIEWS = "wa_feishu_minute_views"
 LINK = re.compile(r"https?://[^\s<>，。；、（）]+", re.IGNORECASE)
 
 
@@ -115,6 +116,30 @@ def read_transcript(app, uri, code, verifier, minute):
         return body.decode("utf-8-sig").strip()
 
 
+def remember_view(message, minute, stamp, signature="", count=0):
+    now = time.time()
+    views = [v for v in request.session.get(VIEWS, []) if v["until"] > now
+             and v["uid"] == request.env.uid and (v["message"], v["minute"]) != (message, minute)]
+    if signature:
+        views.append(dict(uid=request.env.uid, message=message, minute=minute, stamp=stamp,
+                          signature=signature, count=count, until=now + 900))
+    request.session[VIEWS] = views[-12:]
+
+
+def reviewed_passage(message_id, ref):
+    """Resolve a recent personal preview. Only its canonical link can leave the session."""
+    if not re.fullmatch(r"[a-f0-9]{64}\.[1-9][0-9]{0,2}", ref):
+        raise BadRequest()
+    signature, number = ref.split(".")
+    for view in request.session.get(VIEWS, []):
+        if (view["uid"] == request.env.uid and view["message"] == message_id and view["until"] > time.time()
+                and signature == view["signature"] and int(number) <= view["count"]):
+            minute = view["minute"]
+            if context(request.env, message_id, minute)[2] == view["stamp"]:
+                return f"{ROOT}/{message_id}/passage/{minute}/{ref}"
+    raise Gone("请用自己的飞书账号重新打开妙记，再选择要关联的段落。")
+
+
 class FeishuMinutesPortal(http.Controller):
     @http.route(ROOT + "/<int:message_id>/passage/<string:minute>/<string:ref>", type="http",
                 auth="user", website=True, methods=["GET"], sitemap=False)
@@ -168,7 +193,7 @@ class FeishuMinutesPortal(http.Controller):
         with request.env.registry.cursor() as cursor:
             if context(request.env(cr=cursor), *args)[2] != stamp:
                 raise NotFound()
-        passages, selected, link_prefix = [], 0, ""
+        passages, selected, link_prefix, signature = [], 0, "", ""
         if text:
             lines = text.splitlines(keepends=True)
             # Keep long transcripts readable without creating thousands of links.
@@ -182,7 +207,9 @@ class FeishuMinutesPortal(http.Controller):
                     selected = int(index)
                 else:
                     notice = "原文或分享消息已变化，旧定位已失效。请在当前逐字稿中重新核对。"
+        remember_view(message.id, pending["minute"], stamp, signature, len(passages))
         return request.render("waveacross_workspace.feishu_minute", {
+            "signature": signature,
             "passages": passages, "selected_passage": selected, "link_prefix": link_prefix,
             "notice": notice, "organization": org,
             "cite_message": f"/my/waveacross/sources/cite/{message.id}",

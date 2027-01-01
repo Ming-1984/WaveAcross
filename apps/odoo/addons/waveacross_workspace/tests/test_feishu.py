@@ -875,6 +875,11 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
         params = self.env["ir.config_parameter"].sudo()
         params.set_str("web.base.url", "https://workspace.example")
         params.set_bool("waveacross.feishu_minutes." + self.org.external_key, True)
+        topic = "c" * 32
+        self.env["waveacross.publication"].with_user(self.second)._first(self.members[self.second.id], {
+            "topic": topic, "title": "复测", "finding": "初步判断", "conditions": "室温",
+            "next": "独立复测", "confirm_publish": "yes",
+        })
         form = html.fromstring(self.url_open(directory).content).xpath(f'//form[@action="{start}"]')[0]
         data = {i.get("name"): i.get("value") for i in form.xpath("./input")}
 
@@ -893,7 +898,7 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
         transcript = MagicMock()
         transcript.status_code = 200
         transcript.headers = {"Content-Type": "text/plain"}
-        transcript.iter_content.return_value = [b"00:10 <test> private transcript"]
+        transcript.iter_content.return_value = [b"00:10 <test> private transcript\n00:20 private follow-up"]
         transcript.__enter__.return_value = transcript
         with patch.object(feishu_minutes, "requests") as vendor:
             vendor.post.return_value = Mock(status_code=200, json=lambda: {"access_token": "fixture-user"})
@@ -907,12 +912,25 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
             evidence = self.url_open(cite_url)
             self.assertEqual(evidence.status_code, 200)
             self.assertNotIn("private transcript", evidence.text)
+            private_page = html.fromstring(page.content)
+            ref = private_page.xpath('//select[@name="passage"]/option/@value')[-1]
+            cite_section = cite_url + "?passage=" + ref
+            choice = html.fromstring(self.url_open(cite_section).content).xpath('//form[input[@name="passage"]]')[0]
+            submit = {i.get("name"): i.get("value") for i in choice.xpath("./input")}
+            submit.update(action="cite", kind="context")
+            target = choice.get("action")
+            self.assertEqual(self.url_open(target, data=dict(submit, passage=ref[:-1] + "3")).status_code, 410)
+            for _ in range(2):
+                self.assertEqual(self.url_open(target, data=submit, allow_redirects=False).status_code, 303)
+            report = self.env["waveacross.verification"].sudo().search([("source_message_id", "=", item.id)]).ensure_one()
+            topic_url = target.removesuffix("/verify")
+            link = private_page.xpath('//a[contains(@href,"/passage/")]/@href')[-1]
+            self.assertEqual(report.minute_passage, link)
             self.assertEqual(feishu_minutes.pkce_challenge(vendor.post.call_args.kwargs["data"]["code_verifier"]), challenge)
             self.assertEqual(vendor.get.call_args.args, ("https://open.feishu.cn/open-apis/minutes/v1/minutes/" + key + "/transcript",))
             self.assertEqual(vendor.get.call_args.kwargs["headers"]["Authorization"], "Bearer fixture-user")
             self.assertNotIn("private transcript", self.url_open(directory).text)
             self.assertEqual(self.url_open(callback).status_code, 400)
-            link = html.fromstring(page.content).xpath('//a[contains(@href,"/passage/")]/@href')[0]
             self.assertNotIn("transcript", link)
             def passage_form():
                 confirm = self.url_open(link)
@@ -921,11 +939,18 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
                 return {i.get("name"): i.get("value") for i in form.xpath("./input")}
             self.second.sudo().password = "qa-minute-peer"
             self.authenticate(self.second.login, "qa-minute-peer")
-            self.assertIn('id="selected-minute-passage"', self.url_open(begin(passage_form())[0]).text)
+            self.assertEqual(self.url_open(cite_section).status_code, 410)
+            review = self.url_open(topic_url)
+            self.assertIn(link, review.text)
+            self.assertNotIn("private follow-up", review.text)
+            selected = html.fromstring(self.url_open(begin(passage_form())[0]).content)
+            self.assertIn("private follow-up", selected.get_element_by_id("selected-minute-passage").text_content())
+            self.assertEqual(selected.xpath('//option[@selected]/@value'), [ref])
             transcript.iter_content.return_value = [b"replacement edition"]
             corrected = self.url_open(begin(passage_form())[0])
             self.assertIn("旧定位已失效", corrected.text)
             self.assertNotIn('id="selected-minute-passage"', corrected.text)
+            self.assertEqual(self.url_open(cite_section).status_code, 410)
             self.owner.sudo().password = "qa-minute-manager"
             self.authenticate(self.owner.login, "qa-minute-manager")
             self.assertEqual(self.url_open(link).status_code, 404)
@@ -942,6 +967,7 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
             self.assertEqual(vendor.get.call_count, 6)
             callback, _ = begin()
             item._revise("同一链接的新版本 " + url, fields.Datetime.now())
+            self.assertNotIn(link, self.url_open(topic_url).text)
             self.assertEqual(self.url_open(callback).status_code, 404)
             self.assertEqual(vendor.get.call_count, 6)
             callback, _ = begin()

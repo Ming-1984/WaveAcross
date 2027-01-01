@@ -473,7 +473,7 @@ def citation_stamp(member, quote, enabled, rows):
     return evidence_revision([member.id, quote["revision"], quote["room"], enabled, visible])
 
 
-def citation_form(origin, member, message_id, after, revision, *, source_message=None):
+def citation_form(origin, member, message_id, after, revision, *, source_message=None, passage=""):
     """Render the same member-controlled preview and review form for both origins."""
     quote = origin._citation(message_id)
     if not quote:
@@ -579,8 +579,9 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
                 hint = comparison["hint"]
                 quote["parts"] = highlights(quote["text"], comparison)
     if request.httprequest.method == "POST" and entries and entries["items"]:
+        retry_url = request.httprequest.path + ("?" + urlencode({"passage": passage, "after": after}) if passage else "")
         if not enabled or revision != quote["revision"]:
-            return request.redirect(request.httprequest.path, code=303)
+            return request.redirect(retry_url, code=303)
         deadline = monotonic() + 40
         try:
             rows = evidence_candidates(org, deadline)
@@ -601,7 +602,7 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
                 or cards(current.organization_id, after) != entries
                 or (rows is not None and rows != evidence_candidates(current.organization_id, deadline))
             ):
-                return request.redirect(request.httprequest.path, code=303)
+                return request.redirect(retry_url, code=303)
         if rows is not None:
             # Preserve the page cursor and revalidate off-page choices like any other visible row.
             featured = [rows[index]] if index is not None else named[:5] or nearby
@@ -625,6 +626,9 @@ def citation_form(origin, member, message_id, after, revision, *, source_message
     return request.render(
         "waveacross_workspace.cite",
         {
+            "passage": passage,
+            "next_page": "?" + urlencode(dict(after=entries["next"], **({"passage": passage} if passage else {})))
+                         if entries and entries["next"] else "",
             "origin": origin,
             "external": origin._name == "waveacross.source",
             "live_stamp": citation_stamp(member, quote, enabled, entries["items"]) if entries else None,

@@ -2,7 +2,7 @@
     "name": "WaveAcross Research Workspace",
     "summary": "Member portal for meeting maps, research topics and approved source excerpts",
     "author": "WaveAcross",
-    "version": "20.0.2.0.177",
+    "version": "20.0.2.0.178",
     "license": "LGPL-3",
     "depends": ["waveacross_governance", "google_account"],
     "assets": {

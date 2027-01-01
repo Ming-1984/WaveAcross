@@ -273,7 +273,7 @@ Google Meet 和 Teams 需要会议产生可读的转写；Zoom 读取主持人�
 | 飞书会议 / Lark、Webex、钉钉会议、Jitsi Meet，以及上述个人会议平台 | 离线地图 → 导入日历 | 从 ICS 读取会议时间和入会地址。支持标准 CONFERENCE 字段中的 HTTPS 链接，以及已识别的会议链接。导入日程不会订阅录制或读取纪要。 |
 | 站内 Discuss | 在组织或议题中发起会议 | 通话与组织内允许共享的文字记录。音频转写需要独立的输入来源。 |
 
-**启用飞书妙记预览。** 在组织已绑定的飞书应用中启用用户身份权限 `minutes:minutes.transcript:export`，在安全设置中登记本站 `/my/waveacross/sources/feishu/minutes/callback` 的完整回调地址，再将 Odoo 系统参数 `waveacross.feishu_minutes.<组织 external_key>` 设为 `True`。已连接的飞书群消息中出现妙记链接时，成员可按自己的飞书身份查看带时间和说话人的逐字稿。每段左侧的编号是定位链接，可复制给同组织成员；对方须用自己的飞书账号查看。分享消息或逐字稿有变更时，旧链接提示重新核对。在预览中关联议题，引用的是组织原先可见的群消息。应用仅请求本次导出权限，收回群连接、撤下原消息或成员退出组织都会使相应的预览入口失效。[飞书导出妙记接口](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/minutes-v1/minute-transcript/get)
+**启用飞书妙记预览。** 在组织已绑定的飞书应用中启用用户身份权限 `minutes:minutes.transcript:export`，在安全设置中登记本站 `/my/waveacross/sources/feishu/minutes/callback` 的完整回调地址，再将 Odoo 系统参数 `waveacross.feishu_minutes.<组织 external_key>` 设为 `True`。已连接的飞书群消息中出现妙记链接时，成员可按自己的飞书身份查看带时间和说话人的逐字稿。每段左侧的编号是定位链接，可复制给同组织成员；对方须用自己的飞书账号查看。分享消息或逐字稿有变更时，旧链接提示重新核对。关联议题时可以只引用群消息，也可以附上某一段的位置。议题页保留原群消息与定位链接。复核人用自己的飞书账号打开该段，逐字稿正文仅在个人预览中显示。应用仅请求本次导出权限，收回群连接、撤下原消息或成员退出组织都会使相应的预览入口失效。[飞书导出妙记接口](https://open.feishu.cn/document/uAjLw4CM/ukTMukTMukTM/minutes-v1/minute-transcript/get)
 
 Webex 提供按会议实例查询、下载转写的官方 API，钉钉提供按听记 ID 分页读取逐字稿的 CLI。当前门户对这两家的接入限于日历入会。[Webex 会议资料接口](https://developer.webex.com/meeting/docs/api/guides/access-meeting-resources-guide) · [钉钉听记 CLI](https://github.com/DingTalk-Real-AI/dingtalk-workspace-cli/blob/main/skills/multi/dingtalk-minutes/references/minutes.md)
 
