@@ -204,7 +204,7 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
     assert "低温样机需要复测" not in host.request.get(f"{path}/map/{org}/findings").text()
     analyst = sign_in("-analyst", 390, 0, 0)
     analyst.goto(target)
-    analyst.locator("#verification input[name=independent]").check()
+    analyst.get_by_label("已有成员跟进，我要独立复测").check()
     analyst.get_by_role("button", name="认领本版验证").click()
     expect(analyst.locator("#verification button[value=release]")).to_be_visible()
     assert "低温样机需要复测" not in analyst.locator("#verification").inner_text()
