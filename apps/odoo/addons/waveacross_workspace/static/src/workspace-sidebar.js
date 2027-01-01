@@ -52,7 +52,7 @@ function workspaceSidebar({active,portal,org,localTools=false,logo}){
     return rows?'<nav aria-label="'+label+'" class="'+cls+'">'+rows+'</nav>':'';
   };
   const main=workNav.map(item=>portal&&item[0]==='topics'?['topics','议题编辑','book']:item);
-  const shared=[['sharedMeetings','共享会议','cal'],['research','组织研究','source'],['sources','组织连接','layers'],['organization','组织与邀请','person']];
+  const shared=[['sharedMeetings','共享会议','cal'],['research','组织研究','source'],['sources','连接会议与群聊','layers'],['organization','组织与邀请','person']];
   const localLinks=group(main.slice(1),'本机工具','side-map')+group(workUtilities,'个人与配置','side-bottom');
   return '<aside id="work-navigation" aria-label="工作区导航"><div class="work-side-top"><span class="work-brand">'+logo+'</span>'+
     '<button type="button" id="close-work-navigation" aria-label="关闭导航">'+workspaceIcon('close')+'</button></div>'+

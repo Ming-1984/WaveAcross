@@ -6,15 +6,20 @@
   </template>
   <template id="sources" name="组织消息来源">
     <t t-call="waveacross_workspace.member_layout">
-      <t t-set="additional_title">组织连接</t>
+      <t t-set="additional_title">连接会议与群聊</t>
       <div class="container py-4 wa-sources">
-        <h1 class="h3 mb-4">组织连接</h1>
+        <h1 class="h3 mb-4">连接会议与群聊</h1>
         <nav t-if="len(groups) &gt; 1" class="wa-desk-orgs" aria-label="选择组织">
           <a t-foreach="groups" t-as="group" t-attf-href="/my/waveacross/sources?org={{group.external_key}}"
              t-att-aria-current="'true' if group == selected else None" t-out="group.name"/>
         </nav>
         <p t-elif="selected" class="text-muted" t-out="selected.name"/>
-        <p t-else=""><a href="/my/waveacross#memberships">查看组织邀请</a>，加入后可查看共享资料。</p>
+        <section t-else="" class="my-4">
+          <h2 class="h5">会议软件</h2>
+          <p t-out="'、'.join(meeting[1] for meeting in meetings)"/>
+          <p>加入组织后可连接自己的会议账号，选择要共享的摘录。</p>
+          <a href="/my/waveacross#memberships">查看组织邀请</a>
+        </section>
         <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
         <a t-if="can_read and not picker" href="#organization-receipts"><span id="wa-receipts-link" aria-live="polite">查看共享资料</span></a>
         <section t-if="can_read and not picker" class="my-4" aria-label="个人会议">
@@ -38,6 +43,7 @@
             </div>
           </t>
         </section>
+        <p t-if="can_read and not owner" class="text-muted">飞书、Slack 和 Telegram 群聊由组织负责人连接。</p>
         <section t-if="owner and active and not picker" class="my-4" aria-label="已连接的群">
           <h2 class="h5">已连接的群</h2>
           <div t-foreach="active" t-as="source" class="wa-source-row">
@@ -117,6 +123,7 @@
           </form>
           <p t-else="" class="text-muted">没有其他可选频道。将机器人加入工作区内部的公开频道后刷新。</p>
         </section>
+        <p t-if="owner and not picker and not slack_enabled" class="text-muted">Slack · 站点尚未启用</p>
         <section t-if="owner" class="my-4 col-lg-8" aria-label="飞书连接" id="feishu">
           <h2 class="h5">飞书</h2>
           <details t-if="not feishu_enabled">
@@ -193,7 +200,6 @@
              t-att-data-evidence-stamp="list_stamp"
              t-att-data-evidence-url="('/my/waveacross/sources?org=%s&amp;before=%s' % (selected.external_key, messages[0].id + 1 if messages else before))"
              t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id'] if list_stamp else None">
-      <p t-if="not owner and not messages" class="text-muted">群聊由组织负责人连接。</p>
       <h2 class="h5">共享消息<t t-if="has_meetings">与纪要</t></h2>
       <p t-if="not messages and before" class="text-muted">本页没有更早的资料。<a t-attf-href="?org={{selected.external_key}}#shared-records">返回最近共享资料</a></p>
       <p t-elif="not messages" class="text-muted">还没有共享的<t t-if="has_meetings">纪要或</t>群消息。</p>

@@ -469,7 +469,7 @@ if (localPi || modelDialog) {
                 forget.hidden = !credential;
                 input.disabled = Boolean(credential);
                 modelDialog.showModal();
-                (credential ? forget : input).focus();
+                if (credential) forget.focus({preventScroll: true});
             },
             forget() { credential = ""; close(); },
         };

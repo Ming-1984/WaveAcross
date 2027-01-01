@@ -142,8 +142,11 @@
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title">我的工作区</t>
       <div class="container wa-desk">
-        <h1>工作台</h1>
-        <p t-if="just_joined" class="alert alert-success" role="status">已加入组织「<t t-out="organization.name"/>」。<a t-attf-href="/my/waveacross/sources?org={{organization.external_key}}">连接我的会议</a></p>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <h1 class="mb-0">工作台</h1>
+          <a class="btn btn-outline-primary" t-att-href="'/my/waveacross/sources' + ('?org=' + organization.external_key if organization else '')">连接会议与群聊</a>
+        </div>
+        <p t-if="just_joined" class="alert alert-success mt-3" role="status">已加入组织「<t t-out="organization.name"/>」。</p>
         <div class="wa-desk-feed">
           <div>
             <section class="wa-desk-section" t-if="invitations">
@@ -275,7 +278,7 @@
           </div>
           <section t-if="manages_sources" class="wa-desk-section">
             <h2>管理组织</h2>
-            <p><a href="/my/waveacross">邀请成员</a> · <a href="/my/waveacross/sources">连接组织群聊</a></p>
+            <p><a href="/my/waveacross">邀请成员</a></p>
           </section>
           <section t-elif="not organization and not invitations" class="wa-desk-section">
             <h2 t-out="'尚无可查看的共享工作区' if membership_in_progress else '还没有加入组织'"/>
@@ -666,7 +669,7 @@
         <div class="wa-people"/>
       </dialog>
       <script src="/waveacross_workspace/static/src/map_contacts.js?v=1"></script>
-      <script src="/waveacross_workspace/static/src/map.js?v=39"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=40"></script>
       </section>
     </t>
   </template>
