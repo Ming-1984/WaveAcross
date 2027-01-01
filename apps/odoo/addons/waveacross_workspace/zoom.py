@@ -1,7 +1,5 @@
 """Zoom user authorization and read-only AI Companion meeting summaries."""
 
-import base64
-import hashlib
 import re
 import secrets
 from datetime import timedelta
@@ -13,7 +11,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from .meet import instant
-from .recordings import RateLimited
+from .recordings import RateLimited, pkce_challenge
 from .verification import revision
 
 ROOT = "/my/waveacross/sources/zoom"
@@ -43,7 +41,7 @@ def authorize(settings, pending):
     pending.update(client=client, uri=redirect)
     if not secret:
         verifier = pending["verifier"] = secrets.token_urlsafe(48)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+        challenge = pkce_challenge(verifier)
         params.update(code_challenge_method="S256", code_challenge=challenge)
     return "https://zoom.us/oauth/authorize?" + urlencode(params)
 

@@ -9,7 +9,7 @@ from werkzeug.exceptions import BadRequest, NotFound
 from .portal import PRIVATE, ResearchWorkspace, citation_form, evidence_check, local_time
 from .verification import revision
 from .telegram import Unavailable, configured_token
-from . import slack, teams, zoom
+from . import feishu_minutes, slack, teams, zoom
 
 
 def organizations():
@@ -90,6 +90,8 @@ class SourcePortal(http.Controller):
             "slack_groups": [c for c in directory._groups() if c["channel"] not in connected] if directory else [],
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
             "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
+            "minute_links": {item.id: feishu_minutes.minute_keys(item.body) for item in page if item.source_id.provider == "feishu"}
+                            if can_read and feishu_minutes.redirect_uri(request.env, selected) else {},
             "meetings": meetings, "personal": personal, "now": fields.Datetime.now(),
             "has_meetings": bool(personal) or any(enabled for _, _, _, enabled in meetings),
             "can_read": can_read, "owner": owner, "configured": bool(configured_token()),
