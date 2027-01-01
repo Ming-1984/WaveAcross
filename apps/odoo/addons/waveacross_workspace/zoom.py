@@ -13,6 +13,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from .meet import instant
+from .recordings import RateLimited
 from .verification import revision
 
 ROOT = "/my/waveacross/sources/zoom"
@@ -100,6 +101,8 @@ class ZoomReader:
     def get(self, path, **params):
         response = requests.get("https://api.zoom.us/v2/" + path, params=params, timeout=8,
                                 headers={"Authorization": "Bearer " + self.access}, allow_redirects=False)
+        if response.status_code == 429:
+            raise RateLimited.from_response(response)
         if response.status_code in (404, 410):
             raise FileNotFoundError("Zoom summary removed")
         if response.status_code in (401, 403):
@@ -210,6 +213,7 @@ class ZoomSource(models.Model):
         if (self.provider != "zoom" or self.state != "active" or not self.zoom_grant_id
                 or self.zoom_grant_id.user_id != self.operator_id or self.zoom_grant_id.client != self.account):
             raise PermissionError("Invalid Zoom connection")
+        self._check_read_after()
         return ZoomReader(self.zoom_grant_id._token(config(self.env)))
 
     def _stop(self, reason):

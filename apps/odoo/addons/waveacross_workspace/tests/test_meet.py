@@ -373,6 +373,11 @@ class TestMeetPortal(MeetSetup, HttpCase):
         self.assertEqual(self.url_open(callback).status_code, 400)
         exchange.assert_called_once()
         self.assertIn("查看转写", page.text)
+        with patch.object(meet.MeetReader, "transcript", return_value=[]):
+            empty = post("preview", choice=choice(page))
+            self.assertFalse(empty.history)
+            self.assertIn("暂无可读取的转写", empty.text)
+            self.assertNotIn('value="share"', empty.text)
         preview = post("preview", choice=choice(page))
         self.assertIn(PRIVATE, preview.text)
         self.assertNotIn("qa-refresh", preview.text)

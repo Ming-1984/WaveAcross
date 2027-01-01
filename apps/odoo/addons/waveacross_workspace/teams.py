@@ -141,9 +141,7 @@ class TeamsReader:
                     return self.get(url, accept="application/vnd.microsoft.graph.transcript+text")
             raise PermissionError("Teams item unavailable")
         if response.status_code == 429:
-            delay = response.headers.get("Retry-After", "")
-            if delay.isdecimal() and len(delay) <= 8:
-                raise RateLimited(max(1, int(delay)))
+            raise RateLimited.from_response(response)
         if response.status_code != 200:
             raise OSError("Graph request failed")
         if accept != "application/json":
@@ -274,9 +272,7 @@ class TeamsSource(models.Model):
         if (self.provider != "teams" or self.state != "active" or not self.teams_cache
                 or not settings or self.account != settings[0] or self.operator_id != self.membership_id.user_id):
             raise PermissionError("Invalid Teams connection")
-        now = fields.Datetime.now()
-        if self.read_after and self.read_after > now:
-            raise RateLimited((self.read_after - now).total_seconds())
+        self._check_read_after()
         app, cache = application(settings, self.teams_cache)
         accounts = app.get_accounts()
         if len(accounts) != 1:

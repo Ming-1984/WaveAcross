@@ -224,6 +224,11 @@ class TestTeamsPortal(TrustedMembers, HttpCase):
             listing = self.url_open(callback)
         self.assertEqual(self.url_open(callback).status_code, 400)
         self.assertNotIn(JOIN, listing.text)
+        with patch.object(teams.TeamsReader, "transcript", return_value=[]):
+            empty = post("preview", choice=choice(listing))
+            self.assertFalse(empty.history)
+            self.assertIn("请向组织者确认", empty.text)
+            self.assertNotIn('value="share"', empty.text)
         preview = post("preview", choice=choice(listing))
         self.assertIn("个人说明", preview.text)
         self.assertIn("Berlin、深圳市", preview.text)

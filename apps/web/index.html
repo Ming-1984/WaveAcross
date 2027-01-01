@@ -6109,7 +6109,7 @@ function readInstant(value){
 }
 function meetingProviderLink(value){
   const href=httpsLink(value);
-  return href&&/^(?:[\w-]+\.)*(?:zoom\.us|meeting\.tencent\.com|voovmeeting\.com|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|vc\.feishu\.cn|vc\.larksuite\.com|webex\.com)$/i.test(new URL(href).hostname)?href:'';
+  return href&&/^(?:[\w-]+\.)*(?:zoom\.us|meeting\.tencent\.com|voovmeeting\.com|meet\.google\.com|teams\.microsoft\.com|teams\.cloud\.microsoft|teams\.live\.com|vc\.feishu\.cn|vc\.larksuite\.com|webex\.com|meeting\.dingtalk\.com|meet\.jit\.si)$/i.test(new URL(href).hostname)?href:'';
 }
 function invitationLinks(text,acceptBareLink=false){
   const choices=[];
@@ -7782,12 +7782,27 @@ function calendarEnd(ev,sp,start,ep){
     return at+minutes;
   };
 }
+const calendarMetadataVersion=4;
+function calendarConference(component,parent){
+  const names=['conference','x-google-conference','x-microsoft-skypeteamsmeetingurl'];
+  const source=names.some(name=>component.hasProperty(name))?component:parent;
+  if(!source)return '';
+  let first='';
+  for(const property of source.getAllProperties('conference')){
+    const link=httpsLink(property.getFirstValue());
+    if(!link)continue;
+    if(String(property.getParameter('feature')||'').toUpperCase().split(',').includes('VIDEO'))return link;
+    if(!first)first=link;
+  }
+  return first||meetingProviderLink(source.getFirstPropertyValue('x-google-conference'))||
+    meetingProviderLink(source.getFirstPropertyValue('x-microsoft-skypeteamsmeetingurl'));
+}
 function calendarMetadata(ev,inherited){
   const c=ev.component,parent=inherited?.component;
   const source=c.hasProperty('geo')||c.hasProperty('location')?c:parent||c;
   const geo=source.getFirstPropertyValue('geo'),where=source.getFirstPropertyValue('location')||'';
   const get=name=>(c.hasProperty(name)?c:parent)?.getFirstPropertyValue(name);
-  const explicitLink=httpsLink(get('conference'));
+  const explicitLink=calendarConference(c,parent);
   const sourceUrl=httpsLink(get('url'));
   const body=String(get('description')||'');
   const joinUrl=explicitLink||meetingProviderLink(where)||meetingProviderLink(sourceUrl)||invitationLinks(body).url;
@@ -7795,7 +7810,7 @@ function calendarMetadata(ev,inherited){
   const zone=start.getParameter('tzid');
   const timeSource=allDay?'日历日期':zone?'日历开始 · '+zone:ev.startDate.zone.tzid==='UTC'?'日历开始':'日历开始 · 按 UTC+8 解读';
   const sourceZone=allDay?'':zone||(ev.startDate.zone.tzid==='UTC'?'UTC':'');
-  return {...readVenue(where,geo?.[1],geo?.[0]),calendarLocation:String(where),calendarMetadataVersion:3,body,joinUrl,sourceUrl,timeSource,sourceZone,allDay};
+  return {...readVenue(where,geo?.[1],geo?.[0]),calendarLocation:String(where),calendarMetadataVersion,body,joinUrl,sourceUrl,timeSource,sourceZone,allDay};
 }
 function sameCalendarOccurrence(a,b){
   if(a.pub!==b.pub||a.sequence!==b.sequence||a.sourceStamp!==b.sourceStamp||a.title!==b.title||
@@ -7898,7 +7913,7 @@ function expandCalendar(org,merged,changed,save=true){
   const key=(uid,rid)=>JSON.stringify([org,String(uid),rid]);
   const prior=local.meetings.filter(m=>m.calendarOrg===org);
   const records=Object.values(merged).filter(v=>v.org===org);
-  if(!changed&&local.calendarExpanded?.[org]===TODAY&&prior.every(m=>m.calendarKey&&m.calendarMetadataVersion===3)&&records.every(r=>Number.isFinite(r.seenAt)))return {changed:0,count:prior.length};
+  if(!changed&&local.calendarExpanded?.[org]===TODAY&&prior.every(m=>m.calendarKey&&m.calendarMetadataVersion===calendarMetadataVersion)&&records.every(r=>Number.isFinite(r.seenAt)))return {changed:0,count:prior.length};
   // Old files contain no receipt clock. Only claim availability from the first observation after migration.
   merged={...merged};
   for(const r of records){

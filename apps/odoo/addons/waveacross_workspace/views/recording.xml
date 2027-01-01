@@ -1,4 +1,11 @@
 <odoo>
+  <template id="recording_watch_progress">
+    <t t-if="source.problem" t-out="source.problem"/>
+    <t t-elif="source.recent_cursor">正在检查近期会议</t>
+    <t t-elif="source.sync_cursor">正在检查历史会议</t>
+    <t t-elif="source.checked_at">上次完整检查 · <t t-out="local_time(source.checked_at)"/></t>
+    <t t-else="">已开启 · 等待首次检查</t>
+  </template>
   <template id="recording_watch">
     <form method="post" t-attf-action="/my/waveacross/sources/{{source.provider}}"
           class="wa-source-row align-items-center">
@@ -10,11 +17,7 @@
         <small t-elif="not source.watch_since and source.provider == 'zoom'">仅提醒开启后生成的摘要，正文由你选择分享。</small>
         <small t-elif="not source.watch_since and source.provider == 'tencent'">云录制生成纪要后，在工作台提醒你。</small>
         <small t-elif="not source.watch_since">新纪要和已共享纪要的修订会出现在你的工作台。</small>
-        <small t-elif="source.problem" t-out="source.problem"/>
-        <small t-elif="source.recent_cursor">正在检查近期会议</small>
-        <small t-elif="source.sync_cursor">正在检查历史会议</small>
-        <small t-elif="source.checked_at">上次完整检查 · <t t-out="local_time(source.checked_at)"/></small>
-        <small t-else="">已开启 · 提醒会出现在工作台</small>
+        <small t-else=""><t t-call="waveacross_workspace.recording_watch_progress"/></small>
         <label t-if="source.provider == 'tencent' and not source.watch_since" class="d-block mt-1">
           <input type="checkbox" name="include_notes" value="yes"/> 同时提醒新的元宝笔记
         </label>

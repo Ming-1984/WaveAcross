@@ -133,7 +133,7 @@ class MeetPortal(http.Controller):
             "selected": member.organization_id, "organization": member.organization_id,
             "zoom": is_zoom, "teams": provider == "teams", "linked": bool(grant), "label": label, "kind": kind,
             "source": source, "enabled": enabled, "local_time": local_time,
-            "page": None, "notes": None, "suggested": [], "ai": False,
+            "page": None, "notes": None, "suggested": [], "ai": False, "paused": False, "empty_meeting": None,
             "notice": request.session.pop(root + "_notice", None),
         }
         if action in ("watch", "unwatch", "disconnect") and source:
@@ -201,7 +201,13 @@ class MeetPortal(http.Controller):
                         values["include_venues"] = action in ("preview", "alert") or kw.get("with_venues") == "yes"
                     check_current(member, source)
                     if not notes:
-                        return redirect(f"没有可读取的{kind}。")
+                        values["notice"] = {
+                            "zoom": "这场会议暂无可读取的 AI 摘要。请向主持人确认是否已生成摘要。",
+                            "teams": "这场 Teams 会议暂无可读取的转写。请向组织者确认是否开启并完成转写。",
+                            "meet": "这场 Google Meet 会议暂无可读取的转写。请确认会议已开启转写，并等待处理完成。",
+                        }[provider]
+                        values["empty_meeting"] = row
+                        return request.render("waveacross_workspace.meet", values, headers=HEADERS)
                     digest = revision([source.id, row, notes])
                     if action in ("preview", "alert"):
                         source._mark_opened(row)
@@ -239,9 +245,14 @@ class MeetPortal(http.Controller):
                 return redirect("授权已失效，请重新连接。")
             except RateLimited as exc:
                 source._defer_reads(exc.delay)
-                values["notice"] = f"{label} 暂时限制了读取频率，请稍后再试。"
+                values["paused"] = True
+                values["notice"] = f"{label} 暂时限制了读取频率。下次可尝试读取 · {local_time(source.read_after)}"
+            except FileNotFoundError:
+                values["notice"] = f"这条 {label} 记录已不可用，请返回会议列表。"
+            except PermissionError:
+                values["notice"] = f"当前账号无法读取这项 {label} 资料，请确认账号、会议权限及组织策略。"
             except UserError as exc:
                 values["notice"] = str(exc)
             except (ValueError, OSError):
-                values["notice"] = f"未能完整读取 {label}。请稍后重试，或断开后重新授权。"
+                values["notice"] = f"未能完整读取 {label}，请稍后重试。"
         return request.render("waveacross_workspace.meet", values, headers=HEADERS)

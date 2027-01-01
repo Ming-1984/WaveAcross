@@ -8,6 +8,10 @@
           <h1 class="h3 mt-4" t-out="label"/>
           <p class="text-muted"><t t-out="selected.name"/> · 仅自己可见</p>
           <t t-if="source and not notes and (enabled or source.watch_since)" t-call="waveacross_workspace.recording_watch"/>
+          <section t-if="empty_meeting" class="mt-3">
+            <h2 class="h5" t-out="empty_meeting['title']"/>
+            <small t-out="local_time(empty_meeting['at'])"/>
+          </section>
           <p t-if="notice" role="status" class="alert alert-warning" t-out="notice"/>
           <p t-if="not enabled">站点尚未启用 <t t-out="label"/>。</p>
           <form t-elif="not source" method="post">
@@ -72,7 +76,7 @@
               <button name="action" value="share" class="btn btn-primary mt-3">分享所选<t t-out="'摘要' if zoom else '原话'"/>到「<t t-out="selected.name"/>」</button>
             </form>
           </section>
-          <a t-elif="source" t-attf-href="?org={{selected.external_key}}">返回会议列表</a>
+          <a t-elif="source and enabled and not paused" t-attf-href="?org={{selected.external_key}}">返回会议列表</a>
           <details t-if="source" class="mt-4">
             <summary>断开 <t t-out="label"/></summary>
             <form method="post" class="mt-2">

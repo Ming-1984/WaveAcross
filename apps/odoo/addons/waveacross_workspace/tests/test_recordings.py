@@ -10,7 +10,8 @@ from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests import HttpCase, tagged
 
-from .. import tencent
+from .. import meet, teams, tencent, zoom
+from ..recordings import RateLimited
 from .test_verification import TrustedMembers
 
 KEY = "1" * 48
@@ -1027,6 +1028,49 @@ class TestRecordings(TrustedMembers):
 
 @tagged("post_install", "-at_install")
 class TestRecordingPortal(TrustedMembers, HttpCase):
+    def test_provider_read_limits_use_server_retry_time(self):
+        for reader, path in ((meet.MeetReader, "conferenceRecords"), (zoom.ZoomReader, "meetings"),
+                             (teams.TeamsReader, "https://graph.microsoft.com/v1.0/me/calendarView")):
+            for headers, seconds in (({"Retry-After": "90"}, 90), ({}, 60), ({"Retry-After": "bad"}, 60)):
+                with self.subTest(provider=reader.__name__, headers=headers), patch(
+                    "requests.get", return_value=Mock(status_code=429, headers=headers)
+                ), self.assertRaises(RateLimited) as error:
+                    reader("fixture").get(path)
+                self.assertEqual(error.exception.delay, timedelta(seconds=seconds))
+
+    def test_personal_directory_is_scoped_and_does_not_poll(self):
+        model = self.env["waveacross.source"]
+        org = self.org.sudo()
+        self.first.password = "qa-only"
+        self.authenticate(self.first.login, "qa-only")
+        self.patch(tencent, "TOOL", Mock())
+        self.patch(tencent, "profile", lambda _: MagicMock())
+        self.patch(tencent.cli, "recordings", Mock(side_effect=AssertionError("Directory polled Tencent")))
+
+        def directory(group):
+            doc = html.fromstring(self.url_open("/my/waveacross/sources?org=" + group.external_key).content)
+            [link] = doc.xpath("//a[div/strong='腾讯会议']")
+            return link.text_content()
+
+        model.with_user(self.second)._connect_meetings(self.members[self.second.id], "2" * 48)
+        self.assertNotIn("管理连接", directory(org))
+        member = self.members[self.first.id]
+        model = model.with_user(self.first)
+        model._connect_meetings(member, KEY)
+        source = model._personal_meetings(member)
+        self.assertIn("管理连接", directory(org))
+        source._watch(member, True)
+        self.assertIn("等待首次检查", directory(org))
+        source.checked_at = fields.Datetime.now()
+        self.assertIn("上次完整检查", directory(org))
+        source._defer_reads(timedelta(hours=1))
+        self.assertIn("下次可尝试读取", directory(org))
+        other = self.env["waveacross.organization"].with_user(self.owner).create({"name": "Other", "proof": "QA"})
+        other.with_user(self.reviewer)._transition("approve", "QA")
+        self.trust(self.first, other)
+        self.assertNotIn("管理连接", directory(other.sudo()))
+        self.assertNotIn("下次可尝试读取", directory(other.sudo()))
+
     def test_yuanbao_without_recording(self):
         self.first.password = "qa-only"
         self.authenticate(self.first.login, "qa-only")
@@ -1472,7 +1516,10 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
             self.assertEqual(findings().json()["newRecordings"], 0)
         self.assertIn("开启提醒", post("unwatch", binding_id=binding).text)
         with patch.object(tencent.cli, "ended_meetings", side_effect=tencent.RateLimited(3600)) as limited:
-            self.assertIn("今日 CLI 使用次数已达上限", post("history").text)
+            paused = html.fromstring(post("history").content)
+            self.assertIn("今日 CLI 使用次数已达上限", paused.text_content())
+            self.assertFalse(paused.xpath("//button[@value='history' or @value='notes'] | //a[.='重新读取']"))
+            self.assertTrue(paused.xpath("//button[@value='disconnect']"))
             self.assertIn("下次尝试时间", post("history").text)
             limited.assert_called_once()
         self.assertIn("连接已变更", post("disconnect", binding_id="0").text)

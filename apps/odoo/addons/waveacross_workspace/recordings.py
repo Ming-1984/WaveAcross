@@ -7,6 +7,8 @@ from odoo import api, fields, http, models
 from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
+from urllib3.exceptions import InvalidHeader
+from urllib3.util.retry import Retry
 
 from .recap import PAGE, review_requests, select_messages
 from .verification import revision
@@ -20,6 +22,14 @@ class RateLimited(OSError):
         super().__init__("Please retry later")
         self.delay = timedelta(seconds=seconds)
 
+    @classmethod
+    def from_response(cls, response):
+        try:
+            delay = Retry().get_retry_after(response)
+        except (InvalidHeader, ValueError, OverflowError):
+            delay = None
+        return cls(60 if delay is None else max(1, min(delay, 2**31 - 1)))
+
 
 class ConsentExpired(PermissionError):
     """The provider explicitly rejected a stored grant."""
@@ -28,18 +38,28 @@ class ConsentExpired(PermissionError):
 class RecordingSource(models.Model):
     _inherit = "waveacross.source"
 
+    def _check_read_after(self):
+        self.ensure_one()
+        now = fields.Datetime.now()
+        if self.read_after and self.read_after > now:
+            raise RateLimited((self.read_after - now).total_seconds())
+
     @api.model
     def _personal_meetings(self, member, provider="tencent"):
+        return self._personal_meeting_connections(member, [provider], limit=1)
+
+    @api.model
+    def _personal_meeting_connections(self, member, providers, limit=None):
         self.env["waveacross.verification"]._check_current(member)
         return self.sudo().search(
             [
-                ("provider", "=", provider),
+                ("provider", "in", providers),
                 ("membership_id", "=", member.id),
                 ("operator_id", "=", member.user_id.id),
                 ("state", "=", "active"),
                 ("organization_id", "=", member.organization_id.id),
             ],
-            limit=1,
+            limit=limit,
         )
 
     def _read_recording(self, item):
