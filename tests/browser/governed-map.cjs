@@ -582,6 +582,12 @@ async function test(){
     messageRevision='修订:43';
     await page.evaluate(()=>refreshContext());
     await capture(page,'组织群消息');
+    const sourcePage=await newPage(390);
+    await sourcePage.goto(origin+base+'/map?org=alpha&message=42');
+    await sourcePage.frameLocator('#atlas').getByRole('heading',{name:'柏林小组'}).waitFor();
+    await sourcePage.goto(origin+base+'/map?org=beta&message=42');
+    await sourcePage.locator('#atlas-status').getByText(/消息已撤下或不在/).waitFor();
+    await sourcePage.close();
     await page.goto(origin+base+'/map');
     await page.waitForFunction(()=>window.memberMapMessages.length===2);
     await map.locator('#utterance').fill('QZ研究');

@@ -8,7 +8,7 @@ const allowed = new Set(groups.map(group => group.id));
 const atlas = document.getElementById("atlas");
 const notice = document.getElementById("atlas-status");
 const target = new URL(location.href).searchParams;
-let requested = ["meeting", "recording", "call"].find(key => target.get(key));
+let requested = ["meeting", "recording", "call", "message"].find(key => target.get(key));
 let catalogReady = false;
 let sharedReady = false;
 let callsReady = false;
@@ -219,13 +219,19 @@ window.memberMapRequest = async function(path, payload, scope) {
 };
 function openRequestedMeeting() {
     if (!requested || !catalogReady || disconnected) return;
-    if ((requested === "recording" && !sharedReady) || (requested === "call" && !callsReady)) return;
+    if ((["recording", "message"].includes(requested) && !sharedReady) || (requested === "call" && !callsReady)) return;
     const frame = atlas.contentWindow;
     const value = target.get(requested);
     const kind = requested;
+    requested = null;
+    if (kind === "message") {
+        if (!/^[1-9]\d{0,9}$/.test(value) || !frame.openAtlasItem("room-note:" + value, undefined, undefined, true)) {
+            showNotice("这条消息已撤下或不在当前地图范围内。");
+        }
+        return;
+    }
     const prefix = kind === "meeting" ? "org-meeting" : kind;
     const id = /^[1-9]\d{0,9}$/.test(value) ? prefix + "-" + value : "";
-    requested = null;
     if (id && frame.getMeeting(id)) frame.selectMeeting(id, true, true);
     else showNotice(kind === "recording" ? "这份纪要已撤下或不在当前地图范围内。" : "这场会议已撤下或不在当前地图范围内。");
 }

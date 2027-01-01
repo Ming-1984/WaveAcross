@@ -1025,7 +1025,10 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
         self.first.sudo().password = "qa-reply-only"
         self.authenticate(self.first.login, "qa-reply-only")
         page = self.url_open("/my/waveacross/sources?org=" + self.org.external_key)
-        href = html.fromstring(page.content).xpath('//a[text()="查看回复上下文"]/@href')[0]
+        doc = html.fromstring(page.content)
+        self.assertEqual(doc.get_element_by_id(f"message-{child.id}").xpath('.//a[text()="在地图查看"]/@href'),
+                         [f"/my/waveacross/map?org={self.org.external_key}&message={child.id}#map"])
+        href = doc.xpath('//a[text()="查看回复上下文"]/@href')[0]
         self.assertEqual(href, source._citation(child.id)["href"])
         def original():
             return html.fromstring(self.url_open(href).content).get_element_by_id("original-message")

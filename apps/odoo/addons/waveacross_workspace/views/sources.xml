@@ -9,13 +9,15 @@
       <t t-set="additional_title">组织连接</t>
       <div class="container py-4 wa-sources">
         <h1 class="h3 mb-4">组织连接</h1>
-        <nav t-if="groups" class="wa-desk-orgs" aria-label="选择组织">
+        <nav t-if="len(groups) &gt; 1" class="wa-desk-orgs" aria-label="选择组织">
           <a t-foreach="groups" t-as="group" t-attf-href="/my/waveacross/sources?org={{group.external_key}}"
              t-att-aria-current="'true' if group == selected else None" t-out="group.name"/>
         </nav>
-        <p t-else="">加入组织后，可以在这里查看共享的群消息。</p>
+        <p t-elif="selected" class="text-muted" t-out="selected.name"/>
+        <p t-else=""><a href="/my/waveacross#memberships">查看组织邀请</a>，加入后可查看共享资料。</p>
         <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
         <section t-if="can_read and not picker" class="my-4" aria-label="个人会议">
+          <h2 class="h5">我的会议连接</h2>
           <t t-foreach="meetings" t-as="meeting">
             <t t-set="provider" t-value="meeting[0]"/>
             <t t-set="source" t-value="personal.get(provider)"/>
@@ -182,6 +184,7 @@
                  t-att-data-evidence-stamp="list_stamp"
                  t-att-data-evidence-url="('/my/waveacross/sources?org=%s&amp;before=%s' % (selected.external_key, messages[0].id + 1)) if list_stamp else None"
                  t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id'] if list_stamp else None">
+          <p t-if="not owner and not messages" class="text-muted">群聊由组织负责人连接。</p>
           <h2 class="h5">共享消息<t t-if="has_meetings">与纪要</t></h2>
           <p t-if="not messages" class="text-muted">还没有共享的<t t-if="has_meetings">纪要或</t>群消息。</p>
           <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
@@ -201,8 +204,8 @@
                 <a t-if="item.feishu_parent_key" t-att-href="item.source_id._shared_quote(item)['href']">查看回复上下文</a>
                 <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
               </t>
-              <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}">纪要与提醒</a>
-              <details t-elif="owner">
+              <a t-attf-href="/my/waveacross/map?org={{selected.external_key}}&amp;{{'recording' if item.recording_title else 'message'}}={{item.id}}#map">在地图查看</a>
+              <details t-if="owner and not item.recording_title">
                 <summary>撤下消息</summary>
                 <form action="/my/waveacross/sources/change" method="post" class="mt-2">
                   <t t-call="waveacross_workspace.source_action"/>
