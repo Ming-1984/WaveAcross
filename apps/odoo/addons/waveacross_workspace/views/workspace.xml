@@ -620,7 +620,7 @@
   <template id="map" name="组织地图">
     <t t-call="waveacross_workspace.member_layout">
       <t t-set="additional_title">会议地图</t>
-      <link rel="stylesheet" href="/waveacross_workspace/static/src/map.css?v=6"/>
+      <link rel="stylesheet" href="/waveacross_workspace/static/src/map.css?v=7"/>
       <section id="governed-atlas" t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id']" t-att-data-pi="'1' if can_ask else None" t-att-data-match="'1' if can_match else None" t-att-data-csrf="request.csrf_token()" aria-label="会议地图" t-att-data-groups="groups" t-att-data-org="org_key">
         <label class="atlas-scope" t-if="len(all_orgs) &gt; 1">组织范围 <select id="org-selector">
           <option value="">全部正式组织</option>
