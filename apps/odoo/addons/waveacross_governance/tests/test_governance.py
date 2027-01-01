@@ -251,7 +251,7 @@ class TestGovernancePortal(HttpCase):
         if self.env.registry.get("waveacross.source") is not None:
             key = org.sudo().external_key
             self.assertTrue(accepted.url.endswith("/my/waveacross/workspace?org=" + key))
-            shortcut = '//a[normalize-space()="连接会议与群聊"]/@href'
+            shortcut = '//div[contains(@class, "wa-desk")]//a[normalize-space()="连接会议与群聊"]/@href'
             expected = "/my/waveacross/sources?org=" + key
             self.assertEqual(html.fromstring(accepted.content).xpath(shortcut), [expected])
             returning = self.url_open("/my/waveacross/workspace?org=" + key)
