@@ -85,6 +85,37 @@ class TestGovernance(TransactionCase):
         self.assertEqual(self.member_model.with_user(self.person)._readable_organizations().ids, [org.id])
         self.assertGreaterEqual(self.env["waveacross.audit"].sudo().search_count([("membership_id", "=", member.id)]), 6)
 
+    def test_direct_invitations_are_personal_and_prospective(self):
+        org = self.organization()
+        invite = self.member_model.with_user(self.owner)
+        old = invite._nominate(org.id, self.other.login, "internal")
+        with self.assertRaises(AccessError):
+            org.with_user(self.person)._transition("community_on")
+        org.with_user(self.owner)._transition("community_on")
+        with self.assertRaises(AccessError):
+            old.with_user(self.other)._transition("join", policy=POLICY_VERSION)
+        member = invite._nominate(org.id, self.person.login, "internal")
+        with self.assertRaises(UserError):
+            member.with_user(self.person)._transition("join", policy="outdated")
+        with self.assertRaises(AccessError):
+            member.with_user(self.other)._transition("join", policy=POLICY_VERSION)
+        with patch.object(fields.Datetime, "now", return_value=member.invitation_deadline):
+            with self.assertRaises(UserError):
+                member.with_user(self.person)._transition("join", policy=POLICY_VERSION)
+        member.with_user(self.person)._transition("join", policy=POLICY_VERSION)
+        self.assertEqual(self.member_model.with_user(self.person)._readable_organizations().ids, [org.id])
+        nominated = self.member_model.with_user(self.person)._nominate(org.id, self.outsider.login, "internal")
+        self.assertFalse(nominated._direct_invitation())
+        nominated.with_user(self.person)._transition("revoke", reason="Replace invitation")
+        replacement = invite._nominate(org.id, self.outsider.login, "internal")
+        org.with_user(self.owner)._transition("community_off")
+        org.with_user(self.owner)._transition("community_on")
+        self.assertFalse(replacement._direct_invitation())
+        replacement.with_user(self.outsider)._transition("claim")
+        self.assertEqual(replacement.state, "business")
+        member.with_user(self.owner)._transition("revoke", reason="Left community")
+        self.assertFalse(self.member_model.with_user(self.person)._readable_organizations())
+
     def test_independent_memberships_suspend_and_leave(self):
         a, b = self.organization("A"), self.organization("B")
         member_a, member_b = self.internal(a), self.internal(b)
@@ -192,6 +223,36 @@ class TestGovernance(TransactionCase):
 
 @tagged("post_install", "-at_install")
 class TestGovernancePortal(HttpCase):
+    def test_owner_invites_member_into_community_from_portal(self):
+        def user(name, groups="base.group_portal"):
+            return new_test_user(self.env, login="wa-community-" + name, password="qa-community", groups=groups)
+        owner, guest = user("owner"), user("guest")
+        reviewer = user("review", "waveacross_governance.group_platform_reviewer")
+        org = self.env["waveacross.organization"].with_user(owner).create({"name": "Open Lab", "proof": "QA"})
+        org.with_user(reviewer)._transition("approve", "QA")
+        self.authenticate(owner.login, "qa-community")
+        base = "/my/waveacross"
+        def submit(form, **extra):
+            data = {i.get("name"): i.get("value") for i in form.xpath(".//input[@name]")}
+            return self.url_open(base + "/action", data={**data, **extra})
+        doc = html.fromstring(self.url_open(base).content)
+        enable = doc.xpath('//form[input[@value="community_on"]]')[0]
+        page = submit(enable)
+        nominate = html.fromstring(page.content).xpath('//form[input[@value="internal"]]')[0]
+        submit(nominate, record_id=org.id, login=guest.login)
+        invite = self.env["waveacross.membership"].sudo().search([("organization_id", "=", org.id)]).ensure_one()
+        self.authenticate(guest.login, "qa-community")
+        landing = self.url_open(base + "?invitation=" + str(invite.id))
+        join = html.fromstring(landing.content).xpath('//form[input[@value="join"]]')[0]
+        self.assertTrue(join.xpath('.//input[@type="checkbox" and @name="policy" and @required]'))
+        accepted = submit(join)
+        self.assertIn("已加入组织", accepted.text)
+        self.assertEqual(self.env["waveacross.membership"].with_user(guest)._readable_organizations().ids, [org.id])
+        if self.env.registry.get("waveacross.source") is not None:
+            map_url = html.fromstring(accepted.content).xpath('//a[contains(@href,"/map?org=")]/@href')
+            self.assertIn("/my/waveacross/map?org=" + org.sudo().external_key, map_url)
+            self.assertEqual(self.url_open(map_url[0]).status_code, 200)
+
     def test_authenticated_application_and_reviewer(self):
         owner = new_test_user(self.env, login="wa-portal-owner", password="wa-owner-test-only", groups="base.group_portal")
         reviewer = new_test_user(self.env, login="wa-portal-reviewer", password="wa-reviewer-test-only", groups="waveacross_governance.group_platform_reviewer")

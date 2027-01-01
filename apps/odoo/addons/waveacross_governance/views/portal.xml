@@ -29,15 +29,19 @@
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <input type="hidden" name="form" value="membership"/><input type="hidden" name="record_id" t-att-value="m['id']"/>
                                 <input type="hidden" name="action" t-att-value="act[0]"/>
-                                <label t-if="act[0] == 'accept'" class="w-100">
+                                <label t-if="act[0] in ('accept','join')" class="w-100">
                                     <input type="checkbox" name="policy" required="required" t-att-value="policy"/>
                                     我已阅读并同意成员规则 <t t-out="policy"/>。<t t-out="policy_text"/>
                                 </label>
                                 <label t-if="act[0] in ('revoke','reject','promote')">处理依据<span t-if="act[0] in ('reject','revoke')">（受邀者可见）</span>
                                     <input name="reason" class="form-control" required="required" maxlength="1200"/>
                                 </label>
-                                <label t-if="act[0] == 'leave'" class="small"><input type="checkbox" required="required"/> 确认退出这个组织或放弃这次申请</label>
-                                <button type="submit" class="btn btn-sm btn-outline-primary" t-out="act[1]"/>
+                                <details t-if="act[0] == 'leave'" class="small text-muted">
+                                    <summary t-out="'退出组织' if m['signed'] else '放弃本次申请'"/>
+                                    <label class="d-block my-2"><input type="checkbox" required="required"/> 确认结束当前成员关系或申请</label>
+                                    <button type="submit" class="btn btn-sm btn-outline-danger">确认退出</button>
+                                </details>
+                                <button t-else="" type="submit" class="btn btn-sm btn-outline-primary" t-out="act[1]"/>
                             </form>
                         </div>
                     </article>
@@ -72,7 +76,9 @@
                             <input t-if="org_key" type="hidden" name="org" t-att-value="org_key"/><input type="hidden" name="mpage" t-att-value="mpage"/><input type="hidden" name="opage" t-att-value="opage"/>
                             <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/><input type="hidden" name="form" value="organization"/><input type="hidden" name="record_id" t-att-value="org['id']"/>
                             <input type="hidden" name="action" t-att-value="act[0]"/>
-                            <label class="d-block">审核理由或补充材料<textarea name="reason" class="form-control" required="required" maxlength="2400"/></label>
+                            <p t-if="act[0] == 'community_on'">负责人今后邀请的内部成员签收规则后即可查看组织共享资料。其他成员提名和外部邀请仍须审核。</p>
+                            <p t-elif="act[0] == 'community_off'">待处理和新发出的邀请均须逐级审核。已加入的成员保留现有权限。</p>
+                            <label t-else="" class="d-block">审核理由或补充材料<textarea name="reason" class="form-control" required="required" maxlength="2400"/></label>
                             <label t-if="act[0] in ('approve','delegate')" class="d-block">业务审核人的 Odoo 登录名
                                 <input name="business_login" class="form-control" t-att-required="act[0] == 'delegate' or None"/><small t-if="act[0] == 'approve'">留空时由负责人审核其他人。如负责人也要加入研究空间，须指定另一人独立审核其准入。</small>
                             </label>

@@ -878,8 +878,8 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
         form = html.fromstring(self.url_open(directory).content).xpath(f'//form[@action="{start}"]')[0]
         data = {i.get("name"): i.get("value") for i in form.xpath("./input")}
 
-        def begin():
-            result = self.url_open(start, data=data, allow_redirects=False)
+        def begin(payload=None):
+            result = self.url_open(start, data=payload or data, allow_redirects=False)
             self.assertEqual(result.status_code, 303)
             target = urlsplit(result.headers["Location"])
             self.assertEqual(target.hostname, "accounts.feishu.cn")
@@ -903,11 +903,34 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
             self.assertIn("00:10 &lt;test&gt; private transcript", page.text)
             self.assertIn("no-store", page.headers["Cache-Control"])
             self.assertIn("message-" + str(item.id), page.text)
+            cite_url = html.fromstring(page.content).xpath('//a[contains(@href,"/sources/cite/")]/@href')[0]
+            evidence = self.url_open(cite_url)
+            self.assertEqual(evidence.status_code, 200)
+            self.assertNotIn("private transcript", evidence.text)
             self.assertEqual(feishu_minutes.pkce_challenge(vendor.post.call_args.kwargs["data"]["code_verifier"]), challenge)
             self.assertEqual(vendor.get.call_args.args, ("https://open.feishu.cn/open-apis/minutes/v1/minutes/" + key + "/transcript",))
             self.assertEqual(vendor.get.call_args.kwargs["headers"]["Authorization"], "Bearer fixture-user")
             self.assertNotIn("private transcript", self.url_open(directory).text)
             self.assertEqual(self.url_open(callback).status_code, 400)
+            link = html.fromstring(page.content).xpath('//a[contains(@href,"/passage/")]/@href')[0]
+            self.assertNotIn("transcript", link)
+            def passage_form():
+                confirm = self.url_open(link)
+                self.assertNotIn("private transcript", confirm.text)
+                form = html.fromstring(confirm.content).xpath(f'//form[@action="{start}"]')[0]
+                return {i.get("name"): i.get("value") for i in form.xpath("./input")}
+            self.second.sudo().password = "qa-minute-peer"
+            self.authenticate(self.second.login, "qa-minute-peer")
+            self.assertIn('id="selected-minute-passage"', self.url_open(begin(passage_form())[0]).text)
+            transcript.iter_content.return_value = [b"replacement edition"]
+            corrected = self.url_open(begin(passage_form())[0])
+            self.assertIn("旧定位已失效", corrected.text)
+            self.assertNotIn('id="selected-minute-passage"', corrected.text)
+            self.owner.sudo().password = "qa-minute-manager"
+            self.authenticate(self.owner.login, "qa-minute-manager")
+            self.assertEqual(self.url_open(link).status_code, 404)
+            self.authenticate(self.first.login, "qa-minute-only")
+            data["csrf_token"] = passage_form()["csrf_token"]
             transcript.status_code = 403
             self.assertIn("无法导出", self.url_open(begin()[0]).text)
             transcript.status_code = 400
@@ -916,11 +939,11 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
                 self.assertIn(notice, self.url_open(begin()[0]).text)
             callback, _ = begin()
             self.assertIn("未获得飞书授权", self.url_open(callback.replace("code=fixture", "error=access_denied")).text)
-            self.assertEqual(vendor.get.call_count, 4)
+            self.assertEqual(vendor.get.call_count, 6)
             callback, _ = begin()
             item._revise("同一链接的新版本 " + url, fields.Datetime.now())
             self.assertEqual(self.url_open(callback).status_code, 404)
-            self.assertEqual(vendor.get.call_count, 4)
+            self.assertEqual(vendor.get.call_count, 6)
             callback, _ = begin()
             def withdraw_while_reading(*_):
                 item._revise("", fields.Datetime.now())

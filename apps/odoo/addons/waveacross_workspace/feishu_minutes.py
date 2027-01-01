@@ -8,6 +8,7 @@ from urllib.parse import urlencode, urlsplit
 import requests
 from odoo import http
 from odoo.http import request
+from odoo.tools.misc import hmac as odoo_hmac
 from werkzeug.exceptions import BadRequest, NotFound
 
 from .portal import ResearchWorkspace
@@ -115,12 +116,24 @@ def read_transcript(app, uri, code, verifier, minute):
 
 
 class FeishuMinutesPortal(http.Controller):
+    @http.route(ROOT + "/<int:message_id>/passage/<string:minute>/<string:ref>", type="http",
+                auth="user", website=True, methods=["GET"], sitemap=False)
+    def passage(self, message_id, minute, ref):
+        if not re.fullmatch(r"[a-f0-9]{64}\.[1-9][0-9]{0,2}", ref):
+            raise NotFound()
+        _, _, _, _, org = context(request.env, message_id, minute)
+        return request.render("waveacross_workspace.open_feishu_passage", {
+            "organization": org, "action": f"{ROOT}/{message_id}", "minute": minute, "ref": ref,
+        }, headers=HEADERS)
+
     @http.route(ROOT + "/<int:message_id>", type="http", auth="user", methods=["POST"], csrf=True, sitemap=False)
-    def start(self, message_id, minute="", **kw):
+    def start(self, message_id, minute="", ref="", **kw):
         app, uri, stamp, _, _ = context(request.env, message_id, minute)
+        if ref and not re.fullmatch(r"[a-f0-9]{64}\.[1-9][0-9]{0,2}", ref):
+            raise BadRequest()
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
         request.session[SESSION] = dict(uid=request.env.uid, state=state, verifier=verifier, minute=minute,
-                                        message=message_id, stamp=stamp, until=time.time() + 600)
+                                        message=message_id, stamp=stamp, ref=ref, until=time.time() + 600)
         params = dict(client_id=app["id"], redirect_uri=uri, response_type="code", scope=SCOPE, state=state,
                       code_challenge=pkce_challenge(verifier), code_challenge_method="S256")
         return request.redirect("https://accounts.feishu.cn/open-apis/authen/v1/authorize?" + urlencode(params),
@@ -155,8 +168,24 @@ class FeishuMinutesPortal(http.Controller):
         with request.env.registry.cursor() as cursor:
             if context(request.env(cr=cursor), *args)[2] != stamp:
                 raise NotFound()
+        passages, selected, link_prefix = [], 0, ""
+        if text:
+            lines = text.splitlines(keepends=True)
+            # Keep long transcripts readable without creating thousands of links.
+            step = (len(lines) + 99) // 100
+            passages = ["".join(lines[i:i + step]) for i in range(0, len(lines), step)]
+            signature = odoo_hmac(request.env(su=True), "wa-feishu-passage", revision([stamp, pending["minute"], text]))
+            link_prefix = f"{ROOT}/{message.id}/passage/{pending['minute']}/{signature}."
+            if pending.get("ref"):
+                expected, index = pending["ref"].split(".")
+                if secrets.compare_digest(expected, signature) and 1 <= int(index) <= len(passages):
+                    selected = int(index)
+                else:
+                    notice = "原文或分享消息已变化，旧定位已失效。请在当前逐字稿中重新核对。"
         return request.render("waveacross_workspace.feishu_minute", {
-            "transcript": text, "notice": notice, "organization": org,
+            "passages": passages, "selected_passage": selected, "link_prefix": link_prefix,
+            "notice": notice, "organization": org,
+            "cite_message": f"/my/waveacross/sources/cite/{message.id}",
             "back": "/my/waveacross/sources?" + urlencode({"org": org.external_key, "before": message.id + 1})
                     + f"#message-{message.id}",
         }, headers=HEADERS)
