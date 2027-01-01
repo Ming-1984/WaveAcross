@@ -226,8 +226,29 @@
         <h1 class="h3 my-3">飞书妙记逐字稿</h1>
         <p class="text-muted">个人预览 · 仅自己可见</p>
         <p t-if="notice" role="status" t-out="notice"/>
-        <div t-if="transcript" class="wa-message-copy text-break" t-out="transcript"/>
+        <a t-if="selected_passage" href="#selected-minute-passage">查看分享的第 <t t-out="selected_passage"/> 段</a>
+        <div t-foreach="passages" t-as="part" class="d-flex gap-2 mb-2 align-items-baseline"
+             t-att-id="'selected-minute-passage' if part_index + 1 == selected_passage else None">
+          <a class="small text-muted" t-att-href="link_prefix + str(part_index + 1)"
+             t-attf-aria-label="第 {{part_index + 1}} 段定位链接" title="段落定位链接" t-out="part_index + 1"/>
+          <span t-att-class="'wa-message-copy text-break' + (' bg-warning-subtle' if part_index + 1 == selected_passage else '')" t-out="part"/>
+        </div>
+        <a t-if="passages" class="btn btn-outline-primary mt-3" t-att-href="cite_message">将分享链接的群消息关联到议题</a>
       </main>
+    </t>
+  </template>
+  <template id="open_feishu_passage" name="查看飞书妙记段落">
+    <t t-call="waveacross_workspace.member_layout">
+      <div class="container py-4">
+        <h1 class="h3">查看妙记第 <t t-out="ref.split('.')[-1]"/> 段</h1>
+        <p>使用有权阅读这份妙记的飞书账号打开。</p>
+        <form t-att-action="action" method="post">
+          <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+          <input type="hidden" name="minute" t-att-value="minute"/>
+          <input type="hidden" name="ref" t-att-value="ref"/>
+          <button class="btn btn-primary">用我的飞书账号查看</button>
+        </form>
+      </div>
     </t>
   </template>
 </odoo>

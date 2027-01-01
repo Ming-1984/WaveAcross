@@ -10,6 +10,8 @@ from ..models.governance import CLOSED, MEMBER_STATES, ORG_STATES, POLICY_TEXT, 
 PAGE_SIZE = 20
 
 ORG_RECEIPTS = {
+    "community_on": "负责人新发出的内部邀请可由本人签收后直接加入。",
+    "community_off": "待处理和新发出的邀请均须逐级审核。",
     "approve": "组织已获批准，可以邀请成员。",
     "changes": "申请已退回，等待负责人补充材料。",
     "reject": "组织申请已拒绝，负责人可查看审核说明。",
@@ -21,6 +23,7 @@ ORG_RECEIPTS = {
     "replace_security": "安全审核人已更新。",
 }
 MEMBER_RECEIPTS = {
+    "join": "已加入组织，可以查看共享资料。",
     "claim": "邀请已认领，等待业务审核。",
     "business": "业务审核已通过，等待权限审核。",
     "security": "权限审核已通过，等待受邀者签收规则。",
@@ -87,6 +90,9 @@ class WaveAcrossPortal(http.Controller):
                     actions = [("resume", "恢复组织")]
             if actor == org.owner_id and org.state in ("changes", "rejected"):
                 actions = [("resubmit", "补件并重新提交")]
+            if actor == org.owner_id and org.state == "approved":
+                actions.append(("community_off", "恢复逐级审核") if org.community_policy else
+                               ("community_on", "启用负责人直接邀请"))
             org_info.append({"id": org.id, "name": org.name, "proof": org.proof, "note": org.review_note,
                              "state": dict(ORG_STATES)[org.state], "actions": actions,
                              "business": org.business_reviewer_id.display_name})
@@ -99,7 +105,7 @@ class WaveAcrossPortal(http.Controller):
             security = platform and actor == org.reviewer_id
             if org.state == "approved" and not expired:
                 if member.state == "invited" and own:
-                    actions.append(("claim", "认领邀请"))
+                    actions.append(("join", "接受邀请并加入") if member._direct_invitation() else ("claim", "认领邀请"))
                 if (member.state == "business" and actor == org.business_reviewer_id and actor != member.user_id
                         and (member.kind == "internal" or actor != member.sponsor_id)):
                     actions.extend([("business", "业务审核通过"), ("reject", "拒绝申请")])
@@ -117,6 +123,7 @@ class WaveAcrossPortal(http.Controller):
                     actions.append(("revoke", "撤销"))
             member_info.append({
                 "id": member.id, "organization": org.name, "who": member.user_id.display_name,
+                "map_org": org.external_key if own and org in readable and member.state == "trusted" else False,
                 "state": "已到期" if expired else dict(MEMBER_STATES)[member.state],
                 "handover": handover, "paused": org.state != "approved", "scope": member.scope, "until": member.external_until,
                 "review_after": member.review_after if member.state == "trial" else False,

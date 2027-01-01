@@ -70,6 +70,9 @@
           <button t-if="due" class="btn btn-sm btn-link" name="action" value="clear">取消提醒</button>
   </template>
   <template id="research_entry" inherit_id="waveacross_governance.portal_governance">
+    <xpath expr="//small[@t-if=&quot;m['signed']&quot;]" position="after">
+      <a t-if="m['map_org']" class="ms-2" t-attf-href="/my/waveacross/map?org={{m['map_org']}}">打开组织地图</a>
+    </xpath>
     <xpath expr="//t[@t-call='portal.portal_layout']" position="attributes">
       <attribute name="t-call">waveacross_workspace.member_layout</attribute>
     </xpath>
@@ -146,7 +149,8 @@
               <h2>待我处理</h2>
               <a t-foreach="invitations" t-as="invite" class="wa-desk-row" t-attf-href="/my/waveacross?invitation={{invite.id}}{{('&amp;org=' + organization.external_key) if organization else ''}}">
                 <strong t-out="invite.organization_id.name"/>
-                <span t-out="'认领邀请' if invite.state == 'invited' else '签收规则'"/>
+                <span t-if="invite._direct_invitation()">接受邀请并加入</span>
+                <span t-else="" t-out="'认领邀请' if invite.state == 'invited' else '签收规则'"/>
               </a>
             </section>
             <nav t-if="len(organizations) &gt; 1 and not due_only" aria-label="工作区组织" class="wa-desk-orgs">

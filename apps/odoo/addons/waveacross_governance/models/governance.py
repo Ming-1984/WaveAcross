@@ -45,6 +45,8 @@ class Organization(models.Model):
     # Leave pre-upgrade records on their existing publication store.
     native_editions = fields.Boolean(readonly=True, copy=False)
     native_meetings = fields.Boolean(readonly=True, copy=False)
+    # Each activation applies only to invitations issued under that policy.
+    community_policy = fields.Char(readonly=True, copy=False)
     owner_id = fields.Many2one("res.users", required=True, readonly=True, ondelete="restrict", string="负责人")
     business_reviewer_id = fields.Many2one("res.users", readonly=True, ondelete="restrict", string="业务审核人")
     reviewer_id = fields.Many2one("res.users", readonly=True, ondelete="restrict", string="安全审核人")
@@ -112,7 +114,15 @@ class Organization(models.Model):
         if not org.exists() or (not platform and actor != org.owner_id):
             raise AccessError("没有该组织的审核权限。")
         org._lock()
-        if operation == "resubmit":
+        if operation in ("community_on", "community_off"):
+            if actor != org.owner_id or org.state != "approved":
+                raise AccessError("仅已获批准组织的负责人可设置内部邀请方式。")
+            enable = operation == "community_on"
+            if bool(org.community_policy) == enable:
+                return
+            values = {"community_policy": str(uuid.uuid4()) if enable else False}
+            label = "启用负责人直接邀请" if enable else "恢复内部成员逐级审核"
+        elif operation == "resubmit":
             if actor != org.owner_id or org.state not in ("changes", "rejected"):
                 raise AccessError("仅发起人能补充待补件或已拒绝的申请。")
             values = {"proof": checked_text(note, "补充证明", 2400), "state": "pending"}
@@ -159,6 +169,8 @@ class Organization(models.Model):
                         ])):
                     raise ValidationError("新负责人须为本组织另一名正式内部成员，并与审核人保持独立。")
                 values["owner_id"] = successor.id
+                if org.community_policy:
+                    values["community_policy"] = str(uuid.uuid4())
                 if org.business_reviewer_id == org.owner_id:
                     values["business_reviewer_id"] = successor.id
                 values["review_note"] += f" · 负责人 {org.owner_id.display_name} (#{org.owner_id.id}) → {successor.display_name} (#{successor.id})"
@@ -199,6 +211,7 @@ class Membership(models.Model):
     kind = fields.Selection([("internal", "内部成员"), ("external", "外部合作伙伴")], required=True, readonly=True, string="身份")
     state = fields.Selection(MEMBER_STATES, required=True, readonly=True, string="准入状态")
     invitation_deadline = fields.Datetime(required=True, readonly=True, string="邀请到期")
+    community_policy = fields.Char(readonly=True, copy=False)
     scope = fields.Char(readonly=True, string="外部项目范围")
     external_until = fields.Date(readonly=True, string="外部授权截止日期（含当日，UTC）")
     business_by = fields.Many2one("res.users", readonly=True, ondelete="restrict", string="业务批准人")
@@ -236,6 +249,12 @@ class Membership(models.Model):
         org = self.organization_id
         return self.state in ("trial", "trusted", "external") and self.user_id in (
             org.owner_id, org.business_reviewer_id, org.reviewer_id)
+
+    def _direct_invitation(self):
+        self.ensure_one()
+        org = self.organization_id
+        return (self.state == "invited" and self.kind == "internal" and self.sponsor_id == org.owner_id
+                and org.owner_id.active and self.community_policy and self.community_policy == org.community_policy)
 
     def _is_expired(self, now):
         return (self.state == "invited" and self.invitation_deadline <= now) or (
@@ -287,6 +306,7 @@ class Membership(models.Model):
             "organization_id": org.id, "user_id": target.id, "sponsor_id": actor.id,
             "kind": kind, "scope": scope_text, "external_until": end,
             "invitation_deadline": now + timedelta(days=7), "state": "invited",
+            "community_policy": org.community_policy if kind == "internal" and actor == org.owner_id else False,
         })
         org._log(actor, "发出定向邀请", record)
         org._notify(target, "WaveAcross 有一份发给你的组织邀请", invitation=record)
@@ -322,7 +342,12 @@ class Membership(models.Model):
         else:
             if org.state != "approved" or record._is_expired(now):
                 raise UserError("该组织未开放或本次授权已经过期。")
-            if operation == "claim" and actor == record.user_id and record.state == "invited":
+            if operation == "join" and actor == record.user_id and record._direct_invitation():
+                if policy != POLICY_VERSION:
+                    raise ValidationError("请阅读并确认当前版本的成员规则。")
+                values = {"state": "trusted", "policy_version": policy, "accepted_at": now}
+                label = "签收规则并接受负责人邀请"
+            elif operation == "claim" and actor == record.user_id and record.state == "invited":
                 values, label = {"state": "business"}, "受邀账号认领"
             elif (operation == "business" and actor == org.business_reviewer_id and record.state == "business"
                   and actor != record.user_id and (record.kind == "internal" or actor != record.sponsor_id)):
