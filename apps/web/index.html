@@ -567,8 +567,10 @@ a.primary{color:white}a.row:hover,.textlink:hover,.docbar a:hover,.breadcrumb a:
 .topic-paging button { background: transparent; border: 0; padding: 6px; min-height: 40px; color: var(--wa-primary); }
 .topic-paging button:disabled { opacity: .5; cursor: default; }
 .topic-events summary { padding-block: 8px; color: var(--wa-primary); cursor: pointer; font-size: .88rem; }
-#panel .event-research { display: flex; gap: 4px; align-items: center; justify-content: space-between; }
-#panel .event-research a { min-width: 0; flex: 1; }
+#panel .event-research { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
+#panel .event-research a { min-width: 0; }
+#panel .event-research a + [data-contacts] { grid-column: 1 / -1; grid-row: 2; }
+#panel .event-research [data-pi-event] { grid-column: 2; grid-row: 1; }
 #panel [data-pi-event] { flex: none; font-size: 13px; min-height: 40px; padding: 6px 10px; }
 #messages .topic-event, #panel .event-topic {
   display: flex; gap: 8px; align-items: flex-start; text-align: start;
@@ -9544,10 +9546,12 @@ function eventTopicLink(f,m){
   const comparison=f.comparisons?.find(r=>challengeMatches(r,m));
   if(comparison)return challengeLink(f,comparison,'核对条件 · '+f.title+' · v'+f.version);
   const status=contactStatus(f);
-  if(m.catalogId&&!status)return '';
-  const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');
-  return '<a class="event-topic" '+(status?'data-contacts="" aria-haspopup="dialog" ':'')+'target="_parent" href="'+esc(contactUrl(f,m.catalogId))+'">'+
-    icon(m.catalogId?'person':'book')+'<span>'+esc(label)+' ›</span></a>';
+  // Catalog previews already have a dedicated button for the edition.
+  const edition=m.catalogId?'':'<a class="event-topic" target="_parent" href="'+esc(findingUrl(f))+'">'+
+    icon('book')+'<span>'+esc(f.title)+' · v'+esc(f.version)+' ›</span></a>';
+  const contacts=status?'<a class="event-topic" data-contacts="" aria-haspopup="dialog" target="_parent" href="'+
+    esc(contactUrl(f,m.catalogId))+'">'+icon('person')+'<span>'+esc(status)+' ›</span></a>':'';
+  return edition+contacts;
 }
 
 </script>
@@ -9568,10 +9572,13 @@ function contactIntent(question,pi=false){
   return null;
 }
 
-function contactUrl(f,meeting){
+function findingUrl(f){
   return '/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
-    encodeURIComponent(f.topic)+'?version='+Number(f.version)+'&people=1'+
-    (meeting?'&meeting='+Number(meeting):'')+'#contacts';
+    encodeURIComponent(f.topic)+'?version='+Number(f.version);
+}
+
+function contactUrl(f,meeting){
+  return findingUrl(f)+'&people=1'+(meeting?'&meeting='+Number(meeting):'')+'#contacts';
 }
 
 function contactStatus(f){

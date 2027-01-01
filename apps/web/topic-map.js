@@ -170,8 +170,10 @@ function eventTopicLink(f,m){
   const comparison=f.comparisons?.find(r=>challengeMatches(r,m));
   if(comparison)return challengeLink(f,comparison,'核对条件 · '+f.title+' · v'+f.version);
   const status=contactStatus(f);
-  if(m.catalogId&&!status)return '';
-  const label=m.catalogId?status:[f.title+' · v'+f.version,status].filter(Boolean).join(' · ');
-  return '<a class="event-topic" '+(status?'data-contacts="" aria-haspopup="dialog" ':'')+'target="_parent" href="'+esc(contactUrl(f,m.catalogId))+'">'+
-    icon(m.catalogId?'person':'book')+'<span>'+esc(label)+' ›</span></a>';
+  // Catalog previews already have a dedicated button for the edition.
+  const edition=m.catalogId?'':'<a class="event-topic" target="_parent" href="'+esc(findingUrl(f))+'">'+
+    icon('book')+'<span>'+esc(f.title)+' · v'+esc(f.version)+' ›</span></a>';
+  const contacts=status?'<a class="event-topic" data-contacts="" aria-haspopup="dialog" target="_parent" href="'+
+    esc(contactUrl(f,m.catalogId))+'">'+icon('person')+'<span>'+esc(status)+' ›</span></a>':'';
+  return edition+contacts;
 }

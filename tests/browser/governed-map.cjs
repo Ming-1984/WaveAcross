@@ -190,7 +190,8 @@ async function test(){
       followup:personal.followup,request:false,href:base+'/recordings/44#followup'});
     // Deliberately keep an older reference during the incremental message edit.
     const origins=[{call:71},{source:42,edit:0},{source:44,edit:3}];
-    const body=JSON.stringify({...meeting,meetingReminders,reviewSuggestions:org==='alpha'?reviewSuggestions:[],newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,origins,title:record.title,finding:record.title+'已复核',...personal}],next:null,bound:true});
+    const contact=revision==='初稿:42'?{available:1}:undefined;
+    const body=JSON.stringify({...meeting,meetingReminders,reviewSuggestions:org==='alpha'?reviewSuggestions:[],newRecordings:revision==="recording:44"?2:0,messageRevision:revision,items:[{topic:'common-topic',version:2,origins,title:record.title,finding:record.title+'已复核',...personal,contact}],next:null,bound:true});
     if(delayFinding&&org==='beta'){
       lateResponse=()=>send(200,jsonType,body);startWaiting();return;
     }
@@ -522,9 +523,12 @@ async function test(){
     await map.getByRole('heading',{name:'柏林小组'}).waitFor();
     assert.equal(await map.getByRole('link',{name:'查看回复上下文'}).getAttribute('href'),
       base+'/sources/cite/42?original=reply-stamp');
-    const topicLink=map.locator('#panel .event-topic');
+    const topicLink=map.locator('#panel .event-topic:not([data-contacts])');
     await topicLink.waitFor();
-    assert.equal(await topicLink.getAttribute('href'),base+'/research/alpha/common-topic?version=2&people=1#contacts');
+    assert.equal(await topicLink.getAttribute('href'),base+'/research/alpha/common-topic?version=2');
+    const peopleLink=map.locator('#panel [data-contacts]');
+    assert.equal(await peopleLink.getAttribute('href'),base+'/research/alpha/common-topic?version=2&people=1#contacts');
+    assert.match(await peopleLink.innerText(),/1 人愿意交流/);
     // A completed background match changes the member's notice without
     // reloading the unchanged group messages or implying a reviewed challenge.
     const desk=page.locator('.wa-workspace-entry');
@@ -608,7 +612,7 @@ async function test(){
     await fm.locator('#send-chat').click();
     await fm.locator('[data-id="recording-44"]').first().click();
     const detail=fm.getByRole('link',{name:'纪要与提醒'});
-    assert.match(await fm.locator('#panel .event-topic').innerText(),/器件测量范围/);
+    assert.match(await fm.locator('#panel .event-topic:not([data-contacts])').innerText(),/器件测量范围/);
     assert.equal(await detail.getAttribute('href'),base+'/recordings/44');
     const sourceLinks=fm.locator('#panel .recap-source');
     assert.deepEqual(await sourceLinks.evaluateAll(rows=>rows.map(a=>a.getAttribute('href'))),
@@ -660,7 +664,7 @@ async function test(){
     await callButton.click();
     await fm.locator('#messages [data-call-reminder="71"][data-remind="day"]').last().waitFor();
     await fm.locator('#messages [data-go="preview"][data-id="call-71"]').last().click();
-    assert.match(await fm.locator('#panel .event-topic').innerText(),/器件测量范围/);
+    assert.match(await fm.locator('#panel .event-topic:not([data-contacts])').innerText(),/器件测量范围/);
     const panelCall=fm.locator('#panel [data-call-reminder="71"]');
     await fm.locator('#panel').getByText('样机已到货').waitFor();
     assert.equal(await fm.getByRole('link',{name:'查看会后记录'}).getAttribute('href'),base+'/calls/71');

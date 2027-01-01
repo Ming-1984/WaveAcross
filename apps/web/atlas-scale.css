@@ -219,8 +219,10 @@
 .topic-paging button { background: transparent; border: 0; padding: 6px; min-height: 40px; color: var(--wa-primary); }
 .topic-paging button:disabled { opacity: .5; cursor: default; }
 .topic-events summary { padding-block: 8px; color: var(--wa-primary); cursor: pointer; font-size: .88rem; }
-#panel .event-research { display: flex; gap: 4px; align-items: center; justify-content: space-between; }
-#panel .event-research a { min-width: 0; flex: 1; }
+#panel .event-research { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
+#panel .event-research a { min-width: 0; }
+#panel .event-research a + [data-contacts] { grid-column: 1 / -1; grid-row: 2; }
+#panel .event-research [data-pi-event] { grid-column: 2; grid-row: 1; }
 #panel [data-pi-event] { flex: none; font-size: 13px; min-height: 40px; padding: 6px 10px; }
 #messages .topic-event, #panel .event-topic {
   display: flex; gap: 8px; align-items: flex-start; text-align: start;
