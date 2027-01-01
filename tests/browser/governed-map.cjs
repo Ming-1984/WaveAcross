@@ -707,7 +707,7 @@ async function test(){
     await modes.waitFor({state:'visible'});
     // A landscape phone shares its height with the portal header and org selector.
     await short.setViewportSize({width:844,height:290});
-    const camera=shortFrame.getByRole('button',{name:'缩放与复位'});
+    const camera=shortFrame.locator('#camera-settings > summary');
     await camera.click();
     const zoom=shortFrame.getByRole('button',{name:'放大',exact:true});
     await zoom.click({timeout:3000});
