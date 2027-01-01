@@ -16,6 +16,7 @@
         <p t-elif="selected" class="text-muted" t-out="selected.name"/>
         <p t-else=""><a href="/my/waveacross#memberships">查看组织邀请</a>，加入后可查看共享资料。</p>
         <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
+        <a t-if="can_read and not picker" href="#organization-receipts"><span id="wa-receipts-link" aria-live="polite">查看共享资料</span></a>
         <section t-if="can_read and not picker" class="my-4" aria-label="个人会议">
           <h2 class="h5">我的会议连接</h2>
           <t t-foreach="meetings" t-as="meeting">
@@ -27,6 +28,7 @@
                 <small t-if="not meeting[3]">站点尚未启用</small>
                 <small t-elif="source and source.read_after and source.read_after &gt; now">下次可尝试读取 · <t t-out="local_time(source.read_after)"/></small>
                 <small t-elif="source and source.watch_since"><t t-call="waveacross_workspace.recording_watch_progress"/></small>
+                <small t-elif="source">已连接，可选择会议摘录共享给组织。</small>
                 <small t-else="" t-out="meeting[2]"/>
               </div>
               <span t-out="'管理连接 ›' if source else '连接 ›'"/>
@@ -179,47 +181,53 @@
             <button class="btn btn-primary" name="action" value="begin">连接 Telegram 群</button>
           </form>
         </section>
-        <t t-if="list_stamp and not picker" t-call="waveacross_workspace.evidence_notice"/>
-        <section t-if="can_read and not picker" id="shared-records" class="my-4"
-                 t-att-data-evidence-stamp="list_stamp"
-                 t-att-data-evidence-url="('/my/waveacross/sources?org=%s&amp;before=%s' % (selected.external_key, messages[0].id + 1)) if list_stamp else None"
-                 t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id'] if list_stamp else None">
-          <p t-if="not owner and not messages" class="text-muted">群聊由组织负责人连接。</p>
-          <h2 class="h5">共享消息<t t-if="has_meetings">与纪要</t></h2>
-          <p t-if="not messages" class="text-muted">还没有共享的<t t-if="has_meetings">纪要或</t>群消息。</p>
-          <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
-            <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}"><strong t-out="item.recording_title"/></a>
-            <strong t-else="" t-out="item.source_id._group_name()"/>
-            <small class="text-muted"><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></small>
-            <p class="wa-message-copy" t-out="item.body[:180] if item.recording_title else item.body"/>
-            <div class="d-flex flex-wrap gap-3 small">
-              <form t-foreach="minute_links.get(item.id, [])" t-as="minute" method="post"
-                    t-attf-action="/my/waveacross/sources/feishu/minutes/{{item.id}}">
-                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-                <input type="hidden" name="minute" t-att-value="minute"/>
-                <button class="btn btn-link btn-sm p-0">用我的飞书账号查看逐字稿<t t-if="minute_size &gt; 1"> · <t t-out="minute_index + 1"/></t></button>
-              </form>
-              <a t-if="item.id in suggestions" t-att-href="suggestions[item.id]['original']">建议关联 · <t t-out="suggestions[item.id]['title']"/></a>
-              <t t-else="">
-                <a t-if="item.feishu_parent_key" t-att-href="item.source_id._shared_quote(item)['href']">查看回复上下文</a>
-                <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
-              </t>
-              <a t-attf-href="/my/waveacross/map?org={{selected.external_key}}&amp;{{'recording' if item.recording_title else 'message'}}={{item.id}}#map">在地图查看</a>
-              <details t-if="owner and not item.recording_title">
-                <summary>撤下消息</summary>
-                <form action="/my/waveacross/sources/change" method="post" class="mt-2">
-                  <t t-call="waveacross_workspace.source_action"/>
-                  <input type="hidden" name="source" t-att-value="item.source_id.id"/>
-                  <input type="hidden" name="message" t-att-value="item.id"/>
-                  <button name="action" value="withdraw" class="btn btn-sm btn-outline-danger">撤下原文及议题引用</button>
-                </form>
-              </details>
-            </div>
-          </article>
-          <a t-if="more" t-attf-href="?org={{selected.external_key}}&amp;before={{messages[-1].id}}">更早的消息</a>
-        </section>
+        <div t-if="can_read and not picker" id="organization-receipts">
+          <t t-call="waveacross_workspace.evidence_notice"/>
+          <t t-call="waveacross_workspace.shared_records"/>
+        </div>
       </div>
     </t>
+  </template>
+  <template id="shared_records">
+    <section id="shared-records" class="my-4"
+             t-att-data-evidence-stamp="list_stamp"
+             t-att-data-evidence-url="('/my/waveacross/sources?org=%s&amp;before=%s' % (selected.external_key, messages[0].id + 1 if messages else before))"
+             t-att-data-bus-last="request.env['ir.http']._get_bus_session_info()['last_id'] if list_stamp else None">
+      <p t-if="not owner and not messages" class="text-muted">群聊由组织负责人连接。</p>
+      <h2 class="h5">共享消息<t t-if="has_meetings">与纪要</t></h2>
+      <p t-if="not messages and before" class="text-muted">本页没有更早的资料。<a t-attf-href="?org={{selected.external_key}}#shared-records">返回最近共享资料</a></p>
+      <p t-elif="not messages" class="text-muted">还没有共享的<t t-if="has_meetings">纪要或</t>群消息。</p>
+      <article t-foreach="messages" t-as="item" class="py-3 border-bottom" t-attf-id="message-{{item.id}}">
+        <a t-if="item.recording_title" t-attf-href="/my/waveacross/recordings/{{item.id}}"><strong t-out="item.recording_title"/></a>
+        <a t-else="" t-att-href="item.source_id._shared_quote(item)['href']"><strong t-out="item.source_id._group_name()"/></a>
+        <small class="text-muted"><t t-out="item.source_id._platform()"/> · <t t-out="local_time(item.sent_at)"/></small>
+        <p class="wa-message-copy" t-out="item.body[:180] if item.recording_title else item.body"/>
+        <div class="d-flex flex-wrap gap-3 small">
+          <form t-foreach="minute_links.get(item.id, [])" t-as="minute" method="post"
+                t-attf-action="/my/waveacross/sources/feishu/minutes/{{item.id}}">
+            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+            <input type="hidden" name="minute" t-att-value="minute"/>
+            <button class="btn btn-link btn-sm p-0">用我的飞书账号查看逐字稿<t t-if="minute_size &gt; 1"> · <t t-out="minute_index + 1"/></t></button>
+          </form>
+          <a t-if="item.id in suggestions" t-att-href="suggestions[item.id]['original']">建议关联 · <t t-out="suggestions[item.id]['title']"/></a>
+          <t t-else="">
+            <a t-if="item.feishu_parent_key" t-att-href="item.source_id._shared_quote(item)['href']">查看回复上下文</a>
+            <a t-attf-href="/my/waveacross/sources/cite/{{item.id}}">关联议题</a>
+          </t>
+          <a t-attf-href="/my/waveacross/map?org={{selected.external_key}}&amp;{{'recording' if item.recording_title else 'message'}}={{item.id}}#map">在地图查看</a>
+          <details t-if="owner and not item.recording_title">
+            <summary>撤下消息</summary>
+            <form action="/my/waveacross/sources/change" method="post" class="mt-2">
+              <t t-call="waveacross_workspace.source_action"/>
+              <input type="hidden" name="source" t-att-value="item.source_id.id"/>
+              <input type="hidden" name="message" t-att-value="item.id"/>
+              <button name="action" value="withdraw" class="btn btn-sm btn-outline-danger">撤下原文及议题引用</button>
+            </form>
+          </details>
+        </div>
+      </article>
+      <a t-if="more" t-attf-href="?org={{selected.external_key}}&amp;before={{messages[-1].id}}">更早的消息</a>
+    </section>
   </template>
   <template id="feishu_minute" name="飞书妙记逐字稿">
     <t t-call="waveacross_workspace.member_layout">

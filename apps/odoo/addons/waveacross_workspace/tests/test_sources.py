@@ -1985,12 +1985,28 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.trust_owner()
         row = self.pair()
         row._approve()
-        mid = self.push("First group text")
-        self.model._poll_telegram()
         self.authenticate(self.owner.login, "qa-source-only")
         path = "/my/waveacross/sources"
         org = self.org.external_key
         url = f"/my/waveacross/map/{org}/messages"
+        records = html.fromstring(self.url_open(f"{path}?org={org}").content).get_element_by_id("shared-records")
+        check = records.get("data-evidence-url")
+        headers = {"X-WaveAcross-Evidence": records.get("data-evidence-stamp")}
+        self.assertEqual(self.url_open(check, headers=headers).status_code, 204)
+        mid = self.push("First group text")
+        self.model._poll_telegram()
+        fragment = self.url_open(check, headers=headers)
+        self.assertEqual(fragment.status_code, 200)
+        records = html.fromstring(fragment.content)
+        self.assertEqual(records.get("id"), "shared-records")
+        self.assertIn("First group text", records.text_content())
+        original, = records.xpath(".//article/a/@href")
+        self.assertIn("?original=", original)
+        quote = html.fromstring(self.url_open(original).content).get_element_by_id("original-message")
+        self.assertIn("First group text", quote.text_content())
+        self.assertIn("关联议题", quote.text_content())
+        self.assertEqual(self.url_open(records.get("data-evidence-url"), headers={
+            "X-WaveAcross-Evidence": records.get("data-evidence-stamp")}).status_code, 204)
         response = self.url_open(url).json()
         item, = response["items"]
         self.assertEqual(item["body"], "First group text")
@@ -2003,6 +2019,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
                                                    "source": row.id, "message": item["id"]})
         self.assertEqual(page.status_code, 200)
         self.assertNotIn(item["body"], page.text)
+        self.assertEqual(self.url_open(original).status_code, 404)
         self.push("Updated", edited=True, message_id=mid, edit_date=self.sent + 4)
         self.model._poll_telegram()
         updated = self.url_open(url).json()
