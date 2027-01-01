@@ -517,6 +517,7 @@
             <t t-if="r['quote']">
               <t t-set="quote" t-value="r['quote']"/>
               <t t-call="waveacross_workspace.meeting_quote"/>
+              <a t-if="r.get('minute_passage')" t-att-href="r['minute_passage']">用飞书查看妙记第 <t t-out="r['minute_passage'].rsplit('.', 1)[1]"/> 段</a>
             </t>
             <p t-if="not r['citation'] and r['report']" class="mb-1" t-out="r['report']"/><small t-if="r['locator']" t-out="r['locator']"/><p t-if="r['note']">复核 · <t t-out="r['reviewer']"/> · <t t-out="local_time(r['updated'])"/><br/><t t-out="r['note']"/></p>
             <t t-set="draft" t-value="drafts.get(r['id'])"/>

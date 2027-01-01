@@ -112,6 +112,7 @@ class Verification(models.Model):
     message_number = fields.Integer(required=True, default=0)
     call_id = fields.Many2one("waveacross.call", ondelete="restrict", index=True)
     source_revision = fields.Char()
+    minute_passage = fields.Char()
     _one_per_member = models.Constraint(
         "UNIQUE NULLS NOT DISTINCT (membership_id, topic, version, message_number, source_message_id)",
         "已有相同的验证记录。",
@@ -252,6 +253,12 @@ class Verification(models.Model):
         quote = origin._citation(number) if origin else None
         if not quote or quote["revision"] != values.get("revision"):
             raise UserError("发言已变化或无法读取，请返回会议重新选择。" if call_id else "群消息已变化或无法读取，请重新选择。")
+        passage = False
+        if values.get("passage"):
+            from .feishu_minutes import reviewed_passage
+            if not source_id or origin.provider != "feishu":
+                raise UserError("只能给飞书分享消息附上妙记段落。")
+            passage = reviewed_passage(number, values["passage"])
         model = self.sudo()
         if values.get("discussion"):
             link = origin._discussion_origin(member) if call_id else None
@@ -264,7 +271,7 @@ class Verification(models.Model):
         ], limit=1)
         claim_id = int(values.get("claim", 0))
         if existing and existing.state in ("pending", "accepted") and existing._live_quote():
-            if existing.report == label and (existing.claim_id.id or 0) == claim_id:
+            if existing.report == label and (existing.claim_id.id or 0) == claim_id and existing.minute_passage == passage:
                 return
             raise UserError("这条原文已经提交，请先查看复核状态。")
         if existing and existing.claim_id and existing.state == "pending":
@@ -283,6 +290,7 @@ class Verification(models.Model):
         fields_to_write = {
             "claim_id": claim_id or False, "call_id": call_id or False, "message_number": number if call_id else 0,
             "source_message_id": number if source_id else False, "source_revision": quote["revision"],
+            "minute_passage": passage,
             "report": label, "state": "pending", "note": False, "reviewer_id": False,
         }
         if existing:
@@ -329,6 +337,7 @@ class Verification(models.Model):
                 "unverified": bool(stale and r.source_message_id and r.source_message_id.slack_unverified),
                 "muted": mine and (r.claim_id if pending_result else r).mute_challenges,
                 "citation": bool(r.source_revision), "quote": quote, "stale": stale,
+                "minute_passage": r.minute_passage if visible and quote else False,
                 "id": r.id, "author": r.membership_id.user_id.display_name,
                 "report": r.report if visible else "", "locator": r.locator if visible else "",
                 "state": r.state, "note": r.note if visible else "", "mine": mine,

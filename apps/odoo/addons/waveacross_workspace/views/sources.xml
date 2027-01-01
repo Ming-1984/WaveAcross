@@ -233,7 +233,16 @@
              t-attf-aria-label="第 {{part_index + 1}} 段定位链接" title="段落定位链接" t-out="part_index + 1"/>
           <span t-att-class="'wa-message-copy text-break' + (' bg-warning-subtle' if part_index + 1 == selected_passage else '')" t-out="part"/>
         </div>
-        <a t-if="passages" class="btn btn-outline-primary mt-3" t-att-href="cite_message">将分享链接的群消息关联到议题</a>
+        <form t-if="passages" class="d-flex align-items-center flex-wrap gap-2 my-3" method="get" t-att-action="cite_message">
+          <label for="minute-section">关联议题</label>
+          <select id="minute-section" name="passage" class="form-select w-auto" required="required">
+            <option value="">选择段落</option>
+            <option t-foreach="passages" t-as="part" t-att-value="signature + '.' + str(part_index + 1)"
+                    t-att-selected="part_index + 1 == selected_passage or None">第 <t t-out="part_index + 1"/> 段</option>
+          </select>
+          <button class="btn btn-primary">选择议题</button>
+        </form>
+        <a t-if="passages" t-att-href="cite_message">只关联分享链接的群消息</a>
       </main>
     </t>
   </template>
