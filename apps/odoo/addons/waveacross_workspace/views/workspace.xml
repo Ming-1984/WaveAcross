@@ -71,7 +71,7 @@
   </template>
   <template id="research_entry" inherit_id="waveacross_governance.portal_governance">
     <xpath expr="//small[@t-if=&quot;m['signed']&quot;]" position="after">
-      <a t-if="m['map_org']" class="ms-2" t-attf-href="/my/waveacross/map?org={{m['map_org']}}">打开组织地图</a>
+      <a t-if="m['map_org']" class="btn btn-primary btn-sm d-table my-2" t-attf-href="/my/waveacross/map?org={{m['map_org']}}">打开组织地图</a>
     </xpath>
     <xpath expr="//t[@t-call='portal.portal_layout']" position="attributes">
       <attribute name="t-call">waveacross_workspace.member_layout</attribute>
