@@ -72,13 +72,16 @@ function watchEvidence(article) {
         }
         const current = generation;
         running = true;
-        let status, replacement;
+        let status, replacement, records;
         try {
             const response = await fetch(article.dataset.evidenceUrl || location.href, {
                 headers, mode: "same-origin", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8000),
             });
             status = response.status;
-            if (status === 200 && waiting) {
+            if (status === 200 && article.id === "shared-records") {
+                const page = new DOMParser().parseFromString(await response.text(), "text/html");
+                records = page.querySelector("#shared-records[data-evidence-stamp][data-evidence-url]");
+            } else if (status === 200 && waiting) {
                 const page = new DOMParser().parseFromString(await response.text(), "text/html");
                 replacement = page.querySelector("[data-recap-stamp]");
             }
@@ -88,11 +91,19 @@ function watchEvidence(article) {
             running = false;
         }
         if (stopped || document.hidden) return;
-        if (current !== generation || (pending && (status === 204 || replacement))) {
+        if (current !== generation || (pending && (status === 204 || replacement || records))) {
             pending = false;
             return check();
         }
         pending = false;
+        if (records) {
+            article.replaceChildren(...records.childNodes);
+            const link = document.getElementById("wa-receipts-link");
+            if (link) link.textContent = "已收到资料，查看原文";
+            article.dataset.evidenceUrl = records.dataset.evidenceUrl;
+            article.dataset.evidenceStamp = headers["X-WaveAcross-Evidence"] = records.dataset.evidenceStamp;
+            status = 204;
+        }
         if (replacement) {
             waiting.replaceWith(replacement);
             article.dataset.evidenceStamp = headers["X-WaveAcross-Evidence"] = replacement.dataset.recapStamp;

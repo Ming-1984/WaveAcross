@@ -71,15 +71,20 @@ class SourcePortal(http.Controller):
         suggestions = messages._suggestions(selected, viewer=member, messages=page) if page else {}
         # Bound the check to the same visible slice. Later arrivals must not
         # interrupt someone reading a citation or managing a connection.
-        stamp = revision([request.env.uid, selected.id, owner, [
+        scope = [request.env.uid, selected.id, owner] if can_read else []
+        stamp = revision([*scope, [
             (item.id, item.edit_number, item.recording_title, bool(item.feishu_parent_key), item.source_id._group_name(),
              suggestions.get(item.id, {}).get("title")) for item in page
-        ]]) if page else None
-        if request.httprequest.method == "GET" and "X-WaveAcross-Evidence" in request.httprequest.headers:
+        ]]) if can_read else None
+        fragment = request.httprequest.method == "GET" and "X-WaveAcross-Evidence" in request.httprequest.headers
+        if fragment:
             if not can_read:
                 raise NotFound()
-            return evidence_check(stamp)
-        slack_enabled = bool(owner and slack.binding(selected))
+            # Only an initially empty first page can grow in place. Readers
+            # already inspecting records keep their pinned, versioned slice.
+            if not page or int(before) or request.httprequest.headers["X-WaveAcross-Evidence"] != revision([*scope, []]):
+                return evidence_check(stamp)
+        slack_enabled = bool(not fragment and owner and slack.binding(selected))
         directory = slack_enabled and request.env["waveacross.slack.directory"]._current(selected)
         connected = set(sources.filtered(lambda r: r.provider == "slack").mapped("channel"))
         meetings = [
@@ -88,7 +93,9 @@ class SourcePortal(http.Controller):
             ("teams", "Microsoft Teams", "日历会议与转写摘录", bool(teams.config(request.env))),
             ("meet", "Google Meet", "我的会议与转写摘录", model._meet_enabled()),
         ] if can_read else []
-        return request.render("waveacross_workspace.sources", {
+        template = "shared_records" if fragment else "sources"
+        return request.render("waveacross_workspace." + template, {
+            "before": int(before),
             "slack_enabled": slack_enabled, "slack_directory": directory,
             "slack_groups": [c for c in directory._groups() if c["channel"] not in connected] if directory else [],
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
@@ -104,7 +111,7 @@ class SourcePortal(http.Controller):
             "automatic": bool(owner and request.env["waveacross.publication"].sudo()._owns(selected)),
             "suggestions": suggestions, "list_stamp": stamp,
             "messages": page, "more": len(messages) > 30, "local_time": local_time,
-            "notice": request.session.pop("wa_source_notice", None),
+            "notice": None if fragment else request.session.pop("wa_source_notice", None),
         }, headers=PRIVATE + [("Referrer-Policy", "no-referrer")])
 
     @http.route("/my/waveacross/sources/status", type="http", auth="user", methods=["GET"], sitemap=False)
