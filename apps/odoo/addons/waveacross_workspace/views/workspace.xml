@@ -661,7 +661,7 @@
         <div class="wa-people"/>
       </dialog>
       <script src="/waveacross_workspace/static/src/map_contacts.js?v=1"></script>
-      <script src="/waveacross_workspace/static/src/map.js?v=37"></script>
+      <script src="/waveacross_workspace/static/src/map.js?v=38"></script>
       </section>
     </t>
   </template>

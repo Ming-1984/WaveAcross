@@ -1882,7 +1882,9 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertEqual(refreshed.json()["reviewSuggestions"], [])
         self.assertNotIn(item.body, self.url_open(fragment).text)
         self.assertNotIn("suggested-evidence", self.url_open(desk).text)
-        self.assertIn("建议关联 · Topic 30", self.url_open(path).text)
+        directory = self.url_open(path).text
+        self.assertNotIn("建议关联 · Topic 30", directory)
+        self.assertIn(item.body, directory)
         self.assertEqual(item.match_comparison["hint"], "support")
         self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
         self.url_open(root + "/sources/change", data=dict(data, action="disable_matching"))
