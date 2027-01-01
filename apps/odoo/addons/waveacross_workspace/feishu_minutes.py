@@ -1,4 +1,5 @@
 """Read a group-shared Feishu Minute with the visiting member's Feishu identity."""
+import json
 import re
 import secrets
 import time
@@ -19,6 +20,10 @@ CALLBACK = ROOT + "/callback"
 SCOPE = "minutes:minutes.transcript:export"
 SESSION = "wa_feishu_minute"
 LINK = re.compile(r"https?://[^\s<>，。；、（）]+", re.IGNORECASE)
+
+
+class MinuteProcessing(Exception):
+    pass
 
 
 def minute_keys(body):
@@ -70,8 +75,12 @@ def read_transcript(app, uri, code, verifier, minute):
         "grant_type": "authorization_code", "client_id": app["id"], "client_secret": app["secret"],
         "redirect_uri": uri, "code": code, "code_verifier": verifier, "scope": SCOPE,
     }, timeout=8, allow_redirects=False)
-    if response.status_code != 200:
+    if response.status_code == 429:
+        raise BlockingIOError()
+    if response.status_code in (400, 401, 403):
         raise PermissionError()
+    if response.status_code != 200:
+        raise OSError()
     grant = response.json()
     if not isinstance(grant, dict) or not isinstance(grant.get("access_token"), str) or not grant["access_token"]:
         raise PermissionError()
@@ -79,10 +88,20 @@ def read_transcript(app, uri, code, verifier, minute):
     with requests.get(endpoint, params={"file_format": "txt", "need_timestamp": "true", "need_speaker": "true"},
                       headers={"Authorization": "Bearer " + grant["access_token"], "Content-Type": "application/json; charset=utf-8"},
                       timeout=8, stream=True, allow_redirects=False) as response:
-        if response.status_code in (401, 403, 404):
+        if response.status_code in (401, 403):
             raise PermissionError()
+        if response.status_code == 404:
+            raise FileNotFoundError()
         if response.status_code == 429:
             raise BlockingIOError()
+        if response.status_code == 400:
+            detail = json.loads(next(response.iter_content(8192), b"{}"))
+            if isinstance(detail, dict):
+                if detail.get("code") == 2091003:
+                    raise MinuteProcessing()
+                if detail.get("code") == 2091004:
+                    raise FileNotFoundError()
+            raise ValueError()
         mime = response.headers.get("Content-Type", "").partition(";")[0].strip().lower()
         if response.status_code != 200 or mime not in ("text/plain", "application/octet-stream"):
             raise ValueError()
@@ -127,6 +146,10 @@ class FeishuMinutesPortal(http.Controller):
                 notice = "当前飞书账号无法导出这份妙记。请检查文件权限和应用授权。"
             except BlockingIOError:
                 notice = "飞书暂时限制了读取频率，请稍后再试。"
+            except MinuteProcessing:
+                notice = "飞书正在生成逐字稿，请稍后再打开这条消息。"
+            except FileNotFoundError:
+                notice = "这份妙记已在飞书移除。"
             except (ValueError, OSError):
                 notice = "未能完整读取逐字稿，请稍后重试。"
         with request.env.registry.cursor() as cursor:

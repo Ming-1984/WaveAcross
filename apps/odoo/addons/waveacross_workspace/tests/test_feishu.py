@@ -910,13 +910,17 @@ class TestFeishuReplyPortal(FeishuFixture, TrustedMembers, HttpCase):
             self.assertEqual(self.url_open(callback).status_code, 400)
             transcript.status_code = 403
             self.assertIn("无法导出", self.url_open(begin()[0]).text)
+            transcript.status_code = 400
+            for error_code, notice in ((2091003, "正在生成"), (2091004, "已在飞书移除")):
+                transcript.iter_content.return_value = iter([json.dumps({"code": error_code}).encode()])
+                self.assertIn(notice, self.url_open(begin()[0]).text)
             callback, _ = begin()
             self.assertIn("未获得飞书授权", self.url_open(callback.replace("code=fixture", "error=access_denied")).text)
-            self.assertEqual(vendor.get.call_count, 2)
+            self.assertEqual(vendor.get.call_count, 4)
             callback, _ = begin()
             item._revise("同一链接的新版本 " + url, fields.Datetime.now())
             self.assertEqual(self.url_open(callback).status_code, 404)
-            self.assertEqual(vendor.get.call_count, 2)
+            self.assertEqual(vendor.get.call_count, 4)
             callback, _ = begin()
             def withdraw_while_reading(*_):
                 item._revise("", fields.Datetime.now())
