@@ -532,15 +532,23 @@ async function test(){
     // A completed background match changes the member's notice without
     // reloading the unchanged group messages or implying a reviewed challenge.
     const desk=page.locator('.wa-workspace-entry');
-    reviewSuggestions=[{source:42,edit:0,topic:'common-topic',version:2,title:'夜间观星',watching:false,
+    reviewSuggestions=[{source:42,edit:0,topic:'common-topic',version:2,title:'夜间观星',watching:false,reviewLabel:'核对条件',
       original:base+'/sources/cite/42?original=reply-stamp'}];
     await page.evaluate(()=>refreshContext());
     assert.equal(await desk.getAttribute('href'),base+'/workspace');
     const updates=page.locator('#wa-updates-entry');
     assert.match(await updates.getAttribute('aria-label'),/1 条相关资料待核对/);
     await updates.click();
-    const candidate=page.locator('#atlas-updates').getByRole('link',{name:/夜间观星 · 核对原文.*我的验证 · v2/});
+    const candidate=page.locator('#atlas-updates').getByRole('link',{name:/夜间观星 · 核对原文.*我的验证 · v2 · 核对条件/});
     assert.equal(await candidate.getAttribute('href'),reviewSuggestions[0].original);
+    for(const width of [390,1440]){
+      await page.setViewportSize({width,height:width===390?844:900});
+      const dialog=page.locator('#atlas-updates');
+      const box=await dialog.boundingBox();
+      assert.ok(box.x>=0 && box.x+box.width<=width);
+      assert.equal(await candidate.locator('small').evaluate(el=>getComputedStyle(el).display),'block');
+      if(output)await dialog.screenshot({path:path.join(output,'推荐-'+width+'.png')});
+    }
     await page.keyboard.press('Escape');
     assert.equal(reads.filter(r=>r.kind==='messages').length,1);
     const review=map.locator('#panel a[href$="/sources/cite/42"]');

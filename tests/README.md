@@ -170,3 +170,13 @@ For a live check, [configure a user-level app](../apps/odoo/README.md#连接-zoo
 For a live check, [configure a dedicated Google test client](../apps/odoo/README.md#连接-google-meet). Use a consented meeting with two transcript segments and a second meeting without transcription. Compare the timestamps with Google Meet. Keep one quote private and share another. Check the map and topic citation as a peer, then switch organizations and verify the entry is absent. Revoke access in Google, wait for a scheduled recheck and verify that the quote disappears. Disconnect in the workspace and verify that the reminder and the connection are gone.
 
 The private inbox tests cover metadata-only polling, a delayed transcript segment, a single inaccessible conference, rate limits, two providers on one membership, pagination and a stale mark-read form. A 1,000-conference test advances the clock and verifies that the next recent conference gets checked before the historical backlog drains. For an authorized live test, enable alerts before starting a transcribed meeting. Verify that an earlier meeting does not notify, that the map shows a private count after processing, and that opening the transcript clears just its alert. Disable Meet alerts and check that Tencent notices remain.
+
+### Evaluate meeting and chat recommendations
+
+Set `ODOO_CONTAINER` to a local test container with the BGE-M3 service enabled. From the repository root, run the 32 labeled Chinese and English messages through the installed evidence ranker.
+
+```sh
+docker exec -i "$ODOO_CONTAINER" env PYTHONPATH=/mnt/extra-addons/waveacross_workspace:/opt/waveacross/python python3 - < tests/integration/evidence-ranking.py
+```
+
+Each JSON line records the expected topic, the actual suggestion and elapsed seconds. A null topic means abstain. Compare direct observations and indirect descriptions separately. The runner uses an isolated vector cache and does not open a database connection.

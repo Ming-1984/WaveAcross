@@ -1830,7 +1830,7 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         response = self.url_open(api)
         self.assertEqual(response.json()["reviewSuggestions"], [
             {"topic": "test30", "version": 1, "source": item.id, "edit": item.edit_number,
-             "watching": False, "title": "Topic 30", "original": row._shared_quote(item)["href"],
+             "watching": False, "title": "Topic 30", "original": row._shared_quote(item)["href"], "reviewLabel": "核对条件",
              "when": (item.sent_at + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M CST")}])
         self.assertNotIn(item.body, response.text)
         desk = root + "/workspace?org=" + self.org.external_key
@@ -1882,7 +1882,9 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertEqual(refreshed.json()["reviewSuggestions"], [])
         self.assertNotIn(item.body, self.url_open(fragment).text)
         self.assertNotIn("suggested-evidence", self.url_open(desk).text)
-        self.assertIn("建议关联 · Topic 30", self.url_open(path).text)
+        directory = self.url_open(path).text
+        self.assertNotIn("建议关联 · Topic 30", directory)
+        self.assertIn(item.body, directory)
         self.assertEqual(item.match_comparison["hint"], "support")
         self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
         self.url_open(root + "/sources/change", data=dict(data, action="disable_matching"))
@@ -1927,6 +1929,18 @@ class TestChannelConsent(IsolatedMatchQueue, TelegramFixture, HttpCase):
         self.assertFalse(page.xpath("//select[@name='kind']/option[@selected]"))
         item = self.messages.search(self.message_domain).ensure_one()
         self.assertEqual(item.match_comparison["hint"], "review")
+        cite = f"/my/waveacross/sources/cite/{item.id}"
+        before = html.fromstring(self.url_open(cite).content).get_element_by_id("cite")
+        self.assertIn("AI 推荐", before.text_content())
+        ignore, = section.xpath('.//form[@action="/my/waveacross/suggestions/ignore"]')
+        inputs = {i.get("name"): i.get("value") for i in ignore.xpath(".//input")}
+        self.url_open(ignore.get("action"), data=inputs)
+        self.assertNotIn("建议关联 · 电池续航复测", self.url_open("/my/waveacross/sources?org=" + self.org.external_key).text)
+        self.assertEqual(self.url_open(cite, headers={"X-WaveAcross-Evidence": before.get("data-evidence-stamp")}).status_code, 409)
+        manual = html.fromstring(self.url_open(cite).content).get_element_by_id("cite")
+        self.assertNotIn("AI 推荐", manual.text_content())
+        self.assertIn("电池续航复测", manual.text_content())
+        self.assertIn(text, self.url_open(href).text)
         item._revise("已更正", fields.Datetime.now())
         self.assertNotIn("suggested-evidence", self.url_open(desk).text)
         self.assertNotIn("7.5 小时", self.url_open(href).text)

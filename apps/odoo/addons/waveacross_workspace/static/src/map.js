@@ -90,7 +90,7 @@ function showWorkspaceNotice(results) {
             } else if (link.field === "reviewCount" && pages[0].reviewSuggestions.every(ref => ref.original && ref.title)) {
                 for (const ref of pages[0].reviewSuggestions) {
                     const reason = ref.watching ? "关注的版本" : "我的验证";
-                    entries.set(ref.original, {labels: [ref.title + " · 核对原文"], detail: [reason, "v" + ref.version, ref.when].filter(Boolean).join(" · ")});
+                    entries.set(ref.original, {labels: [ref.title + " · 核对原文"], detail: [reason, "v" + ref.version, ref.reviewLabel, ref.when].filter(Boolean).join(" · ")});
                 }
             } else {
                 if (!entries.has(dest)) entries.set(dest, {labels: [], detail: link.detail});

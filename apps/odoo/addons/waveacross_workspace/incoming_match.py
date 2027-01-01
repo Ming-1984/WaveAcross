@@ -12,6 +12,7 @@ from .measurement import compare, visible_comparison
 from .topic_ranking import rank_evidence
 from .verification import revision
 
+REVIEW_LABELS = {"check": "核对条件", "challenge": "疑似反例", "review": "核对结果", "values": "核对数值"}
 
 class IncomingMatch(models.Model):
     _inherit = "waveacross.source.message"
@@ -49,25 +50,43 @@ class IncomingMatch(models.Model):
             ("topic", "in", tasks.mapped("topic")),
         ]).filtered(lambda row: (row.topic, row.version) in by_version)
         active = editions.filtered(lambda row: not by_version[row.topic, row.version].mute_challenges)
-        visible = [("ignored_by_ids", "not in", [member.id])]
         queue = []
         if active or watches:
-            matches = self._suggestions(org, limit=3, extra=visible + [("suggested_edition_id", "in", (active | watches).ids)])
+            matches = self._queue_matches(member, 3, [("suggested_edition_id", "in", (active | watches).ids)])
             watched = set(watches.mapped("topic"))
-            queue.extend(dict(item, personal=True, watching=item["topic"] in watched) for item in matches.values())
+            queue.extend(dict(item, personal=True, watching=item["topic"] in watched) for item in matches)
         if not personal_only and len(queue) < 3:
-            other = self._suggestions(org, limit=3 - len(queue),
-                                      extra=visible + [("suggested_edition_id", "not in", (editions | watches).ids)])
-            queue.extend(dict(item, personal=False) for item in other.values())
+            other = self._queue_matches(member, 3 - len(queue), [("suggested_edition_id", "not in", (editions | watches).ids)])
+            queue.extend(dict(item, personal=False) for item in other)
+        for item in queue:
+            comparison = item["comparison"]
+            item["review_label"] = REVIEW_LABELS.get(comparison["hint"]) if comparison else None
         return queue
+
+    def _queue_matches(self, member, limit, extra):
+        """Show distinct topics first within one priority tier, then fill with recent evidence."""
+        recent = self._suggestions(member.organization_id, viewer=member, limit=limit, extra=extra)
+        selected = {}
+        remaining = limit
+        batch = recent
+        while batch:
+            for row in batch.values():
+                selected.setdefault(row["topic"], row)
+            if len(selected) == limit or len(batch) < remaining:
+                break
+            remaining = limit - len(selected)
+            batch = self._suggestions(member.organization_id, viewer=member, limit=remaining,
+                                      extra=extra + [("suggested_edition_id.topic", "not in", list(selected))])
+        rows = list(selected.values())
+        rows.extend(row for row in recent.values() if selected[row["topic"]] is not row)
+        return rows[:limit]
 
     def _original_review(self, member, parent_quote):
         """Bind an inline review to the suggestion, reply context and available claim the member saw."""
         self.ensure_one()
         if not self.suggested_edition_id or self.source_id.organization_id != member.organization_id:
             return None
-        match = self._suggestions(member.organization_id, messages=self,
-                                  extra=[("ignored_by_ids", "not in", [member.id])]).get(self.id)
+        match = self._suggestions(member.organization_id, viewer=member, messages=self).get(self.id)
         if not match:
             return None
         claims = self.env["waveacross.verification"]._open_claims(member, [match["topic"]])
@@ -90,7 +109,7 @@ class IncomingMatch(models.Model):
             member.sudo().user_id._bus_send("waveacross/map_changed", {})
 
     @api.model
-    def _suggestions(self, org, *, messages=None, limit=None, extra=()):
+    def _suggestions(self, org, *, viewer=None, messages=None, limit=None, extra=()):
         """The caller checks membership. Re-resolve both sides without copying text."""
         if not self.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"):
             return {}
@@ -103,6 +122,8 @@ class IncomingMatch(models.Model):
             ("suggested_edition_id.current", "=", True),
             ("suggested_edition_id.withdrawn", "=", False),
         ]
+        if viewer:
+            domain.append(("ignored_by_ids", "not in", [viewer.id]))
         if messages is not None:
             domain.append(("id", "in", messages.ids))
         else:
