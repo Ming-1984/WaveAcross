@@ -163,6 +163,23 @@ class TestZoom(ZoomSetup, HttpCase):
 
 @tagged("post_install", "-at_install")
 class TestZoomPortal(ZoomSetup, HttpCase):
+    def test_limit_keeps_the_connection_manageable_without_more_requests(self):
+        source = self.connect()
+        self.first.password = "qa-only"
+        self.authenticate(self.first.login, "qa-only")
+        org = self.org.sudo().external_key
+        with patch.object(zoom.requests, "get", return_value=Mock(status_code=429, headers={"Retry-After": "90"})) as api:
+            for _ in range(2):
+                doc = html.fromstring(self.url_open(zoom.ROOT + "?org=" + org).content)
+                self.assertIn("下次可尝试读取", doc.text_content())
+                self.assertTrue(doc.xpath("//button[@value='disconnect']"))
+                self.assertFalse(doc.xpath("//a[.='返回会议列表']"))
+            directory = html.fromstring(self.url_open("/my/waveacross/sources?org=" + org).content)
+            row, = directory.xpath("//a[div/strong='Zoom']")
+            self.assertIn("下次可尝试读取", row.text_content())
+            api.assert_called_once()
+        self.assertEqual(source.state, "active")
+
     def test_shared_minutes_paging_excludes_paused_and_withdrawn_rows(self):
         source = self.connect()
         row = zoom.meeting(SUMMARY)
@@ -218,6 +235,12 @@ class TestZoomPortal(ZoomSetup, HttpCase):
         self.assertIn(TOPIC, page.text)
         self.assertNotIn(PRIVATE, page.text)
         self.assertNotIn("qa-refresh", page.text)
+        with patch.object(zoom.ZoomReader, "transcript", return_value=[]):
+            empty = post("preview", choice=choice(page))
+            self.assertFalse(empty.history)
+            self.assertIn(TOPIC, empty.text)
+            self.assertIn("暂无可读取的 AI 摘要", empty.text)
+            self.assertNotIn('value="share"', empty.text)
         preview = post("preview", choice=choice(page))
         self.assertIn(PRIVATE, preview.text)
         self.assertNotIn(TOPIC, self.url_open(meetings).text)

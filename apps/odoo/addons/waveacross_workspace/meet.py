@@ -9,6 +9,7 @@ import requests
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
+from .recordings import RateLimited
 
 SERVICE = "waveacross_meet"
 SCOPE = "https://www.googleapis.com/auth/meetings.space.readonly"
@@ -80,6 +81,8 @@ class MeetReader:
             timeout=min(left, 8),
             allow_redirects=False,
         )
+        if result.status_code == 429:
+            raise RateLimited.from_response(result)
         if result.status_code == 403:
             raise PermissionError("Meet resource not accessible")
         if result.status_code in (404, 410):
@@ -196,6 +199,7 @@ class MeetSource(models.Model):
         if (self.state != "active" or not self.meet_refresh or not self._meet_enabled()
                 or self.account != service._get_client_id(SERVICE)):
             raise ValueError("Meet connection changed")
+        self._check_read_after()
         access, _ = service._refresh_google_token(SERVICE, self.meet_refresh)
         return MeetReader(access)
 

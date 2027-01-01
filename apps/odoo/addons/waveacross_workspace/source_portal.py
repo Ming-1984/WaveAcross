@@ -1,7 +1,7 @@
 """Owner consent and member reads use the existing Odoo session and organization roles."""
 from urllib.parse import urlencode
 
-from odoo import http
+from odoo import fields, http
 from odoo.exceptions import UserError
 from odoo.http import request
 from werkzeug.exceptions import BadRequest, NotFound
@@ -55,12 +55,11 @@ class SourcePortal(http.Controller):
                 request.session["wa_source_notice"] = str(exc)
         messages = request.env["waveacross.source.message"]
         can_read = bool(selected and selected in visible)
-        personal = set()
+        personal = {}
         if can_read:
-            personal = set(model.sudo().search([
-                ("organization_id", "=", selected.id), ("membership_id", "!=", False),
-                ("operator_id", "=", request.env.uid), ("state", "=", "active"),
-            ]).mapped("provider"))
+            member = ResearchWorkspace._trusted(request.env.uid, organization_id=selected.id)
+            personal = {row.provider: row for row in model._personal_meeting_connections(
+                member, ("tencent", "zoom", "teams", "meet"))}
             domain = messages._shared_domain(model._visible(selected))
             if int(before):
                 domain.append(("id", "<", int(before)))
@@ -80,15 +79,19 @@ class SourcePortal(http.Controller):
         slack_enabled = bool(owner and slack.binding(selected))
         directory = slack_enabled and request.env["waveacross.slack.directory"]._current(selected)
         connected = set(sources.filtered(lambda r: r.provider == "slack").mapped("channel"))
+        meetings = [
+            ("tencent", "腾讯会议", "云录制纪要与元宝笔记", model._tencent_enabled()),
+            ("zoom", "Zoom", "我主持的会议与 AI 摘要", bool(zoom.config(request.env))),
+            ("teams", "Microsoft Teams", "日历会议与转写摘录", bool(teams.config(request.env))),
+            ("meet", "Google Meet", "我的会议与转写摘录", model._meet_enabled()),
+        ] if can_read else []
         return request.render("waveacross_workspace.sources", {
             "slack_enabled": slack_enabled, "slack_directory": directory,
             "slack_groups": [c for c in directory._groups() if c["channel"] not in connected] if directory else [],
             "organization": selected if can_read else False, "selected": selected, "groups": groups,
             "matching": request.env["ir.config_parameter"].sudo().get_bool("waveacross.topic_matching"),
-            "tencent": can_read and model._tencent_enabled(),
-            "zoom_enabled": can_read and (bool(zoom.config(request.env)) or "zoom" in personal),
-            "teams_enabled": can_read and (bool(teams.config(request.env)) or "teams" in personal),
-            "meet_enabled": can_read and (model._meet_enabled() or "meet" in personal),
+            "meetings": meetings, "personal": personal, "now": fields.Datetime.now(),
+            "has_meetings": bool(personal) or any(enabled for _, _, _, enabled in meetings),
             "can_read": can_read, "owner": owner, "configured": bool(configured_token()),
             "feishu_enabled": bool(owner and model._feishu_app(selected)), "picker": picker,
             "pending": sources.filtered(lambda row: row.state in ("waiting", "ready"))[:1],

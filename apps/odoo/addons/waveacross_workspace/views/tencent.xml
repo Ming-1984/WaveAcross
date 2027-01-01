@@ -84,9 +84,9 @@
           <form t-if="source and not preview and not history" method="post" action="/my/waveacross/sources/tencent" class="mt-3">
             <t t-call="waveacross_workspace.source_action"/>
             <button t-if="page and page['next']" class="btn btn-outline-primary" name="action" t-att-value="'notes_next' if notes else 'next'">下一页</button>
-            <button t-if="enabled and not notes" class="btn btn-link" name="action" value="notes">查看元宝笔记</button>
-            <button t-if="enabled" class="btn btn-link" name="action" value="history">查看已结束的会议</button>
-            <a t-if="notice" t-attf-href="?org={{selected.external_key}}">重新读取</a>
+            <button t-if="enabled and not read_paused and not notes" class="btn btn-link" name="action" value="notes">查看元宝笔记</button>
+            <button t-if="enabled and not read_paused" class="btn btn-link" name="action" value="history">查看已结束的会议</button>
+            <a t-if="notice and enabled and not read_paused" t-attf-href="?org={{selected.external_key}}">重新读取</a>
             <details class="mt-4">
               <summary>断开腾讯会议</summary>
               <input type="hidden" name="binding_id" t-att-value="source.id"/>

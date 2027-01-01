@@ -53,6 +53,7 @@ class TencentPortal(http.Controller):
             "history": None,
             "preview": None,
             "notice": None,
+            "read_paused": False,
             "auth_link": None,
             "local_time": local_time,
             "enabled": model._tencent_enabled(),
@@ -190,4 +191,5 @@ class TencentPortal(http.Controller):
             values["notice"] = str(exc)
         except (ValueError, OSError):
             values["notice"] = "暂时无法读取腾讯会议，请检查授权或稍后重试。"
+        values["read_paused"] = bool(source and source.read_after and source.read_after > fields.Datetime.now())
         return request.render("waveacross_workspace.tencent", values, headers=HEADERS)
