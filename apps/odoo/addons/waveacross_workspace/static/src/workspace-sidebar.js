@@ -30,7 +30,7 @@ function workspaceViews(portal, org, includeSearch=false){
   return '<details class="work-views"><summary>切换视图</summary><div>'+
     '<a href="'+safeHref+'"'+(portal?'':' data-act="map"')+'>打开会议地图</a>'+search+'</div></details>';
 }
-function workspaceSidebar({active,portal,org,tools,logo}){
+function workspaceSidebar({active,portal,org,localTools=false,logo}){
   const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
   const query=org?'?org='+encodeURIComponent(org):'';
   const memberLinks=portal?{
@@ -42,11 +42,11 @@ function workspaceSidebar({active,portal,org,tools,logo}){
   }:{};
   const group=(items,label,cls='')=>{
     const rows=items.map(([key,name,symbol])=>{
-      const href=memberLinks[key] || (tools && tools+key+(tools.startsWith('#')?'':query));
+      const href=memberLinks[key] || (localTools && '#'+key);
       if(!href)return '';
       const local=href.startsWith('#');
       const selected=active===key;
-      return '<a class="work-link'+(selected?' current':'')+'" href="'+escape(href)+'"'+(local?' data-act="'+key+'" data-id=""':!memberLinks[key]?' referrerpolicy="origin"':'')+
+      return '<a class="work-link'+(selected?' current':'')+'" href="'+escape(href)+'"'+(local?' data-act="'+key+'" data-id=""':'')+
         (selected?' aria-current="page"':'')+'>'+workspaceIcon(symbol)+'<span>'+escape(name)+'</span></a>';
     }).join('');
     return rows?'<nav aria-label="'+label+'" class="'+cls+'">'+rows+'</nav>':'';
@@ -54,11 +54,9 @@ function workspaceSidebar({active,portal,org,tools,logo}){
   const main=workNav.map(item=>portal&&item[0]==='topics'?['topics','议题编辑','book']:item);
   const shared=[['sharedMeetings','共享会议','cal'],['research','组织研究','source'],['sources','组织连接','layers'],['organization','组织与邀请','person']];
   const localLinks=group(main.slice(1),'本机工具','side-map')+group(workUtilities,'个人与配置','side-bottom');
-  const inMemberPortal=portal&&tools!=='#';
-  const management=inMemberPortal&&tools?'<details class="operator-tools"><summary>本机管理工具</summary>'+localLinks+'</details>':'';
   return '<aside id="work-navigation" aria-label="工作区导航"><div class="work-side-top"><span class="work-brand">'+logo+'</span>'+
     '<button type="button" id="close-work-navigation" aria-label="关闭导航">'+workspaceIcon('close')+'</button></div>'+
-    (portal ? group([main[0],...shared],'组织工作区')+(inMemberPortal?management:localLinks) : group(main,'主要页面')+group(workUtilities,'个人与配置','side-bottom'))+'</aside>'+
+    (portal ? group([main[0],...shared],'组织工作区')+localLinks : group(main,'主要页面')+group(workUtilities,'个人与配置','side-bottom'))+'</aside>'+
     '<button id="work-backdrop" type="button" tabindex="-1" aria-label="关闭导航"></button>';
 }
 
@@ -67,7 +65,7 @@ const portalDesk=document.querySelector('[data-wa-member-desk]');
 if(portalDesk){
   const config=portalDesk.dataset;
   portalDesk.insertAdjacentHTML('afterbegin',workspaceSidebar({
-    active:config.active,portal:'/my/waveacross',org:config.org,tools:config.tools,
+    active:config.active,portal:'/my/waveacross',org:config.org,
     logo:'<img class="wordmark" src="/web/binary/company_logo" alt="WaveAcross">'
   }));
   portalDesk.querySelector('.workbar').insertAdjacentHTML('afterbegin',workspaceMenuButton()+workspaceViews('/my/waveacross',config.org));

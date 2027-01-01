@@ -7,7 +7,8 @@ from time import monotonic
 from urllib.parse import urlencode, urlsplit
 from zoneinfo import ZoneInfo
 
-from odoo import fields, http, models
+from odoo import fields, http
+from odoo.addons.portal.controllers.portal import CustomerPortal
 from odoo.exceptions import UserError
 from odoo.http import request
 from odoo.http.session import STORED_SESSION_BYTES
@@ -1292,14 +1293,7 @@ class ResearchWorkspace(http.Controller):
         return request.make_json_response(data, headers=PRIVATE)
 
 
-class IrHttp(models.AbstractModel):
-    _inherit = "ir.http"
-
-    def _waveacross_tools_url(self):
-        # A loopback link always points at the viewer's computer.
-        if urlsplit(request.httprequest.url_root).hostname not in {"127.0.0.1", "localhost", "::1"}:
-            return None
-        port = request.env["ir.config_parameter"].sudo().get_str("waveacross.operator_port") or "8842"
-        if not port.isascii() or not port.isdecimal() or not 0 < int(port) <= 65535:
-            return None
-        return f"http://127.0.0.1:{port}/unlock#open/"
+class MemberDashboard(CustomerPortal):
+    @http.route()
+    def home(self, **kw):
+        return request.redirect("/my/waveacross/workspace")
