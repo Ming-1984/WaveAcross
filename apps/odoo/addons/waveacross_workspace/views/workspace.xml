@@ -360,7 +360,7 @@
           <t t-if="prior">
             <input type="hidden" name="previous" t-att-value="prior.id"/>
             <input type="hidden" name="expected" t-att-value="edition_stamp"/>
-            <p class="mb-2">你认领了 <a t-attf-href="?version={{prior.version}}#verification">v<t t-out="prior.version"/></a> 的验证。继续后将交回旧版认领。</p>
+            <p class="mb-2">你认领了 <a t-attf-href="?version={{prior.version}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#verification">v<t t-out="prior.version"/></a> 的验证。继续后将交回旧版认领。</p>
             <label t-if="not reminder" class="d-block mb-2"><input type="checkbox" name="remind" value="day"/> 24 小时后提醒我复测</label>
           </t>
           <label t-if="other_work" class="d-block mb-2"><input type="checkbox" name="independent" value="yes" required="required"/> 已有成员跟进，我要独立复测</label>
@@ -399,7 +399,9 @@
         <dl><dt>适用条件</dt><dd t-out="data['conditions']"/><dt t-out="'验证状态' if data.get('plan_status') else '下一次验证'"/>
           <dd t-out="data.get('plan_status') or data['next']"/></dl>
         <p t-if="not current" class="small">正在查看历史版本。<a t-attf-href="?version={{data['current_version']}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['current_version']"/><t t-out="' 的最新进展' if data.get('prior_plan_ended') else ' 的验证计划'"/></a></p>
-        <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/></p>
+        <p t-if="data['change']"><strong>变更说明　</strong><t t-out="data['change']"/>
+          <a t-if="data['evidence']" class="ms-2 small" href="#evidence">核对出处</a>
+        </p>
         <form t-if="contribution" id="contribution" method="post" class="d-flex gap-2 flex-wrap align-items-center mb-3"
               t-attf-action="/my/waveacross/research/{{organization.external_key}}/{{data['topic']}}/verify">
           <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
@@ -425,7 +427,7 @@
           <a class="small" t-attf-href="?version={{data['version'] - 1}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#next-test">查看 v<t t-out="data['version'] - 1"/> 全文</a>
         </details>
         <p t-elif="changes == []" class="small text-muted">与 v<t t-out="data['version'] - 1"/> 相比，判断、适用条件和验证计划未变。</p>
-        <t t-if="prior" t-call="waveacross_workspace.claim_test"/>
+        <t t-if="can_claim" t-call="waveacross_workspace.claim_test"/>
         <div t-if="can_submit" class="d-flex flex-wrap gap-3 mb-3">
           <t t-if="mine == 'claimed'">
             <a t-attf-href="/my/waveacross/sources?org={{organization.external_key}}#shared-records">引用消息或纪要</a>
@@ -462,33 +464,39 @@
         <section t-if="data['evidence'] or not reports" class="my-4" id="evidence"><h2 class="h4">本版共享出处</h2>
           <p t-if="data.get('needs_review')" role="status">本版依据已不完整，请重新核对判断。早期记录仅供对照。</p>
           <p t-if="not data['evidence']" class="text-muted">此版本没有随判断发布的摘录。</p>
-          <figure t-foreach="data['evidence']" t-as="e" class="border-start ps-3 my-3">
-            <figcaption t-if="e.get('share_status') == 'withheld'" class="text-muted">本版已撤下这段共享摘录</figcaption>
-            <figcaption t-elif="e.get('source_status') and not e.get('excerpt')" class="text-muted">
-              <t t-out="status_names.get(e['source_status'], '来源状态待核验')"/>，已隐藏摘录
-            </figcaption>
-            <t t-else=""><blockquote class="mb-1" t-out="e.get('excerpt', '')"/>
-            <figcaption>
-              <a t-if="e.get('href')" t-att-href="e['href']">
-                <strong t-out="e['name']"/> · <time t-att-datetime="e['locator']" t-out="local_time(e['locator'])"/> ↗
-              </a>
-              <t t-else=""><strong t-out="e.get('name','')"/> · <t t-out="e.get('locator','')"/>
-                <small class="d-block text-muted" t-out="status_names.get(e.get('source_status'), '未附来源状态')"/>
+          <t t-foreach="data['evidence']" t-as="e">
+            <h3 t-if="e.get('from_version') and (e_first or not data['evidence'][e_index - 1].get('from_version'))"
+                class="h6 mt-4">早期版本的依据</h3>
+            <figure class="border-start ps-3 my-3"
+                    t-att-id="'evidence-v%s-%s' % (data['version'], e_index + 1) if not e.get('from_version') else None">
+              <figcaption t-if="e.get('share_status') == 'withheld'" class="text-muted">本版已撤下这段共享摘录</figcaption>
+              <figcaption t-elif="e.get('source_status') and not e.get('excerpt')" class="text-muted">
+                <t t-out="status_names.get(e['source_status'], '来源状态待核验')"/>，已隐藏摘录
+              </figcaption>
+              <t t-else=""><blockquote class="mb-1" t-out="e.get('excerpt', '')"/>
+              <figcaption>
+                <a t-if="e.get('href')" t-att-href="e['href']">
+                  <strong t-out="e['name']"/> · <time t-att-datetime="e['locator']" t-out="local_time(e['locator'])"/> ↗
+                </a>
+                <t t-else=""><strong t-out="e.get('name','')"/> · <t t-out="e.get('locator','')"/>
+                  <small class="d-block text-muted" t-out="status_names.get(e.get('source_status'), '未附来源状态')"/>
+                </t>
+              </figcaption>
               </t>
-            </figcaption>
-            </t>
-            <a t-if="e.get('from_version')" class="small" t-attf-href="?version={{e['from_version']}}#evidence">查看来源版本 v<t t-out="e['from_version']"/></a>
-            <details t-elif="can_publish and e.get('share_status') != 'withheld'" class="my-2 small">
-              <summary class="text-muted">撤下摘录</summary>
-              <form class="py-2" method="post" t-attf-action="/my/waveacross/editions/{{organization.external_key}}">
-                <t t-call="waveacross_workspace.edition_target"/>
-                <input type="hidden" name="slot" t-att-value="str(e_index)"/>
-                <label class="d-block mb-2"><input type="checkbox" required="required" name="confirm" value="yes"/>
-                  停止共享此摘录及关联的复核引用，保留原始资料</label>
-                <button class="btn btn-sm btn-outline-danger" name="action" value="withhold">确认撤下摘录</button>
-              </form>
-            </details>
-          </figure>
+              <a t-if="e.get('from_version')" class="small"
+                 t-attf-href="?version={{e['from_version']}}{{('&amp;meeting=' + source_meeting) if source_meeting else ''}}#evidence{{('-v%s-%s' % (e['from_version'], e['from_slot'])) if e.get('from_slot') else ''}}">查看 v<t t-out="e['from_version']"/> 的这条出处</a>
+              <details t-elif="can_publish and e.get('share_status') != 'withheld'" class="my-2 small">
+                <summary class="text-muted">撤下摘录</summary>
+                <form class="py-2" method="post" t-attf-action="/my/waveacross/editions/{{organization.external_key}}">
+                  <t t-call="waveacross_workspace.edition_target"/>
+                  <input type="hidden" name="slot" t-att-value="str(e_index)"/>
+                  <label class="d-block mb-2"><input type="checkbox" required="required" name="confirm" value="yes"/>
+                    停止共享此摘录及关联的复核引用，保留原始资料</label>
+                  <button class="btn btn-sm btn-outline-danger" name="action" value="withhold">确认撤下摘录</button>
+                </form>
+              </details>
+            </figure>
+          </t>
         </section>
         <t t-set="meeting_query" t-value="('&amp;meeting=' + source_meeting) if source_meeting else ''"/>
         <details class="my-3"><summary>发布版本</summary><ul class="mt-2">
@@ -596,7 +604,6 @@
               </t>
             </form>
           </article>
-          <t t-if="can_claim and not prior" t-call="waveacross_workspace.claim_test"/>
           <details t-if="can_submit" class="my-3"><summary>提交本版验证</summary>
             <form id="submit-test" method="post" t-att-action="'/my/waveacross/research/%s/%s/verify' % (organization.external_key,data['topic'])">
               <input t-if="source_meeting" type="hidden" name="meeting" t-att-value="source_meeting"/>

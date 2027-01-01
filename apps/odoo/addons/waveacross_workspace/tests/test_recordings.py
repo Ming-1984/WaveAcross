@@ -1245,6 +1245,86 @@ class TestRecordingPortal(TrustedMembers, HttpCase):
             self.assertEqual(page.xpath("//blockquote")[0].text_content(), item.body)
             self.assertIn(path, page.xpath('//*[@id="original-message"]//a/@href'))
 
+    def test_nonattendee_checks_cross_source_edition_then_claims(self):
+        from odoo.tests.common import new_test_user
+        from .. import sources
+
+        author, reviewer = self.members[self.first.id], self.members[self.second.id]
+        visitor = new_test_user(self.env, login="wa-absent-reader", groups="base.group_portal",
+                                password="qa-reader", context={"no_reset_password": True})
+        observer = self.trust(visitor)
+        self.patch(tencent, "profile", lambda key: MagicMock())
+        connections = self.env["waveacross.source"].with_user(self.first)
+        connections._connect_meetings(author, KEY)
+        meeting = connections._personal_meetings(author)
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_str("waveacross.summary_model", "test")
+        params.set_bool("waveacross.call_recaps", True)
+        item = meeting._share_minutes(author, ROW, "Noon count: 8.\nRepeat at noon: 8.", recap=True)
+        with patch("waveacross_runtime.inference.structured_local_chat", return_value='{"points":["1","2"]}'):
+            item._generate_recording_cards()
+        ledger = self.env["waveacross.publication"].with_user(self.second)
+        proposal = ledger._proposal(reviewer, item=item)
+        topic = ledger._first(reviewer, dict(proposal, **proposal["defaults"], confirm_publish="yes"))
+        data = ledger.sudo()._edition(self.org.sudo(), topic)
+
+        self.patch(sources, "configured_token", lambda: "81001:" + "x" * 28)
+        group = self.env["waveacross.source"].create({
+            "organization_id": self.org.id, "operator_id": self.owner.id, "account": "81001",
+            "username": "qa_bot", "state": "active", "channel": "-201", "name": "Evening observers",
+        })
+        now = fields.Datetime.now()
+        msg = self.env["waveacross.source.message"]._append(group, "1", "Evening count: 4.", now, now)
+        checks = self.env["waveacross.verification"]
+        rev = group._citation(msg.id)["revision"]
+        checks.with_user(self.first)._decide(author, topic, 1, "cite", dict(
+            source=group.id, message=msg.id, revision=rev, kind="conditions"))
+        reviews = checks.with_user(self.second)
+        report = reviews._to_review(reviewer).filtered(lambda r: r.topic == topic).ensure_one()
+        reviews._decide(reviewer, topic, 1, "accept", dict(
+            record_id=report.id, category=report.report, revision=rev, note="Repeat the count at dusk."))
+        drafts = self.env["waveacross.revision.draft"].with_user(self.second)
+        reports = reviews._for_version(reviewer, topic, 1)
+        draft = drafts._prepare(reviewer, data, reports)[report.id]
+        edits = dict(draft["suggestion"], record_id=report.id, expected=draft["token"])
+        drafts._save(reviewer, data, edits)
+        edits.update(expected=drafts._prepare(reviewer, data, reports)[report.id]["token"], confirm_publish="yes")
+        self.assertEqual(drafts._publish(reviewer, data, edits), 2)
+
+        self.authenticate(visitor.login, "qa-reader")
+        org = self.org.sudo().external_key
+        feed = f"/my/waveacross/map/{org}/findings"
+        card, = [c for c in self.url_open(feed).json()["items"] if c["topic"] == topic]
+        self.assertEqual(card["version"], 2)
+        self.assertEqual({origin["source"] for origin in card["origins"]}, {item.id, msg.id})
+        path = f"/my/waveacross/research/{org}/{topic}"
+        page = html.fromstring(self.url_open(path).content)
+        self.assertIn(data["finding"], page.get_element_by_id("next-test").getnext().text_content())
+        panel = page.get_element_by_id("evidence")
+        self.assertEqual(panel.xpath('.//blockquote/text()'), [msg.body, *item.body.splitlines()])
+        retained = panel.xpath('.//figure[a]')
+        self.assertEqual(len(retained), 2)
+        for figure in panel.xpath('.//figure'):
+            href, = figure.xpath('.//figcaption/a/@href')
+            original = html.fromstring(self.url_open(href).content).get_element_by_id("original-message")
+            self.assertIn(figure.xpath('./blockquote/text()')[0], original.text_content())
+        for figure in retained:
+            link = figure.xpath('./a/@href')[0]
+            query, anchor = link.split("#")
+            old = html.fromstring(self.url_open(path + query).content).get_element_by_id(anchor)
+            self.assertEqual(old.xpath('./blockquote/text()'), figure.xpath('./blockquote/text()'))
+            self.assertEqual(old.xpath('.//figcaption/a/@href'), figure.xpath('.//figcaption/a/@href'))
+        claim, = page.xpath('//form[button[@value="claim"]]')
+        payload = {i.get("name"): i.get("value") for i in claim.xpath('./input[@type="hidden"]')}
+        self.assertEqual(self.url_open(claim.get("action"), data=dict(payload, action="claim"),
+                                       allow_redirects=False).status_code, 303)
+        self.assertEqual(checks.with_user(visitor)._open_claims(observer, [topic]).version, 2)
+        msg._revise("", now)
+        refreshed = self.url_open(path)
+        self.assertNotIn("Evening count: 4.", refreshed.text)
+        observer.with_user(visitor)._transition("leave")
+        self.assertEqual(self.url_open(path).status_code, 404)
+
     def test_supplement_opens_full_source_and_never_marks_a_replacement_line(self):
         from .. import map_agent
 

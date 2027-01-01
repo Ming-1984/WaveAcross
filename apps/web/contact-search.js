@@ -14,10 +14,13 @@ function contactIntent(question,pi=false){
   return null;
 }
 
-function contactUrl(f,meeting){
+function findingUrl(f){
   return '/my/waveacross/research/'+encodeURIComponent(f.scope.slice(6))+'/'+
-    encodeURIComponent(f.topic)+'?version='+Number(f.version)+'&people=1'+
-    (meeting?'&meeting='+Number(meeting):'')+'#contacts';
+    encodeURIComponent(f.topic)+'?version='+Number(f.version);
+}
+
+function contactUrl(f,meeting){
+  return findingUrl(f)+'&people=1'+(meeting?'&meeting='+Number(meeting):'')+'#contacts';
 }
 
 function contactStatus(f){

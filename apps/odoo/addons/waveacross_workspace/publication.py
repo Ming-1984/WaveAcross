@@ -272,9 +272,9 @@ class Publication(models.Model):
                                          ("citation_id", "!=", False), ("seed_revision", "!=", False)],
                                 order="version desc")
             for earlier in prior:
-                for item in earlier._evidence(seed):
+                for slot, item in enumerate(earlier._evidence(seed), start=1):
                     if item.get("href"):
-                        evidence.append(dict(item, from_version=earlier.version))
+                        evidence.append(dict(item, from_version=earlier.version, from_slot=slot))
         return {
             "topic": topic, "version": row.version, "current_version": head.version, "at": row.published_at,
             **content, "evidence": evidence,
