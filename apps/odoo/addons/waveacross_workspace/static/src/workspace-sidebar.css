@@ -16,8 +16,3 @@
 .workbar .work-views a{display:flex;align-items:center;padding:0 12px;min-height:44px;border-radius:4px;color:inherit;text-decoration:none}
 .wa-member-shell .workbar .work-views{margin-inline-start:auto}
 .wa-member-shell .workbar .wa-account{margin-inline-start:10px}
-
-#work-navigation .operator-tools{margin-top:auto;border-top:1px solid var(--wa-edge);padding-top:8px}
-#work-navigation .operator-tools summary{cursor:pointer;padding:12px 14px;min-height:44px;font-size:14px;color:var(--wa-muted)}
-#work-navigation .operator-tools .side-map{border:0;padding:0}
-#work-navigation .operator-tools .side-bottom{margin-top:8px;padding-top:8px}

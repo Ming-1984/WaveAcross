@@ -44,25 +44,30 @@
       <owl-component t-if="request.session.uid and (request.httprequest.path == '/my/waveacross' or request.httprequest.path.startswith('/my/waveacross/'))" name="waveacross_workspace.InstallMemberApp"/>
     </xpath>
   </template>
+  <template id="account_destinations" inherit_id="portal.my_account_link">
+    <xpath expr="//a[@href='/my/home']" position="replace">
+      <a href="/my/account" role="menuitem" class="dropdown-item ps-3">个人资料</a>
+      <a href="/my/security" role="menuitem" class="dropdown-item ps-3">账户安全</a>
+    </xpath>
+  </template>
   <template id="member_layout">
     <t t-call="web.frontend_layout" no_footer="True">
       <t t-set="wa_path" t-value="request.httprequest.path"/>
       <t t-set="wa_desk_mode" t-value="wa_path != '/my/waveacross/map'"/>
       <div t-if="not wa_desk_mode" id="wrap" class="wa-member wa-map-page"><t t-out="0"/></div>
       <div t-else="" id="wrap" class="wa-member work-shell wa-member-shell" data-wa-member-desk="1"
-           t-att-data-tools="request.env['ir.http']._waveacross_tools_url()"
            t-att-data-org="org_key or (organization.external_key if organization else '')"
            
            t-att-data-active="'menu' if wa_path.endswith('/workspace') else 'sharedMeetings' if wa_path.endswith('/meetings') or '/calls/' in wa_path or '/recordings/' in wa_path else 'sources' if wa_path.endswith('/sources') or '/sources/' in wa_path else 'organization' if wa_path == '/my/waveacross' else 'research'">
-        <link rel="stylesheet" href="/waveacross_workspace/static/src/workspace-sidebar.css?v=3"/>
+        <link rel="stylesheet" href="/waveacross_workspace/static/src/workspace-sidebar.css?v=4"/>
         <div class="work-main">
           <div class="workbar">
             <ul class="wa-account nav navbar-nav"><t t-call="portal.user_dropdown" _user_name="True" _item_class.f="nav-item dropdown" _link_class.f="nav-link" _dropdown_menu_class.f="dropdown-menu-end"/></ul>
           </div>
-          <noscript><nav><a href="/my/waveacross/workspace">工作台</a> · <a href="/my/waveacross/map">会议地图</a> · <a href="/my/waveacross/research">组织研究</a> · <a href="/my/waveacross">组织与邀请</a></nav></noscript>
+          <noscript><nav><a href="/my/waveacross/workspace">工作台</a> · <a href="/my/waveacross/map">会议地图</a> · <a href="/my/waveacross/meetings">共享会议</a> · <a href="/my/waveacross/research">组织研究</a> · <a href="/my/waveacross/sources">组织连接</a> · <a href="/my/waveacross">组织与邀请</a></nav></noscript>
           <t t-out="0"/>
         </div>
-        <script src="/waveacross_workspace/static/src/workspace-sidebar.js?v=6"></script>
+        <script src="/waveacross_workspace/static/src/workspace-sidebar.js?v=7"></script>
         <script src="/waveacross_workspace/static/src/workspace-drawer.js?v=4"></script>
       </div>
     </t>

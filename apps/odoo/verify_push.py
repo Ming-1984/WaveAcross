@@ -16,7 +16,7 @@ def verify_push(browser, workspace, login, password, screenshots):
         page.locator("input[name=login]").fill(login)
         page.locator("input[name=password]").fill(password)
         page.locator("form.oe_login_form button[type=submit]").first.click()
-        page.wait_for_url("**/my/waveacross/map")
+        page.wait_for_url("**/my/waveacross/workspace")
         # No real browser consent, OS notification or remote endpoint is involved.
         page.add_init_script("""
             Object.defineProperty(Notification, "permission", {get: () => sessionStorage.permission || "default"});

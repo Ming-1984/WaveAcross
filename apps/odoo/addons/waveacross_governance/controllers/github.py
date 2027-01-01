@@ -84,9 +84,9 @@ class WaveAcrossLogin(OAuthLogin, PortalHome):
 class GitHubCallback(Controller):
     @route(HOME, type="http", auth="user", methods=["GET"], sitemap=False)
     def home(self, **kw):
-        if request.env.user._is_internal():
-            return request.redirect("/odoo")
-        return request.redirect("/my/waveacross/map" if "waveacross.verification" in request.env else "/my/waveacross")
+        if "waveacross.verification" in request.env:
+            return request.redirect("/my/waveacross/workspace")
+        return request.redirect("/odoo" if request.env.user._is_internal() else "/my/waveacross")
 
     @route(START, type="http", auth="public", methods=["GET"], sitemap=False)
     def start(self, redirect="", **kw):

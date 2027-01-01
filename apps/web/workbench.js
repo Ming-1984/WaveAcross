@@ -21,7 +21,7 @@ function documentFrame(label,body){
   const logo=byId('map-brand').querySelector('.wordmark').outerHTML;
   const child=type==='topic'?'议题详情':type==='meeting'?'会议详情':label;
   const breadcrumb=group!==type?linkTo(group,'',groupName,'trail-parent')+icon('arrow')+'<span>'+esc(child)+'</span>':'';
-  return '<div class="work-shell">'+workspaceSidebar({active:group,portal,org,tools:'#',logo})+
+  return '<div class="work-shell">'+workspaceSidebar({active:group,portal,org,localTools:true,logo})+
     '<div class="work-main"><header class="docbar workbar">'+workspaceMenuButton()+
     '<div class="work-crumb">'+breadcrumb+'</div><div class="work-tools">'+scopeControl+workspaceViews(portal,org,true)+'</div></header>'+
     '<article class="document'+(['menu','meetings','topics','inbox','settings','source-add'].includes(type)?' collection':' reader')+'"><div class="panelbody">'+body+'</div></article></div></div>';

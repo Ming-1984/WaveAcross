@@ -69,7 +69,7 @@ def _exercise(first, second, base, prefix, password, org, other, screenshots):
         page.locator("input[name=login]").fill(prefix + suffix)
         page.locator("input[name=password]").fill(password)
         page.locator('form[action*="/web/login"] button[type=submit]').first.click()
-        page.wait_for_url("**/my/waveacross/map*")
+        page.wait_for_url("**/my/waveacross/workspace")
         return page
 
     outside = sign_in("-owner", 320, 0, 0)

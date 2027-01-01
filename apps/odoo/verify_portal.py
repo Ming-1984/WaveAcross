@@ -173,7 +173,7 @@ def verify_handoff(port, source_path, container, org, base, reviewer, screenshot
         analyst.locator("input[name=login]").fill(prefix + "-analyst")
         analyst.locator("input[name=password]").fill(password)
         analyst.locator('form[action*="/web/login"] button[type=submit]').first.click()
-        analyst.wait_for_url("**/my/waveacross/map*")
+        analyst.wait_for_url("**/my/waveacross/workspace*")
         analyst.goto(base + "/my/waveacross/workspace?org=" + org)
         analyst.locator('a[href$="/qa?version=3#next-test"]').click()
         expect(analyst.locator("p.lead").first).to_have_text(update)
@@ -219,7 +219,9 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
         assert "取得正式成员权限后" in newcomer.get(research, timeout=8).text
         assert newcomer.get(research, params={"org":a[0]}, timeout=8).status_code == 404
     signed_in = session.post(login, data={"csrf_token":csrf(session.get(login)), "login":prefix, "password":password}, timeout=30)
-    assert signed_in.url == portal + "/map"
+    assert signed_in.url == workspace
+    for alias in ("/my", "/my/home", "/waveacross/home"):
+        assert session.get(base + alias, timeout=10).url == workspace
     atlas = session.get(portal + "/atlas", params={"org":a[0]}, timeout=10)
     atlas.raise_for_status()
     assert b"window.WAVEACROSS_GOVERNED_MAP=true" in atlas.content
@@ -465,7 +467,7 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             browser_page.get_by_role("button", name="打开工作区导航").click()
             browser_page.get_by_role("link", name="工作台", exact=True).click()
             assert browser_page.url == workspace + "?org=" + a[0]
-            assert not browser_page.locator(".operator-tools").evaluate("e=>e.open")
+            assert browser_page.locator("#work-navigation a").count() == 5
             assert browser_page.locator('#work-navigation a',has_text="共享会议").get_attribute("href")=="/my/waveacross/meetings?org="+a[0]
             browser_page.get_by_role("button", name="打开工作区导航").click()
             browser_page.get_by_role("link",name="共享会议",exact=True).click()
@@ -475,25 +477,11 @@ def verify(port, source_path, container, mcp_python, screenshots, browser_check=
             browser_page.go_back()
             browser_page.go_back()
             assert browser_page.url==workspace+"?org="+a[0]
-            assert browser_page.locator("#work-navigation a",has_text="资料来源").get_attribute("href").endswith("/unlock#open/connectors?org="+a[0])
-            assert browser_page.locator("#work-navigation a",has_text="会议地图").count()==0
-            # Serve the shipped unlock UI without depending on a developer's running operator service.
-            local_tools=browser_page.locator("#work-navigation a",has_text="资料来源")
-            browser_page.get_by_role("button",name="打开工作区导航").click()
-            browser_page.locator(".operator-tools summary").click()
-            operator_url=local_tools.get_attribute("href").split("#")[0]
-            options_url=operator_url.removesuffix("/unlock")+"/api/agent-options"
-            unlock_html=Path(__file__).resolve().parents[1]/"workbench"/"unlock.html"
-            browser_page.route(operator_url,lambda route:route.fulfill(path=unlock_html,content_type="text/html; charset=utf-8"))
-            browser_page.route(options_url,lambda route:route.fulfill(status=403,body=""))
-            local_tools.click()
-            return_link=browser_page.get_by_role("link",name="返回组织工作区")
-            return_link.wait_for()
-            assert return_link.get_attribute("href")==workspace+"?org="+a[0]
-            return_link.click()
-            browser_page.unroute(operator_url)
-            browser_page.unroute(options_url)
-            assert browser_page.url==workspace+"?org="+a[0]
+            assert all(href.startswith("/my/waveacross") for href in
+                       browser_page.locator("#work-navigation a").evaluate_all("links => links.map(a => a.getAttribute('href'))"))
+            for path in ("/my/account", "/my/security"):
+                assert browser_page.locator(f'.wa-account a[href="{path}"]').count() == 1
+                assert session.get(base + path, timeout=10).status_code == 200
             switcher=browser_page.locator(".work-views summary")
             map_link=browser_page.get_by_role("link",name="打开会议地图")
             switcher.click()
