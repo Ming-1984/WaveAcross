@@ -10593,7 +10593,7 @@ function itemButton(m,i,terms){
   const meta=m.entryType==='topic'?m.org.filter(inOrg).map(k=>orgs[k]).join(' · '):eventClock(m)+' · '+locationLabel(m)+' · '+m.org.filter(inOrg).map(k=>orgs[k]).join('、');
   return '<button type="button" class="atlas-result" data-item="'+esc(m.id)+'" data-scope="'+esc(scope||'')+'" data-kind="'+esc(m.entryType||'meeting')+'" '+(i!=null?'role="option" aria-selected="false" id="discovery-option-'+i+'"':'')+'><i style="background:'+orgColor(scope||'lab')+'"></i><span><strong>'+esc(m.title)+'</strong>'+bodyMatch(m,terms)+'<small>'+esc(meta)+'</small></span><em>'+kindLabel(m)+'</em></button>';
 }
-function openAtlasItem(id,type,scope){
+function openAtlasItem(id,type,scope,replaceEntry=false){
   hideDiscovery();
   if(type==='topic'){if(memberAtlas)parent.openMemberTopic(id,scope);else if(canTopic(id))navigate('topic-preview',id);return;}
   const m=atlasIndexForScope().byKey.get(id);if(!m||m.pub>NOW)return;
@@ -10607,7 +10607,7 @@ function openAtlasItem(id,type,scope){
   }
   if(m.entryType){
     if(state.timeView==='days'||!inWindow){state.day=dayOf(m.start);state.t=Math.max(m.start,Math.min(NOW,m.end));}
-    focusLocation(m);navigate('activity',m.id);return;
+    focusLocation(m);navigate('activity',m.id,replaceEntry);return true;
   }
   selectMeeting(id);
 }

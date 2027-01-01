@@ -792,6 +792,13 @@ class ResearchWorkspace(http.Controller):
             "due_counts": {key: len(items) for key, items in (due or {}).items()},
             "push_key": devices._public_key(),
             "organizations": available, "organization": selected, "invitations": invitations,
+            "just_joined": bool(selected and request.session.pop("wa_joined_org", None) == selected.external_key),
+            "manages_sources": not selected and not invitations and request.env["waveacross.organization"].sudo().search_count([
+                ("owner_id", "=", request.env.uid), ("state", "=", "approved"),
+            ], limit=1),
+            "membership_in_progress": not selected and not invitations and memberships.sudo().search_count([
+                ("user_id", "=", request.env.uid), ("state", "in", ("business", "security", "trial", "external")),
+            ], limit=1),
             "entries": entries, "ongoing": ongoing, "reviews": reviews, "reminders": reminders, "new_recordings": new_recordings, "local_time": local_time,
             "inbox_page": inbox_page, "inbox_total": inbox_total,
             "reminder_page": reminder_page, "more_reminders": more_reminders,

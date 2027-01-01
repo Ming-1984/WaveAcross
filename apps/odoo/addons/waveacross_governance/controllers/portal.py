@@ -175,12 +175,17 @@ class WaveAcrossPortal(http.Controller):
                     message = ORG_RECEIPTS[action]
                 elif form == "membership":
                     target = int(record_id)
-                    request.env["waveacross.membership"].browse(target)._transition(
+                    member = request.env["waveacross.membership"].browse(target)
+                    member._transition(
                         action, reason=post.get("reason", ""), policy=post.get("policy", ""),
                     )
                     message = MEMBER_RECEIPTS[action]
                 else:
                     raise UserError("表单无效，请重新操作。")
+            if form == "membership" and action == "join" and "waveacross.verification" in request.env:
+                key = member.sudo().organization_id.external_key
+                request.session["wa_joined_org"] = key
+                return request.redirect("/my/waveacross/workspace?" + urlencode({"org": key}), code=303)
             flash = ("success", message)
         except (UserError, AccessError) as exc:
             flash = ("danger", str(exc))
