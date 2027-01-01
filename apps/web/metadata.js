@@ -93,7 +93,7 @@ function readInstant(value){
 }
 function meetingProviderLink(value){
   const href=httpsLink(value);
-  return href&&/^(?:[\w-]+\.)*(?:zoom\.us|meeting\.tencent\.com|voovmeeting\.com|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com|vc\.feishu\.cn|vc\.larksuite\.com|webex\.com)$/i.test(new URL(href).hostname)?href:'';
+  return href&&/^(?:[\w-]+\.)*(?:zoom\.us|meeting\.tencent\.com|voovmeeting\.com|meet\.google\.com|teams\.microsoft\.com|teams\.cloud\.microsoft|teams\.live\.com|vc\.feishu\.cn|vc\.larksuite\.com|webex\.com|meeting\.dingtalk\.com|meet\.jit\.si)$/i.test(new URL(href).hostname)?href:'';
 }
 function invitationLinks(text,acceptBareLink=false){
   const choices=[];

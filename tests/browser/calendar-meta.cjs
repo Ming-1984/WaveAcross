@@ -89,6 +89,23 @@ assert.deepEqual(Array.from(message.cities),['london']);
 const before=run('atlasRevision');run('reconcileFeed(feed)');assert.equal(run('atlasRevision'),before);
 run('reconcileFeed([])');
 assert.equal(run("atlasIndexForScope().rows.some(m=>m.entryType==='receipt')"),false);
+for(const [uid,properties,expected] of [
+  ['rfc-video',['CONFERENCE;VALUE=URI:tel:+12025550123','CONFERENCE;FEATURE=CHAT:https://chat.example.test/room','CONFERENCE;FEATURE=VIDEO:https://video.example.test/test'],'https://video.example.test/test'],
+  ['meet-x',['X-GOOGLE-CONFERENCE:https://meet.google.com/test'],'https://meet.google.com/test'],
+  ['teams-x',['X-MICROSOFT-SKYPETEAMSMEETINGURL:https://teams.cloud.microsoft/meet/test'],'https://teams.cloud.microsoft/meet/test'],
+  ['ding',['LOCATION:https://meeting.dingtalk.com/test'],'https://meeting.dingtalk.com/test'],
+  ['jitsi',['LOCATION:https://meet.jit.si/test'],'https://meet.jit.si/test'],
+  ['webex',['LOCATION:https://example.webex.com/meet/test'],'https://example.webex.com/meet/test'],
+  ['feishu',['LOCATION:https://vc.feishu.cn/j/test'],'https://vc.feishu.cn/j/test'],
+  ['lark',['LOCATION:https://vc.larksuite.com/j/test'],'https://vc.larksuite.com/j/test'],
+  ['zoom',['LOCATION:https://example.zoom.us/j/test'],'https://example.zoom.us/j/test'],
+  ['tencent',['LOCATION:https://meeting.tencent.com/dm/test'],'https://meeting.tencent.com/dm/test'],
+  ['not-meet',['X-GOOGLE-CONFERENCE:https://meet.google.com.example.test/test'],''],
+]){
+  sync(event(uid,'DTSTART:20260309T093000Z',...properties));
+  assert.equal(byUid(uid).joinUrl,expected,uid);
+}
+console.log('Calendar video entries, vendor fields and meeting locations resolve without a provider login.');
 console.log('Calendar metadata, DST, recurrence exceptions, cancellation, invitation parsing and recording withdrawal passed.');
 
 function visit(iso){
