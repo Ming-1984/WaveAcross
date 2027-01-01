@@ -251,9 +251,12 @@ class TestGovernancePortal(HttpCase):
         if self.env.registry.get("waveacross.source") is not None:
             key = org.sudo().external_key
             self.assertTrue(accepted.url.endswith("/my/waveacross/workspace?org=" + key))
-            connect = html.fromstring(accepted.content).xpath('//p[@role="status"]/a/@href')
-            self.assertIn("/my/waveacross/sources?org=" + key, connect)
-            self.assertEqual(self.url_open(connect[0]).status_code, 200)
+            shortcut = '//a[normalize-space()="连接会议与群聊"]/@href'
+            expected = "/my/waveacross/sources?org=" + key
+            self.assertEqual(html.fromstring(accepted.content).xpath(shortcut), [expected])
+            returning = self.url_open("/my/waveacross/workspace?org=" + key)
+            self.assertEqual(html.fromstring(returning.content).xpath(shortcut), [expected])
+            self.assertEqual(self.url_open(expected).status_code, 200)
 
     def test_authenticated_application_and_reviewer(self):
         owner = new_test_user(self.env, login="wa-portal-owner", password="wa-owner-test-only", groups="base.group_portal")
