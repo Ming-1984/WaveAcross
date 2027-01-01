@@ -16,7 +16,7 @@
         <p t-elif="selected" class="text-muted" t-out="selected.name"/>
         <p t-else=""><a href="/my/waveacross#memberships">查看组织邀请</a>，加入后可查看共享资料。</p>
         <p t-if="notice" class="alert alert-warning" role="status" t-out="notice"/>
-        <a t-if="can_read and not picker" href="#shared-records"><span id="wa-receipts-link" aria-live="polite">查看共享资料</span></a>
+        <a t-if="can_read and not picker" href="#organization-receipts"><span id="wa-receipts-link" aria-live="polite">查看共享资料</span></a>
         <section t-if="can_read and not picker" class="my-4" aria-label="个人会议">
           <h2 class="h5">我的会议连接</h2>
           <t t-foreach="meetings" t-as="meeting">
@@ -181,8 +181,10 @@
             <button class="btn btn-primary" name="action" value="begin">连接 Telegram 群</button>
           </form>
         </section>
-        <t t-if="list_stamp and not picker" t-call="waveacross_workspace.evidence_notice"/>
-        <t t-if="can_read and not picker" t-call="waveacross_workspace.shared_records"/>
+        <div t-if="can_read and not picker" id="organization-receipts">
+          <t t-call="waveacross_workspace.evidence_notice"/>
+          <t t-call="waveacross_workspace.shared_records"/>
+        </div>
       </div>
     </t>
   </template>

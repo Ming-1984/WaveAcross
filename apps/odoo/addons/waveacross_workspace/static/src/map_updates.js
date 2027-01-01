@@ -43,6 +43,7 @@ function watchEvidence(article) {
     const notice = document.getElementById("wa-evidence-notice");
     const heading = notice.querySelector("h2");
     const reopen = notice.querySelector("a");
+    const receiptsLink = document.getElementById("wa-receipts-link");
     const headers = {"X-WaveAcross-Evidence": article.dataset.evidenceStamp};
     if (article.dataset.extraTopics) headers["X-WaveAcross-Extra-Topics"] = article.dataset.extraTopics;
     let stopped = false, running = false, pending = false, generation = 0;
@@ -98,8 +99,7 @@ function watchEvidence(article) {
         pending = false;
         if (records) {
             article.replaceChildren(...records.childNodes);
-            const link = document.getElementById("wa-receipts-link");
-            if (link) link.textContent = "已收到资料，查看原文";
+            if (receiptsLink) receiptsLink.textContent = "已收到资料，查看原文";
             article.dataset.evidenceUrl = records.dataset.evidenceUrl;
             article.dataset.evidenceStamp = headers["X-WaveAcross-Evidence"] = records.dataset.evidenceStamp;
             status = 204;
@@ -119,7 +119,9 @@ function watchEvidence(article) {
         } else if (status === 409 || status === 0 || [401, 403, 404].includes(status)) {
             stopped = true;
             window.clearInterval(timer);
+            const moveFocus = !receiptsLink || article.contains(document.activeElement);
             article.remove();
+            if (receiptsLink) receiptsLink.textContent = "查看共享资料";
             if (waiting && status === 409) {
                 // The source changed during extraction. Never mix the old chat and new recap.
                 location.reload();
@@ -127,7 +129,7 @@ function watchEvidence(article) {
             }
             mask(status === 409 ? "资料已更新，请重新核对" : "这份资料已无法查看");
             reopen.hidden = status !== 409;
-            (reopen.hidden ? notice.querySelector("a:last-child") : reopen).focus();
+            if (moveFocus) (reopen.hidden ? notice.querySelector("a:last-child") : reopen).focus();
         } else {
             mask("暂时无法核对资料，连接恢复后会自动重试");
             reopen.hidden = false;
